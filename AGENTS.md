@@ -40,11 +40,10 @@
 
 ## 공통 AI Constraints
 
-다음 행동은 사용자가 명시적으로 요청하더라도 진행 전에 반드시 경고하고 확인을 받는다. 스택별 금지 사항은 server·client 섹션의 AI Constraints를 본다.
+- `.env` 파일, 토큰, OAuth secret, API key, 비밀번호가 포함된 파일은 Git에 커밋하지 않는다. 사용자가 요청해도 먼저 위험을 경고하고 확인을 받는다. 한 번 push된 secret은 원격 이력에 남기 때문이다.
+- `main` 브랜치 직접 커밋과 `git push`는 사용자가 명시적으로 지시했을 때만 한다. 지시가 있으면 다시 확인하지 않고 진행한다.
 
-- `.env` 파일, 토큰, OAuth secret, API key, 비밀번호가 포함된 파일을 Git에 커밋
-- 명시적 지시 없이 `main` 브랜치에 직접 커밋
-- 명시적 지시 없이 `git push` 실행
+스택별 규칙은 server·client 섹션의 AI Constraints를 본다.
 
 ## 이슈 생성
 
@@ -190,6 +189,8 @@ src/main/java/travel_agency/pick_trip
 | `region`    | 지역 코드 및 메타데이터 (HADONG, YEONGJU, YECHEON) |
 | `content`   | 지역 콘텐츠 저장·검색·필터                          |
 | `basket`    | 여행 바구니 및 우선순위 관리                         |
+| `favorite`  | 콘텐츠 즐겨찾기 추가·삭제·조회                       |
+| `home`      | 홈 화면 집계 (통계, Hero 이미지, 지역 카드)             |
 | `itinerary` | AI 일정 생성 연동, 저장, 수정                      |
 | `share`     | 공유 토큰 생성 및 공개 일정 조회                      |
 
@@ -260,9 +261,9 @@ src/main/java/travel_agency/pick_trip
 
 ## AI Constraints
 
-다음 행동은 사용자가 명시적으로 요청하더라도 진행 전에 반드시 경고하고 확인을 받는다.
+아래 행동은 하지 않는다. 사용자가 명시적으로 요청하면 위험을 경고하고 확인을 받은 뒤에만 진행한다.
 
-### 절대 금지 (코드)
+### 코드
 
 - Entity 클래스에 `@Setter`, `@Data` 어노테이션 추가
 - Controller 메서드에서 Entity를 직접 반환 (`return entity`)
@@ -270,7 +271,7 @@ src/main/java/travel_agency/pick_trip
 - `application-prod.yaml`에 `ddl-auto: create` 또는 `ddl-auto: create-drop` 설정
 - 예외 처리 없이 외부 API(TourAPI, AI, OAuth) 호출 코드 작성
 
-### 확인 후 진행 (파괴적 작업)
+### 파괴적 작업
 
 - DB 스키마 변경 (컬럼 삭제, 타입 변경)
 - 기존 API 응답 구조 변경 (하위 호환성 파괴)
@@ -417,14 +418,14 @@ src/
 
 ## AI Constraints
 
-다음 작업은 사용자 요청이 있더라도 진행 전에 위험을 알리고 확인을 받는다.
+아래 행동은 하지 않는다. 사용자가 명시적으로 요청하면 위험을 경고하고 확인을 받은 뒤에만 진행한다.
 
-### 절대 금지
+### 보안·산출물
 
 - 서버 전용 secret을 `NEXT_PUBLIC_` 환경변수로 노출
 - `node_modules`, `.next`, 빌드 산출물 직접 편집
 
-### 확인 후 진행
+### 설정·구조 변경
 
 - 공개 API 응답 구조 변경
 - 인증/토큰 저장 방식 변경

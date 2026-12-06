@@ -7,7 +7,7 @@ description: Use when committing, branching, creating worktrees, or opening pull
 
 server·app·client 공통 규칙이다. 스택별로 다른 것은 표로 구분한다.
 
-> 명시적으로 요청받기 전까지 커밋하지 않는다. `main`에 직접 커밋하지 않고, 명시적 지시 없이 `git push`하지 않는다.
+> 명시적으로 요청받기 전까지 커밋하지 않는다. 명시적 지시 없이 `main`에 직접 커밋하거나 `git push`하지 않는다. 지시가 있으면 다시 확인하지 않고 진행한다.
 
 ## 1. 커밋 타입
 
