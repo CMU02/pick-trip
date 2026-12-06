@@ -12,6 +12,8 @@ export default defineConfig({
     globals: true,
     // 컴포넌트 렌더링 테스트를 위해 DOM 환경을 켠다.
     environment: "jsdom",
+    // Node 25+의 내장 localStorage(파일 미지정 시 undefined)가 jsdom의 localStorage를 가린다.
+    execArgv: ["--no-webstorage"],
     // 매 테스트 파일 실행 전 jest-dom 매처와 cleanup을 등록한다.
     setupFiles: ["./vitest.setup.ts"],
     // 소스 옆에 위치한 테스트 파일만 수집한다.
