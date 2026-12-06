@@ -1,0 +1,70 @@
+{
+  "expo": {
+    "name": "pick-trip-app",
+    "slug": "picktrip",
+    "version": "1.0.1",
+    "scheme": "picktrip",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.hyeonjun1968.picktrip",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/monochrome-icon.png",
+        "backgroundColor": "#FFFFFF"
+      },
+      "edgeToEdgeEnabled": true,
+      "predictiveBackGestureEnabled": false
+    },
+    "androidStatusBar": {
+      "translucent": true
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-web-browser",
+      "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "color": "#E8614D"
+        }
+      ],
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/Paperlogy-4Regular.ttf",
+            "./assets/fonts/Paperlogy-5Medium.ttf",
+            "./assets/fonts/Paperlogy-6SemiBold.ttf",
+            "./assets/fonts/Paperlogy-7Bold.ttf",
+            "./assets/fonts/Roboto-Medium.ttf"
+          ]
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "e67f3138-1f7b-4831-880f-b9852baafabb"
+      }
+    },
+    "owner": "hyeonjun1968",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/e67f3138-1f7b-4831-880f-b9852baafabb"
+    }
+  }
+}
