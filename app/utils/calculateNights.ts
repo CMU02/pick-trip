@@ -15,3 +15,4 @@ export const calculateNights = (startDate: Date, endDate: Date): number => {
 
   return Math.floor(diff / MILLISECONDS_PER_DAY);
 };
+// ci-test
