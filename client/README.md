@@ -16,12 +16,12 @@ Pick Trip은 지역 콘텐츠 탐색과 AI 일정 생성을 하나의 흐름으�
 
 | 분류 | 기술 |
 | --- | --- |
-| 언어 | TypeScript 5 |
-| 프레임워크 | Next.js 16.2.6 App Router |
-| UI | React 19.2.4 |
+| 언어 | TypeScript 6 |
+| 프레임워크 | Next.js 16.2.9 App Router |
+| UI | React 19.2.7 |
 | 스타일링 | Tailwind CSS 4 |
 | 패키지 매니저 | Bun |
-| 린터 / 포맷터 | Biome 2.2.0 |
+| 린터 / 포맷터 | Biome 2.5.0 |
 | 컴파일 최적화 | React Compiler |
 
 ## Quick Start
