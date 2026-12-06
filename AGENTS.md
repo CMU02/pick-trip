@@ -40,7 +40,7 @@
 
 ## 공통 AI Constraints
 
-다음 행동은 사용자가 명시적으로 요청하더라도 진행 전에 반드시 경고하고 확인을 받는다. 스택별 금지 사항은 각 섹션의 AI Constraints를 본다.
+다음 행동은 사용자가 명시적으로 요청하더라도 진행 전에 반드시 경고하고 확인을 받는다. 스택별 금지 사항은 server·client 섹션의 AI Constraints를 본다.
 
 - `.env` 파일, 토큰, OAuth secret, API key, 비밀번호가 포함된 파일을 Git에 커밋
 - 명시적 지시 없이 `main` 브랜치에 직접 커밋
@@ -158,19 +158,27 @@ PickTrip 서버는 서비스의 백엔드를 담당한다. 사용자가 선택�
 ```text
 src/main/java/travel_agency/pick_trip
 ├── PickTripApplication.java
-├── global
+├── gloal        # 공통 계층. 패키지 이름이 global이 아니라 gloal이다
+│   ├── aop
 │   ├── config
 │   ├── error
-│   ├── security
-│   └── util
+│   ├── filter
+│   ├── jwt
+│   ├── mcp
+│   ├── scheduler
+│   └── security
+├── infra
+│   └── ai
 └── domain
     ├── auth
-    ├── user
-    ├── region
-    ├── content
     ├── basket
+    ├── content
+    ├── favorite
+    ├── home
     ├── itinerary
-    └── share
+    ├── region
+    ├── share
+    └── user
 ```
 
 ## Key Domain Overview
@@ -207,7 +215,7 @@ src/main/java/travel_agency/pick_trip
   - 예: `javax.persistence.*` → `jakarta.persistence.*`
   - 예: `javax.validation.*` → `jakarta.validation.*`
 - `@SpringBootTest`는 전체 컨텍스트를 로드하므로 단순 유닛 테스트에 남용하지 않는다.
-- Mockito 사용 시 `@Mock` + `@InjectMocks` 조합을 사용한다. `@MockBean`은 통합 테스트에서만 사용한다.
+- Mockito 사용 시 `@Mock` + `@InjectMocks` 조합을 사용한다. 통합 테스트에서 bean을 목킹할 때는 `@MockitoBean`을 쓴다 (Spring Boot 4.0 기준. `@MockBean` 대신 Spring Framework 제공 애너테이션을 쓴다).
 
 ### JPA / DB
 
@@ -238,17 +246,17 @@ src/main/java/travel_agency/pick_trip
 | 길찾기 실패 시 직선 거리 폴백(예외 아님) + 재시도 없음 | 근처 탐색은 보조 기능이라 완전 실패보다 근사 정렬이 낫고, 사용량을 아낀다. |
 | 일정 생성 요청 바디는 선택(`required = false`) | 바디 없이 호출하던 기존 클라이언트를 깨지 않으면서 옵션을 늘리기 위함. 누락 필드는 record 컴팩트 생성자에서 기존 동작으로 정규화한다. |
 | `AUGMENT` 모드는 지역 콘텐츠 후보를 프롬프트에 실어 보냄 | AI 는 TourAPI contentId 를 알 방법이 없어 후보를 주지 않으면 지어낸 id 만 뱉고 서버 화이트리스트에서 전부 걸러진다. 후보를 줘야 추가 제안이 실제로 동작한다. |
-| 일차 배분·순서를 서버가 NN + 2-opt 로 항상 최적화 | AI 배분은 초기값으로만 쓰고, 시작 지점(`startContentId`) 지정 여부와 무관하게 서버가 nearest-neighbor 로 전체 장소를 한 줄로 꿴 뒤 일수로 분할한다(시작 지점은 앵커 고정 여부만 결정). 시작 지점 미지정이면 좌표를 가진 장소마다 출발점으로 삼아 계획해 보고 총 이동시간이 가장 짧은 안을 고른다. 이때 총 이동시간에는 전날 마지막 장소 → 다음 날 첫 장소 이동도 넣는다. 빼면 하루 안은 짧아도 밤사이 크게 되돌아가는 안이 뽑힌다(숙소 위치는 입력받지 않아 숙소 왕복은 넣지 않는다). AI 가 처음 적은 장소를 출발점으로 쓰면 같은 바구니라도 최적 대비 이동시간이 +2%~+36% 로 갈렸다(#97). k-means 는 군집 중심만 볼 뿐 "이동 순서"를 만들지 못해 일차 간 연결이 끊기고, 초기값·k 선택 등 손댈 곳이 늘어난다. 하루 순서는 7개 이하면 기존 전순열(전역 최적), 8개 이상은 NN 초기해 + 2-opt 로 근사한다. |
+| 일차 배분·순서를 서버가 NN + 2-opt 로 항상 최적화 | AI 배분은 초기값으로만 쓰고, 시작 지점(`startContentId`) 지정 여부와 무관하게 서버가 nearest-neighbor 로 전체 장소를 한 줄로 꿴 뒤 일수로 분할한다(시작 지점은 앵커 고정 여부만 결정). 시작 지점 미지정이면 좌표를 가진 장소마다 출발점으로 삼아 계획해 보고 총 이동시간이 가장 짧은 안을 고른다. 이때 총 이동시간에는 전날 마지막 장소 → 다음 날 첫 장소 이동도 넣는다. 빼면 하루 안은 짧아도 밤사이 크게 되돌아가는 안이 뽑힌다(숙소 위치는 입력받지 않아 숙소 왕복은 넣지 않는다). AI 가 처음 적은 장소를 출발점으로 쓰면 같은 바구니라도 최적 대비 이동시간이 +2%~+36% 로 갈렸다(pick-trip-server#97). k-means 는 군집 중심만 볼 뿐 "이동 순서"를 만들지 못해 일차 간 연결이 끊기고, 초기값·k 선택 등 손댈 곳이 늘어난다. 하루 순서는 7개 이하면 기존 전순열(전역 최적), 8개 이상은 NN 초기해 + 2-opt 로 근사한다. |
 | 회원 탈퇴는 소프트 삭제 + 30일 후 Spring Batch 하드 삭제 | 실수 탈퇴 복구 여지를 두고, 소유 데이터가 FK 없이 user_id 로만 연결돼 앱이 순서대로 지워야 한다. Batch 는 삭제 이력을 BATCH_* 테이블에 남긴다. |
 | 이동수단별 일정안은 기존 최상위 필드 유지 + `variants` 래핑 | 응답을 variant 배열로 바꾸면 기존 클라이언트가 전부 깨진다. `variants` 를 추가하고 최상위 `title`·`days`·`adjustments` 는 `variants[0]` 의 복제로 남겨 하위호환을 지킨다. `travelModes` 미지정이면 자동차 단일안이라 기존 응답과 내용이 같다. `suggestions`(혼잡 제안)는 첫 안 기준이라 최상위에 그대로 둔다. |
-| `CAR` 은 Kakao 도로 행렬(origin 당 1콜), `TRANSIT` 은 도보/버스 근사 | 여러 목적지 길찾기는 1 origin → 최대 30 목적지를 1콜로 주므로 장소 s개의 전체 행렬을 s콜로 얻는다(인접 구간만 뽑는 것과 콜 수가 비슷하면서 순서 최적화에도 쓴다). `radius` 상한이 10km 라 그보다 먼 구간은 응답에서 빠진다. 소도시 관광지 쌍의 절반 이상이 여기 해당하고 실제 우회 비율이 1.2~2.6배로 들쭉날쭉해 직선거리 환산으로는 순서가 뒤집히므로, 빠진 쌍은 단건 길찾기로 한쪽만 실측해 양방향에 쓴다(동시 4콜, #97). 그래도 못 채운 구간은 실측 구간에서 관측한 평균 속도로 직선거리 폴백한다(실패해도 예외 없이, 재시도 없이). 대중교통은 노선·배차 데이터가 없어 도보 2km 경계로 3.5km/h · 25km/h + 대기 15분 근사를 쓰고, 자동차 도로 행렬은 조회하지 않는다. |
+| `CAR` 은 Kakao 도로 행렬(origin 당 1콜), `TRANSIT` 은 도보/버스 근사 | 여러 목적지 길찾기는 1 origin → 최대 30 목적지를 1콜로 주므로 장소 s개의 전체 행렬을 s콜로 얻는다(인접 구간만 뽑는 것과 콜 수가 비슷하면서 순서 최적화에도 쓴다). `radius` 상한이 10km 라 그보다 먼 구간은 응답에서 빠진다. 소도시 관광지 쌍의 절반 이상이 여기 해당하고 실제 우회 비율이 1.2~2.6배로 들쭉날쭉해 직선거리 환산으로는 순서가 뒤집히므로, 빠진 쌍은 단건 길찾기로 한쪽만 실측해 양방향에 쓴다(동시 4콜, pick-trip-server#97). 그래도 못 채운 구간은 실측 구간에서 관측한 평균 속도로 직선거리 폴백한다(실패해도 예외 없이, 재시도 없이). 대중교통은 노선·배차 데이터가 없어 도보 2km 경계로 3.5km/h · 25km/h + 대기 15분 근사를 쓰고, 자동차 도로 행렬은 조회하지 않는다. |
 | 교통비는 상수 기반 근사, 산출 불가는 `null`+사유 코드 | 지역 시내버스 요금 공개 API 가 없고 통행료·주차비 데이터도 없어, 유가·기본요금 상수(`itinerary.cost` 설정값)로 근사한다. 값을 못 내는 지표를 응답에서 빼면 스플릿 뷰 열이 어긋나므로, 키는 유지하고 값만 `null` 로 두면서 `unavailableReasons` 에 사유 코드를 담는다. |
 | 고도 조회는 OpenTopoData `srtm30m` | 이슈 후보였던 VWorld 는 좌표→고도 REST API 자체가 없고(3D DEM API 는 2019년 종료), Open-Elevation 은 데이터 없는 좌표를 0m 로 내려 고도 미상과 구분되지 않는다. OpenTopoData 는 키 없이 좌표 100개를 1콜로 조회하고 범위 밖은 null 이라 폴백 판정이 명확하다. 부하가 커지면 자체 호스팅으로 base-url 만 바꾼다. |
 | 휴식 스톱은 순서 확정 후 삽입 + 근처 카페 없으면 미삽입 | 순서 탐색(전순열·2-opt) 중에 넣으면 후보마다 스톱 수가 달라져 평가가 흔들린다. 삽입 지점 계산은 순수 코드(`RestBreaks`)가 하고 실제 카페 조회는 서비스가 맡아 스케줄링 패키지에 Spring 의존이 새지 않게 한다. 저장·수정이 `contentId` 를 요구하므로 가짜 스톱 대신 실제 콘텐츠만 넣고, 후보가 없으면 예외 없이 건너뛴다. |
 | 고도 조회 실패는 예외 아님(고도 미상 폴백) + 재시도 없음 | 경사 페널티는 도보 일정의 보조 정보라 조회 실패로 일정 생성을 막을 이유가 없다. 고도 미상 구간은 상승고도 0·페널티 0 이 되어 기존 일정과 같아진다. |
 | 관광객수·혼잡도는 지역 통계 + 자체 프록시 근사 | 개별 장소 단위 관광객수를 주는 공개 데이터가 없어, 지역별 방문자수(공공데이터포털 15101972)와 바구니 담긴 횟수를 조합해 근사하고 응답에 `approximate=true` 로 표시한다. 수집은 Batch 없이 스케줄러가 서비스 메서드를 호출한다. |
 | 방문자수는 월 단위 전국 응답 1회 호출을 페이지 순회해 세 지역을 함께 적재 | `locgoRegnVisitrDDList` 는 지역 필터 파라미터가 없어(관광빅데이터 매뉴얼 v4.1) 전국 시군구가 한꺼번에 내려온다. 지역별로 부르면 같은 전국 응답을 3번 받는 셈이라 월마다 1회만 받아 `signguCode` 로 거른다. 페이지 중간 실패는 과소 집계를 막기 위해 그 달 전체를 버린다(예외 없음, 재시도 없음). |
-| AI 일정 생성은 Claude Sonnet 5.5, Max 요금제 API 크레딧으로 운영 | OpenAI 크레딧이 부족해 Max 20x 에 포함된 월 200달러 Console 크레딧을 쓴다. 구독 로그인 토큰은 약관상 서버에서 쓸 수 없어 Console API 키(`ANTHROPIC_API_KEY`)를 쓴다. Sonnet 5.5 는 사고를 끌 수 없고 Spring AI 가 사고 블록을 텍스트 없는 첫 결과로 돌려줘 `entity()` 가 빈 문자열을 파싱하다 실패하므로, `chatResponse()` 에서 텍스트가 있는 결과를 골라 `BeanOutputConverter` 로 파싱한다. 크레딧이 바닥나면 API 가 즉시 멈추므로 Console 지출 한도와 잔액을 확인한다. |
+| AI 일정 생성은 Claude Sonnet 5.5, Max 요금제 API 크레딧으로 운영 | OpenAI 크레딧이 부족해 Max 20x 에 포함된 월 200달러 Console 크레딧을 쓴다. 구독 로그인 토큰은 약관상 서버에서 쓸 수 없어 Console API 키(`ANTHROPIC_API_KEY`)를 쓴다. Sonnet 5.5 는 `thinking: {type: "disabled"}` 가 400 이라(끄려면 effort high 이하에서 `between_tools` 만 가능) 사고가 켜진 채 쓰이고, Spring AI 가 사고 블록을 텍스트 없는 첫 결과로 돌려줘 `entity()` 가 빈 문자열을 파싱하다 실패하므로, `chatResponse()` 에서 텍스트가 있는 결과를 골라 `BeanOutputConverter` 로 파싱한다. 크레딧이 바닥나면 API 가 즉시 멈추므로 Console 지출 한도와 잔액을 확인한다. |
 
 ## AI Constraints
 
@@ -279,16 +287,16 @@ src/main/java/travel_agency/pick_trip
 | ------------- | ------------------------ |
 | 언어          | TypeScript ~5.9.2        |
 | 프레임워크    | React Native 0.81.5      |
-| 플랫폼        | Expo ~54.0.33            |
+| 플랫폼        | Expo ~54.0.35            |
 | 스타일링      | styled-components ^6.4.1 |
 | 패키지 매니저 | Bun                      |
-| 린터 / 포맷터 | Biome 2.4.15             |
+| 린터 / 포맷터 | Biome 2.5.0              |
 
 ## Project Information
 
 | title                 | path                                                       |
 | --------------------- | ---------------------------------------------------------- |
-| 정보 안정성 보완 방안 | `.agents/docs/app/measures-to-enhance-information-security.md` |
+| 정보 신뢰성 보완 방안 | `.agents/docs/app/measures-to-enhance-information-security.md` |
 | MVP 범위              | `.agents/docs/app/mvp-scope.md`                                |
 | 예외 처리 흐름        | `.agents/docs/app/error-handling-flow.md`                      |
 
@@ -315,18 +323,18 @@ This version has breaking changes - APIs, conventions, and file structure may al
 
 ## Introduce
 
-Pick Trip의 웹 클라이언트다. 이 폴더는 사용자가 지역 콘텐츠를 탐색하고, 바구니처럼 원하는 콘텐츠를 선택하고, 여행 조건을 입력해 현실적인 일정 생성 결과를 확인하는 브라우저 경험을 담당한다. 백엔드 API는 `server/`가 제공하며, 이 저장소는 화면, 라우팅, 클라이언트 상태, API 호출 경계, 접근성, 반응형 UI 품질을 책임진다.
+Pick Trip의 웹 클라이언트다. 이 폴더는 사용자가 지역 콘텐츠를 탐색하고, 바구니처럼 원하는 콘텐츠를 선택하고, 여행 조건을 입력해 현실적인 일정 생성 결과를 확인하는 브라우저 경험을 담당한다. 백엔드 API는 `server/`가 제공하며, client는 화면, 라우팅, 클라이언트 상태, API 호출 경계, 접근성, 반응형 UI 품질을 책임진다.
 
 ## Tech Stack
 
 | 분류          | 기술                      |
 | ------------- | ------------------------- |
-| 언어          | TypeScript 5              |
-| 프레임워크    | Next.js 16.2.6 App Router |
-| UI            | React 19.2.4              |
+| 언어          | TypeScript 6              |
+| 프레임워크    | Next.js 16.2.9 App Router |
+| UI            | React 19.2.7              |
 | 스타일링      | Tailwind CSS 4            |
 | 패키지 매니저 | Bun                       |
-| 린터 / 포맷터 | Biome 2.2.0               |
+| 린터 / 포맷터 | Biome 2.5.0               |
 | 컴파일 최적화 | React Compiler            |
 
 ## Required Reading
@@ -376,30 +384,17 @@ bun run build
 
 ```text
 src/
-├── app/
-│   ├── layout.tsx
-│   ├── page.tsx
-│   ├── globals.css
-│   ├── contents/
-│   │   ├── page.tsx
-│   │   ├── loading.tsx
-│   │   └── _components/
-│   ├── itinerary/
-│   │   ├── page.tsx
-│   │   └── _components/
-│   └── share/
-│       └── [id]/
-│           └── page.tsx
+├── app/          # 라우트 (contents, explore, itinerary, share/[id] 등)
 ├── components/
-│   ├── ui/
-│   └── layout/
 ├── hooks/
+├── lib/
 ├── services/
-├── types/
-└── lib/
+├── stores/
+├── test/
+└── types/
 ```
 
-현재 저장소는 초기 App Router 구조다. 기능이 늘어날 때는 `.agents/rules/client/file-structure.md`의 권장 구조를 기준으로 확장한다.
+기능이 늘어날 때는 `.agents/rules/client/file-structure.md`의 권장 구조를 기준으로 확장한다.
 
 - `src/app`은 라우팅과 route-level UI를 중심으로 둔다.
 - 여러 라우트에서 공유하는 UI는 `src/components`에 둔다.
