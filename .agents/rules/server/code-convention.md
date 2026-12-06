@@ -83,10 +83,10 @@ Controller는 Entity를 직접 반환하지 않는다. API 응답은 DTO로 변�
 
 - Entity의 ID는 가능하면 `Long`을 사용한다.
 - 연관관계는 필요한 방향으로만 선언한다.
-- `FetchType.LAZY`를 기본으로 고려한다.
+- 연관관계는 `FetchType.LAZY`를 기본으로 한다. `EAGER`는 N+1 문제를 일으킨다.
 - 양방향 연관관계는 필요할 때만 사용한다.
 - N+1 문제가 예상되는 조회는 fetch join, EntityGraph, 전용 조회 DTO를 검토한다.
-- 운영 환경에서 `ddl-auto=create`를 사용하지 않는다.
+- `ddl-auto`는 `validate` 또는 `none`만 사용한다. `create`, `create-drop`은 운영 데이터를 삭제한다.
 
 ## 예외 처리 규칙
 
@@ -99,8 +99,8 @@ Controller는 Entity를 직접 반환하지 않는다. API 응답은 DTO로 변�
 
 - Entity에는 `@Setter`를 기본으로 사용하지 않는다.
 - Entity에는 `@NoArgsConstructor(access = AccessLevel.PROTECTED)`를 사용한다.
-- DTO에는 필요한 경우 `record`를 우선 고려한다.
-- `@Data`는 사용하지 않는다.
+- DTO에는 `record`를 우선 고려한다. `record`는 상속이 안 되므로 계층 구조가 필요하면 `@Value` 또는 일반 클래스를 사용한다(ADR `docs/adr/server/0002-record-for-dto.md`).
+- `@Data`는 사용하지 않는다. `@EqualsAndHashCode`, `@ToString`을 포함해 Entity에서 순환 참조를 일으킨다.
 - 순환 참조와 equals/hashCode 문제를 피하기 위해 Entity에 `@EqualsAndHashCode`를 신중히 사용한다.
 
 ## 테스트 규칙

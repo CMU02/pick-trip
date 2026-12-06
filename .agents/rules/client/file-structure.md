@@ -4,6 +4,22 @@
 
 Pick Trip Client는 Next.js App Router를 기준으로 라우트, 공유 UI, API 경계, 타입을 분리한다. 초기 MVP에서는 라우트 중심 구조를 유지하고, 특정 도메인이 충분히 커졌을 때만 별도 feature 구조로 승격한다.
 
+## 현재 구조
+
+```text
+src/
+├── app/          # 라우트 (contents, explore, itinerary, share/[id] 등)
+├── components/
+├── hooks/
+├── lib/
+├── services/
+├── stores/
+├── test/
+└── types/
+```
+
+기능이 늘어날 때는 아래 권장 구조를 기준으로 확장한다.
+
 ## 권장 구조
 
 ```text
@@ -67,6 +83,7 @@ src/
 - route-level 로딩은 `loading.tsx`, 오류는 `error.tsx`, 404는 `not-found.tsx`를 사용한다.
 - 여러 라우트에서 공유되기 전까지는 라우트 내부 `_components`에 둔다.
 - 공유가 확실해진 컴포넌트만 `src/components`로 이동한다.
+- `/contents`는 조건(지역 · 날짜 · 기간)을 받아 바구니와 함께 보여주는 콘텐츠 목록, `/explore`는 조건 없이 둘러보는 목록이다. 둘 다 정식 라우트이며, `/contents`는 헤더의 바구니 링크처럼 조건 없이 들어와도 전체 지역 · 오늘 기준 기본 조건으로 렌더한다.
 
 ## API와 타입 경계
 
