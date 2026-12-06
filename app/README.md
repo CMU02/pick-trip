@@ -16,3 +16,5 @@ Pick Trip App은 하동, 영주, 예천처럼 상대적으로 덜 알려진 지�
 | 스타일링      | styled-components ^6.4.1 |
 | 패키지 매니저 | Bun                      |
 | 린터 / 포맷터 | Biome 2.5.0              |
+
+ci-test
