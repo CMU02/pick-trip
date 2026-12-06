@@ -1,0 +1,196 @@
+name: CI
+
+# 바뀐 스택만 검사하고, 결과는 항상 ci-ok 하나로 모은다.
+# 저장소 규칙에서 필수 검사로 지정할 것은 ci-ok 하나뿐이다. 스택 job은 건너뛸 수 있어 필수로 걸면 PR이 끝없이 대기한다.
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+
+# PR은 새 커밋이 오면 이전 실행을 취소한다. main push는 취소하지 않는다.
+# 취소하면 다음 push가 직전 커밋과의 차이만 검사해, 취소된 커밋의 변경은 main에서 끝내 검사되지 않는다.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    # PR 변경 파일 목록을 API로 읽는 이 job만 필요하다.
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      server: ${{ steps.filter.outputs.server }}
+      app: ${{ steps.filter.outputs.app }}
+      client: ${{ steps.filter.outputs.client }}
+    steps:
+      - name: 코드 체크아웃
+        uses: actions/checkout@v7
+
+      - name: 스택별 변경 감지
+        id: filter
+        uses: dorny/paths-filter@v4
+        with:
+          # 긍정 패턴 중 하나에 맞고 부정 패턴(!)에는 안 맞는 파일이 있을 때만 true. 문서만 바뀌면 false.
+          predicate-quantifier: some-with-excludes
+          filters: |
+            server:
+              - 'server/**'
+              - '.github/workflows/ci.yml'
+              - '!**/*.md'
+            app:
+              - 'app/**'
+              - 'package.json'
+              - 'bun.lock'
+              - 'bunfig.toml'
+              - '.gitattributes'
+              - '.github/workflows/ci.yml'
+              - '!**/*.md'
+            client:
+              - 'client/**'
+              - 'package.json'
+              - 'bun.lock'
+              - 'bunfig.toml'
+              - '.gitattributes'
+              - '.github/workflows/ci.yml'
+              - '!**/*.md'
+
+  server:
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: picktrip_test
+          MYSQL_DATABASE: picktrip_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - name: 코드 체크아웃
+        uses: actions/checkout@v7
+
+      - name: JDK 21 설정
+        uses: actions/setup-java@v6
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Gradle 실행 권한 부여
+        run: chmod +x gradlew
+
+      - name: 빌드 (테스트 제외)
+        run: ./gradlew build -x test
+
+      - name: 테스트 실행
+        run: ./gradlew test
+        env:
+          DB_URL: localhost
+          DB_PORT: 3306
+          DB_SCHEMA: picktrip_test
+          DB_USERNAME: root
+          DB_PASSWORD: picktrip_test
+          PUBLIC_DATA_PORTAL_KEY: ci-dummy-key
+          JWT_SECRET_KEY: ci-dummy-secret-key-must-be-long-enough-for-hmac
+
+      - name: 테스트 결과 리포트
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-results
+          path: server/build/reports/tests/test/
+          retention-days: 7
+
+  app:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: 코드 체크아웃
+        uses: actions/checkout@v7
+
+      # Node·Bun 버전은 루트 package.json(volta.node, packageManager)을 따른다. 버전을 바꿀 때 여기는 고치지 않는다.
+      - name: Node 설정
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+
+      - name: Bun 설정
+        uses: oven-sh/setup-bun@v2
+
+      - name: 의존성 설치
+        run: bun install --frozen-lockfile
+
+      - name: 타입 검사
+        working-directory: app
+        run: bunx tsc --noEmit
+
+      - name: Lint
+        working-directory: app
+        run: bun run lint
+
+      - name: 테스트
+        working-directory: app
+        run: bun run test:run
+
+  client:
+    needs: changes
+    if: needs.changes.outputs.client == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: 코드 체크아웃
+        uses: actions/checkout@v7
+
+      # client vitest의 --no-webstorage는 Node 25 이상에서만 동작한다.
+      - name: Node 설정
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+
+      - name: Bun 설정
+        uses: oven-sh/setup-bun@v2
+
+      - name: 의존성 설치
+        run: bun install --frozen-lockfile
+
+      - name: Lint
+        working-directory: client
+        run: bun run lint
+
+      - name: 테스트
+        working-directory: client
+        run: bun run test
+
+      - name: 빌드
+        working-directory: client
+        run: bun run build
+
+  ci-ok:
+    needs: [ changes, server, app, client ]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: 결과 확인
+        run: |
+          for r in ${{ join(needs.*.result, ' ') }}; do
+            case "$r" in failure|cancelled) echo "실패한 job이 있다: $r"; exit 1 ;; esac
+          done
+          echo "모든 job이 성공 또는 건너뜀"
