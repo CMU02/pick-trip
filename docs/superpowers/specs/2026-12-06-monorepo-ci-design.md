@@ -34,7 +34,7 @@ server·app·client가 한 저장소로 합쳐졌지만 PR 검사는 server만 �
 파일: `.github/workflows/ci.yml`
 
 - 트리거: `main` 대상 `pull_request`, `main` `push`(직접 push가 잦아 그때도 결과를 받는다 — 구현자 판단으로 추가).
-- 동시성: 같은 ref의 새 실행이 오면 진행 중인 실행을 취소한다.
+- 동시성: 같은 ref의 새 실행이 오면 진행 중인 실행을 취소한다. 단 `main` push는 취소하지 않는다(취소된 커밋의 변경이 끝내 검사되지 않는다 — 최종 리뷰 반영).
 - `changes` job: 바뀐 경로로 스택별 실행 여부를 출력한다.
 
 | 출력 | 경로 |

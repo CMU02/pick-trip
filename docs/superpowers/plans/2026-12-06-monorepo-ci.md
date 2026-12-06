@@ -15,7 +15,7 @@
 - 워크플로 파일: `.github/workflows/ci.yml` 하나. job id는 `changes`, `server`, `app`, `client`, `ci-ok`(필수 검사 이름이 되므로 바꾸지 않는다).
 - `ci-ok`는 어떤 경우에도 skipped가 되면 안 된다: `if: always()`.
 - 트리거: `pull_request`(branches: `main`), `push`(branches: `main`).
-- 동시성: `group: ci-${{ github.ref }}`, `cancel-in-progress: true`.
+- 동시성: `group: ci-${{ github.ref }}`, `cancel-in-progress: ${{ github.event_name == 'pull_request' }}`(main push는 취소하지 않는다 — 최종 리뷰 반영).
 - 권한: `contents: read`, `pull-requests: read`.
 - Bun 버전은 `oven-sh/setup-bun@v2`의 기본 동작(루트 `package.json`의 `packageManager`, 현재 `bun@1.4.3`)으로 정한다. 버전을 워크플로에 적지 않는다.
 - Node 버전은 `actions/setup-node@v7`의 `node-version-file: package.json`(루트 `volta.node`, 현재 26.14.0)으로 정한다. client vitest의 `--no-webstorage`가 Node 25+에서만 동작하기 때문이다.
