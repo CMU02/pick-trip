@@ -1,12 +1,18 @@
-name: PR Build & Test Check
+name: "server: PR Build & Test Check"
 
 on:
   pull_request:
     branches: [ main ]
+    paths:
+      - "server/**"
+      - ".github/workflows/server-pr-check.yml"
 
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
 
     services:
       mysql:
@@ -55,5 +61,5 @@ jobs:
         if: always()
         with:
           name: test-results
-          path: build/reports/tests/test/
+          path: server/build/reports/tests/test/
           retention-days: 7

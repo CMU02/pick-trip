@@ -1,8 +1,12 @@
-name: Deploy to EC2
+name: "server: Deploy to EC2"
 
 on:
   push:
     branches: [ main ]
+    paths:
+      - "server/**"
+      - ".github/workflows/server-deploy.yml"
+      - ".github/scripts/deploy-remote.sh"
   workflow_dispatch:
 
 # 배포가 겹치면 컨테이너 교체 중 충돌하므로 직렬화한다.
@@ -16,6 +20,9 @@ env:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
     permissions:
       contents: read
       packages: write
@@ -51,7 +58,7 @@ jobs:
       - name: 이미지 빌드 및 푸시 (linux/arm64)
         uses: docker/build-push-action@v6
         with:
-          context: .
+          context: server
           platforms: linux/arm64
           push: true
           tags: |
@@ -67,7 +74,7 @@ jobs:
           echo "keys=$keys" >> "$GITHUB_OUTPUT"
 
       # SSH(22) 대신 SSM Run Command 로 배포한다. 보안그룹은 80/443 만 열어 두고 SSH 키도 저장하지 않는다.
-      # 역할은 infra/github-deploy-role.yaml 로 만들며, main 브랜치 실행만 인수할 수 있다.
+      # 역할은 server/infra/github-deploy-role.yaml 로 만들며, main 브랜치 실행만 인수할 수 있다.
       - name: AWS 자격 증명 (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -87,7 +94,7 @@ jobs:
             echo "IMAGE='${IMAGE}'"
             echo "SHA='${SHA}'"
             echo "REQUIRED_KEYS='${REQUIRED_KEYS}'"
-            cat .github/scripts/deploy-remote.sh
+            cat ../.github/scripts/deploy-remote.sh
           } > "$RUNNER_TEMP/remote.sh"
           jq -n --rawfile s "$RUNNER_TEMP/remote.sh" \
             '{commands: [$s], executionTimeout: ["600"]}' > "$RUNNER_TEMP/params.json"

@@ -10,7 +10,7 @@ Description: GitHub Actions OIDC role for deploying pick-trip-server to EC2 via 
 Parameters:
   GitHubRepository:
     Type: String
-    Default: CMU02/pick-trip-server
+    Default: CMU02/pick-trip
     Description: owner/repo allowed to assume the role
   GitHubBranch:
     Type: String

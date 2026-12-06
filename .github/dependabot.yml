@@ -1,8 +1,10 @@
+# Dependabot 설정
+# 문서: https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference
 version: 2
 updates:
-  # npm 생태계 (Bun lockfile 지원)
+  # app/ — npm 생태계 (Bun lockfile 지원)
   - package-ecosystem: "npm"
-    directory: "/"
+    directory: "/app"
     schedule:
       interval: "weekly"
       day: "monday"
@@ -29,3 +31,24 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "react"
         update-types: ["version-update:semver-major"]
+
+  # client/ — Bun 패키지 의존성 (bun.lock 기준)
+  - package-ecosystem: bun
+    directory: /client
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Seoul
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    labels:
+      - dependencies
+    # minor / patch 업데이트는 하나의 PR로 묶어 PR 수를 줄인다
+    groups:
+      minor-and-patch:
+        update-types:
+          - minor
+          - patch
