@@ -4,8 +4,7 @@ name: CI
 # 저장소 규칙에서 필수 검사로 지정할 것은 ci-ok 하나뿐이다. 스택 job은 건너뛸 수 있어 필수로 걸면 PR이 끝없이 대기한다.
 
 on:
-  pull_request:
-    branches: [ main ]
+  pull_request:    branches: [ main, ci/203-test-base ]
   push:
     branches: [ main ]
 
