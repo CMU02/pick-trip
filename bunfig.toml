@@ -2,3 +2,4 @@
 # 스택마다 React 버전이 다르다(app 19.1.0, client 19.2.7). hoisted는 이를 한 벌로 섞어 client가 깨진다.
 # isolated는 node_modules\.bun 아래 깊은 경로를 쓰므로 Windows에서는 긴 경로(LongPathsEnabled)를 켜야 한다.
 linker = "isolated"
+# ci-test
