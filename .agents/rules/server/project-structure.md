@@ -1,6 +1,6 @@
 # Project Structure
 
-이 문서는 PickTrip Spring Boot 서버의 패키지와 디렉토리 구조 규칙을 정의한다. 코드 작성 방식은 `.agents/rules/code-convention.md`를 따른다.
+이 문서는 PickTrip Spring Boot 서버의 패키지와 디렉토리 구조 규칙을 정의한다. 코드 작성 방식은 `.agents/rules/server/code-convention.md`를 따른다.
 
 ## 기본 패키지
 

@@ -17,7 +17,7 @@
 
 ## 프로젝트 구조
 
-→ `.agents/rules/project-structure.md` 참고
+→ `.agents/rules/server/project-structure.md` 참고
 
 ## 계층 규칙
 
@@ -105,11 +105,11 @@ Controller는 Entity를 직접 반환하지 않는다. API 응답은 DTO로 변�
 
 ## 테스트 규칙
 
-→ `.agents/rules/test-convention.md` 참고
+→ `.agents/rules/server/test-convention.md` 참고
 
 ## TraceId 규칙
 
-→ `.agents/rules/trace-id.md` 참고
+→ `.agents/rules/server/trace-id.md` 참고
 
 ## 설정 규칙
 

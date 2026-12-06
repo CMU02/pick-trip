@@ -18,6 +18,10 @@ const hasRemoveItemRecurseForce =
 
 const warnings = [
   {
+    pattern: /DROP\s+TABLE/i,
+    label: "DROP TABLE - DB 데이터 영구 삭제 위험",
+  },
+  {
     pattern: /\bgit\s+push\b/,
     label: "git push - 명시적 지시 없이 원격 push 금지",
   },

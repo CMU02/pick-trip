@@ -1,5 +1,5 @@
 ---
-description: git-convention.md 규칙에 따라 현재 변경사항을 논리적 단위로 분류하고 커밋합니다.
+description: [server] .agents/rules/server/git-convention.md 규칙에 따라 현재 변경사항을 논리적 단위로 분류하고 커밋합니다.
 model: claude-haiku-4-5
 ---
 

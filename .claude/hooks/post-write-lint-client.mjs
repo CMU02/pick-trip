@@ -17,6 +17,7 @@ const filePath =
 if (!filePath || !existsSync(filePath)) process.exit(0);
 
 const normalizedPath = filePath.replaceAll("\\", "/");
+if (!normalizedPath.includes("/client/")) process.exit(0);
 const isSourceFile = /\.(tsx|ts|jsx|js)$/.test(normalizedPath);
 const isConfigOrEnv = /(^|\/)(next\.config\.ts|package\.json|\.env.*)$/.test(
   normalizedPath,
@@ -87,6 +88,6 @@ if (violations.length > 0) {
   process.stdout.write(
     `[POST-WRITE-LINT] ${filePath} 컨벤션 경고:\n` +
       violations.map((violation) => `  - ${violation}`).join("\n") +
-      "\n관련 문서: .agents/rules/code-convention.md, AGENTS.md\n",
+      "\n관련 문서: .agents/rules/client/code-convention.md, AGENTS.md\n",
   );
 }

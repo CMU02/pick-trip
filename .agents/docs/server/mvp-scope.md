@@ -72,4 +72,4 @@ PickTrip 서버의 초기 버전은 기능을 과도하게 넓히기보다 하�
 - [x] 6단계: 이미지 보강 — `/detailImage2` 우선, 부족 시 `gallerySearchList1` (4단계 완료 후)
 - [x] 7단계: 동기화 배치 — `/areaBasedSyncList2`, `/gallerySyncDetailList1` (4, 6단계 완료 후)
 
-상세 오퍼레이션 목록과 동기화 전략은 `.agents/docs/tour-api-sync.md` 참고.
+상세 오퍼레이션 목록과 동기화 전략은 `.agents/docs/server/tour-api-sync.md` 참고.

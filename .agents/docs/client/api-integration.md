@@ -8,7 +8,7 @@ Pick Trip Client는 `CMU02/pick-trip-server`의 API를 호출한다. 클라이�
 - 브라우저에서 호출하는 API에는 secret을 포함하지 않는다.
 - 서버 전용 토큰이나 비밀키가 필요하면 Route Handler 또는 서버 전용 모듈을 검토한다.
 - API 응답 DTO와 화면 ViewModel을 분리한다.
-- 서버 오류 응답은 `.agents/docs/error-handling-flow.md` 기준으로 정규화한다.
+- 서버 오류 응답은 `.agents/docs/client/error-handling-flow.md` 기준으로 정규화한다.
 
 ## 권장 모듈 구조
 

@@ -1,9 +1,0 @@
-{
-  "worktree": {
-    "baseRef": "head",
-    "bgIsolation": "worktree"
-  },
-  "enabledPlugins": {
-    "expo@claude-plugins-official": true
-  }
-}

@@ -2,11 +2,15 @@
   "hooks": {
     "PostToolUse": [
       {
-        "matcher": "Write|Edit",
+        "matcher": "Write|Edit|MultiEdit",
         "hooks": [
           {
             "type": "command",
-            "command": "node .claude/hooks/post-write-lint.mjs"
+            "command": "node .claude/hooks/post-write-lint-server.mjs"
+          },
+          {
+            "type": "command",
+            "command": "node .claude/hooks/post-write-lint-client.mjs"
           }
         ]
       }
@@ -34,7 +38,13 @@
       }
     ]
   },
+  "worktree": {
+    "baseRef": "head",
+    "bgIsolation": "worktree"
+  },
   "enabledPlugins": {
-    "jdtls-lsp@claude-plugins-official": true
+    "jdtls-lsp@claude-plugins-official": true,
+    "expo@claude-plugins-official": true,
+    "claude-seo@agricidaniel-claude-seo": true
   }
 }
