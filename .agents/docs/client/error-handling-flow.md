@@ -2,15 +2,7 @@
 
 ## 서버 오류 응답 계약
 
-서버 API 예외는 다음 형태를 기본으로 가정한다.
-
-```json
-{
-  "code": "DOMAIN_ERROR_TYPE",
-  "message": "사용자에게 표시할 한국어 메시지",
-  "traceId": "request-trace-id"
-}
-```
+서버 API 예외는 루트 `AGENTS.md`의 server 섹션 "Error Response Contract"(`code`, `message`, `traceId`) 형태를 따른다.
 
 ## 클라이언트 처리 원칙
 

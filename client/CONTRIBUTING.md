@@ -61,7 +61,7 @@ bun --version
 git --version
 ```
 
-> 자세한 명령어는 `.agents/docs/package-manager-guide.md`를 참고하세요.
+> 자세한 명령어는 `.agents/docs/package-manager-bun.md`를 참고하세요.
 
 ### 2-2. 저장소 포크
 
@@ -237,7 +237,7 @@ Closes #5
 
 ## 6. 코드 스타일
 
-전체 코드 컨벤션은 `.agents/rules/code-convention.md`를 참고하세요.
+전체 코드 컨벤션은 `.agents/rules/client/code-convention.md`를 참고하세요.
 
 ### 핵심 규칙
 

@@ -101,33 +101,11 @@ src/main/java/travel_agency/pick_trip
 }
 ```
 
-에러 코드 목록과 HTTP 상태 매핑은 `.agents/docs/error-handling-flow.md`를 참고한다.
+에러 코드 목록과 HTTP 상태 매핑은 `.agents/skills/picktrip-error-handling/SKILL.md`를 참고한다.
 
-## 프로젝트 문서
+## 프로젝트 문서와 컨벤션
 
-| 제목                  | 경로                                                          |
-|-----------------------|---------------------------------------------------------------|
-| 핵심 기능              | `.agents/docs/key-features.md`                                |
-| 주요 사용 흐름          | `.agents/docs/key-usage-flow.md`                              |
-| MVP 범위              | `.agents/docs/mvp-scope.md`                                   |
-| API 엔드포인트 초안     | `.agents/docs/api-endpoints.md`                               |
-| 도메인 모델             | `.agents/docs/domain-model.md`                                |
-| AI 일정 생성 연동       | `.agents/docs/ai-integration.md`                              |
-| TourAPI 수집·동기화    | `.agents/docs/tour-api-sync.md`                               |
-| 지역별 콘텐츠 방향       | `.agents/docs/content-direction-by-region.md`                 |
-| 예외 처리 흐름          | `.agents/docs/error-handling-flow.md`                         |
-| 정보 보안 보완 방안      | `.agents/docs/measures-to-enhance-information-security.md`    |
-| Gradle 사용 가이드     | `.agents/docs/package-manager-guide.md`                       |
-
-## 컨벤션
-
-| 제목        | 경로                                |
-|------------|-------------------------------------|
-| 코드 규칙   | `.agents/rules/code-convention.md`  |
-| 테스트 규칙  | `.agents/rules/test-convention.md`  |
-| TraceId 규칙 | `.agents/rules/trace-id.md`        |
-| 깃 규칙     | `.agents/rules/git-convention.md`   |
-| 브랜치 포커스 | `.agents/rules/branch-focus.md`   |
+에이전트·개발 문서와 컨벤션 목록은 저장소 루트 `AGENTS.md`(공통 절과 이 스택의 섹션)에 모여 있다.
 
 ## 기여 방법
 

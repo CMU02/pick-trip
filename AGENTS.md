@@ -8,9 +8,43 @@
 | `app/` | Expo(React Native) 모바일 앱 (Bun) | [app](#app--exporeact-native-모바일-앱) |
 | `client/` | Next.js 웹 클라이언트 (Bun) | [client](#client--nextjs-웹-클라이언트) |
 
-작업 전에 수정할 파일이 속한 스택의 섹션을 먼저 읽는다. 스택별 문서·규칙은 `.agents/docs/<스택>/`, `.agents/rules/<스택>/`에 있다.
+작업 전에 아래 공통 절과, 수정할 파일이 속한 스택의 섹션을 먼저 읽는다. 스택별 문서·규칙은 `.agents/docs/<스택>/`, `.agents/rules/<스택>/`에 있다.
 
-# 공통: 이슈 & PR
+# 공통
+
+## 서비스 소개
+
+경상도 내 상대적으로 덜 알려진 하동, 영주, 예천을 중심으로 음식, 축제, 관광지, 문화, 자연 콘텐츠를 소개하고, 사용자가 원하는 콘텐츠를 직접 고르면 AI가 여행 날짜와 동행 조건에 맞춰 현실적인 일정으로 조립해 준다. 핵심은 단순한 여행지 추천이 아니라 사용자가 고른 콘텐츠를 일정으로 조립하는 것이다. 추후 다른 지역으로 확장할 계획이다.
+
+비로그인 사용자도 콘텐츠를 탐색할 수 있으며, 일정 저장·공유는 소셜 로그인(Kakao, Google) 사용자에게만 제공한다.
+
+### 배경
+
+- 국내 여행자는 유명 관광지에 집중된다. 하동, 영주, 예천처럼 고유한 음식·자연·문화·축제 자원을 가진 지역은 정보가 흩어져 있어 처음 방문하는 사용자가 매력을 한눈에 파악하기 어렵다.
+- 특히 가족 여행자는 유명도보다 이동 동선, 주차, 식사 시간, 아이·부모님 동반 가능성, 운영시간, 날씨 대안 같은 현실적인 조건을 중요하게 본다.
+- 기존 지도 서비스나 블로그는 개별 장소 정보는 주지만 사용자의 선택을 실제 일정으로 연결하지 못한다. 이 서비스는 지역 콘텐츠 탐색과 AI 일정 생성을 하나의 흐름으로 연결해 이 문제를 해결한다.
+
+## 공통 문서·규칙
+
+세 스택이 공유하는 제품 정의와 규칙이다. 스택별 문서는 이 내용을 반복하지 않고 스택 관점만 다룬다.
+
+| title | path |
+| --- | --- |
+| 핵심 기능 | `.agents/docs/product/key-features.md` |
+| 주요 사용 흐름 | `.agents/docs/product/key-usage-flow.md` |
+| MVP 범위 (목표·공통 제외 기능) | `.agents/docs/product/mvp-scope.md` |
+| 지역별 콘텐츠 방향 | `.agents/docs/product/content-direction-by-region.md` |
+| Bun 가이드 (app·client) | `.agents/docs/package-manager-bun.md` |
+| Git 규칙 (커밋·브랜치·worktree·PR) | `.claude/skills/git-convention/SKILL.md` (스킬) |
+| 브랜치 포커스 | `.agents/rules/branch-focus.md` |
+
+## 공통 AI Constraints
+
+다음 행동은 사용자가 명시적으로 요청하더라도 진행 전에 반드시 경고하고 확인을 받는다. 스택별 금지 사항은 각 섹션의 AI Constraints를 본다.
+
+- `.env` 파일, 토큰, OAuth secret, API key, 비밀번호가 포함된 파일을 Git에 커밋
+- 명시적 지시 없이 `main` 브랜치에 직접 커밋
+- 명시적 지시 없이 `git push` 실행
 
 ## 이슈 생성
 
@@ -34,7 +68,7 @@ PR을 생성할 때는 `.github/pull_request_template.md` 형식을 따른다.
 - `작업 내용`: 무엇을 변경했는지 요약한다.
 - `관련 이슈`: `Closes #<이슈 번호>` 형태로 연결한다.
 - `테스트 플랜`: 변경을 어떻게 검증했는지 구체적으로 남긴다.
-- client 변경의 병합 방식은 Merge Commit을 기본으로 한다. (`.agents/rules/client/git-convention.md` 참고)
+- 병합 방식은 Merge Commit을 기본으로 한다. (`.claude/skills/git-convention/SKILL.md` 참고)
 
 # server — Spring Boot API 서버
 
@@ -43,17 +77,7 @@ PR을 생성할 때는 `.github/pull_request_template.md` 형식을 따른다.
 
 ## Introduce
 
-PickTrip 서버는 경상도 소도시(하동, 영주, 예천) 여행 일정 생성 서비스의 백엔드를 담당한다.
-사용자가 선택한 지역 콘텐츠와 여행 조건을 AI에 전달해 현실적인 일정을 생성하고, 이를 저장·공유할 수 있는 API를 제공한다.
-
-비로그인 사용자도 콘텐츠를 탐색할 수 있으며, 일정 저장·공유는 소셜 로그인(Kakao, Google) 기반 인증 사용자에게만 제공한다.
-
-## Background of the Project
-
-국내 여행자는 유명 관광지에 집중되는 경향이 있다. 하동, 영주, 예천처럼 고유한 음식·자연·문화·축제 자원을 가진 지역은 정보가 흩어져 있어 매력을 한눈에 파악하기 어렵다.
-
-기존 지도 서비스나 블로그는 개별 장소 정보를 제공하지만, 사용자 선택을 실제 일정으로 연결하는 데 한계가 있다.
-이 서버는 지역 콘텐츠 탐색과 AI 일정 생성을 하나의 흐름으로 연결해 이 문제를 해결한다.
+PickTrip 서버는 서비스의 백엔드를 담당한다. 사용자가 선택한 지역 콘텐츠와 여행 조건을 AI에 전달해 일정을 생성하고, 이를 저장·공유하는 API를 제공한다.
 
 ## Tech Stack
 
@@ -73,7 +97,7 @@ PickTrip 서버는 경상도 소도시(하동, 영주, 예천) 여행 일정 생
 
 | title                 | path                                                          |
 |-----------------------|---------------------------------------------------------------|
-| 핵심 기능               | `.agents/docs/server/key-features.md`                                |
+| 핵심 기능 (서버 책임)      | `.agents/docs/server/key-features.md`                                |
 | 주요 사용 흐름            | `.agents/docs/server/key-usage-flow.md`                              |
 | MVP 범위              | `.agents/docs/server/mvp-scope.md`                                   |
 | API 엔드포인트 초안        | `.agents/docs/server/api-endpoints.md`                               |
@@ -89,8 +113,6 @@ PickTrip 서버는 경상도 소도시(하동, 영주, 예천) 여행 일정 생
 | 코드 규칙      | `.agents/rules/server/code-convention.md` |
 | 테스트 규칙     | `.agents/rules/server/test-convention.md` |
 | TraceId 규칙 | `.agents/rules/server/trace-id.md`        |
-| 깃 규칙       | `.agents/rules/server/git-convention.md`  |
-| 브랜치 포커스    | `.agents/rules/server/branch-focus.md`    |
 
 ## Skills
 
@@ -240,12 +262,6 @@ src/main/java/travel_agency/pick_trip
 - `application-prod.yaml`에 `ddl-auto: create` 또는 `ddl-auto: create-drop` 설정
 - 예외 처리 없이 외부 API(TourAPI, AI, OAuth) 호출 코드 작성
 
-### 절대 금지 (Git / 파일)
-
-- `.env` 파일, 토큰, 비밀번호가 포함된 파일을 Git에 커밋
-- 명시적 지시 없이 `main` 브랜치에 직접 커밋
-- 명시적 지시 없이 `git push` 실행
-
 ### 확인 후 진행 (파괴적 작업)
 
 - DB 스키마 변경 (컬럼 삭제, 타입 변경)
@@ -256,27 +272,6 @@ src/main/java/travel_agency/pick_trip
 
 > 이 섹션의 코드·설정 파일 경로는 `app/` 기준이다. `.agents/`, `.claude/`, `.github/` 경로는 저장소 루트 기준이다.
 
-
-## Introduce
-
-현재는 좁은 범위로 경상도 내에 상대적으로 덜 알려진 지역인 하동, 영주, 예천을 중심으로 음식, 축제, 관광지, 문화 및 자연 컨텐츠를 소개하고, 사용자가 원하는 컨텐츠를 직접 선택하면
-AI가 여행 날짜 및 동행 조건에 맞춰 현실적인 여행 일정을 생성해주는 서비스입니다.
-
-핵심 방향은 단순한 여행지 추천이 아니라, 사용자가 직접 고른 지역 컨텐츠를 AI가 일정으로 조립해주는 것입니다.
-이를 통해서 사용자는 낯선 지역에서도 무엇을 먹을지, 어디를 볼지, 어떤 순서로 이동해야하는지 쉽게 결정할 수 있습니다.
-
-추후, 경상도 내 지역 뿐만 아니라 여러 지역도 확장 시킬 계획입니다.
-
-## Background of the Project
-
-국내 여행자는 유명 관광지에 집중되는 경향이 강합니다. 반면, 경상도 범위를 좁힌 하동, 영주, 예천처럼 고유한 음식, 자연, 문화, 축제 자원을 가진 지역은 여행 정보가 흩어져 있어
-처음 방문하는 사용자가 매력을 한눈에 파악하기 어렵습니다.
-
-특히 가족 여행자는 여행지를 고를 때 단순히 유명한 장소보다 이동 동선, 주차, 식사 시간, 아이 또는 부모님 동반 가능성, 운영시간, 날씨 대안 등 현실적인 조건을 중요하게 봅니다.
-
-기존 지도 서비스나 블로그 검색은 개별장소 정보는 제공하지만 사용자의 선택을 실제 일정으로 연결하는 데 한계가 있습니다.
-
-이 서비스는 이러한 문제를 해결하기 위해서 지역 컨텐츠 탐색이나 AI 일정 생성을 하나의 흐름으로 연결합니다.
 
 ## Tech Stack
 
@@ -293,20 +288,15 @@ AI가 여행 날짜 및 동행 조건에 맞춰 현실적인 여행 일정을 �
 
 | title                 | path                                                       |
 | --------------------- | ---------------------------------------------------------- |
-| 주요 사용자 흐름      | `.agents/docs/app/key-usage-flow.md`                           |
-| 핵심 기능             | `.agents/docs/app/key-features.md`                             |
-| 지역별 컨텐츠 방향    | `.agents/docs/app/content-direction-by-region.md`              |
 | 정보 안정성 보완 방안 | `.agents/docs/app/measures-to-enhance-information-security.md` |
 | MVP 범위              | `.agents/docs/app/mvp-scope.md`                                |
 | 예외 처리 흐름        | `.agents/docs/app/error-handling-flow.md`                      |
-| 패키지 매니저 가이드  | `.agents/docs/app/package-manager-guide.md`                    |
 
 ## Convention
 
 | title         | path                               |
 | ------------- | ---------------------------------- |
 | 코드 규칙     | `.agents/rules/app/code-convention.md` |
-| 깃 규칙       | `.claude/skills/git-convention/SKILL.md` (스킬) |
 | Biome 설정    | `biome.json`                       |
 
 
@@ -325,9 +315,7 @@ This version has breaking changes - APIs, conventions, and file structure may al
 
 ## Introduce
 
-Pick Trip Client는 경상도 소도시(하동, 영주, 예천) 중심의 여행 콘텐츠 탐색과 AI 일정 생성 서비스를 제공하는 웹 클라이언트다.
-
-이 저장소는 사용자가 지역 콘텐츠를 탐색하고, 바구니처럼 원하는 콘텐츠를 선택하고, 여행 조건을 입력해 현실적인 일정 생성 결과를 확인하는 브라우저 경험을 담당한다. 백엔드 API는 `server/`가 제공하며, 이 저장소는 화면, 라우팅, 클라이언트 상태, API 호출 경계, 접근성, 반응형 UI 품질을 책임진다.
+Pick Trip의 웹 클라이언트다. 이 폴더는 사용자가 지역 콘텐츠를 탐색하고, 바구니처럼 원하는 콘텐츠를 선택하고, 여행 조건을 입력해 현실적인 일정 생성 결과를 확인하는 브라우저 경험을 담당한다. 백엔드 API는 `server/`가 제공하며, 이 저장소는 화면, 라우팅, 클라이언트 상태, API 호출 경계, 접근성, 반응형 UI 품질을 책임진다.
 
 ## Tech Stack
 
@@ -365,7 +353,6 @@ Pick Trip Client는 경상도 소도시(하동, 영주, 예천) 중심의 여행
 | 지역별 콘텐츠 방향   | `.agents/docs/client/content-direction-by-region.md`              |
 | 예외 처리 흐름       | `.agents/docs/client/error-handling-flow.md`                      |
 | 정보 보안 보완 방안  | `.agents/docs/client/measures-to-enhance-information-security.md` |
-| 패키지 매니저 가이드 | `.agents/docs/client/package-manager-guide.md`                    |
 
 ## Convention
 
@@ -374,8 +361,6 @@ Pick Trip Client는 경상도 소도시(하동, 영주, 예천) 중심의 여행
 | 코드 규칙      | `.agents/rules/client/code-convention.md` |
 | 파일 구조 규칙 | `.agents/rules/client/file-structure.md`  |
 | 테스트 규칙    | `.agents/rules/client/test-convention.md` |
-| Git 규칙       | `.agents/rules/client/git-convention.md`  |
-| 브랜치 포커스  | `.agents/rules/client/branch-focus.md`    |
 | Biome 설정     | `biome.json`                       |
 
 ## Quick Start
@@ -441,10 +426,7 @@ src/
 
 ### 절대 금지
 
-- `.env`, 토큰, OAuth secret, API key를 Git에 커밋
 - 서버 전용 secret을 `NEXT_PUBLIC_` 환경변수로 노출
-- 명시적 지시 없이 `main` 브랜치에 직접 커밋
-- 명시적 지시 없이 `git push` 실행
 - `node_modules`, `.next`, 빌드 산출물 직접 편집
 
 ### 확인 후 진행

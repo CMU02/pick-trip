@@ -50,7 +50,7 @@ Pick Trip App에 기여해주셔서 감사합니다!
 bun --version
 ```
 
-> 자세한 명령어는 `.agents/docs/package-manager-guide.md`를 참고하세요.
+> 자세한 명령어는 `.agents/docs/package-manager-bun.md`를 참고하세요.
 
 ### 2-2. 저장소 포크 (Fork)
 
@@ -316,7 +316,7 @@ bun run lint:fix   # 자동 수정
 bun run format     # 포맷 적용
 ```
 
-> 전체 코드 컨벤션은 `.agents/rules/code-convention.md`를 참고하세요.
+> 전체 코드 컨벤션은 `.agents/rules/app/code-convention.md`를 참고하세요.
 
 ---
 

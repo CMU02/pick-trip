@@ -297,7 +297,7 @@ Closes #5
 
 ## 6. 코드 스타일
 
-전체 코드 컨벤션은 `.agents/rules/code-convention.md`를 참고하세요.
+전체 코드 컨벤션은 `.agents/rules/server/code-convention.md`를 참고하세요.
 아래는 핵심 규칙만 요약합니다.
 
 ### 네이밍 규칙
