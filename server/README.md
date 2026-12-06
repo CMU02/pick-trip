@@ -56,6 +56,7 @@ PickTrip 서버는 경상도 소도시(하동, 영주, 예천) 여행 일정 생
 - 로컬 개발: `application.yaml` + `application-dev.yaml`
 - 운영: `application-prod.yaml` (secret 값은 환경 변수 또는 secret manager에서 주입)
 - `.env` 파일로 로컬 secret을 주입할 수 있다 (`spring.config.import` 설정 참고)
+- 개발 환경 Docker Compose DB 포트는 `3306`이다.
 
 ## 패키지 구조
 
@@ -105,7 +106,7 @@ src/main/java/travel_agency/pick_trip
 
 ## 프로젝트 문서와 컨벤션
 
-에이전트·개발 문서와 컨벤션 목록은 저장소 루트 `AGENTS.md`(공통 절과 이 스택의 섹션)에 모여 있다.
+에이전트·개발 문서와 컨벤션 목록은 이 폴더의 `AGENTS.md`(서버)와 저장소 루트 `AGENTS.md`(공통)에 있다.
 
 ## 기여 방법
 

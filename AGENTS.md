@@ -2,13 +2,13 @@
 
 경상도 소도시(하동, 영주, 예천)의 지역 콘텐츠를 사용자가 고르면 AI가 현실적인 여행 일정으로 조립해 주는 서비스의 모노레포다.
 
-| 폴더 | 스택 | 섹션 |
+| 폴더 | 스택 | 스택 문서 |
 |------|------|------|
-| `server/` | Spring Boot API 서버 (Java 21, Gradle) | [server](#server--spring-boot-api-서버) |
-| `app/` | Expo(React Native) 모바일 앱 (Bun) | [app](#app--exporeact-native-모바일-앱) |
-| `client/` | Next.js 웹 클라이언트 (Bun) | [client](#client--nextjs-웹-클라이언트) |
+| `server/` | Spring Boot API 서버 (Java 21, Gradle) | `server/AGENTS.md` |
+| `app/` | Expo(React Native) 모바일 앱 (Bun) | `app/AGENTS.md` |
+| `client/` | Next.js 웹 클라이언트 (Bun) | `client/AGENTS.md` |
 
-작업 전에 아래 공통 절과, 수정할 파일이 속한 스택의 섹션을 먼저 읽는다. 스택별 문서·규칙은 `.agents/docs/<스택>/`, `.agents/rules/<스택>/`에 있다.
+작업 전에 이 문서의 공통 절과, 수정할 파일이 속한 스택의 `AGENTS.md`를 먼저 읽는다. 스택별 문서·규칙은 `.agents/docs/<스택>/`, `.agents/rules/<스택>/`에 있다.
 
 # 공통
 
@@ -37,13 +37,38 @@
 | Bun 가이드 (app·client) | `.agents/docs/package-manager-bun.md` |
 | Git 규칙 (커밋·브랜치·worktree·PR) | `.claude/skills/git-convention/SKILL.md` (스킬) |
 | 브랜치 포커스 | `.agents/rules/branch-focus.md` |
+| 설계 결정 기록 (ADR) | `docs/adr/README.md` |
 
 ## 공통 AI Constraints
 
 - `.env` 파일, 토큰, OAuth secret, API key, 비밀번호가 포함된 파일은 Git에 커밋하지 않는다. 사용자가 요청해도 먼저 위험을 경고하고 확인을 받는다. 한 번 push된 secret은 원격 이력에 남기 때문이다.
 - `main` 브랜치 직접 커밋과 `git push`는 사용자가 명시적으로 지시했을 때만 한다. 지시가 있으면 다시 확인하지 않고 진행한다.
+- 작업 브랜치(`<type>/<이슈 번호>`)에서는 그 이슈 범위의 작업만 한다. 범위를 벗어난 요청은 진행하지 말고 새 브랜치를 안내한다(`.agents/rules/branch-focus.md`). `main`에서는 적용하지 않는다.
 
-스택별 규칙은 server·client 섹션의 AI Constraints를 본다.
+## 스택별 AI Constraints
+
+스택 문서는 그 폴더 파일을 열 때에야 읽히므로, 계획 단계부터 지켜야 하는 금지 규칙은 여기에 둔다. 아래 행동은 하지 않는다. 사용자가 명시적으로 요청하면 위험을 경고하고 확인을 받은 뒤에만 진행한다.
+
+### server
+
+- Entity 클래스에 `@Setter`, `@Data` 어노테이션 추가
+- Controller 메서드에서 Entity를 직접 반환 (`return entity`)
+- Controller 레이어에 `@Transactional` 추가
+- `application-prod.yaml`에 `ddl-auto: create` 또는 `ddl-auto: create-drop` 설정
+- 예외 처리 없이 외부 API(TourAPI, AI, OAuth) 호출 코드 작성
+- DB 스키마 변경 (컬럼 삭제, 타입 변경)
+- 기존 API 응답 구조 변경 (하위 호환성 파괴)
+- 패키지 구조 대규모 이동·리팩터링
+
+### client
+
+- 서버 전용 secret을 `NEXT_PUBLIC_` 환경변수로 노출
+- `node_modules`, `.next`, 빌드 산출물 직접 편집
+- 공개 API 응답 구조 변경
+- 인증/토큰 저장 방식 변경
+- 라우트 구조 대규모 이동
+- 패키지 매니저 변경
+- Next.js 설정, React Compiler, TypeScript strict 설정 변경
 
 ## 이슈 생성
 
@@ -68,367 +93,3 @@ PR을 생성할 때는 `.github/pull_request_template.md` 형식을 따른다.
 - `관련 이슈`: `Closes #<이슈 번호>` 형태로 연결한다.
 - `테스트 플랜`: 변경을 어떻게 검증했는지 구체적으로 남긴다.
 - 병합 방식은 Merge Commit을 기본으로 한다. (`.claude/skills/git-convention/SKILL.md` 참고)
-
-# server — Spring Boot API 서버
-
-> 이 섹션의 코드·설정 파일 경로는 `server/` 기준이다. `.agents/`, `.claude/`, `.github/` 경로는 저장소 루트 기준이다.
-
-
-## Introduce
-
-PickTrip 서버는 서비스의 백엔드를 담당한다. 사용자가 선택한 지역 콘텐츠와 여행 조건을 AI에 전달해 일정을 생성하고, 이를 저장·공유하는 API를 제공한다.
-
-## Tech Stack
-
-| 분류       | 기술                              |
-|----------|---------------------------------|
-| 언어       | Java 21                         |
-| 프레임워크    | Spring Boot 4.0.6               |
-| 웹        | Spring MVC                      |
-| 영속성      | Spring Data JPA / Hibernate     |
-| DB       | MySQL                           |
-| 빌드       | Gradle Wrapper                  |
-| 코드 생성    | Lombok                          |
-| 테스트      | JUnit 5 / Spring Boot Test      |
-| 개발 DB 환경 | Docker Compose (`compose.yaml`) |
-
-## Project Information
-
-| title                 | path                                                          |
-|-----------------------|---------------------------------------------------------------|
-| 핵심 기능 (서버 책임)      | `.agents/docs/server/key-features.md`                                |
-| 주요 사용 흐름            | `.agents/docs/server/key-usage-flow.md`                              |
-| MVP 범위              | `.agents/docs/server/mvp-scope.md`                                   |
-| API 엔드포인트 초안        | `.agents/docs/server/api-endpoints.md`                               |
-| 도메인 모델              | `.agents/docs/server/domain-model.md`                                |
-| 지역별 콘텐츠 방향          | `.agents/docs/server/content-direction-by-region.md`                 |
-| Gradle 사용 가이드       | `.agents/docs/server/package-manager-guide.md`                       |
-| 고도 데이터 소스 선정      | `.agents/docs/server/elevation-source.md`                            |
-
-## Convention
-
-| title      | path                               |
-|------------|------------------------------------|
-| 코드 규칙      | `.agents/rules/server/code-convention.md` |
-| 테스트 규칙     | `.agents/rules/server/test-convention.md` |
-| TraceId 규칙 | `.agents/rules/server/trace-id.md`        |
-
-## Skills
-
-| title              | path                                                      |
-|--------------------|-----------------------------------------------------------|
-| 예외 처리 패턴          | `.agents/skills/picktrip-error-handling/SKILL.md`         |
-| 보안 체크리스트          | `.agents/skills/picktrip-security-checklist/SKILL.md`     |
-| AI 일정 생성 연동        | `.agents/skills/picktrip-ai-integration/SKILL.md`         |
-| TourAPI 수집·동기화     | `.agents/skills/picktrip-tour-api-sync/SKILL.md`          |
-| Notion API 문서 업데이트  | `.agents/skills/picktrip-notion-api-docs/SKILL.md`        |
-
-## Quick Start
-
-### 로컬 실행 (Windows)
-
-```powershell
-# 개발 DB 포함 실행 (Docker Compose 자동 연동)
-.\gradlew.bat bootRun
-
-# 테스트 실행
-.\gradlew.bat test
-
-# 빌드
-.\gradlew.bat build
-```
-
-### 로컬 실행 (macOS / Linux)
-
-```bash
-./gradlew bootRun
-./gradlew test
-./gradlew build
-```
-
-### 설정
-
-- 로컬 개발: `application.yaml` + `application-dev.yaml`
-- 운영: `application-prod.yaml` (secret 값은 환경 변수 또는 secret manager에서 주입)
-- `.env` 파일로 로컬 secret을 주입할 수 있다 (`spring.config.import` 설정 참고)
-
-## Package Structure
-
-```text
-src/main/java/travel_agency/pick_trip
-├── PickTripApplication.java
-├── gloal        # 공통 계층. 패키지 이름이 global이 아니라 gloal이다
-│   ├── aop
-│   ├── config
-│   ├── error
-│   ├── filter
-│   ├── jwt
-│   ├── mcp
-│   ├── scheduler
-│   └── security
-├── infra
-│   └── ai
-└── domain
-    ├── auth
-    ├── basket
-    ├── content
-    ├── favorite
-    ├── home
-    ├── itinerary
-    ├── region
-    ├── share
-    └── user
-```
-
-## Key Domain Overview
-
-| 도메인         | 책임                                       |
-|-------------|------------------------------------------|
-| `auth`      | Kakao / Google OAuth, 토큰 발급·검증           |
-| `user`      | 내부 사용자 계정 관리                             |
-| `region`    | 지역 코드 및 메타데이터 (HADONG, YEONGJU, YECHEON) |
-| `content`   | 지역 콘텐츠 저장·검색·필터                          |
-| `basket`    | 여행 바구니 및 우선순위 관리                         |
-| `favorite`  | 콘텐츠 즐겨찾기 추가·삭제·조회                       |
-| `home`      | 홈 화면 집계 (통계, Hero 이미지, 지역 카드)             |
-| `itinerary` | AI 일정 생성 연동, 저장, 수정                      |
-| `share`     | 공유 토큰 생성 및 공개 일정 조회                      |
-
-## Error Response Contract
-
-모든 API 예외는 아래 형태로 응답한다.
-
-```json
-{
-  "code": "DOMAIN_ERROR_TYPE",
-  "message": "사용자에게 표시할 한국어 메시지",
-  "traceId": "request-trace-id"
-}
-```
-
-에러 코드 목록과 HTTP 상태 매핑은 `.agents/skills/picktrip-error-handling/SKILL.md`를 참고한다.
-
-## Known Gotchas
-
-### Java / Spring
-
-- Spring Boot 4.x 기준이므로 `javax.*` 대신 반드시 `jakarta.*`를 사용한다.
-  - 예: `javax.persistence.*` → `jakarta.persistence.*`
-  - 예: `javax.validation.*` → `jakarta.validation.*`
-- `@SpringBootTest`는 전체 컨텍스트를 로드하므로 단순 유닛 테스트에 남용하지 않는다.
-- Mockito 사용 시 `@Mock` + `@InjectMocks` 조합을 사용한다. 통합 테스트에서 bean을 목킹할 때는 `@MockitoBean`을 쓴다 (Spring Boot 4.0 기준. `@MockBean` 대신 Spring Framework 제공 애너테이션을 쓴다).
-
-### JPA / DB
-
-- `FetchType.EAGER`는 N+1 문제를 유발한다. 기본은 `LAZY`이며, 필요 시 fetch join으로 해결한다.
-- 개발 환경 Docker Compose DB 포트는 `3306`이다.
-- `ddl-auto` 설정은 `validate` 또는 `none`만 사용한다. `create`, `create-drop`은 운영 데이터를 삭제한다.
-
-### Lombok
-
-- `@Data`는 `@EqualsAndHashCode`, `@ToString`을 포함해 Entity에서 순환 참조를 일으킨다. 절대 사용하지 않는다.
-- DTO는 `record`를 우선 검토한다. 단, `record`는 상속이 불가하므로 계층 구조가 필요하면 `@Value` 또는 일반 클래스를 사용한다.
-
-### 보안
-
-- JWT 토큰, OAuth Client Secret, DB 비밀번호는 `.env` 파일로 관리하며 Git에 커밋하지 않는다.
-- API 응답에서 서버 내부 예외 메시지(`exception.getMessage()`)를 그대로 노출하지 않는다.
-
-## Decision Log
-
-| 결정 | 이유 |
-|------|------|
-| OpenFeign 사용 | TourAPI·AI 외부 호출을 선언형으로 단순화하기 위해 선택. `RestTemplate`은 보일러플레이트가 많고, `WebClient`는 리액티브 전환 비용이 크다. |
-| DTO에 `record` 우선 | 불변성 보장 + Lombok `@Value` 의존 제거. Java 21 환경이므로 언어 기본 기능 활용. |
-| MySQL 선택 | 팀 친숙도와 Docker Compose 로컬 환경 설정 단순화. 운영 이관 시 RDS MySQL 사용 예정. |
-| 소셜 로그인만 지원 | MVP 범위에서 자체 회원가입·비밀번호 관리 복잡도를 제거. Kakao·Google OAuth로 인증 위임. |
-| Spring MVC (동기) 유지 | 팀 학습 비용과 TourAPI 동기 호출 특성 고려. 리액티브 전환은 MVP 이후 검토. |
-| 근처 콘텐츠 도로 거리에 Kakao Mobility 여러 목적지 길찾기 | 기준점→주변 N점을 1콜로 조회. Tmap은 1:1·별도 가입. REST 키는 기존 Kakao 앱 재사용. |
-| 길찾기 실패 시 직선 거리 폴백(예외 아님) + 재시도 없음 | 근처 탐색은 보조 기능이라 완전 실패보다 근사 정렬이 낫고, 사용량을 아낀다. |
-| 일정 생성 요청 바디는 선택(`required = false`) | 바디 없이 호출하던 기존 클라이언트를 깨지 않으면서 옵션을 늘리기 위함. 누락 필드는 record 컴팩트 생성자에서 기존 동작으로 정규화한다. |
-| `AUGMENT` 모드는 지역 콘텐츠 후보를 프롬프트에 실어 보냄 | AI 는 TourAPI contentId 를 알 방법이 없어 후보를 주지 않으면 지어낸 id 만 뱉고 서버 화이트리스트에서 전부 걸러진다. 후보를 줘야 추가 제안이 실제로 동작한다. |
-| 일차 배분·순서를 서버가 NN + 2-opt 로 항상 최적화 | AI 배분은 초기값으로만 쓰고, 시작 지점(`startContentId`) 지정 여부와 무관하게 서버가 nearest-neighbor 로 전체 장소를 한 줄로 꿴 뒤 일수로 분할한다(시작 지점은 앵커 고정 여부만 결정). 시작 지점 미지정이면 좌표를 가진 장소마다 출발점으로 삼아 계획해 보고 총 이동시간이 가장 짧은 안을 고른다. 이때 총 이동시간에는 전날 마지막 장소 → 다음 날 첫 장소 이동도 넣는다. 빼면 하루 안은 짧아도 밤사이 크게 되돌아가는 안이 뽑힌다(숙소 위치는 입력받지 않아 숙소 왕복은 넣지 않는다). AI 가 처음 적은 장소를 출발점으로 쓰면 같은 바구니라도 최적 대비 이동시간이 +2%~+36% 로 갈렸다(pick-trip-server#97). k-means 는 군집 중심만 볼 뿐 "이동 순서"를 만들지 못해 일차 간 연결이 끊기고, 초기값·k 선택 등 손댈 곳이 늘어난다. 하루 순서는 7개 이하면 기존 전순열(전역 최적), 8개 이상은 NN 초기해 + 2-opt 로 근사한다. |
-| 회원 탈퇴는 소프트 삭제 + 30일 후 Spring Batch 하드 삭제 | 실수 탈퇴 복구 여지를 두고, 소유 데이터가 FK 없이 user_id 로만 연결돼 앱이 순서대로 지워야 한다. Batch 는 삭제 이력을 BATCH_* 테이블에 남긴다. |
-| 이동수단별 일정안은 기존 최상위 필드 유지 + `variants` 래핑 | 응답을 variant 배열로 바꾸면 기존 클라이언트가 전부 깨진다. `variants` 를 추가하고 최상위 `title`·`days`·`adjustments` 는 `variants[0]` 의 복제로 남겨 하위호환을 지킨다. `travelModes` 미지정이면 자동차 단일안이라 기존 응답과 내용이 같다. `suggestions`(혼잡 제안)는 첫 안 기준이라 최상위에 그대로 둔다. |
-| `CAR` 은 Kakao 도로 행렬(origin 당 1콜), `TRANSIT` 은 도보/버스 근사 | 여러 목적지 길찾기는 1 origin → 최대 30 목적지를 1콜로 주므로 장소 s개의 전체 행렬을 s콜로 얻는다(인접 구간만 뽑는 것과 콜 수가 비슷하면서 순서 최적화에도 쓴다). `radius` 상한이 10km 라 그보다 먼 구간은 응답에서 빠진다. 소도시 관광지 쌍의 절반 이상이 여기 해당하고 실제 우회 비율이 1.2~2.6배로 들쭉날쭉해 직선거리 환산으로는 순서가 뒤집히므로, 빠진 쌍은 단건 길찾기로 한쪽만 실측해 양방향에 쓴다(동시 4콜, pick-trip-server#97). 그래도 못 채운 구간은 실측 구간에서 관측한 평균 속도로 직선거리 폴백한다(실패해도 예외 없이, 재시도 없이). 대중교통은 노선·배차 데이터가 없어 도보 2km 경계로 3.5km/h · 25km/h + 대기 15분 근사를 쓰고, 자동차 도로 행렬은 조회하지 않는다. |
-| 교통비는 상수 기반 근사, 산출 불가는 `null`+사유 코드 | 지역 시내버스 요금 공개 API 가 없고 통행료·주차비 데이터도 없어, 유가·기본요금 상수(`itinerary.cost` 설정값)로 근사한다. 값을 못 내는 지표를 응답에서 빼면 스플릿 뷰 열이 어긋나므로, 키는 유지하고 값만 `null` 로 두면서 `unavailableReasons` 에 사유 코드를 담는다. |
-| 고도 조회는 OpenTopoData `srtm30m` | 이슈 후보였던 VWorld 는 좌표→고도 REST API 자체가 없고(3D DEM API 는 2019년 종료), Open-Elevation 은 데이터 없는 좌표를 0m 로 내려 고도 미상과 구분되지 않는다. OpenTopoData 는 키 없이 좌표 100개를 1콜로 조회하고 범위 밖은 null 이라 폴백 판정이 명확하다. 부하가 커지면 자체 호스팅으로 base-url 만 바꾼다. |
-| 휴식 스톱은 순서 확정 후 삽입 + 근처 카페 없으면 미삽입 | 순서 탐색(전순열·2-opt) 중에 넣으면 후보마다 스톱 수가 달라져 평가가 흔들린다. 삽입 지점 계산은 순수 코드(`RestBreaks`)가 하고 실제 카페 조회는 서비스가 맡아 스케줄링 패키지에 Spring 의존이 새지 않게 한다. 저장·수정이 `contentId` 를 요구하므로 가짜 스톱 대신 실제 콘텐츠만 넣고, 후보가 없으면 예외 없이 건너뛴다. |
-| 고도 조회 실패는 예외 아님(고도 미상 폴백) + 재시도 없음 | 경사 페널티는 도보 일정의 보조 정보라 조회 실패로 일정 생성을 막을 이유가 없다. 고도 미상 구간은 상승고도 0·페널티 0 이 되어 기존 일정과 같아진다. |
-| 관광객수·혼잡도는 지역 통계 + 자체 프록시 근사 | 개별 장소 단위 관광객수를 주는 공개 데이터가 없어, 지역별 방문자수(공공데이터포털 15101972)와 바구니 담긴 횟수를 조합해 근사하고 응답에 `approximate=true` 로 표시한다. 수집은 Batch 없이 스케줄러가 서비스 메서드를 호출한다. |
-| 방문자수는 월 단위 전국 응답 1회 호출을 페이지 순회해 세 지역을 함께 적재 | `locgoRegnVisitrDDList` 는 지역 필터 파라미터가 없어(관광빅데이터 매뉴얼 v4.1) 전국 시군구가 한꺼번에 내려온다. 지역별로 부르면 같은 전국 응답을 3번 받는 셈이라 월마다 1회만 받아 `signguCode` 로 거른다. 페이지 중간 실패는 과소 집계를 막기 위해 그 달 전체를 버린다(예외 없음, 재시도 없음). |
-| AI 일정 생성은 Claude Sonnet 5.5, Max 요금제 API 크레딧으로 운영 | OpenAI 크레딧이 부족해 Max 20x 에 포함된 월 200달러 Console 크레딧을 쓴다. 구독 로그인 토큰은 약관상 서버에서 쓸 수 없어 Console API 키(`ANTHROPIC_API_KEY`)를 쓴다. Sonnet 5.5 는 `thinking: {type: "disabled"}` 가 400 이라(끄려면 effort high 이하에서 `between_tools` 만 가능) 사고가 켜진 채 쓰이고, Spring AI 가 사고 블록을 텍스트 없는 첫 결과로 돌려줘 `entity()` 가 빈 문자열을 파싱하다 실패하므로, `chatResponse()` 에서 텍스트가 있는 결과를 골라 `BeanOutputConverter` 로 파싱한다. 크레딧이 바닥나면 API 가 즉시 멈추므로 Console 지출 한도와 잔액을 확인한다. |
-
-## AI Constraints
-
-아래 행동은 하지 않는다. 사용자가 명시적으로 요청하면 위험을 경고하고 확인을 받은 뒤에만 진행한다.
-
-### 코드
-
-- Entity 클래스에 `@Setter`, `@Data` 어노테이션 추가
-- Controller 메서드에서 Entity를 직접 반환 (`return entity`)
-- Controller 레이어에 `@Transactional` 추가
-- `application-prod.yaml`에 `ddl-auto: create` 또는 `ddl-auto: create-drop` 설정
-- 예외 처리 없이 외부 API(TourAPI, AI, OAuth) 호출 코드 작성
-
-### 파괴적 작업
-
-- DB 스키마 변경 (컬럼 삭제, 타입 변경)
-- 기존 API 응답 구조 변경 (하위 호환성 파괴)
-- 패키지 구조 대규모 이동·리팩터링
-
-# app — Expo(React Native) 모바일 앱
-
-> 이 섹션의 코드·설정 파일 경로는 `app/` 기준이다. `.agents/`, `.claude/`, `.github/` 경로는 저장소 루트 기준이다.
-
-
-## Tech Stack
-
-| 분류          | 기술                     |
-| ------------- | ------------------------ |
-| 언어          | TypeScript ~5.9.2        |
-| 프레임워크    | React Native 0.81.5      |
-| 플랫폼        | Expo ~54.0.35            |
-| 스타일링      | styled-components ^6.4.1 |
-| 패키지 매니저 | Bun                      |
-| 린터 / 포맷터 | Biome 2.5.0              |
-
-## Project Information
-
-| title                 | path                                                       |
-| --------------------- | ---------------------------------------------------------- |
-| 정보 신뢰성 보완 방안 | `.agents/docs/app/measures-to-enhance-information-security.md` |
-| MVP 범위              | `.agents/docs/app/mvp-scope.md`                                |
-| 예외 처리 흐름        | `.agents/docs/app/error-handling-flow.md`                      |
-
-## Convention
-
-| title         | path                               |
-| ------------- | ---------------------------------- |
-| 코드 규칙     | `.agents/rules/app/code-convention.md` |
-| Biome 설정    | `biome.json`                       |
-
-
-# client — Next.js 웹 클라이언트
-
-> 이 섹션의 코드·설정 파일 경로는 `client/` 기준이다. `.agents/`, `.claude/`, `.github/` 경로는 저장소 루트 기준이다.
-
-<!-- BEGIN:nextjs-agent-rules -->
-
-## This is NOT the Next.js you know
-
-This version has breaking changes - APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `client/node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
-
-<!-- END:nextjs-agent-rules -->
-
-
-## Introduce
-
-Pick Trip의 웹 클라이언트다. 이 폴더는 사용자가 지역 콘텐츠를 탐색하고, 바구니처럼 원하는 콘텐츠를 선택하고, 여행 조건을 입력해 현실적인 일정 생성 결과를 확인하는 브라우저 경험을 담당한다. 백엔드 API는 `server/`가 제공하며, client는 화면, 라우팅, 클라이언트 상태, API 호출 경계, 접근성, 반응형 UI 품질을 책임진다.
-
-## Tech Stack
-
-| 분류          | 기술                      |
-| ------------- | ------------------------- |
-| 언어          | TypeScript 6              |
-| 프레임워크    | Next.js 16.2.9 App Router |
-| UI            | React 19.2.7              |
-| 스타일링      | Tailwind CSS 4            |
-| 패키지 매니저 | Bun                       |
-| 린터 / 포맷터 | Biome 2.5.0               |
-| 컴파일 최적화 | React Compiler            |
-
-## Required Reading
-
-코드를 수정하기 전에 작업 범위에 맞는 문서를 먼저 읽는다.
-
-| 상황                                   | 먼저 읽을 문서                                                                                                                                                   |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 라우트, 레이아웃, App Router 파일 추가 | `client/node_modules/next/dist/docs/01-app/01-getting-started/02-project-structure.md`, `client/node_modules/next/dist/docs/01-app/01-getting-started/03-layouts-and-pages.md` |
-| Server/Client Component 경계 변경      | `client/node_modules/next/dist/docs/01-app/01-getting-started/05-server-and-client-components.md`                                                                       |
-| 데이터 패칭, 로딩, 스트리밍 변경       | `client/node_modules/next/dist/docs/01-app/01-getting-started/06-fetching-data.md`, `client/node_modules/next/dist/docs/01-app/01-getting-started/08-caching.md`               |
-| 환경변수 추가                          | `client/node_modules/next/dist/docs/01-app/02-guides/environment-variables.md`                                                                                          |
-| 이미지 처리                            | `client/node_modules/next/dist/docs/01-app/01-getting-started/12-images.md`                                                                                             |
-| Next 설정 변경                         | `client/node_modules/next/dist/docs/01-app/03-api-reference/05-config/01-next-config-js/index.md`                                                                       |
-
-## Project Information
-
-| title                | path                                                       |
-| -------------------- | ---------------------------------------------------------- |
-| 핵심 기능            | `.agents/docs/client/key-features.md`                             |
-| 주요 사용 흐름       | `.agents/docs/client/key-usage-flow.md`                           |
-| MVP 범위             | `.agents/docs/client/mvp-scope.md`                                |
-| API 연동 방향        | `.agents/docs/client/api-integration.md`                          |
-| 지역별 콘텐츠 방향   | `.agents/docs/client/content-direction-by-region.md`              |
-| 예외 처리 흐름       | `.agents/docs/client/error-handling-flow.md`                      |
-| 정보 보안 보완 방안  | `.agents/docs/client/measures-to-enhance-information-security.md` |
-
-## Convention
-
-| title          | path                               |
-| -------------- | ---------------------------------- |
-| 코드 규칙      | `.agents/rules/client/code-convention.md` |
-| 파일 구조 규칙 | `.agents/rules/client/file-structure.md`  |
-| 테스트 규칙    | `.agents/rules/client/test-convention.md` |
-| Biome 설정     | `biome.json`                       |
-
-## Quick Start
-
-```bash
-bun install
-bun run dev
-bun run lint
-bun run build
-```
-
-## Project Structure
-
-```text
-src/
-├── app/          # 라우트 (contents, explore, itinerary, share/[id] 등)
-├── components/
-├── hooks/
-├── lib/
-├── services/
-├── stores/
-├── test/
-└── types/
-```
-
-기능이 늘어날 때는 `.agents/rules/client/file-structure.md`의 권장 구조를 기준으로 확장한다.
-
-- `src/app`은 라우팅과 route-level UI를 중심으로 둔다.
-- 여러 라우트에서 공유하는 UI는 `src/components`에 둔다.
-- 서버 API 호출, fetch wrapper, 타입 변환은 `src/services`에 둔다.
-- 도메인 타입은 `src/types`에 둔다.
-- 클라이언트 훅은 `src/hooks`에 둔다.
-- 라우트 내부 전용 컴포넌트는 해당 라우트의 `_components` 폴더에 둔다.
-- 공통 유틸과 오류 정규화는 `src/lib`에 둔다.
-- 특정 도메인이 충분히 커지기 전까지는 `src/features`를 먼저 만들지 않는다.
-- `/contents`는 조건(지역 · 날짜 · 기간)을 받아 바구니와 함께 보여주는 콘텐츠 목록, `/explore`는 조건 없이 둘러보는 목록이다. 둘 다 정식 라우트이며, `/contents`는 헤더의 바구니 링크처럼 조건 없이 들어와도 전체 지역 · 오늘 기준 기본 조건으로 렌더한다.
-
-## Next.js 16 Gotchas
-
-- `page.tsx`, `layout.tsx`는 기본적으로 Server Component다. 이벤트 핸들러, `useState`, `useEffect`, `window`, `localStorage`가 필요할 때만 파일 최상단에 `"use client"`를 둔다.
-- `"use client"` 파일이 import하는 모든 모듈은 클라이언트 번들 후보가 된다. 큰 화면 전체보다 작은 상호작용 컴포넌트에만 붙인다.
-- Dynamic route의 `params`, `searchParams`는 Promise 타입으로 다룬다. 필요하면 `PageProps<'/route'>`와 `LayoutProps<'/route'>` 전역 helper를 사용한다.
-- 비밀 값은 Server Component, Route Handler, 서버 전용 모듈에서만 사용한다. 브라우저에 공개해도 되는 값만 `NEXT_PUBLIC_` 접두사를 붙인다.
-- `fetch`는 기본적으로 캐시되지 않는다. 캐시가 필요한 요청은 Next.js 16 문서의 `use cache`, revalidation, streaming 규칙을 확인한 뒤 적용한다.
-- `next-env.d.ts`, `.next/`, `bun.lock`은 도구가 관리한다. 의도 없이 직접 편집하지 않는다.
-
-## AI Constraints
-
-아래 행동은 하지 않는다. 사용자가 명시적으로 요청하면 위험을 경고하고 확인을 받은 뒤에만 진행한다.
-
-### 보안·산출물
-
-- 서버 전용 secret을 `NEXT_PUBLIC_` 환경변수로 노출
-- `node_modules`, `.next`, 빌드 산출물 직접 편집
-
-### 설정·구조 변경
-
-- 공개 API 응답 구조 변경
-- 인증/토큰 저장 방식 변경
-- 라우트 구조 대규모 이동
-- 패키지 매니저 변경
-- Next.js 설정, React Compiler, TypeScript strict 설정 변경
