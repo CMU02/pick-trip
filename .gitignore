@@ -4,3 +4,6 @@
 
 # graphify 산출물
 graphify-out/
+
+# 의존성 (Bun workspaces)
+node_modules/

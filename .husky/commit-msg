@@ -1,4 +1,4 @@
-# 커밋 메시지 형식 검증 (git-convention.md 기준)
+# 커밋 메시지 형식 검증 (.claude/skills/git-convention/SKILL.md 기준)
 # 형식: <타입>(<범위, 선택>): <제목>
 
 commit_msg_file="$1"

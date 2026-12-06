@@ -4,6 +4,4 @@
 # 그 결과 저장소의 모든 파일이 포맷 위반으로 잡히고 pre-commit 훅이 커밋을 막는다.
 * text=auto eol=lf
 
-# husky 훅은 sh로 실행되므로 항상 LF를 유지해야 한다 (CRLF면 Windows에서 실행 실패)
-.husky/** text eol=lf
 *.sh text eol=lf

@@ -2,6 +2,12 @@
   "name": "pick-trip-client",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": "26.x"
+  },
+  "volta": {
+    "extends": "../package.json"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -10,8 +16,7 @@
     "format": "biome format --write",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage",
-    "prepare": "husky"
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "@hugeicons/core-free-icons": "^4.2.0",
@@ -37,13 +42,12 @@
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.1",
-    "@types/node": "^25",
+    "@types/node": "^26",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6.0.2",
     "@vitest/coverage-v8": "^4.1.8",
     "babel-plugin-react-compiler": "1.0.0",
-    "husky": "^9.1.7",
     "jsdom": "^29.1.1",
     "playwright": "^1.63.0",
     "tailwindcss": "^4",

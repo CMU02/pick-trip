@@ -1,0 +1,21 @@
+# push할 커밋에서 바뀐 스택만 테스트한다 (실패 시 push 차단).
+zero=0000000000000000000000000000000000000000
+changed=""
+while read -r _lref lsha _rref rsha; do
+  [ "$lsha" = "$zero" ] && continue # 브랜치 삭제
+  if [ "$rsha" = "$zero" ]; then
+    # 새 브랜치: main에서 갈라진 뒤의 변경. 비교할 수 없으면 모두 테스트한다.
+    files=$(git diff --name-only "origin/main...$lsha" 2>/dev/null) || files="app/ client/"
+  else
+    files=$(git diff --name-only "$rsha" "$lsha" 2>/dev/null) || files="app/ client/"
+  fi
+  changed="$changed
+$files"
+done
+
+if printf '%s\n' "$changed" | grep -q '^app/'; then
+  (cd app && bun run test:run)
+fi
+if printf '%s\n' "$changed" | grep -q '^client/'; then
+  (cd client && bun run test)
+fi

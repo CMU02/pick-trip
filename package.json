@@ -1,0 +1,20 @@
+{
+  "name": "pick-trip",
+  "private": true,
+  "packageManager": "bun@1.4.3",
+  "engines": {
+    "node": "26.x"
+  },
+  "volta": {
+    "node": "26.14.0"
+  },
+  "workspaces": ["app", "client"],
+  "scripts": {
+    "prepare": "husky",
+    "app": "bun run --filter pick-trip-app",
+    "client": "bun run --filter pick-trip-client"
+  },
+  "devDependencies": {
+    "husky": "^9.1.7"
+  }
+}

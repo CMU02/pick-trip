@@ -2,45 +2,16 @@
 # 문서: https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference
 version: 2
 updates:
-  # app/ — npm 생태계 (Bun lockfile 지원)
-  - package-ecosystem: "npm"
-    directory: "/app"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-      time: "09:00"
-      timezone: "Asia/Seoul"
-    open-pull-requests-limit: 5
-    # 한국어 git convention(chore) 적용
-    commit-message:
-      prefix: "chore"
-      include: "scope"
-    labels:
-      - "dependencies"
-    # minor/patch 업데이트를 묶어 PR 노이즈 감소
-    groups:
-      minor-and-patch:
-        update-types:
-          - "minor"
-          - "patch"
-    # Expo / React Native는 호환성이 민감하므로 major 업데이트는 자동 PR 제외
-    ignore:
-      - dependency-name: "expo"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "react-native"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "react"
-        update-types: ["version-update:semver-major"]
-
-  # client/ — Bun 패키지 의존성 (bun.lock 기준)
+  # app/, client/ — 루트 Bun workspaces (루트 bun.lock 하나)
   - package-ecosystem: bun
-    directory: /client
+    directory: /
     schedule:
       interval: weekly
       day: monday
       time: "09:00"
       timezone: Asia/Seoul
     open-pull-requests-limit: 5
+    # 한국어 git convention(chore) 적용
     commit-message:
       prefix: chore
       include: scope
@@ -52,3 +23,12 @@ updates:
         update-types:
           - minor
           - patch
+    # Expo / React Native는 호환성이 민감하므로 major 업데이트는 자동 PR 제외
+    # (react는 app이 19.1.0, client가 19.2.x로 서로 달라 함께 막는다)
+    ignore:
+      - dependency-name: "expo"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-native"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react"
+        update-types: ["version-update:semver-major"]

@@ -1,0 +1,13 @@
+# 스테이징된 파일이 있는 스택만 Biome으로 검사한다. 훅은 저장소 루트에서 실행된다.
+staged=$(git diff --cached --name-only)
+
+# app: 자동 수정 후 다시 스테이징
+if printf '%s\n' "$staged" | grep -q '^app/'; then
+  (cd app && bunx biome check --write --staged --no-errors-on-unmatched --files-ignore-unknown=true)
+  git update-index --again
+fi
+
+# client: 자동 수정 없이 차단만
+if printf '%s\n' "$staged" | grep -q '^client/'; then
+  (cd client && bunx biome check --staged --no-errors-on-unmatched)
+fi
