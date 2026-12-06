@@ -75,3 +75,7 @@ describe("POST /api/directions", () => {
     });
   });
 });
+
+it("ci-ok 실패 시험", () => {
+  expect(1).toBe(2);
+});
