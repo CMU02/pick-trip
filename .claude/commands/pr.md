@@ -4,7 +4,7 @@
 
 1. 현재 브랜치명을 확인한다.
    - `git rev-parse --abbrev-ref HEAD`
-   - 브랜치는 `<type>/<issue_number>` 형식이므로, 브랜치명 끝의 숫자를 연관 이슈 번호로 사용한다.
+   - 브랜치는 `<type>/<issue_number>` 형식이므로, `/` 뒤의 숫자를 연관 이슈 번호로 사용한다. worktree 브랜치(`<type>/<issue_number>-work`)라면 `-work`를 뗀 작업 브랜치에서 PR을 만든다.
 2. 현재 브랜치명과 main 브랜치 간의 커밋 목록을 확인한다.
    - `git log main...HEAD --oneline`
 3. 변경된 파일 목록을 확인한다.
