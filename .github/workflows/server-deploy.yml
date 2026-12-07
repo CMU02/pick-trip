@@ -9,6 +9,8 @@ on:
       - ".github/scripts/deploy-remote.sh"
       # 문서만 바뀐 push로 컨테이너를 교체하지 않는다. 뒤에 둔 ! 패턴이 앞의 포함을 덮는다.
       - "!**/*.md"
+      # 배포 역할 템플릿은 이미지에 들어가지 않고 CloudFormation으로 따로 적용한다.
+      - "!server/infra/**"
   workflow_dispatch:
 
 # 배포가 겹치면 컨테이너 교체 중 충돌하므로 직렬화한다.
