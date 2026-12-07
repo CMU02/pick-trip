@@ -10,8 +10,10 @@ Description: GitHub Actions OIDC role for deploying pick-trip-server to EC2 via 
 Parameters:
   GitHubRepository:
     Type: String
-    Default: CMU02/pick-trip
-    Description: owner/repo allowed to assume the role
+    # GitHub puts immutable ids in this repo's OIDC sub claim: owner@<owner id>/repo@<repo id>.
+    # The plain owner/repo form does not match, and the deploy fails with AssumeRoleWithWebIdentity denied.
+    Default: CMU02@119796515/pick-trip@1485444772
+    Description: owner@id/repo@id as it appears in the token's sub claim
   GitHubBranch:
     Type: String
     Default: main
