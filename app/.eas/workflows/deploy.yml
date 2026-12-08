@@ -3,6 +3,13 @@ name: Deploy
 on:
   push:
     branches: ['main']
+    # 경로는 저장소 루트 기준이다. app과 공유 의존성(루트 package.json·bun.lock·bunfig.toml)이 바뀔 때만 OTA를 낸다.
+    paths:
+      - 'app/**'
+      - 'package.json'
+      - 'bun.lock'
+      - 'bunfig.toml'
+      - '!**/*.md'
 
 jobs:
   check:
