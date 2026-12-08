@@ -12,7 +12,7 @@ Bun 1.4.4·1.4.5는 캐시가 빈 환경(EAS, Vercel)에서 isolated 설치를 �
 | --- | --- |
 | 로컬 | 루트 `package.json`의 `volta.node`(스택은 `volta.extends`로 따른다), `packageManager` |
 | Vercel (client) | `client/package.json`의 `engines.node`(프로젝트 설정보다 우선), `client/vercel.json`의 `installCommand` |
-| EAS (app) | `app/eas.json`의 `build.base`(`node`, `bun`) |
+| EAS (app) | 빌드: `app/eas.json`의 `build.base`(`node`, `bun`). 워크플로: `app/.eas/workflows/*.yml`의 `defaults.tools`(`build.base`는 워크플로 작업에 적용되지 않는다) |
 | GitHub Actions CI | 따로 고칠 것 없음. `.github/workflows/ci.yml`이 루트 `package.json`의 `packageManager`와 `volta.node`를 읽는다 |
 
 ## Workspaces 구조

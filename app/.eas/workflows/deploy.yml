@@ -1,5 +1,11 @@
 name: Deploy
 
+# eas.json의 build.base 버전 고정은 빌드에만 적용된다. 워크플로 작업은 여기서 따로 고정한다.
+defaults:
+  tools:
+    node: 26.14.0
+    bun: 1.4.3
+
 on:
   push:
     branches: ['main']
