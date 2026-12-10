@@ -40,7 +40,10 @@ public record TourApiFestivalResponse(Response response) implements TourApiRespo
             String mapy,
             String firstimage,
             String eventstartdate,
-            String eventenddate
+            String eventenddate,
+            // 신분류체계 코드. 응답에 없으면 null(검수 규칙은 타입 기준으로 대체된다)
+            String lclsSystm1,
+            String lclsSystm2
     ) {}
 
     /** 응답이 비어 있어도 안전하게 빈 목록을 반환한다. */

@@ -118,7 +118,7 @@ public class FestivalCollectService {
         }
         detail.updateEventPeriod(item.eventstartdate(), item.eventenddate());
 
-        contentTraitService.applyTraits(content, null, null);
+        contentTraitService.applyTraits(content, item.lclsSystm1(), item.lclsSystm2());
         travelContentRepository.save(content);
         return true;
     }

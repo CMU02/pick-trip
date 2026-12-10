@@ -2,7 +2,7 @@ package travel_agency.pick_trip.domain.content.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -65,7 +65,7 @@ class FestivalCollectServiceTest {
     private TourApiFestivalResponse.Item festivalItem(String contentId) {
         return new TourApiFestivalResponse.Item(
                 contentId, "15", "하동 화개장터 벚꽃축제", "경남 하동군", "화개면", "055-000-1111",
-                "127.7", "35.1", "festival.jpg", "20260705", "20260707");
+                "127.7", "35.1", "festival.jpg", "20260705", "20260707", "EV", "EV01");
     }
 
     private FeignException feignError() {
@@ -187,7 +187,7 @@ class FestivalCollectServiceTest {
 
         festivalCollectService.collectFestivals(REGION, EVENT_FROM);
 
-        verify(contentTraitService, times(1)).applyTraits(any(), isNull(), isNull());
+        verify(contentTraitService, times(1)).applyTraits(any(), eq("EV"), eq("EV01"));
     }
 
     @Test
