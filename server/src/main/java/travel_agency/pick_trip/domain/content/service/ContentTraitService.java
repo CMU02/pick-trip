@@ -1,9 +1,14 @@
 package travel_agency.pick_trip.domain.content.service;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.EnumSet;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import travel_agency.pick_trip.domain.content.entity.ContentDetail;
 import travel_agency.pick_trip.domain.content.entity.FamilyTag;
 import travel_agency.pick_trip.domain.content.entity.TravelContent;
@@ -47,5 +52,25 @@ public class ContentTraitService {
             verifiedAt = detail.getDataVerifiedAt() != null ? detail.getDataVerifiedAt() : LocalDateTime.now();
         }
         detail.updateTraits(walking, indoor, tags, verifiedAt);
+    }
+
+    /** 추천용: ID들의 검수 값을 한 번에 조회한다. DB에 없는 ID는 키가 없고, 모르는 태그 문자열은 버린다. */
+    @Transactional(readOnly = true)
+    public Map<String, ContentTraits> findTraits(Collection<String> contentIds) {
+        return contentDetailRepository.findAllById(contentIds).stream()
+                .collect(Collectors.toMap(ContentDetail::getSourceContentId, d -> new ContentTraits(
+                        d.getWalkingLevel(), d.getIndoorOutdoor(), toKnownTags(d.getFamilyTags()))));
+    }
+
+    private static Set<FamilyTag> toKnownTags(Set<String> names) {
+        Set<FamilyTag> tags = EnumSet.noneOf(FamilyTag.class);
+        for (String name : names) {
+            try {
+                tags.add(FamilyTag.valueOf(name));
+            } catch (IllegalArgumentException ignored) {
+                // 알 수 없는 태그는 버린다
+            }
+        }
+        return tags;
     }
 }
