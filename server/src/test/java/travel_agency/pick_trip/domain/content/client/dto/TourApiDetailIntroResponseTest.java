@@ -10,49 +10,49 @@ import travel_agency.pick_trip.domain.content.client.dto.TourApiDetailIntroRespo
  * {@code /detailIntro2} 는 콘텐츠 타입마다 운영시간·휴무일·주차 필드명이 다르다.
  * 관광지(12) 외 타입의 값이 버려지지 않는지, 이름만 비슷한 필드를 잘못 집지 않는지 검증한다.
  *
- * <p>필드가 22개라 위치 인자를 테스트마다 나열하면 실수가 흩어진다.
+ * <p>필드가 24개라 위치 인자를 테스트마다 나열하면 실수가 흩어진다.
  * 타입별 팩터리로 한 곳에 가둔다.
  */
 class TourApiDetailIntroResponseTest {
 
     private static Item tourism(String useTime, String restDate, String parking) {
         return new Item("1", "12", useTime, restDate, parking,
-                null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null,
                 null, null, null, null, null, null, null,
                 null, null, null);
     }
 
-    private static Item culture(String useTime, String restDate, String parking) {
+    private static Item culture(String useTime, String restDate, String parking, String babyCarriage) {
         return new Item("1", "14", null, null, null,
-                useTime, restDate, parking, null, null, null, null,
+                useTime, restDate, parking, babyCarriage, null, null, null, null, null,
                 null, null, null, null, null, null, null,
                 null, null, null);
     }
 
     private static Item festival(String playTime) {
         return new Item("1", "15", null, null, null,
-                null, null, null, playTime, null, null, null,
+                null, null, null, null, playTime, null, null, null, null,
                 null, null, null, null, null, null, null,
                 null, null, null);
     }
 
-    private static Item leports(String useTime, String restDate, String parking) {
+    private static Item leports(String useTime, String restDate, String parking, String babyCarriage) {
         return new Item("1", "28", null, null, null,
-                null, null, null, null, useTime, restDate, parking,
+                null, null, null, null, null, useTime, restDate, parking, babyCarriage,
                 null, null, null, null, null, null, null,
                 null, null, null);
     }
 
     private static Item shopping(String openTime, String restDate, String parking, String babyCarriage) {
         return new Item("1", "38", null, null, null,
-                null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null,
                 openTime, restDate, parking, babyCarriage, null, null, null,
                 null, null, null);
     }
 
     private static Item food(String openTime, String restDate, String parking) {
         return new Item("1", "39", null, null, null,
-                null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null,
                 null, null, null, null, openTime, restDate, parking,
                 null, null, null);
     }
@@ -73,7 +73,7 @@ class TourApiDetailIntroResponseTest {
     @DisplayName("문화시설(14)은 usetimeculture·restdateculture·parkingculture 를 읽는다.")
     void resolveCultureFields() {
         // given
-        Item item = culture("화요일~일요일 10:00~18:00", "매주 월요일", "가능");
+        Item item = culture("화요일~일요일 10:00~18:00", "매주 월요일", "가능", null);
 
         // when & then
         assertThat(item.resolvedUseTime()).isEqualTo("화요일~일요일 10:00~18:00");
@@ -110,12 +110,32 @@ class TourApiDetailIntroResponseTest {
     @DisplayName("레포츠(28)는 usetimeleports·restdateleports·parkingleports 를 읽는다.")
     void resolveLeportsFields() {
         // given
-        Item item = leports("09:00~17:00", "연중 무휴", "가능");
+        Item item = leports("09:00~17:00", "연중 무휴", "가능", null);
 
         // when & then
         assertThat(item.resolvedUseTime()).isEqualTo("09:00~17:00");
         assertThat(item.resolvedRestDate()).isEqualTo("연중 무휴");
         assertThat(item.resolvedParking()).isEqualTo("가능");
+    }
+
+    @Test
+    @DisplayName("문화시설(14)은 chkbabycarriageculture 를 유모차 대여 여부로 읽는다.")
+    void resolvedBabyCarriageReadsCultureField() {
+        // given
+        Item item = culture("10:00~18:00", "매주 월요일", "가능", "있음");
+
+        // when & then
+        assertThat(item.resolvedBabyCarriage()).isEqualTo("있음");
+    }
+
+    @Test
+    @DisplayName("레포츠(28)는 chkbabycarriageleports 를 유모차 대여 여부로 읽는다.")
+    void resolvedBabyCarriageReadsLeportsField() {
+        // given
+        Item item = leports("09:00~17:00", "연중 무휴", "가능", "불가");
+
+        // when & then
+        assertThat(item.resolvedBabyCarriage()).isEqualTo("불가");
     }
 
     @Test
@@ -133,7 +153,7 @@ class TourApiDetailIntroResponseTest {
     void ignoreParkingFeeFields() {
         // given: TourAPI 는 parkingfee/parkingfeeleports 에 "무료" 같은 요금을 넣는다.
         // record 에 그 필드가 없으므로 역직렬화돼도 무시된다(@JsonIgnoreProperties).
-        Item onlyFeePresent = culture("10:00~18:00", "매주 월요일", null);
+        Item onlyFeePresent = culture("10:00~18:00", "매주 월요일", null, null);
 
         // when & then
         assertThat(onlyFeePresent.resolvedParking()).isNull();
@@ -157,7 +177,7 @@ class TourApiDetailIntroResponseTest {
     void treatBlankAsMissing() {
         // given
         Item item = new Item("1", "39", "  ", "", "   ",
-                null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null,
                 null, null, null, null, "11:30~18:00", "매주 월요일", "가능",
                 null, null, null);
 

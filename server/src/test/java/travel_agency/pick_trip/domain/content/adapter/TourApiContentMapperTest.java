@@ -131,9 +131,9 @@ class TourApiContentMapperTest {
                                             new TourApiDetailIntroResponse.Item(
                                                     "2741429", "12",
                                                     "03:00~18:00", "연중무휴", "가능",
-                                                    null, null, null,
+                                                    null, null, null, null,
                                                     null,
-                                                    null, null, null,
+                                                    null, null, null, null,
                                                     null, null, null, null,
                                                     null, null, null,
                                                     "성인 3,000원",
