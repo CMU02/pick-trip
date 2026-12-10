@@ -54,10 +54,18 @@ public class ContentTraitService {
         detail.updateTraits(walking, indoor, tags, verifiedAt);
     }
 
-    /** 추천용: ID들의 검수 값을 한 번에 조회한다. DB에 없는 ID는 키가 없고, 모르는 태그 문자열은 버린다. */
+    /**
+     * 추천용: ID들의 검수 값을 한 번에 조회한다. DB에 없는 ID와 검수 값이 한 번도 적용되지 않은 상세
+     * ({@code walkingLevel}·{@code indoorOutdoor}가 모두 null)는 키가 없어 호출자가 1차 규칙으로 대체한다.
+     * 모르는 태그 문자열은 버린다. null·빈 입력은 조회 없이 빈 맵을 돌려준다.
+     */
     @Transactional(readOnly = true)
     public Map<String, ContentTraits> findTraits(Collection<String> contentIds) {
+        if (contentIds == null || contentIds.isEmpty()) {
+            return Map.of();
+        }
         return contentDetailRepository.findAllById(contentIds).stream()
+                .filter(d -> d.getWalkingLevel() != null || d.getIndoorOutdoor() != null)
                 .collect(Collectors.toMap(ContentDetail::getSourceContentId, d -> new ContentTraits(
                         d.getWalkingLevel(), d.getIndoorOutdoor(), toKnownTags(d.getFamilyTags()))));
     }

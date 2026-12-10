@@ -127,4 +127,31 @@ class ContentTraitServiceTest {
         // then
         assertThat(content.getDetail().getDataVerifiedAt()).isNull();
     }
+
+    @Test
+    @DisplayName("빈 입력은 저장소를 조회하지 않고 빈 맵을 반환한다.")
+    void findTraitsSkipsRepositoryForEmptyInput() {
+        // given
+        ContentDetailRepository repository = Mockito.mock(ContentDetailRepository.class);
+        ContentTraitService service = new ContentTraitService(
+                ContentTraitOverrides.fromLines(List.of(HEADER)), repository);
+
+        // when & then
+        assertThat(service.findTraits(List.of())).isEmpty();
+        assertThat(service.findTraits(null)).isEmpty();
+        Mockito.verifyNoInteractions(repository);
+    }
+
+    @Test
+    @DisplayName("검수 값이 적용되지 않은 상세는 조회 결과에서 빠진다.")
+    void findTraitsOmitsDetailsWithoutTraits() {
+        // given
+        ContentDetailRepository repository = Mockito.mock(ContentDetailRepository.class);
+        Mockito.when(repository.findAllById(List.of("raw"))).thenReturn(List.of(ContentDetail.builder().build()));
+        ContentTraitService service = new ContentTraitService(
+                ContentTraitOverrides.fromLines(List.of(HEADER)), repository);
+
+        // when & then
+        assertThat(service.findTraits(List.of("raw"))).isEmpty();
+    }
 }

@@ -83,6 +83,38 @@ class ContentTraitServiceFindTest {
         assertThat(service.findTraits(Set.of())).isEmpty();
     }
 
+    @Test
+    @DisplayName("검수 값이 한 번도 적용되지 않은 상세는 결과에서 빠진다")
+    void omitsDetailsWithoutTraits() {
+        // given
+        persist("a", true);
+        TravelContent untouched = TravelContent.builder()
+                .sourceContentId("raw")
+                .contentTypeId("12")
+                .title("미적용 장소")
+                .region(Region.HADONG)
+                .category(ContentCategory.CULTURE)
+                .dataStatus(DataStatus.ACTIVE)
+                .build();
+        untouched.assignDetail(ContentDetail.builder().build());
+        entityManager.persist(untouched);
+        entityManager.flush();
+        entityManager.clear();
+
+        // when
+        Map<String, ContentTraits> result = service.findTraits(List.of("a", "raw"));
+
+        // then
+        assertThat(result).containsOnlyKeys("a");
+    }
+
+    @Test
+    @DisplayName("null 입력은 빈 맵을 반환한다")
+    void nullInputReturnsEmptyMap() {
+        // when & then
+        assertThat(service.findTraits(null)).isEmpty();
+    }
+
     private void persist(String id, boolean withTags) {
         TravelContent content = TravelContent.builder()
                 .sourceContentId(id)
