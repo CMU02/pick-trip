@@ -2,6 +2,7 @@ package travel_agency.pick_trip.domain.content.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -22,6 +23,7 @@ import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 import travel_agency.pick_trip.domain.content.client.TourApiClient;
 import travel_agency.pick_trip.domain.content.client.dto.TourApiFestivalResponse;
+import travel_agency.pick_trip.domain.content.entity.ContentCategory;
 import travel_agency.pick_trip.domain.content.entity.TravelContent;
 import travel_agency.pick_trip.domain.content.repository.TravelContentRepository;
 import travel_agency.pick_trip.domain.region.Region;
@@ -33,6 +35,7 @@ class FestivalCollectServiceTest {
     @Mock private TourApiClient tourApiClient;
     @Mock private TravelContentRepository travelContentRepository;
     @Mock private TransactionTemplate transactionTemplate;
+    @Mock private ContentTraitService contentTraitService;
 
     private FestivalCollectService festivalCollectService;
 
@@ -43,7 +46,8 @@ class FestivalCollectServiceTest {
     @BeforeEach
     void setUp() {
         festivalCollectService = new FestivalCollectService(
-                tourApiClient, travelContentRepository, new ContentCollectMapper(), transactionTemplate);
+                tourApiClient, travelContentRepository, new ContentCollectMapper(), transactionTemplate,
+                contentTraitService);
         // execute 는 콜백(축제 upsert)을 즉시 실행하도록 스텁한다.
         lenient().when(transactionTemplate.execute(any())).thenAnswer(inv ->
                 inv.getArgument(0, TransactionCallback.class).doInTransaction(null));
@@ -116,5 +120,65 @@ class FestivalCollectServiceTest {
         return new TourApiFestivalResponse(new TourApiFestivalResponse.Response(
                 new TourApiFestivalResponse.Header("22", "LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR"),
                 new TourApiFestivalResponse.Body(new TourApiFestivalResponse.Items(List.of()), 0, 1, 0)));
+    }
+
+    private TourApiFestivalResponse pagedResponse(int totalCount, TourApiFestivalResponse.Item... items) {
+        return new TourApiFestivalResponse(new TourApiFestivalResponse.Response(
+                new TourApiFestivalResponse.Body(new TourApiFestivalResponse.Items(List.of(items)), 100, 1, totalCount)));
+    }
+
+    @Test
+    @DisplayName("새 축제의 카테고리는 FESTIVAL이다")
+    void newFestivalHasFestivalCategory() {
+        given(tourApiClient.searchFestival(EVENT_FROM, "48", "850", 1, 100))
+                .willReturn(festivalResponse(festivalItem()));
+        given(travelContentRepository.findById(FESTIVAL_ID)).willReturn(Optional.empty());
+
+        festivalCollectService.collectFestivals(REGION, EVENT_FROM);
+
+        ArgumentCaptor<TravelContent> captor = ArgumentCaptor.forClass(TravelContent.class);
+        verify(travelContentRepository).save(captor.capture());
+        assertThat(captor.getValue().getCategory()).isEqualTo(ContentCategory.FESTIVAL);
+    }
+
+    @Test
+    @DisplayName("카테고리가 null인 기존 축제는 FESTIVAL로 채운다")
+    void fillsCategoryOfExistingNullFestival() {
+        TravelContent existing = TravelContent.builder()
+                .sourceContentId(FESTIVAL_ID).contentTypeId("15").title("기존").region(Region.HADONG).build();
+        given(tourApiClient.searchFestival(EVENT_FROM, "48", "850", 1, 100))
+                .willReturn(festivalResponse(festivalItem()));
+        given(travelContentRepository.findById(FESTIVAL_ID)).willReturn(Optional.of(existing));
+
+        festivalCollectService.collectFestivals(REGION, EVENT_FROM);
+
+        assertThat(existing.getCategory()).isEqualTo(ContentCategory.FESTIVAL);
+    }
+
+    @Test
+    @DisplayName("저장 전에 검수 값을 적용한다")
+    void appliesTraitsToFestival() {
+        given(tourApiClient.searchFestival(EVENT_FROM, "48", "850", 1, 100))
+                .willReturn(festivalResponse(festivalItem()));
+        given(travelContentRepository.findById(FESTIVAL_ID)).willReturn(Optional.empty());
+
+        festivalCollectService.collectFestivals(REGION, EVENT_FROM);
+
+        verify(contentTraitService, times(1)).applyTraits(any(), isNull(), isNull());
+    }
+
+    @Test
+    @DisplayName("totalCount가 150이면 2페이지까지 읽는다")
+    void readsAllFestivalPages() {
+        given(tourApiClient.searchFestival(EVENT_FROM, "48", "850", 1, 100))
+                .willReturn(pagedResponse(150, festivalItem()));
+        given(tourApiClient.searchFestival(EVENT_FROM, "48", "850", 2, 100))
+                .willReturn(pagedResponse(150, festivalItem()));
+        given(travelContentRepository.findById(FESTIVAL_ID)).willReturn(Optional.empty());
+
+        int collected = festivalCollectService.collectFestivals(REGION, EVENT_FROM);
+
+        assertThat(collected).isEqualTo(2);
+        verify(tourApiClient, times(2)).searchFestival(any(), any(), any(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt());
     }
 }

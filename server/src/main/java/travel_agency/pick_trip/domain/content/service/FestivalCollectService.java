@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import travel_agency.pick_trip.domain.content.client.TourApiClient;
 import travel_agency.pick_trip.domain.content.client.dto.TourApiFestivalResponse;
+import travel_agency.pick_trip.domain.content.entity.ContentCategory;
 import travel_agency.pick_trip.domain.content.entity.ContentDetail;
 import travel_agency.pick_trip.domain.content.entity.DataStatus;
 import travel_agency.pick_trip.domain.content.entity.TravelContent;
@@ -30,44 +31,60 @@ public class FestivalCollectService {
 
     private static final String FESTIVAL_CONTENT_TYPE_ID = "15";
     private static final int PAGE_SIZE = 100;
+    private static final int MAX_PAGES = 20;
 
     private final TourApiClient tourApiClient;
     private final TravelContentRepository travelContentRepository;
     private final ContentCollectMapper mapper;
     private final TransactionTemplate transactionTemplate;
+    private final ContentTraitService contentTraitService;
 
     /**
      * 지역의 축제를 수집한다. {@code eventStartDate}(yyyyMMdd) 이후 진행 중·예정 축제가 대상.
      * 반환값은 적재 건수.
      */
     public int collectFestivals(Region region, String eventStartDate) {
-        TourApiFestivalResponse response;
-        try {
-            response = tourApiClient.searchFestival(
-                    eventStartDate, region.getLDongRegnCd(), region.getLDongSignguCd(), 1, PAGE_SIZE);
-        } catch (FeignException e) {
-            log.warn("[수집] 축제 조회 실패 region={} from={} - 건너뜀: {}", region, eventStartDate, e.getMessage());
-            return 0;
-        }
-        if (response != null && response.isError()) {
-            log.warn("[수집] 축제 TourAPI 오류 응답 region={} code={} msg={} - 건너뜀",
-                    region, response.resultCode(), response.resultMsg());
-            return 0;
-        }
-
-        List<TourApiFestivalResponse.Item> festivals = response.festivals();
-        Integer count = transactionTemplate.execute(status -> {
-            int c = 0;
-            for (TourApiFestivalResponse.Item item : festivals) {
-                if (upsertFestival(region, item)) {
-                    c++;
-                }
+        int total = 0;
+        for (int pageNo = 1; pageNo <= MAX_PAGES; pageNo++) {
+            TourApiFestivalResponse response;
+            try {
+                response = tourApiClient.searchFestival(
+                        eventStartDate, region.getLDongRegnCd(), region.getLDongSignguCd(), pageNo, PAGE_SIZE);
+            } catch (FeignException e) {
+                log.warn("[수집] 축제 조회 실패 region={} from={} page={} - 건너뜀: {}",
+                        region, eventStartDate, pageNo, e.getMessage());
+                break;
             }
-            return c;
-        });
-        int result = count != null ? count : 0;
-        log.info("[수집] {} 지역 축제 {}건 적재", region, result);
-        return result;
+            if (response == null) {
+                break;
+            }
+            if (response.isError()) {
+                log.warn("[수집] 축제 TourAPI 오류 응답 region={} page={} code={} msg={} - 건너뜀",
+                        region, pageNo, response.resultCode(), response.resultMsg());
+                break;
+            }
+
+            List<TourApiFestivalResponse.Item> festivals = response.festivals();
+            if (festivals.isEmpty()) {
+                break;
+            }
+            Integer count = transactionTemplate.execute(status -> {
+                int c = 0;
+                for (TourApiFestivalResponse.Item item : festivals) {
+                    if (upsertFestival(region, item)) {
+                        c++;
+                    }
+                }
+                return c;
+            });
+            total += count != null ? count : 0;
+            // 항목이 비어 있지 않으면 body 는 null 이 아니다.
+            if (pageNo * PAGE_SIZE >= response.response().body().totalCount()) {
+                break;
+            }
+        }
+        log.info("[수집] {} 지역 축제 {}건 적재", region, total);
+        return total;
     }
 
     private boolean upsertFestival(Region region, TourApiFestivalResponse.Item item) {
@@ -82,7 +99,7 @@ public class FestivalCollectService {
         content.updateSourceData(
                 FESTIVAL_CONTENT_TYPE_ID,
                 item.title(),
-                null,
+                ContentCategory.FESTIVAL,
                 null,
                 mapper.buildAddress(item.addr1(), item.addr2()),
                 mapper.parseLatitude(item.mapy()),
@@ -100,6 +117,7 @@ public class FestivalCollectService {
         }
         detail.updateEventPeriod(item.eventstartdate(), item.eventenddate());
 
+        contentTraitService.applyTraits(content, null, null);
         travelContentRepository.save(content);
         return true;
     }
