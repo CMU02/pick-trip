@@ -37,13 +37,13 @@ class TourApiContentMapperTest {
         @DisplayName("정상적인 TourAPI 목록 응답을 ContentListResponse로 변환한다")
         void validResponseMapsToContentListResponse() {
             // given
-            // TourApiListResponse.Item 필드 순서: contentid, contenttypeid, title, addr1, addr2, mapx, mapy, firstimage, firstimage2, lclsSystm1, lclsSystm2
+            // TourApiListResponse.Item 필드 순서: contentid, contenttypeid, title, addr1, addr2, mapx, mapy, firstimage, firstimage2, lclsSystm1, lclsSystm2, modifiedtime
             TourApiListResponse.Item item = new TourApiListResponse.Item(
                     "2741429", "12", "쌍계사",
                     "경상남도 하동군 화개면 쌍계사길 59", "",
                     "127.581783", "35.273185",
                     "https://example.com/img.jpg", "",
-                    "HS", "HS01"
+                    "HS", "HS01", "20261201000000"
             );
             TourApiListResponse raw = new TourApiListResponse(
                     new TourApiListResponse.Response(

@@ -2,6 +2,7 @@ package travel_agency.pick_trip.domain.content.service;
 
 import feign.FeignException;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -28,6 +29,10 @@ import travel_agency.pick_trip.domain.region.Region;
  *
  * <p>외부 상세 호출은 트랜잭션 밖에서 수행하고, 영속화(save)만 콘텐츠 1건 단위의 짧은 트랜잭션
  * ({@link TransactionTemplate})으로 감싼다. 외부 응답 대기 동안 DB 커넥션을 점유하지 않게 한다.
+ *
+ * <p>목록은 전체 페이지를 읽고, 목록의 {@code modifiedtime}이 저장값과 같으면 상세를 다시 받지 않는다.
+ * 상세 호출은 {@link DetailCallBudget}으로 실행당 상한을 둔다. 상세를 받지 못한 기존 콘텐츠에도
+ * 검수 값({@link ContentTraitService})은 매번 적용한다.
  */
 @Slf4j
 @Service
@@ -38,72 +43,112 @@ public class ContentCollectService {
     private static final List<String> MVP_CONTENT_TYPE_IDS =
             List.of("12", "14", "15", "25", "28", "38", "39");
     private static final int PAGE_SIZE = 100;
+    /** 타입별 목록 페이지 안전 상한(페이지 계산 오류로 무한 호출되지 않게). */
+    private static final int MAX_PAGES = 20;
+    /** 콘텐츠 1건의 상세 호출 수: common·intro·image */
+    private static final int DETAIL_CALLS_PER_CONTENT = 3;
 
     private final TourApiClient tourApiClient;
     private final TravelContentRepository travelContentRepository;
     private final ContentCollectMapper mapper;
     private final TransactionTemplate transactionTemplate;
+    private final ContentTraitService contentTraitService;
 
-    /** 지역의 MVP 콘텐츠 타입을 모두 수집한다. 반환값은 성공 적재 건수. */
-    public int collectRegion(Region region) {
+    /**
+     * 지역의 MVP 콘텐츠 타입을 모두 수집한다. 상세 호출은 {@code budget} 안에서만 한다.
+     * 반환값은 상세를 받아 저장한 건수.
+     */
+    public int collectRegion(Region region, DetailCallBudget budget) {
         int collected = 0;
         for (String contentTypeId : MVP_CONTENT_TYPE_IDS) {
-            collected += collectRegionByType(region, contentTypeId);
+            collected += collectRegionByType(region, contentTypeId, budget);
         }
-        log.info("[수집] {} 지역 콘텐츠 {}건 적재", region, collected);
+        log.info("[수집] {} 지역 콘텐츠 {}건 적재 (남은 상세 호출 {})", region, collected, budget.remaining());
         return collected;
     }
 
-    private int collectRegionByType(Region region, String contentTypeId) {
-        TourApiListResponse response;
-        try {
-            response = tourApiClient.getAreaBasedList(
-                    region.getLDongRegnCd(), region.getLDongSignguCd(), contentTypeId, 1, PAGE_SIZE);
-        } catch (FeignException e) {
-            log.warn("[수집] 목록 조회 실패 region={} type={} - 건너뜀: {}", region, contentTypeId, e.getMessage());
-            return 0;
-        }
-        if (response != null && response.isError()) {
-            log.warn("[수집] 목록 TourAPI 오류 응답 region={} type={} code={} msg={} - 건너뜀",
-                    region, contentTypeId, response.resultCode(), response.resultMsg());
-            return 0;
-        }
-
+    private int collectRegionByType(Region region, String contentTypeId, DetailCallBudget budget) {
         int count = 0;
-        for (TourApiListResponse.Item item : mapper.listItems(response)) {
-            if (upsertContent(region, item)) {
-                count++;
+        for (int pageNo = 1; pageNo <= MAX_PAGES; pageNo++) {
+            TourApiListResponse response;
+            try {
+                response = tourApiClient.getAreaBasedList(
+                        region.getLDongRegnCd(), region.getLDongSignguCd(), contentTypeId, pageNo, PAGE_SIZE);
+            } catch (FeignException e) {
+                log.warn("[수집] 목록 조회 실패 region={} type={} page={} - 건너뜀: {}",
+                        region, contentTypeId, pageNo, e.getMessage());
+                break;
+            }
+            if (response != null && response.isError()) {
+                log.warn("[수집] 목록 TourAPI 오류 응답 region={} type={} page={} code={} msg={} - 건너뜀",
+                        region, contentTypeId, pageNo, response.resultCode(), response.resultMsg());
+                break;
+            }
+
+            List<TourApiListResponse.Item> items = mapper.listItems(response);
+            if (items.isEmpty()) {
+                break;
+            }
+            for (TourApiListResponse.Item item : items) {
+                if (upsertContent(region, item, budget)) {
+                    count++;
+                }
+            }
+            // 항목이 비어 있지 않으면 body 는 null 이 아니다.
+            if (pageNo * PAGE_SIZE >= response.response().body().totalCount()) {
+                break;
             }
         }
         return count;
     }
 
-    private boolean upsertContent(Region region, TourApiListResponse.Item listItem) {
+    /** 반환값: 상세를 받아 저장했으면 true. */
+    private boolean upsertContent(Region region, TourApiListResponse.Item listItem, DetailCallBudget budget) {
         String contentId = listItem.contentid();
         if (contentId == null || contentId.isBlank()) {
             return false;
         }
-        try {
-            // 외부 상세 호출은 트랜잭션 밖에서 수행해 DB 커넥션을 점유하지 않는다.
-            TourApiDetailCommonResponse.Item common =
-                    mapper.firstCommon(tourApiClient.getDetailCommon(contentId));
-            String contentTypeId = resolveContentTypeId(common, listItem);
-            TourApiDetailIntroResponse.Item intro = null;
-            if (contentTypeId != null && !contentTypeId.isBlank()) {
-                intro = mapper.firstIntro(tourApiClient.getDetailIntro(contentId, contentTypeId));
-            }
-            List<ContentImage> images = mapper.toContentImages(tourApiClient.getDetailImage(contentId));
+        Optional<TravelContent> existing = travelContentRepository.findById(contentId);
+        boolean unchanged = existing.isPresent()
+                && listItem.modifiedtime() != null
+                && listItem.modifiedtime().equals(existing.get().getModifiedTime());
 
-            // 영속화만 짧은 트랜잭션으로 감싼다.
-            TourApiDetailCommonResponse.Item commonRef = common;
-            TourApiDetailIntroResponse.Item introRef = intro;
-            transactionTemplate.executeWithoutResult(status ->
-                    persistContent(region, listItem, commonRef, introRef, images));
-            return true;
-        } catch (FeignException e) {
-            log.warn("[수집] 콘텐츠 {} 상세 보강 실패 - 건너뜀: {}", contentId, e.getMessage());
-            return false;
+        if (!unchanged && budget.tryConsume(DETAIL_CALLS_PER_CONTENT)) {
+            try {
+                // 외부 상세 호출은 트랜잭션 밖에서 수행해 DB 커넥션을 점유하지 않는다.
+                TourApiDetailCommonResponse.Item common =
+                        mapper.firstCommon(tourApiClient.getDetailCommon(contentId));
+                String contentTypeId = resolveContentTypeId(common, listItem);
+                TourApiDetailIntroResponse.Item intro = null;
+                if (contentTypeId != null && !contentTypeId.isBlank()) {
+                    intro = mapper.firstIntro(tourApiClient.getDetailIntro(contentId, contentTypeId));
+                }
+                List<ContentImage> images = mapper.toContentImages(tourApiClient.getDetailImage(contentId));
+
+                // 공통 정보 없이 신규 행을 만들면 제목·좌표만 있는 반쪽 행이 된다.
+                if (common == null && existing.isEmpty()) {
+                    log.warn("[수집] 콘텐츠 {} 공통 정보 없음 - 신규 저장 건너뜀", contentId);
+                    return false;
+                }
+                // 영속화만 짧은 트랜잭션으로 감싼다.
+                TourApiDetailIntroResponse.Item introRef = intro;
+                transactionTemplate.executeWithoutResult(status ->
+                        persistContent(region, listItem, common, introRef, images));
+                return true;
+            } catch (FeignException e) {
+                log.warn("[수집] 콘텐츠 {} 상세 보강 실패 - 건너뜀: {}", contentId, e.getMessage());
+            }
         }
+
+        // 상세를 받지 못한 기존 콘텐츠(변경 없음·상한 소진·실패)에도 검수 값은 적용한다.
+        if (existing.isPresent()) {
+            transactionTemplate.executeWithoutResult(status ->
+                    travelContentRepository.findById(contentId).ifPresent(content -> {
+                        contentTraitService.applyTraits(content, listItem.lclsSystm1(), listItem.lclsSystm2());
+                        travelContentRepository.save(content);
+                    }));
+        }
+        return false;
     }
 
     /** 외부 호출로 모은 상세 데이터를 트랜잭션 안에서 엔티티에 반영하고 저장한다. */
@@ -125,7 +170,7 @@ public class ContentCollectService {
                     common.tel(),
                     common.homepage(),
                     common.firstimage(),
-                    null
+                    listItem.modifiedtime()
             );
         }
         if (intro != null) {
@@ -146,6 +191,7 @@ public class ContentCollectService {
         if (!images.isEmpty()) {
             content.replaceImages(images);
         }
+        contentTraitService.applyTraits(content, listItem.lclsSystm1(), listItem.lclsSystm2());
         travelContentRepository.save(content);
     }
 
