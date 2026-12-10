@@ -1,6 +1,7 @@
 package travel_agency.pick_trip.domain.content.service;
 
 import feign.FeignException;
+import feign.RetryableException;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -32,7 +33,8 @@ import travel_agency.pick_trip.domain.region.Region;
  * ({@link TransactionTemplate})으로 감싼다. 외부 응답 대기 동안 DB 커넥션을 점유하지 않게 한다.
  *
  * <p>목록은 전체 페이지를 읽고, 목록의 {@code modifiedtime}이 저장값과 같으면 상세를 다시 받지 않는다.
- * 상세 호출은 {@link DetailCallBudget}으로 실행당 상한을 둔다. 상세를 받지 못한 기존 콘텐츠에도
+ * 상세 호출은 {@link DetailCallBudget}으로 실행당 상한을 두고, 재시도 대상 실패({@link RetryableException})가
+ * 나면 그 실행의 남은 상세 호출을 멈춘다. 상세를 받지 못한 기존 콘텐츠에도
  * 검수 값({@link ContentTraitService})은 매번 적용한다.
  */
 @Slf4j
@@ -136,6 +138,11 @@ public class ContentCollectService {
                 transactionTemplate.executeWithoutResult(status ->
                         persistContent(region, listItem, common, introRef, images));
                 return true;
+            } catch (RetryableException e) {
+                // 재시도로 논리 호출 1회가 HTTP 요청 여러 번이 될 수 있어, 상한을 지키려 남은 상세 호출을 멈춘다.
+                budget.exhaust();
+                log.warn("[수집] 콘텐츠 {} 상세 호출 재시도 실패 - 이번 실행의 남은 상세 호출 중단: {}",
+                        contentId, e.getMessage());
             } catch (FeignException e) {
                 log.warn("[수집] 콘텐츠 {} 상세 보강 실패 - 건너뜀: {}", contentId, e.getMessage());
             } catch (RuntimeException e) {

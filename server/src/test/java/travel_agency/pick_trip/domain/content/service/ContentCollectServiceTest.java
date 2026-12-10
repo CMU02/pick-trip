@@ -11,7 +11,11 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import feign.FeignException;
+import feign.Request;
+import feign.RetryableException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
@@ -441,6 +445,32 @@ class ContentCollectServiceTest {
         assertThat(collected).isEqualTo(1);
         verify(tourApiClient).getDetailCommon("2");
         verify(travelContentRepository, times(2)).save(any());
+    }
+
+    @Test
+    @DisplayName("재시도 대상 실패가 나면 이번 실행의 남은 상세 호출을 멈춘다")
+    void stopsAllDetailCallsAfterRetryableFailure() {
+        // given
+        given(tourApiClient.getAreaBasedList("48", "850", "12", 1, 100))
+                .willReturn(listResponse(
+                        listItem("1", LIST_MODIFIED_TIME),
+                        listItem("2", LIST_MODIFIED_TIME)));
+        given(tourApiClient.getDetailCommon("1")).willThrow(retryableError());
+        DetailCallBudget budget = new DetailCallBudget(10_000);
+
+        // when
+        int collected = contentCollectService.collectRegion(REGION, budget);
+
+        // then
+        assertThat(collected).isZero();
+        assertThat(budget.remaining()).isZero();
+        verify(tourApiClient, never()).getDetailCommon("2");
+    }
+
+    private RetryableException retryableError() {
+        Request request = Request.create(Request.HttpMethod.GET, "/detailCommon2", Map.of(), null,
+                StandardCharsets.UTF_8, null);
+        return new RetryableException(503, "tour-api 503", Request.HttpMethod.GET, (Long) null, request);
     }
 
     private TourApiListResponse errorListResponse() {

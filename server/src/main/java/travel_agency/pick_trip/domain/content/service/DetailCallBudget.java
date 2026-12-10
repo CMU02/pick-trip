@@ -18,6 +18,11 @@ public final class DetailCallBudget {
         return true;
     }
 
+    /** 남은 호출을 모두 소진해 이번 실행의 상세 호출을 멈춘다. */
+    public void exhaust() {
+        remaining = 0;
+    }
+
     public int remaining() {
         return remaining;
     }
