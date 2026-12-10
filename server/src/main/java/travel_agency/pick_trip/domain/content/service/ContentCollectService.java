@@ -100,8 +100,13 @@ public class ContentCollectService {
                 }
             }
             // 항목이 비어 있지 않으면 body 는 null 이 아니다.
-            if (pageNo * PAGE_SIZE >= response.response().body().totalCount()) {
+            int totalCount = response.response().body().totalCount();
+            if (pageNo * PAGE_SIZE >= totalCount) {
                 break;
+            }
+            if (pageNo == MAX_PAGES) {
+                log.warn("[수집] 목록 페이지 상한 {}에 도달 region={} type={} totalCount={} - 남은 항목 건너뜀",
+                        MAX_PAGES, region, contentTypeId, totalCount);
             }
         }
         return count;
