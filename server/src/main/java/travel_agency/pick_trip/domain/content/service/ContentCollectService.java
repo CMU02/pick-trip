@@ -25,7 +25,8 @@ import travel_agency.pick_trip.domain.region.Region;
  * {@link TravelContent}/{@link ContentDetail}/{@link ContentImage}에 upsert한다.
  *
  * <p>보조 캐시 적재이며 실시간 조회 흐름은 변경하지 않는다. 콘텐츠 단위로 {@link FeignException}을
- * 잡아 일부 실패가 전체 수집을 막지 않게 하고, 실패 항목은 건너뛰며 로그를 남긴다(수동 트리거 전제).
+ * 잡아 일부 실패가 전체 수집을 막지 않게 하고, 실패 항목은 건너뛰며 로그를 남긴다. 저장 실패
+ * ({@link RuntimeException})도 콘텐츠 단위로 격리한다.
  *
  * <p>외부 상세 호출은 트랜잭션 밖에서 수행하고, 영속화(save)만 콘텐츠 1건 단위의 짧은 트랜잭션
  * ({@link TransactionTemplate})으로 감싼다. 외부 응답 대기 동안 DB 커넥션을 점유하지 않게 한다.
@@ -137,16 +138,23 @@ public class ContentCollectService {
                 return true;
             } catch (FeignException e) {
                 log.warn("[수집] 콘텐츠 {} 상세 보강 실패 - 건너뜀: {}", contentId, e.getMessage());
+            } catch (RuntimeException e) {
+                // 저장 실패(제약 위반 등)가 지역의 남은 콘텐츠 수집을 막지 않게 한다.
+                log.error("[수집] 콘텐츠 {} 저장 실패 - 건너뜀", contentId, e);
             }
         }
 
         // 상세를 받지 못한 기존 콘텐츠(변경 없음·상한 소진·실패)에도 검수 값은 적용한다.
         if (existing.isPresent()) {
-            transactionTemplate.executeWithoutResult(status ->
-                    travelContentRepository.findById(contentId).ifPresent(content -> {
-                        contentTraitService.applyTraits(content, listItem.lclsSystm1(), listItem.lclsSystm2());
-                        travelContentRepository.save(content);
-                    }));
+            try {
+                transactionTemplate.executeWithoutResult(status ->
+                        travelContentRepository.findById(contentId).ifPresent(content -> {
+                            contentTraitService.applyTraits(content, listItem.lclsSystm1(), listItem.lclsSystm2());
+                            travelContentRepository.save(content);
+                        }));
+            } catch (RuntimeException e) {
+                log.error("[수집] 콘텐츠 {} 검수 값 적용 실패 - 건너뜀", contentId, e);
+            }
         }
         return false;
     }

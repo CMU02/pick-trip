@@ -21,6 +21,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.support.TransactionTemplate;
 import travel_agency.pick_trip.domain.content.client.TourApiClient;
 import travel_agency.pick_trip.domain.content.client.dto.TourApiDetailCommonResponse;
@@ -416,6 +417,30 @@ class ContentCollectServiceTest {
 
         // then
         verify(tourApiClient, never()).getAreaBasedList("48", "850", "12", 2, 100);
+    }
+
+    @Test
+    @DisplayName("한 콘텐츠의 저장이 실패해도 다음 콘텐츠를 계속 수집한다")
+    void continuesWithNextContentWhenSaveFails() {
+        // given
+        given(tourApiClient.getAreaBasedList("48", "850", "12", 1, 100))
+                .willReturn(listResponse(
+                        listItem("1", LIST_MODIFIED_TIME),
+                        listItem("2", LIST_MODIFIED_TIME)));
+        given(tourApiClient.getDetailCommon(anyString())).willReturn(commonResponse());
+        given(tourApiClient.getDetailIntro(anyString(), eq("12"))).willReturn(introResponse());
+        given(tourApiClient.getDetailImage(anyString())).willReturn(imageResponse());
+        given(travelContentRepository.save(any()))
+                .willThrow(new DataIntegrityViolationException("too long"))
+                .willAnswer(inv -> inv.getArgument(0));
+
+        // when
+        int collected = contentCollectService.collectRegion(REGION, new DetailCallBudget(10_000));
+
+        // then
+        assertThat(collected).isEqualTo(1);
+        verify(tourApiClient).getDetailCommon("2");
+        verify(travelContentRepository, times(2)).save(any());
     }
 
     private TourApiListResponse errorListResponse() {

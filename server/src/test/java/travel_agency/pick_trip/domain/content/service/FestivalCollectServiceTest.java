@@ -59,8 +59,12 @@ class FestivalCollectServiceTest {
     }
 
     private TourApiFestivalResponse.Item festivalItem() {
+        return festivalItem(FESTIVAL_ID);
+    }
+
+    private TourApiFestivalResponse.Item festivalItem(String contentId) {
         return new TourApiFestivalResponse.Item(
-                FESTIVAL_ID, "15", "하동 화개장터 벚꽃축제", "경남 하동군", "화개면", "055-000-1111",
+                contentId, "15", "하동 화개장터 벚꽃축제", "경남 하동군", "화개면", "055-000-1111",
                 "127.7", "35.1", "festival.jpg", "20260705", "20260707");
     }
 
@@ -114,6 +118,25 @@ class FestivalCollectServiceTest {
 
         assertThat(collected).isZero();
         verify(travelContentRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("한 축제의 저장이 실패해도 다음 축제를 저장하고 성공한 건만 센다")
+    void continuesWithNextFestivalWhenUpsertFails() {
+        // given
+        given(tourApiClient.searchFestival(EVENT_FROM, "48", "850", 1, 100))
+                .willReturn(festivalResponse(festivalItem("1"), festivalItem("2")));
+        given(travelContentRepository.findById("1")).willThrow(new IllegalStateException("db"));
+        given(travelContentRepository.findById("2")).willReturn(Optional.empty());
+
+        // when
+        int collected = festivalCollectService.collectFestivals(REGION, EVENT_FROM);
+
+        // then
+        assertThat(collected).isEqualTo(1);
+        ArgumentCaptor<TravelContent> captor = ArgumentCaptor.forClass(TravelContent.class);
+        verify(travelContentRepository, times(1)).save(captor.capture());
+        assertThat(captor.getValue().getSourceContentId()).isEqualTo("2");
     }
 
     private TourApiFestivalResponse errorResponse() {
