@@ -24,6 +24,11 @@ repositories {
     mavenCentral()
 }
 
+// 의존성을 추가·변경하면 ./gradlew dependencies --write-locks 로 gradle.lockfile 을 갱신한다.
+dependencyLocking {
+    lockAllConfigurations()
+}
+
 dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
