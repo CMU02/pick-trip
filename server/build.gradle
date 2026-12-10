@@ -1,5 +1,6 @@
 plugins {
     id 'java'
+    id 'jacoco'
     id 'org.springframework.boot' version '4.0.6'
     id 'io.spring.dependency-management' version '1.1.7'
 }
@@ -84,4 +85,12 @@ dependencyManagement {
 
 tasks.named('test') {
     useJUnitPlatform()
+    finalizedBy 'jacocoTestReport'
+}
+
+// SonarCloud 커버리지 입력. 기본 경로 build/reports/jacoco/test/jacocoTestReport.xml 에 생성된다.
+tasks.named('jacocoTestReport') {
+    reports {
+        xml.required = true
+    }
 }
