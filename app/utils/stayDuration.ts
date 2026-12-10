@@ -11,8 +11,9 @@ const STAY_FALLBACK_MINUTES = 60;
 export function parseStayDurationMinutes(text: string | null): number | null {
   if (!text) return null;
   const first = text.split(/[~\-–]/)[0];
-  const hours = first.match(/(\d+(?:\.\d+)?)\s*시간/);
-  const minutes = first.match(/(\d+)\s*분/);
+  // 자릿수를 묶어 둬야 숫자만 길게 이어진 입력에서 역추적이 폭증하지 않는다(체류시간은 480분 이하).
+  const hours = first.match(/(\d{1,3}(?:\.\d{1,2})?)\s*시간/);
+  const minutes = first.match(/(\d{1,3})\s*분/);
   if (hours || minutes) {
     return Math.round((hours ? Number(hours[1]) * 60 : 0) + (minutes ? Number(minutes[1]) : 0));
   }
