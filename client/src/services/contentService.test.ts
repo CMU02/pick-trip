@@ -197,7 +197,7 @@ describe("getContents (apiClient 이관)", () => {
 
     expect(contents[0].name).toBe("티카페하동");
     expect(contents[0].imageUrl).toBe(
-      "http://tong.visitkorea.or.kr/cms/resource/23/3442623_image2_1.jpg",
+      "https://tong.visitkorea.or.kr/cms/resource/23/3442623_image2_1.jpg",
     );
   });
 
@@ -225,7 +225,7 @@ describe("getContents (apiClient 이관)", () => {
 
     expect(contents[0].name).toBe("선비꽃이야기");
     expect(contents[0].imageUrl).toBe(
-      "http://tong.visitkorea.or.kr/cms/resource/33/2832233_image2_1.jpg",
+      "https://tong.visitkorea.or.kr/cms/resource/33/2832233_image2_1.jpg",
     );
   });
 });
@@ -380,7 +380,7 @@ describe("getContentById (apiClient 이관)", () => {
         images: [
           {
             imageUrl:
-              "http://tong.visitkorea.or.kr/cms/resource/15/2870715_image2_1.jpg",
+              "https://tong.visitkorea.or.kr/cms/resource/15/2870715_image2_1.jpg",
             title: "1",
           },
           { imageUrl: "http://tong.visitkorea.or.kr/other.jpg", title: "2" },
@@ -393,7 +393,7 @@ describe("getContentById (apiClient 이관)", () => {
     const result = await getContentById("2870730");
 
     expect(result.imageUrl).toBe(
-      "http://tong.visitkorea.or.kr/cms/resource/15/2870715_image2_1.jpg",
+      "https://tong.visitkorea.or.kr/cms/resource/15/2870715_image2_1.jpg",
     );
     expect(result.imageUrls).toEqual([
       "http://tong.visitkorea.or.kr/other.jpg",
@@ -570,7 +570,7 @@ describe("getNearbyContents", () => {
 
     expect(contents[0].name).toBe("티카페하동");
     expect(contents[0].imageUrl).toBe(
-      "http://tong.visitkorea.or.kr/cms/resource/23/3442623_image2_1.jpg",
+      "https://tong.visitkorea.or.kr/cms/resource/23/3442623_image2_1.jpg",
     );
   });
 

@@ -7,7 +7,7 @@ export const REGIONS: Region[] = [
     tagline: '섬진강과 녹차밭의 고장',
     tags: ['녹차체험', '섬진강', '벚꽃'],
     color: '#4a7c59',
-    imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/35/3351935_image2_1.jpg',
+    imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/35/3351935_image2_1.jpg',
   },
   {
     id: 'yeongju',
@@ -23,6 +23,6 @@ export const REGIONS: Region[] = [
     tagline: '물과 숲이 어우러진 고장',
     tags: ['회룡포', '삼강주막', '자연'],
     color: '#2d6a8f',
-    imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/11/3542711_image2_1.jpg',
+    imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/11/3542711_image2_1.jpg',
   },
 ];

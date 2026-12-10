@@ -18,9 +18,9 @@ export const REGION_DESCRIPTIONS: Record<Region, string> = {
 // 없어 홈 지역 카드용으로 직접 지정한다. 호스트(tong.visitkorea.or.kr)는
 // next.config의 IMAGE_HOSTS·CSP img-src에 이미 열려 있다.
 export const REGION_IMAGE_URLS: Record<Region, string> = {
-  HADONG: "http://tong.visitkorea.or.kr/cms/resource/35/3351935_image2_1.jpg",
+  HADONG: "https://tong.visitkorea.or.kr/cms/resource/35/3351935_image2_1.jpg",
   YEONGJU: "https://tong.visitkorea.or.kr/cms/resource/53/3572453_image2_1.JPG",
-  YECHEON: "http://tong.visitkorea.or.kr/cms/resource/11/3542711_image2_1.jpg",
+  YECHEON: "https://tong.visitkorea.or.kr/cms/resource/11/3542711_image2_1.jpg",
 };
 
 export const ALL_REGIONS_QUERY = REGIONS.join(",");
