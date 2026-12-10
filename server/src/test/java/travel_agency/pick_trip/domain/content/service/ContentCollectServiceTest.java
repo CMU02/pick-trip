@@ -510,6 +510,33 @@ class ContentCollectServiceTest {
         verify(travelContentRepository, times(1)).save(existing);
     }
 
+    @Test
+    @DisplayName("신분류체계 코드가 없는 축제(15)는 FESTIVAL로 분류한다")
+    void festivalTypeWithoutLclsHasFestivalCategory() {
+        // given
+        // 다른 타입(12 등) 목록 호출은 null(빈 목록)로 두도록 lenient 로 스텁한다.
+        lenient().when(tourApiClient.getAreaBasedList("48", "850", "15", 1, 100))
+                .thenReturn(listResponse(new TourApiListResponse.Item(
+                        CONTENT_ID, "15", "벚꽃축제", "경남 하동군", "화개면", "127.7", "35.1", null, null,
+                        null, null, LIST_MODIFIED_TIME)));
+        given(travelContentRepository.findById(CONTENT_ID)).willReturn(Optional.empty());
+        given(tourApiClient.getDetailCommon(CONTENT_ID)).willReturn(new TourApiDetailCommonResponse(
+                new TourApiDetailCommonResponse.Response(new TourApiDetailCommonResponse.Body(
+                        new TourApiDetailCommonResponse.Items(List.of(new TourApiDetailCommonResponse.Item(
+                                CONTENT_ID, "15", "벚꽃축제", "경남 하동군", null, null, null, "127.7", "35.1",
+                                null, "벚꽃 축제", null, null, null, "48", "850")))))));
+        given(tourApiClient.getDetailIntro(CONTENT_ID, "15")).willReturn(introResponse());
+        given(tourApiClient.getDetailImage(CONTENT_ID)).willReturn(imageResponse());
+
+        // when
+        contentCollectService.collectRegion(REGION, new DetailCallBudget(10_000));
+
+        // then
+        ArgumentCaptor<TravelContent> captor = ArgumentCaptor.forClass(TravelContent.class);
+        verify(travelContentRepository, times(1)).save(captor.capture());
+        assertThat(captor.getValue().getCategory()).isEqualTo(ContentCategory.FESTIVAL);
+    }
+
     private TourApiDetailCommonResponse errorCommonResponse() {
         return new TourApiDetailCommonResponse(new TourApiDetailCommonResponse.Response(
                 new TourApiDetailCommonResponse.Header("22", "LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR"),

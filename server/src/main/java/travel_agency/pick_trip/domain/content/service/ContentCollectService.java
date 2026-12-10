@@ -210,7 +210,7 @@ public class ContentCollectService {
             content.updateSourceData(
                     common.contenttypeid(),
                     common.title(),
-                    resolveCategory(common),
+                    resolveCategory(common, listItem),
                     common.overview(),
                     mapper.buildAddress(common.addr1(), common.addr2()),
                     mapper.parseLatitude(common.mapy()),
@@ -243,12 +243,17 @@ public class ContentCollectService {
         travelContentRepository.save(content);
     }
 
-    /** TourAPI 신분류체계 원본 코드({@code lclsSystm1/2})를 내부 6종 카테고리로 변환한다. */
-    private ContentCategory resolveCategory(TourApiDetailCommonResponse.Item common) {
+    /**
+     * TourAPI 신분류체계 원본 코드({@code lclsSystm1/2})를 내부 6종 카테고리로 변환한다.
+     * 코드가 없으면 콘텐츠 타입으로 대체한다(축제 15가 ATTRACTION으로 덮이지 않게).
+     */
+    private ContentCategory resolveCategory(TourApiDetailCommonResponse.Item common,
+            TourApiListResponse.Item listItem) {
         if (common == null) {
             return null;
         }
-        return ContentCategory.from(common.lclsSystm1(), common.lclsSystm2());
+        return ContentCategory.resolve(common.lclsSystm1(), common.lclsSystm2(),
+                resolveContentTypeId(common, listItem));
     }
 
     /** 상세(common) 타입을 우선 사용하고, 없으면 목록 항목의 타입을 쓴다. */
