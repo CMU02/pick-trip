@@ -10,8 +10,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import travel_agency.pick_trip.domain.content.client.TourApiClient;
 import travel_agency.pick_trip.domain.content.client.dto.TourApiDetailCommonResponse;
+import travel_agency.pick_trip.domain.content.client.dto.TourApiDetailImageResponse;
 import travel_agency.pick_trip.domain.content.client.dto.TourApiDetailIntroResponse;
 import travel_agency.pick_trip.domain.content.client.dto.TourApiListResponse;
+import travel_agency.pick_trip.domain.content.client.dto.TourApiResponse;
 import travel_agency.pick_trip.domain.content.entity.ContentCategory;
 import travel_agency.pick_trip.domain.content.entity.ContentDetail;
 import travel_agency.pick_trip.domain.content.entity.ContentImage;
@@ -118,26 +120,9 @@ public class ContentCollectService {
 
         if (!unchanged && budget.tryConsume(DETAIL_CALLS_PER_CONTENT)) {
             try {
-                // 외부 상세 호출은 트랜잭션 밖에서 수행해 DB 커넥션을 점유하지 않는다.
-                TourApiDetailCommonResponse.Item common =
-                        mapper.firstCommon(tourApiClient.getDetailCommon(contentId));
-                String contentTypeId = resolveContentTypeId(common, listItem);
-                TourApiDetailIntroResponse.Item intro = null;
-                if (contentTypeId != null && !contentTypeId.isBlank()) {
-                    intro = mapper.firstIntro(tourApiClient.getDetailIntro(contentId, contentTypeId));
+                if (fetchAndPersist(region, listItem, existing.isEmpty())) {
+                    return true;
                 }
-                List<ContentImage> images = mapper.toContentImages(tourApiClient.getDetailImage(contentId));
-
-                // 공통 정보 없이 신규 행을 만들면 제목·좌표만 있는 반쪽 행이 된다.
-                if (common == null && existing.isEmpty()) {
-                    log.warn("[수집] 콘텐츠 {} 공통 정보 없음 - 신규 저장 건너뜀", contentId);
-                    return false;
-                }
-                // 영속화만 짧은 트랜잭션으로 감싼다.
-                TourApiDetailIntroResponse.Item introRef = intro;
-                transactionTemplate.executeWithoutResult(status ->
-                        persistContent(region, listItem, common, introRef, images));
-                return true;
             } catch (RetryableException e) {
                 // 재시도로 논리 호출 1회가 HTTP 요청 여러 번이 될 수 있어, 상한을 지키려 남은 상세 호출을 멈춘다.
                 budget.exhaust();
@@ -164,6 +149,54 @@ public class ContentCollectService {
             }
         }
         return false;
+    }
+
+    /**
+     * 상세 3종을 받아 저장한다. 반환값: 저장했으면 true. 오류 응답(HTTP 200 + 비정상 결과코드)이면
+     * 저장하지 않아 수정 시각이 찍히지 않고 다음 실행에 다시 받는다.
+     */
+    private boolean fetchAndPersist(Region region, TourApiListResponse.Item listItem, boolean isNew) {
+        String contentId = listItem.contentid();
+        // 외부 상세 호출은 트랜잭션 밖에서 수행해 DB 커넥션을 점유하지 않는다.
+        TourApiDetailCommonResponse commonResponse = tourApiClient.getDetailCommon(contentId);
+        if (isErrorResponse(commonResponse, contentId, "공통")) {
+            return false;
+        }
+        TourApiDetailCommonResponse.Item common = mapper.firstCommon(commonResponse);
+        // 공통 정보 없이 신규 행을 만들면 제목·좌표만 있는 반쪽 행이 된다. 남은 상세 호출도 하지 않는다.
+        if (common == null && isNew) {
+            log.warn("[수집] 콘텐츠 {} 공통 정보 없음 - 신규 저장 건너뜀", contentId);
+            return false;
+        }
+        String contentTypeId = resolveContentTypeId(common, listItem);
+        TourApiDetailIntroResponse.Item intro = null;
+        if (contentTypeId != null && !contentTypeId.isBlank()) {
+            TourApiDetailIntroResponse introResponse = tourApiClient.getDetailIntro(contentId, contentTypeId);
+            if (isErrorResponse(introResponse, contentId, "소개")) {
+                return false;
+            }
+            intro = mapper.firstIntro(introResponse);
+        }
+        TourApiDetailImageResponse imageResponse = tourApiClient.getDetailImage(contentId);
+        if (isErrorResponse(imageResponse, contentId, "이미지")) {
+            return false;
+        }
+        List<ContentImage> images = mapper.toContentImages(imageResponse);
+
+        // 영속화만 짧은 트랜잭션으로 감싼다.
+        TourApiDetailIntroResponse.Item introRef = intro;
+        transactionTemplate.executeWithoutResult(status ->
+                persistContent(region, listItem, common, introRef, images));
+        return true;
+    }
+
+    private boolean isErrorResponse(TourApiResponse response, String contentId, String detailName) {
+        if (response == null || !response.isError()) {
+            return false;
+        }
+        log.warn("[수집] 콘텐츠 {} {} 정보 TourAPI 오류 응답 code={} msg={} - 건너뜀",
+                contentId, detailName, response.resultCode(), response.resultMsg());
+        return true;
     }
 
     /** 외부 호출로 모은 상세 데이터를 트랜잭션 안에서 엔티티에 반영하고 저장한다. */

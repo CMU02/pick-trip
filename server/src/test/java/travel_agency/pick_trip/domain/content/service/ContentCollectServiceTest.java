@@ -335,7 +335,7 @@ class ContentCollectServiceTest {
     }
 
     @Test
-    @DisplayName("신규 콘텐츠의 공통 정보가 비어 있으면 저장하지 않는다")
+    @DisplayName("신규 콘텐츠의 공통 정보가 비어 있으면 소개·이미지를 부르지 않고 저장하지 않는다")
     void doesNotSaveNewContentWhenCommonMissing() {
         // given
         given(tourApiClient.getAreaBasedList("48", "850", "12", 1, 100))
@@ -348,6 +348,8 @@ class ContentCollectServiceTest {
 
         // then
         assertThat(collected).isZero();
+        verify(tourApiClient, never()).getDetailIntro(anyString(), anyString());
+        verify(tourApiClient, never()).getDetailImage(anyString());
         verify(travelContentRepository, never()).save(any());
     }
 
@@ -465,6 +467,59 @@ class ContentCollectServiceTest {
         assertThat(collected).isZero();
         assertThat(budget.remaining()).isZero();
         verify(tourApiClient, never()).getDetailCommon("2");
+    }
+
+    @Test
+    @DisplayName("공통 정보가 오류 결과코드(HTTP 200)면 소개·이미지를 부르지 않고 신규 콘텐츠를 저장하지 않는다")
+    void skipsNewContentWhenCommonIsErrorResponse() {
+        // given
+        given(tourApiClient.getAreaBasedList("48", "850", "12", 1, 100))
+                .willReturn(listResponse(listItem()));
+        given(travelContentRepository.findById(CONTENT_ID)).willReturn(Optional.empty());
+        given(tourApiClient.getDetailCommon(CONTENT_ID)).willReturn(errorCommonResponse());
+
+        // when
+        int collected = contentCollectService.collectRegion(REGION, new DetailCallBudget(10_000));
+
+        // then
+        assertThat(collected).isZero();
+        verify(tourApiClient, never()).getDetailIntro(anyString(), anyString());
+        verify(tourApiClient, never()).getDetailImage(anyString());
+        verify(travelContentRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("소개 정보가 오류 결과코드면 수정 시각을 갱신하지 않고 검수 값만 적용한다")
+    void keepsModifiedTimeWhenIntroIsErrorResponse() {
+        // given
+        TravelContent existing = existingContent("20250101000000");
+        given(tourApiClient.getAreaBasedList("48", "850", "12", 1, 100))
+                .willReturn(listResponse(listItem()));
+        given(travelContentRepository.findById(CONTENT_ID)).willReturn(Optional.of(existing));
+        given(tourApiClient.getDetailCommon(CONTENT_ID)).willReturn(commonResponse());
+        given(tourApiClient.getDetailIntro(CONTENT_ID, "12")).willReturn(errorIntroResponse());
+
+        // when
+        int collected = contentCollectService.collectRegion(REGION, new DetailCallBudget(10_000));
+
+        // then
+        assertThat(collected).isZero();
+        assertThat(existing.getModifiedTime()).isEqualTo("20250101000000");
+        assertThat(existing.getTitle()).isEqualTo("옛 제목");
+        verify(contentTraitService, times(1)).applyTraits(existing, null, null);
+        verify(travelContentRepository, times(1)).save(existing);
+    }
+
+    private TourApiDetailCommonResponse errorCommonResponse() {
+        return new TourApiDetailCommonResponse(new TourApiDetailCommonResponse.Response(
+                new TourApiDetailCommonResponse.Header("22", "LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR"),
+                new TourApiDetailCommonResponse.Body(new TourApiDetailCommonResponse.Items(List.of()))));
+    }
+
+    private TourApiDetailIntroResponse errorIntroResponse() {
+        return new TourApiDetailIntroResponse(new TourApiDetailIntroResponse.Response(
+                new TourApiDetailIntroResponse.Header("22", "LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR"),
+                new TourApiDetailIntroResponse.Body(new TourApiDetailIntroResponse.Items(List.of()))));
     }
 
     private RetryableException retryableError() {
