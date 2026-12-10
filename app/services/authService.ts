@@ -1,3 +1,4 @@
+import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { API_BASE_URL } from '../constants/api';
@@ -12,14 +13,10 @@ interface OAuthExchangeResponse {
   refreshToken: string;
 }
 
-function generateNonce(): string {
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-}
-
 export async function loginWithProvider(
   provider: AuthProvider,
 ): Promise<{ success: true } | { success: false; message: string }> {
-  const nonce = generateNonce();
+  const nonce = Crypto.randomUUID();
   const redirectUri = Linking.createURL('auth/callback');
   const authUrl = `${API_BASE_URL}/oauth2/authorization/${provider}?client=app&nonce=${encodeURIComponent(nonce)}`;
 
