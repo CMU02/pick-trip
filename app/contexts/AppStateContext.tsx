@@ -32,6 +32,10 @@ import { toDateString, toDurationType } from '../utils/tripDate';
 
 export type { TripDate };
 
+// 기기 저장소·알림 예약처럼 기다리지 않고 던져두는 작업의 실패는 화면 흐름을 막지 않고 경고만 남긴다.
+const warnOnFailure = (label: string) => (error: unknown) =>
+  console.warn(`[app-state] ${label} 실패`, error);
+
 interface AppStateValue {
   isGuest: boolean;
   setIsGuest: (value: boolean) => void;
@@ -136,7 +140,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
 
-    hasStoredSession()
+    void hasStoredSession()
       .then((restored) => {
         if (cancelled || !restored) return;
         setIsGuest(false);
@@ -186,7 +190,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   const removeSavedItinerary = (itineraryId: string) => {
     setItineraryHistory((prev) => prev.filter((item) => item.itineraryId !== itineraryId));
-    hideItineraryId(itineraryId);
+    hideItineraryId(itineraryId).catch(warnOnFailure('숨긴 일정 저장'));
   };
 
   // 여행 리마인더는 서버 없이 기기에 로컬로 예약하는 알림이라(services/notifications.ts 참고),
@@ -194,18 +198,20 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [tripReminderEnabled, setTripReminderEnabled] = useState(false);
 
   useEffect(() => {
-    loadTripReminderEnabled().then(setTripReminderEnabled);
+    loadTripReminderEnabled()
+      .then(setTripReminderEnabled)
+      .catch(warnOnFailure('리마인더 설정 불러오기'));
   }, []);
 
   // 켜져 있으면 저장한 여행이 바뀔 때마다(새로 저장/삭제) 예약을 최신 상태로 다시 맞춘다.
   // 꺼져 있으면 예약해뒀던 걸 전부 취소한다.
   useEffect(() => {
     if (!tripReminderEnabled) {
-      cancelAllTripReminders();
+      cancelAllTripReminders().catch(warnOnFailure('리마인더 취소'));
       return;
     }
     for (const item of itineraryHistory) {
-      scheduleTripReminder(item);
+      scheduleTripReminder(item).catch(warnOnFailure('리마인더 예약'));
     }
   }, [tripReminderEnabled, itineraryHistory]);
 
@@ -221,7 +227,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       }
     }
     setTripReminderEnabled(enabled);
-    saveTripReminderEnabled(enabled);
+    saveTripReminderEnabled(enabled).catch(warnOnFailure('리마인더 설정 저장'));
   };
 
   // 찜하기는 로그인 계정 기준 서버 API다(로그인 상태가 결정되기 전엔 기다린다).
@@ -249,12 +255,14 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   // "최근에 본"은 계정이 아니라 기기 기준 로컬 히스토리라(services/recentlyViewedStorage.ts
   // 참고), 로그인 여부와 상관없이 앱을 켤 때 한 번만 불러온다.
   useEffect(() => {
-    loadRecentlyViewedIds().then(setRecentlyViewedIds);
+    loadRecentlyViewedIds()
+      .then(setRecentlyViewedIds)
+      .catch(warnOnFailure('최근 본 콘텐츠 불러오기'));
   }, []);
 
   const recordRecentlyViewed = (contentId: string) => {
     setRecentlyViewedIds((prev) => [contentId, ...prev.filter((id) => id !== contentId)]);
-    recordRecentlyViewedStorage(contentId);
+    recordRecentlyViewedStorage(contentId).catch(warnOnFailure('최근 본 콘텐츠 저장'));
   };
 
   const handleToggleFavorite = async (content: Content) => {
@@ -437,7 +445,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   };
 
   const handleLogout = () => {
-    logout();
+    logout().catch(warnOnFailure('로그아웃'));
     resetSessionState();
   };
 

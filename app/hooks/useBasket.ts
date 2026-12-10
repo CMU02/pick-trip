@@ -16,11 +16,14 @@ export function useBasket() {
   const latest = useRef<Basket>(EMPTY_BASKET);
 
   useEffect(() => {
-    loadBasket().then((loaded) => {
-      latest.current = loaded;
-      setBasket(loaded);
-      setIsLoading(false);
-    });
+    // 불러오기에 실패해도 로딩은 끝내야 빈 바구니로라도 화면이 넘어간다.
+    loadBasket()
+      .then((loaded) => {
+        latest.current = loaded;
+        setBasket(loaded);
+      })
+      .catch((error) => console.warn('[basket] 바구니 불러오기 실패', error))
+      .finally(() => setIsLoading(false));
   }, []);
 
   const persist = useCallback(async (update: (current: Basket) => Basket) => {
