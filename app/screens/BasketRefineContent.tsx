@@ -326,10 +326,9 @@ const DayStartValueLabel = styled(Text)`
 
 // 하단 고정 바 위에 18px 페이드 스트립을 얹어, 스크롤되는 카드가 불투명 바 경계에서
 // 뚝 끊기지 않고 배경색으로 자연스럽게 녹아들게 한다.
-// 플로팅 탭바 위로 올린다.
 const BottomBarWrap = styled(View)`
   position: absolute;
-  bottom: ${TAB_BAR_TOTAL}px;
+  bottom: 0;
   left: 0;
   right: 0;
 `;
@@ -338,9 +337,10 @@ const FadeStrip = styled(LinearGradient)`
   height: 18px;
 `;
 
+// 배경을 플로팅 탭바 뒤까지 채워 스크롤되는 카드가 CTA 바와 탭바 사이로 비치지 않게 한다.
 const BottomBar = styled(View)`
   padding-horizontal: 20px;
-  padding-bottom: 16px;
+  padding-bottom: ${16 + TAB_BAR_TOTAL}px;
   background-color: ${COLORS.gray50};
 `;
 
@@ -392,7 +392,7 @@ const CTALabel = styled(Text)`
   font-family: ${FONT.bold};
 `;
 
-const Card = styled(TouchableOpacity)`
+const Card = styled(View)`
   flex-direction: row;
   background-color: ${COLORS.white};
   border-radius: 16px;
@@ -419,7 +419,7 @@ const CardTopRow = styled(View)`
   gap: 10px;
 `;
 
-const NameColumn = styled(View)`
+const NameColumn = styled(TouchableOpacity)`
   flex: 1;
   min-width: 0;
 `;
@@ -797,15 +797,12 @@ export function BasketRefineContent({
               const stay = stayMinutes[content.id] ?? null;
               const stayDefault = defaultStayMinutes(content.stayDuration);
               return (
-                <Card
-                  key={content.id}
-                  onPress={() => onPressDetail(content.id)}
-                  activeOpacity={0.9}
-                >
+                <Card key={content.id}>
                   <CardColorBar $color={PRIORITY_COLORS[priority].bg} />
                   <CardBody>
                     <CardTopRow>
-                      <NameColumn>
+                      {/* 카드 전체를 누를 수 있게 하면 스크린리더가 안쪽 버튼들을 한 요소로 묶어버려 이름 영역만 누르게 한다. */}
+                      <NameColumn onPress={() => onPressDetail(content.id)} activeOpacity={0.7}>
                         <ContentName numberOfLines={1}>{content.name}</ContentName>
                         <ContentMeta numberOfLines={1}>
                           {category?.label ?? content.category} · {content.address}

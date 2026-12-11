@@ -695,7 +695,7 @@ export function ItineraryResultScreen({
         style={{ flex: 1 }}
         showsVerticalScrollIndicator={false}
         // 아래 고정 바(FadeStrip 18 + BottomBar 82 = 100px)를 딱 가릴 만큼만 확보한다.
-        // BasketRefineContent의 140px는 그 화면의 범례 행까지 포함한 값이라 이 화면엔 과했다.
+        // BasketRefineContent의 140px(+탭바)는 그 화면의 범례 행까지 포함한 값이라 이 화면엔 과했다.
         contentContainerStyle={{ paddingBottom: 100 }}
       >
         {(regionName || dateRange || selectedVariant) && (
