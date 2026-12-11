@@ -26,7 +26,7 @@ function toVisitorStats(item: VisitorStatsResponse | null): VisitorStats | null 
   };
 }
 
-interface ContentSummaryResponse {
+export interface ContentSummaryResponse {
   contentId: string;
   title: string;
   contentTypeId: number;
@@ -53,7 +53,7 @@ interface ContentListResponse {
 // 쓰는 화면(일정 결과의 장소 추가 후보, 홈 FOR YOU)은 다음 페이지를 못 불러오니 지역당 20개를 유지한다.
 const PAGE_SIZE = 20;
 
-function toContent(item: ContentSummaryResponse): Content {
+export function toContent(item: ContentSummaryResponse): Content {
   return applyContentImageOverride({
     id: item.contentId,
     regionId: item.region.toLowerCase(),
