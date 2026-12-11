@@ -36,11 +36,14 @@ describe("oauthAuthorizationUrl", () => {
       "google" as const,
       "http://localhost:8080/oauth2/authorization/google?nonce=n-123",
     ],
-  ])("%s는 백엔드 기본 origin의 oauth2Login 진입점에 nonce를 실어 가리킨다", (provider, expected) => {
-    vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", undefined);
+  ])(
+    "%s는 백엔드 기본 origin의 oauth2Login 진입점에 nonce를 실어 가리킨다",
+    (provider, expected) => {
+      vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", undefined);
 
-    expect(oauthAuthorizationUrl(provider, "n-123")).toBe(expected);
-  });
+      expect(oauthAuthorizationUrl(provider, "n-123")).toBe(expected);
+    },
+  );
 
   it("NEXT_PUBLIC_API_BASE_URL이 설정되면 그 origin을 사용한다", () => {
     vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", "https://api.picktrip.kr");

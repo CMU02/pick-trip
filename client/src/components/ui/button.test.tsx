@@ -36,16 +36,17 @@ describe("Button", () => {
 
   // jsdom은 레이아웃을 계산하지 않아 실제 픽셀 크기는 검증할 수 없다.
   // 여기서는 모든 size 변형이 최소 크기 클래스를 잃지 않는지만 지킨다.
-  it.each(
-    BUTTON_SIZES,
-  )("size=%s에도 최소 44x44 크기 클래스가 남는다", (size) => {
-    render(<Button size={size}>담기</Button>);
+  it.each(BUTTON_SIZES)(
+    "size=%s에도 최소 44x44 크기 클래스가 남는다",
+    (size) => {
+      render(<Button size={size}>담기</Button>);
 
-    expect(screen.getByRole("button", { name: "담기" })).toHaveClass(
-      "min-h-11",
-      "min-w-11",
-    );
-  });
+      expect(screen.getByRole("button", { name: "담기" })).toHaveClass(
+        "min-h-11",
+        "min-w-11",
+      );
+    },
+  );
 
   it("asChild로 다른 요소에 버튼 스타일을 위임한다", () => {
     render(

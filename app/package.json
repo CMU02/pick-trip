@@ -51,7 +51,7 @@
     "zustand": "^5.0.13"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.5.0",
+    "@biomejs/biome": "2.6.10",
     "@types/react": "~19.1.0",
     "@types/styled-components": "^5.1.36",
     "@vitest/coverage-v8": "^4.1.8",
