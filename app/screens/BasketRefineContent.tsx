@@ -826,8 +826,8 @@ export function BasketRefineContent({
                           color={isFavorite ? COLORS.coral500 : COLORS.gray400}
                         />
                       </CardIconButton>
-                      {/* 지역이 없으면 추천 API에 보낼 지역이 없어 바꾸기를 숨긴다. */}
-                      {selectedRegions.length > 0 && (
+                      {/* 축제는 서버가 추천에서 빼 항상 후보가 없고, 지역이 없으면 보낼 지역이 없어 숨긴다. */}
+                      {content.category !== 'festival' && !!content.regionId && (
                         <CardIconButton
                           onPress={() => handleReplace(content)}
                           disabled={replacingId != null}

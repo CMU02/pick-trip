@@ -3,7 +3,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { StackNavigationProp } from '@react-navigation/stack';
 import { setStatusBarStyle } from 'expo-status-bar';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import styled from 'styled-components';
@@ -154,13 +154,20 @@ function BasketTabScreen() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList & MainTabParamList>>();
   // 이번에 바구니에서 뺀 장소. 바꾸기(↻) 추천에 다시 나오지 않게 한다(기기에 저장하지 않음).
   const removedThisSession = useRef<string[]>([]);
+  // 로그아웃·지역 변경으로 바구니가 새로 시작되면 이전 기록을 비운다.
+  const prevRegions = useRef(selectedRegions);
+  useEffect(() => {
+    if (selectedIds.length === 0 || prevRegions.current !== selectedRegions)
+      removedThisSession.current = [];
+    prevRegions.current = selectedRegions;
+  }, [selectedIds.length, selectedRegions]);
 
   const handleReplace = async (content: Content): Promise<'replaced' | 'none' | 'error'> => {
     const oldItemId = itemIdByContentId[content.id];
     const priority = priorities[content.id] ?? 'good';
     try {
       const [recommended] = await fetchRecommendations({
-        regionId: selectedRegions[0],
+        regionId: content.regionId,
         nights: tripDate?.nights ?? 0,
         travelDate: tripDate ? toDateString(tripDate.startDate) : null,
         companion,
