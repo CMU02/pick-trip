@@ -255,6 +255,28 @@ Naismith 규칙 근사(상승 600m 당 +60분)로 이동시간에 더한다. 자
 
 목록 조회는 요약 정보(`itineraryId`, `title`, `region`, `travelDate`, `duration`, `lastModifiedAt`)만 반환하며 일차·항목은 포함하지 않는다. 상세는 `GET /api/v1/itineraries/{id}` 를 사용한다. 일정 삭제 시 해당 일정의 활성 공유 토큰도 함께 비활성화된다.
 
+## 추천
+
+| 메서드 | URL                       | 인증 필요 | 설명                                        |
+| ----- | ------------------------- | :------: | ------------------------------------------- |
+| POST  | `/api/v1/recommendations` | X        | 지역·여행 조건에 맞는 콘텐츠 추천 (비로그인 허용) |
+
+요청 필드:
+
+| 필드 | 타입 | 필수 | 설명 |
+| ---- | ---- | :--: | ---- |
+| `region` | enum | O | `HADONG` 등 지역 enum 이름. 알 수 없는 값이면 400 |
+| `duration` | number | O | 여행 일수 (1 이상) |
+| `travelDate` | `yyyy-MM-dd` | X | 받기만 하고 추천에는 쓰지 않는다 |
+| `conditions` | `TravelCondition` 배열 | X | 동행·스타일 조건 |
+| `excludeContentIds` | string 배열 | X | 결과에서 뺄 `contentId` |
+| `size` | number | X | 추천 개수. 1~50, 미지정이면 일수 기반 기본값 (1일 5 · 2일 8 · 3일 12 · 그 이상 일수×4) |
+| `category` | `ContentCategory` | X | 지정하면 그 카테고리만 추천 |
+
+응답: `{ "items": [{ "content": <콘텐츠 카드>, "priority": "MUST_VISIT", "reason": "..." }] }`
+
+규칙 요약: 후보는 DB의 해당 지역 활성(`ACTIVE`) 콘텐츠 중 좌표·카테고리·유형 ID가 있는 것이다. 검수된 콘텐츠 특성(동행·걷기·실내외)으로 조건 점수를 매겨 높은 순으로 고르며, 축제는 제외한다. 후보가 없으면 `items` 는 빈 배열이다.
+
 ## 일정 공유
 
 | 메서드 | URL                              | 인증 필요 | 설명                         |
