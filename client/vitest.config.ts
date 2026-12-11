@@ -29,6 +29,8 @@ export default defineConfig({
       exclude: [
         "src/**/*.{test,spec}.{ts,tsx}",
         "src/**/*.d.ts",
+        // 테스트용 목(mock) 도우미
+        "src/test/**",
         // 라우트 스캐폴딩은 단위 테스트 대상이 아니다. (추후 E2E로 검증)
         "src/app/**/{layout,page,loading,error,not-found,template,default}.tsx",
       ],

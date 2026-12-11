@@ -39,7 +39,7 @@ export async function loginWithProvider(
     await saveTokens(data.accessToken, data.refreshToken);
     return { success: true };
   } catch (error) {
-    // 빈 message(본문 없는 실패 등)도 기본 문구로 물러나야 화면에 안내가 뜬다.
+    // 오류 본문에 message가 없으면 빈 문자열이 되므로, 기본 문구로 물러나야 화면에 안내가 뜬다.
     return {
       success: false,
       message: toErrorMessage(error, '로그인에 실패했습니다. 잠시 후 다시 시도해주세요.'),

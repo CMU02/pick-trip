@@ -77,11 +77,10 @@ export function applyContentImageOverride<
   if (!override) return content;
 
   const imageUrl = override.imageUrl ?? content.imageUrl;
-  const images = content.images
-    ? imageUrl
+  const images =
+    content.images && imageUrl
       ? [imageUrl, ...content.images.filter((url) => !isSameImage(url, imageUrl))]
-      : content.images
-    : undefined;
+      : content.images;
 
   return {
     ...content,
