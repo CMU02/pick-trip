@@ -105,10 +105,14 @@ export function normalizeKakaoDirections(raw: unknown): RouteResult | null {
 }
 
 function stitch(parts: RouteResult[]): RouteResult {
-  return parts.reduce((acc, part) => ({
-    totalDistanceMeters: acc.totalDistanceMeters + part.totalDistanceMeters,
-    totalDurationSeconds: acc.totalDurationSeconds + part.totalDurationSeconds,
-    segments: [...acc.segments, ...part.segments],
-    path: [...acc.path, ...part.path],
-  }));
+  return parts.reduce<RouteResult>(
+    (acc, part) => ({
+      totalDistanceMeters: acc.totalDistanceMeters + part.totalDistanceMeters,
+      totalDurationSeconds:
+        acc.totalDurationSeconds + part.totalDurationSeconds,
+      segments: [...acc.segments, ...part.segments],
+      path: [...acc.path, ...part.path],
+    }),
+    { totalDistanceMeters: 0, totalDurationSeconds: 0, segments: [], path: [] },
+  );
 }

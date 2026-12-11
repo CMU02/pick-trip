@@ -129,7 +129,9 @@ export function TravelDateCalendar({
       if (dragOver === null || dragOver === dragAnchor) {
         handleDayClick(dragAnchor);
       } else {
-        const [rangeStart, rangeEnd] = [dragAnchor, dragOver].sort();
+        const [rangeStart, rangeEnd] = [dragAnchor, dragOver].sort((a, b) =>
+          a.localeCompare(b),
+        );
         const diffDays = Math.round(
           (toDateOnly(new Date(rangeEnd)).getTime() -
             toDateOnly(new Date(rangeStart)).getTime()) /
@@ -154,7 +156,9 @@ export function TravelDateCalendar({
   // 미리보기를 그린다.
   const dragOrdered: [string, string] | null =
     dragAnchor !== null
-      ? ([dragAnchor, dragOver ?? dragAnchor].sort() as [string, string])
+      ? ([dragAnchor, dragOver ?? dragAnchor].sort((a, b) =>
+          a.localeCompare(b),
+        ) as [string, string])
       : null;
 
   const start = dragOrdered

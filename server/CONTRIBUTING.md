@@ -157,6 +157,9 @@ git push origin :feat/kakao-login
 
 # 특정 테스트 클래스만 실행
 ./gradlew test --tests "travel_agency.pick_trip.domain.auth.*"
+
+# 의존성 추가·변경 후 lockfile 갱신 (gradle.lockfile 을 함께 커밋한다)
+./gradlew dependencies --write-locks
 ```
 
 ---

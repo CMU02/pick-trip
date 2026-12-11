@@ -10,5 +10,9 @@ COPY build/libs/*-SNAPSHOT.jar app.jar
 # 컨테이너 기본 TZ 는 UTC 라 JVM 레벨에서 KST 를 지정한다(alpine 에 tzdata 를 깔지 않기 위함).
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=40 -Duser.timezone=Asia/Seoul"
 
+# root 로 돌지 않게 alpine 기본 계정(nobody)으로 실행한다. 사용자 생성 RUN 이 필요 없고,
+# 앱은 jar 읽기와 /tmp 쓰기만 하며 8080 은 비특권 포트라 권한이 더 필요 없다.
+USER nobody
+
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]

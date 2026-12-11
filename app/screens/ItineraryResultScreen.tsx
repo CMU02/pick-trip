@@ -469,7 +469,7 @@ export function ItineraryResultScreen({
   // biome-ignore lint/correctness/useExhaustiveDependencies: 마운트 시 1회만 생성 요청
   useEffect(() => {
     if (initialStops) return;
-    runGenerate();
+    void runGenerate();
   }, []);
 
   // 안 탭을 누르면 stops를 그 안의 것으로 통째로 갈아끼운다 — 지도·일차별 목록은 stops만

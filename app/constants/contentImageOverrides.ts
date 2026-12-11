@@ -18,49 +18,54 @@ export interface ContentOverride {
 
 export const CONTENT_IMAGE_OVERRIDES: Record<string, ContentOverride> = {
   // 하동
-  '2841685': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/80/2841680_image2_1.JPG' }, // 고하버거 하동본점
-  '2786098': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/55/2792455_image2_1.JPG' }, // 꽃님 (돈까스가 잘 보이는 사진으로)
-  '2787999': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/75/2790875_image2_1.jpg' }, // 늘봄식당
-  '2868101': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/98/2868098_image2_1.jpg' }, // 더로드101
-  '791603': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/48/3530848_image2_1.jpg' }, // 도심다원
-  '2788002': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/34/2790934_image2_1.jpg' }, // 만지횟집
-  '2781622': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/76/3549476_image2_1.jpg' }, // 매암제다원
-  '2782730': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/29/2788029_image2_1.jpg' }, // 버들횟집
-  '2868110': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/07/2868107_image2_1.jpg' }, // 벚굴식당
-  '2788005': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/02/2791002_image2_1.jpg' }, // 부두횟집
-  '2870730': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/15/2870715_image2_1.jpg' }, // 브릿지130 — 목록 카드 사진으로 상세 화면 통일
-  '2788011': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/15/2790815_image2_1.jpg' }, // 삼성궁맛집 성남식당(청학동)
-  '2784765': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/36/2787936_image2_1.jpg' }, // 섬진강식당
-  '2788006': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/91/2790791_image2_1.jpg' }, // 조양숯불갈비
-  '2784643': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/49/2784649_image2_1.jpg' }, // 청운식당
-  '2788913': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/22/2800222_image2_1.jpg' }, // 플래닛1020
-  '1368910': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/46/3547946_image2_1.jpg' }, // 하동솔잎한우프라자
+  '2841685': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/80/2841680_image2_1.JPG' }, // 고하버거 하동본점
+  '2786098': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/55/2792455_image2_1.JPG' }, // 꽃님 (돈까스가 잘 보이는 사진으로)
+  '2787999': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/75/2790875_image2_1.jpg' }, // 늘봄식당
+  '2868101': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/98/2868098_image2_1.jpg' }, // 더로드101
+  '791603': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/48/3530848_image2_1.jpg' }, // 도심다원
+  '2788002': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/34/2790934_image2_1.jpg' }, // 만지횟집
+  '2781622': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/76/3549476_image2_1.jpg' }, // 매암제다원
+  '2782730': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/29/2788029_image2_1.jpg' }, // 버들횟집
+  '2868110': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/07/2868107_image2_1.jpg' }, // 벚굴식당
+  '2788005': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/02/2791002_image2_1.jpg' }, // 부두횟집
+  '2870730': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/15/2870715_image2_1.jpg' }, // 브릿지130 — 목록 카드 사진으로 상세 화면 통일
+  '2788011': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/15/2790815_image2_1.jpg' }, // 삼성궁맛집 성남식당(청학동)
+  '2784765': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/36/2787936_image2_1.jpg' }, // 섬진강식당
+  '2788006': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/91/2790791_image2_1.jpg' }, // 조양숯불갈비
+  '2784643': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/49/2784649_image2_1.jpg' }, // 청운식당
+  '2788913': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/22/2800222_image2_1.jpg' }, // 플래닛1020
+  '1368910': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/46/3547946_image2_1.jpg' }, // 하동솔잎한우프라자
   '3442627': {
     name: '티카페하동',
-    imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/23/3442623_image2_1.jpg',
+    imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/23/3442623_image2_1.jpg',
   }, // 하동야생차치유관 티카페하동 → 티카페하동
 
   // 영주
-  '2605878': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/66/2606366_image2_1.jpg' }, // 나드리
-  '2821071': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/58/2821058_image2_1.jpg' }, // 녹스고지
-  '2841439': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/21/2841421_image2_1.jpg' }, // 삼뜨락한정식
-  '2841463': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/61/2841461_image2_1.jpg' }, // 아테네레스토랑
-  '2841479': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/72/2841472_image2_1.jpg' }, // 영주축협한우프라자 본점
+  '2605878': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/66/2606366_image2_1.jpg' }, // 나드리
+  '2821071': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/58/2821058_image2_1.jpg' }, // 녹스고지
+  '2841439': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/21/2841421_image2_1.jpg' }, // 삼뜨락한정식
+  '2841463': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/61/2841461_image2_1.jpg' }, // 아테네레스토랑
+  '2841479': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/72/2841472_image2_1.jpg' }, // 영주축협한우프라자 본점
   '2832249': {
     name: '선비꽃이야기',
-    imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/32/2832232_image2_1.jpg',
+    imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/32/2832232_image2_1.jpg',
   }, // 카페, 선비꽃 → 선비꽃이야기, 목록 카드 사진으로 상세 화면 통일
-  '2832268': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/61/2832261_image2_1.jpg' }, // 태극당
-  '2629725': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/54/2630254_image2_1.jpg' }, // [백년가게]축산본점식육식당(축산회관) — 목록 카드 사진으로 상세 화면 통일
+  '2832268': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/61/2832261_image2_1.jpg' }, // 태극당
+  '2629725': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/54/2630254_image2_1.jpg' }, // [백년가게]축산본점식육식당(축산회관) — 목록 카드 사진으로 상세 화면 통일
 
   // 예천
-  '2831942': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/37/2831937_image2_1.jpg' }, // 맛질예찬 토담
-  '2831962': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/55/2831955_image2_1.png' }, // 봉덕창고
-  '2831980': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/78/2831978_image2_1.jpg' }, // 용궁단골식당본점
-  '2832003': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/94/2831994_image2_1.jpg' }, // 윤훈식농가쌈밥
-  '2832015': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/08/2832008_image2_1.jpg' }, // 제주복집
-  '2832038': { imageUrl: 'http://tong.visitkorea.or.kr/cms/resource/27/2832027_image2_1.jpg' }, // 청하 예천축산농협 한우프라자 — 탐색 페이지 사진으로 상세 화면 통일
+  '2831942': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/37/2831937_image2_1.jpg' }, // 맛질예찬 토담
+  '2831962': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/55/2831955_image2_1.png' }, // 봉덕창고
+  '2831980': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/78/2831978_image2_1.jpg' }, // 용궁단골식당본점
+  '2832003': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/94/2831994_image2_1.jpg' }, // 윤훈식농가쌈밥
+  '2832015': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/08/2832008_image2_1.jpg' }, // 제주복집
+  '2832038': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/27/2832027_image2_1.jpg' }, // 청하 예천축산농협 한우프라자 — 탐색 페이지 사진으로 상세 화면 통일
 };
+
+// 덮어쓴 사진은 https인데 서버(TourAPI)는 같은 사진을 http로 내려주므로 스킴을 빼고 비교해야
+// 상세 사진 목록에 같은 사진이 두 번 들어가지 않는다.
+const isSameImage = (a: string, b: string) =>
+  a.replace(/^https?:/, '') === b.replace(/^https?:/, '');
 
 // Content/NearbyContentItem 등 화면에 내려주기 직전에 호출해 이름·대표 사진·(있으면) 사진
 // 목록을 덮어쓴다. images가 없는 타입(NearbyContentItem)에도 그대로 쓸 수 있게 images는
@@ -72,11 +77,10 @@ export function applyContentImageOverride<
   if (!override) return content;
 
   const imageUrl = override.imageUrl ?? content.imageUrl;
-  const images = content.images
-    ? imageUrl
-      ? [imageUrl, ...content.images.filter((url) => url !== imageUrl)]
-      : content.images
-    : undefined;
+  const images =
+    content.images && imageUrl
+      ? [imageUrl, ...content.images.filter((url) => !isSameImage(url, imageUrl))]
+      : content.images;
 
   return {
     ...content,
