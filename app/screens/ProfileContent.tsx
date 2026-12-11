@@ -606,7 +606,7 @@ export function ProfileContent({
 
           <Card>
             <CardTitle>여행 취향</CardTitle>
-            <CardDesc>온보딩에서 고른 취향이에요. AI 추천에 반영됩니다.</CardDesc>
+            <CardDesc>고른 취향은 장소 추천과 AI 일정에 반영돼요.</CardDesc>
 
             <FieldLabel>누구와 함께 가나요?</FieldLabel>
             <ChipRow>

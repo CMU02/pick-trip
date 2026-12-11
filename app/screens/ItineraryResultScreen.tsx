@@ -682,7 +682,7 @@ export function ItineraryResultScreen({
       {/* ScrollView 밖에 둬서 스크롤해도 일차 탭이 계속 눌리는 위치에 남아있게 한다
           (레퍼런스 디자인의 sticky 헤더와 같은 의도). */}
       <Header>
-        <FlowStepBar activeIndex={3} />
+        <FlowStepBar activeIndex={2} />
         <ItineraryDayTabs
           totalDays={totalDays}
           activeDay={activeDay}
@@ -695,7 +695,7 @@ export function ItineraryResultScreen({
         style={{ flex: 1 }}
         showsVerticalScrollIndicator={false}
         // 아래 고정 바(FadeStrip 18 + BottomBar 82 = 100px)를 딱 가릴 만큼만 확보한다.
-        // PrioritySelectScreen의 140px는 그 화면의 범례 행까지 포함한 값이라 이 화면엔 과했다.
+        // BasketRefineContent의 140px는 그 화면의 범례 행까지 포함한 값이라 이 화면엔 과했다.
         contentContainerStyle={{ paddingBottom: 100 }}
       >
         {(regionName || dateRange || selectedVariant) && (

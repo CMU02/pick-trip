@@ -67,7 +67,7 @@ export function formatDateRange(travelDate: string | null, duration: number | nu
   return `${formatShort(start)} - ${formatShort(addDays(start, duration))}`;
 }
 
-// 분을 사람이 읽는 문구("1시간 30분")로 바꾼다. PrioritySelectScreen의 희망 체류시간
+// 분을 사람이 읽는 문구("1시간 30분")로 바꾼다. BasketRefineContent의 희망 체류시간
 // 스테퍼와 formatStayDuration이 같이 쓴다.
 export function formatMinutesDuration(totalMinutes: number): string {
   const hours = Math.floor(totalMinutes / 60);

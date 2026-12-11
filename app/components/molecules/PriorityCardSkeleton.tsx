@@ -3,7 +3,7 @@ import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { SkeletonBox } from '../atoms/SkeletonBox';
 
-// PrioritySelectScreen의 Card(좌측 4px 색 바 + 정보 + 세그먼트 컨트롤) 치수를 맞춘 로딩 자리표시자.
+// BasketRefineContent의 Card(좌측 4px 색 바 + 정보 + 세그먼트 컨트롤) 치수를 맞춘 로딩 자리표시자.
 const Card = styled(View)`
   flex-direction: row;
   background-color: ${COLORS.white};

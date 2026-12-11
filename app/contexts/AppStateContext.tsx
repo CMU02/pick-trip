@@ -55,10 +55,8 @@ interface AppStateValue {
   travelModes: TravelMode[];
   setTravelModes: (value: TravelMode[]) => void;
   handleToggleTravelMode: (mode: TravelMode) => void;
-  // AI 일정 생성 모드. STRICT(기본) = 바구니에 담은 장소만으로 구성, AUGMENT = AI가 같은
-  // 지역의 다른 콘텐츠를 추가 제안할 수 있음. PrioritySelectScreen의 토글로 켜고 끈다.
+  // AI 일정 생성 모드. 바구니에서 장소를 직접 바꾸게 되어 AUGMENT 토글을 없애고 STRICT로 고정한다.
   generateMode: GenerateMode;
-  handleToggleAugmentMode: (enabled: boolean) => void;
   // 시작 장소 고정(Phase 5). 바구니에 담은 장소 중 하나를 골라두면 그 장소부터 일정을
   // 시작한다. null이면 AI가 시작 장소도 알아서 정한다.
   startContentId: string | null;
@@ -93,6 +91,8 @@ interface AppStateValue {
   stayMinutesByContentId: Record<string, number | null>;
   itemIdByContentId: Record<string, string>;
   handleToggleContent: (content: Content) => Promise<void>;
+  addItem: (content: Content, priority: Priority) => Promise<void>;
+  removeItem: (itemId: string) => Promise<void>;
   updateItemPriority: (itemId: string, priority: Priority) => Promise<void>;
   updateItemStayMinutes: (itemId: string, minutes: number) => Promise<void>;
   // 일정 저장에 성공하면 바구니를 비울 때 쓴다(RootNavigator ItineraryGate).
@@ -121,7 +121,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [companion, setCompanion] = useState<CompanionType | null>(null);
   const [stylePrefs, setStylePrefs] = useState<StylePreference[]>([]);
   const [travelModes, setTravelModes] = useState<TravelMode[]>(['CAR']);
-  const [generateMode, setGenerateMode] = useState<GenerateMode>('STRICT');
+  const generateMode: GenerateMode = 'STRICT';
   const [startContentId, setStartContentId] = useState<string | null>(null);
   const [dayStartTimesByDay, setDayStartTimesByDay] = useState<Record<number, string>>({});
   const [itineraryHistory, setItineraryHistory] = useState<SavedItinerarySummary[]>([]);
@@ -423,10 +423,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  const handleToggleAugmentMode = (enabled: boolean) => {
-    setGenerateMode(enabled ? 'AUGMENT' : 'STRICT');
-  };
-
   const resetSessionState = () => {
     // 로그아웃/세션 만료 시 인증 관련 상태만 초기화한다.
     // 지역·날짜·동행 같은 여행 취향은 로그인 여부와 무관하게 메인보드에 남아있어야 하므로 건드리지 않는다.
@@ -474,7 +470,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setTravelModes,
     handleToggleTravelMode,
     generateMode,
-    handleToggleAugmentMode,
     startContentId,
     setStartContentId,
     dayStartTimesByDay,
@@ -501,6 +496,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     stayMinutesByContentId,
     itemIdByContentId,
     handleToggleContent,
+    addItem,
+    removeItem,
     updateItemPriority,
     updateItemStayMinutes,
     clearItems,

@@ -3,12 +3,11 @@ import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { FONT } from '../../constants/typography';
 
-// AI 일정 생성 플로우(담기 → 날짜 → 우선순위 → 완성) 전체에서 같은 모양으로 쓰는
-// 4분할 진행 바. PrioritySelectScreen·ItineraryResultScreen이 이 컴포넌트를 같이 쓴다.
+// AI 일정 생성 플로우(담기 → 다듬기 → 완성) 전체에서 같은 모양으로 쓰는
+// 3분할 진행 바. BasketRefineContent·ItineraryResultScreen이 이 컴포넌트를 같이 쓴다.
 export const FLOW_STEPS = [
   { key: 'basket', label: '담기' },
-  { key: 'date', label: '날짜' },
-  { key: 'priority', label: '우선순위' },
+  { key: 'refine', label: '다듬기' },
   { key: 'done', label: '완성' },
 ] as const;
 

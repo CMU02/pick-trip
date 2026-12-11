@@ -9,7 +9,7 @@ interface ItineraryBottomBarProps {
 }
 
 // 하단 고정 바 위에 18px 페이드 스트립을 얹어, 스크롤되는 카드가 불투명 바 경계에서
-// 뚝 끊기지 않고 배경색으로 자연스럽게 녹아들게 한다(PrioritySelectScreen과 동일 패턴).
+// 뚝 끊기지 않고 배경색으로 자연스럽게 녹아들게 한다(BasketRefineContent과 동일 패턴).
 // 높이는 FadeStrip 18 + BottomBar 82 = 100px라, 위 ScrollView는 paddingBottom 100을 준다.
 const BottomBarWrap = styled(View)`
   position: absolute;
