@@ -36,7 +36,8 @@ public record TourApiListResponse(Response response) implements TourApiResponse 
             String firstimage,
             String firstimage2,
             String lclsSystm1,
-            String lclsSystm2
+            String lclsSystm2,
+            String modifiedtime
     ) {}
 
     @Override

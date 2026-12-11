@@ -60,7 +60,7 @@ public class ContentDetail {
     /** 축제 종료일 (yyyyMMdd) */
     private String eventEndDate;
 
-    // --- 자체 검수 필드 (이슈 A에서는 컬럼만 정의) ---
+    // --- 자체 검수 필드 (규칙 + 보정 CSV로 채운다) ---
 
     private Boolean reservationRequired;
 
@@ -116,6 +116,20 @@ public class ContentDetail {
         this.chkBabyCarriage = chkBabyCarriage;
         this.chkPet = chkPet;
         this.useFee = useFee;
+    }
+
+    /** 검수 필드를 갱신한다. 태그는 컬렉션 참조를 유지한 채 교체한다. */
+    public void updateTraits(
+            WalkingLevel walkingLevel,
+            IndoorOutdoor indoorOutdoor,
+            Set<FamilyTag> familyTags,
+            LocalDateTime dataVerifiedAt
+    ) {
+        this.walkingLevel = walkingLevel;
+        this.indoorOutdoor = indoorOutdoor;
+        this.familyTags.clear();
+        familyTags.forEach(tag -> this.familyTags.add(tag.name()));
+        this.dataVerifiedAt = dataVerifiedAt;
     }
 
     /** 축제 기간을 갱신한다 ({@code /searchFestival2}). */

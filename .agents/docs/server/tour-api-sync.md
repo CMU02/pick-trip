@@ -74,7 +74,7 @@
 | `familyTags` (`@ElementCollection Set<String>`) | 자체 검수 |
 | `dataVerifiedAt` (LocalDateTime) | 자체 |
 
-> 자체 검수 필드(reservationRequired/indoorOutdoor/walkingLevel/familyTags/dataVerifiedAt)는 이슈 A에서 **컬럼만 정의**하고 채우지 않는다. 적재는 이슈 B 이후·관리자 입력으로 보완.
+> 자체 검수 필드 중 `walkingLevel`·`indoorOutdoor`·`familyTags`는 수집 때 규칙(`ContentTraitRules`)과 보정 CSV(`content-traits/overrides.csv`, 보정 우선)로 채운다. `dataVerifiedAt`은 보정 행이 처음 반영된 시각이다. `reservationRequired`는 아직 채우지 않는다. 자세한 내용은 ADR 0021.
 
 #### `ContentImage` (content_images)
 
@@ -122,6 +122,13 @@
 - 갱신 주기: 기본 정보 주 1회 / 운영시간·휴무 일 1회 / 축제 일 1회(시작 1주 전~종료일).
 - 스케줄러는 `global/scheduler` 패키지, `@EnableScheduling`은 운영 프로파일에서 활성화.
 - 관광사진은 `galUseFlag=1`만 사용.
+
+### 콘텐츠·축제 일일 증분 수집 (`ContentSyncScheduler.collectDaily`)
+
+- 매일 03:00(Asia/Seoul, `tour-api.collect.cron`)에 콘텐츠 수집 → 축제 수집 순으로 지역별 실행한다.
+- 목록은 전체 페이지를 읽고, 목록의 `modifiedtime`이 저장값과 같으면 상세 3종 호출을 건너뛴다.
+- 실행당 상세 호출 상한은 `tour-api.collect.max-detail-calls`(기본 600콜, 콘텐츠 1건 = 3콜이라 약 200건)이며 세 지역이 공유한다. 첫 적재는 며칠에 나눠 끝난다.
+- 검수 값(규칙 + 보정 CSV)은 외부 호출이 없어 상한과 무관하게 그날 목록에 나온 DB 보유 콘텐츠 전부에 매 실행 다시 적용한다. 보정 CSV는 배포 후 다음 실행에 반영된다.
 
 ## 6. 테스트 (이슈 A)
 

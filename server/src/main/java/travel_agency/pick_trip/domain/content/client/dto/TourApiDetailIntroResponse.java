@@ -5,10 +5,18 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.util.List;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record TourApiDetailIntroResponse(Response response) {
+public record TourApiDetailIntroResponse(Response response) implements TourApiResponse {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Response(Body body) {}
+    public record Response(Header header, Body body) {
+        /** 헤더 없는 과거 호환 생성자 (테스트·내부 생성용). */
+        public Response(Body body) {
+            this(null, body);
+        }
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Header(String resultCode, String resultMsg) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Body(Items items) {}
@@ -33,6 +41,7 @@ public record TourApiDetailIntroResponse(Response response) {
             String usetimeculture,
             String restdateculture,
             String parkingculture,
+            String chkbabycarriageculture,
             // 15 축제 (usetimefestival 은 시각이 아니라 요금이 들어오므로 쓰지 않는다.
             // parkingfestival 은 응답에 나타나지 않아 받지 않는다)
             String playtime,
@@ -40,6 +49,7 @@ public record TourApiDetailIntroResponse(Response response) {
             String usetimeleports,
             String restdateleports,
             String parkingleports,
+            String chkbabycarriageleports,
             // 38 쇼핑
             String opentime,
             String restdateshopping,
@@ -80,9 +90,15 @@ public record TourApiDetailIntroResponse(Response response) {
             return firstNonBlank(parking, parkingculture, parkingfood, parkingshopping, parkingleports);
         }
 
-        /** 유모차 대여 가능 여부. 쇼핑(38)만 필드명이 다르다. */
+        /**
+         * 유모차 대여 가능 여부. 타입별 필드명: 12·39 {@code chkbabycarriage}, 14 {@code chkbabycarriageculture},
+         * 28 {@code chkbabycarriageleports}, 38 {@code chkbabycarriageshopping}.
+         * 14·28 필드명은 TourAPI 타입별 접미사 규칙을 따른 것이며 실제 응답으로는 검증하지 않았다
+         * ({@code ignoreUnknown} 때문에 틀리면 조용히 null).
+         */
         public String resolvedBabyCarriage() {
-            return firstNonBlank(chkbabycarriage, chkbabycarriageshopping);
+            return firstNonBlank(chkbabycarriage, chkbabycarriageculture, chkbabycarriageleports,
+                    chkbabycarriageshopping);
         }
 
         private static String firstNonBlank(String... candidates) {
@@ -93,5 +109,15 @@ public record TourApiDetailIntroResponse(Response response) {
             }
             return null;
         }
+    }
+
+    @Override
+    public String resultCode() {
+        return response != null && response.header() != null ? response.header().resultCode() : null;
+    }
+
+    @Override
+    public String resultMsg() {
+        return response != null && response.header() != null ? response.header().resultMsg() : null;
     }
 }
