@@ -23,15 +23,30 @@ updates:
         update-types:
           - minor
           - patch
-    # Expo / React Native는 호환성이 민감하므로 major 업데이트는 자동 PR 제외
-    # (react는 app이 19.1.0, client가 19.2.x로 서로 달라 함께 막는다)
+    # Expo SDK가 버전을 정하는 패키지는 minor·major PR을 받지 않는다. SDK 업그레이드 때 `expo install --fix`로 함께 올린다.
+    # expo-* 의 메이저는 SDK 번호(예: 58.x)이고, react-native 0.x 는 minor가 사실상 breaking이다.
+    # react·@types/react 는 app이 RN 렌더러에 맞춰 19.1로 고정해야 해서 막는다. 루트 설정 하나라 client의 React minor도 수동으로 올린다.
     ignore:
       - dependency-name: "expo"
-        update-types: ["version-update:semver-major"]
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "expo-*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "@expo/*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: "react-native"
-        update-types: ["version-update:semver-major"]
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "react-native-*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "@react-native-async-storage/*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "@react-native-masked-view/*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: "react"
-        update-types: ["version-update:semver-major"]
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "react-dom"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "@types/react"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   # 워크플로의 서드파티 액션은 커밋 SHA로 고정한다(SonarCloud S7637). SHA와 버전 주석을 함께 올려 준다.
   - package-ecosystem: github-actions
