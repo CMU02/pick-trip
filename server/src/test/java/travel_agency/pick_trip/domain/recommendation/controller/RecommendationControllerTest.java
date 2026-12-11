@@ -67,6 +67,17 @@ class RecommendationControllerTest {
     }
 
     @Test
+    void duration32_returns400() throws Exception {
+        call("{\"region\":\"HADONG\",\"duration\":32}").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void nullExcludeElement_returns400() throws Exception {
+        call("{\"region\":\"HADONG\",\"duration\":2,\"excludeContentIds\":[null]}")
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void size50_returns200() throws Exception {
         given(recommendationService.recommend(any())).willReturn(new RecommendationResponse(List.of()));
         call("{\"region\":\"HADONG\",\"duration\":2,\"size\":50}").andExpect(status().isOk());

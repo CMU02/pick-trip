@@ -266,10 +266,10 @@ Naismith 규칙 근사(상승 600m 당 +60분)로 이동시간에 더한다. 자
 | 필드 | 타입 | 필수 | 설명 |
 | ---- | ---- | :--: | ---- |
 | `region` | enum | O | `HADONG` 등 지역 enum 이름. 알 수 없는 값이면 400 |
-| `duration` | number | O | 여행 일수 (1 이상) |
+| `duration` | number | O | 여행 일수 (1~31) |
 | `travelDate` | `yyyy-MM-dd` | X | 받기만 하고 추천에는 쓰지 않는다 |
 | `conditions` | `TravelCondition` 배열 | X | 동행·스타일 조건 |
-| `excludeContentIds` | string 배열 | X | 결과에서 뺄 `contentId` |
+| `excludeContentIds` | string 배열 | X | 결과에서 뺄 `contentId`. 최대 200개, null 원소 불가 |
 | `size` | number | X | 추천 개수. 1~50, 미지정이면 일수 기반 기본값 (1일 5 · 2일 8 · 3일 12 · 그 이상 일수×4) |
 | `category` | `ContentCategory` | X | 지정하면 그 카테고리만 추천 |
 
