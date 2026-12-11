@@ -203,11 +203,17 @@ function BasketTabScreen() {
       dayStartTimes={dayStartTimesByDay}
       onChangePriority={(contentId, priority) => {
         const itemId = itemIdByContentId[contentId];
-        if (itemId) updateItemPriority(itemId, priority);
+        if (!itemId) return;
+        updateItemPriority(itemId, priority).catch((error) =>
+          console.warn('[basket] 우선순위 저장 실패', error),
+        );
       }}
       onChangeStayMinutes={(contentId, minutes) => {
         const itemId = itemIdByContentId[contentId];
-        if (itemId) updateItemStayMinutes(itemId, minutes);
+        if (!itemId) return;
+        updateItemStayMinutes(itemId, minutes).catch((error) =>
+          console.warn('[basket] 머무는 시간 저장 실패', error),
+        );
       }}
       onChangeDayStartTimes={setDayStartTimesByDay}
       onRemove={async (content) => {
