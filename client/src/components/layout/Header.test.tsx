@@ -130,26 +130,25 @@ describe("Header", () => {
     );
   });
 
-  it.each([
-    "/explore",
-    "/select/conditions",
-    "/itinerary",
-  ])("%s 경로에서는 로그인 후 콘텐츠 탐색/AI일정 흐름 대신 대시보드로 보내도록 next를 고정한다", (pathname) => {
-    mockUsePathname.mockReturnValue(pathname);
-    mockUseAuth.mockReturnValue({
-      status: "unauthenticated",
-      user: null,
-      logout: vi.fn(),
-    });
+  it.each(["/explore", "/select/conditions", "/itinerary"])(
+    "%s 경로에서는 로그인 후 콘텐츠 탐색/AI일정 흐름 대신 대시보드로 보내도록 next를 고정한다",
+    (pathname) => {
+      mockUsePathname.mockReturnValue(pathname);
+      mockUseAuth.mockReturnValue({
+        status: "unauthenticated",
+        user: null,
+        logout: vi.fn(),
+      });
 
-    render(<Header />);
+      render(<Header />);
 
-    const loginLink = screen.getByRole("link", { name: "로그인" });
-    expect(loginLink).toHaveAttribute(
-      "href",
-      `/login?next=${encodeURIComponent("/dashboard")}`,
-    );
-  });
+      const loginLink = screen.getByRole("link", { name: "로그인" });
+      expect(loginLink).toHaveAttribute(
+        "href",
+        `/login?next=${encodeURIComponent("/dashboard")}`,
+      );
+    },
+  );
 
   it("/exploredetail처럼 콘텐츠 탐색과 무관한 경로는 대시보드로 고정하지 않는다", () => {
     mockUsePathname.mockReturnValue("/exploredetail");

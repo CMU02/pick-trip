@@ -108,9 +108,7 @@ describe("fetchKakaoDirections", () => {
 
     expect(result?.totalDistanceMeters).toBe(12000);
     const [, init] = vi.mocked(fetch).mock.calls[0];
-    expect((init?.headers as Record<string, string>).Authorization).toBe(
-      "KakaoAK test-key",
-    );
+    expect(init?.headers).toMatchObject({ Authorization: "KakaoAK test-key" });
   });
 
   it("HTTP 오류면 null", async () => {
