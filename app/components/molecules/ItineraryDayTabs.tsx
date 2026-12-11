@@ -1,0 +1,82 @@
+import { Text, TouchableOpacity, View } from 'react-native';
+import styled from 'styled-components';
+import { COLORS } from '../../constants/colors';
+import { FONT } from '../../constants/typography';
+import type { ItineraryStop } from '../../types/itinerary';
+
+interface ItineraryDayTabsProps {
+  totalDays: number;
+  activeDay: number;
+  stops: ItineraryStop[];
+  onSelectDay: (day: number) => void;
+  // 화면마다 헤더 안 여백이 조금 달라서(결과 16px, 저장한 일정 14px) 위 간격만 받는다.
+  marginTop: number;
+}
+
+// 일차 전환 탭. 리스트·동선 섹션이 이 하나의 선택을 같이 쓴다(따로 지도 위에 일차 칩을
+// 또 두지 않는다). 안이 하나뿐인 여행(당일치기 등)엔 고를 대상이 없으므로 숨긴다.
+const DayTabsRow = styled(View)<{ $marginTop: number }>`
+  flex-direction: row;
+  margin-top: ${({ $marginTop }) => $marginTop}px;
+`;
+
+const DayTabButton = styled(TouchableOpacity)`
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 10px;
+`;
+
+const DayTabTextRow = styled(View)`
+  flex-direction: row;
+  align-items: baseline;
+  gap: 6px;
+`;
+
+const DayTabLabel = styled(Text)<{ $active: boolean }>`
+  font-size: 14px;
+  font-family: ${({ $active }) => ($active ? FONT.bold : FONT.medium)};
+  color: ${({ $active }) => ($active ? COLORS.coral700 : COLORS.gray500)};
+`;
+
+const DayTabCount = styled(Text)<{ $active: boolean }>`
+  font-size: 10.5px;
+  font-family: ${FONT.regular};
+  color: ${({ $active }) => ($active ? COLORS.coral600 : COLORS.gray400)};
+`;
+
+const DayTabUnderline = styled(View)<{ $active: boolean }>`
+  width: 100%;
+  height: 3px;
+  border-radius: 2px;
+  background-color: ${({ $active }) => ($active ? COLORS.coral500 : 'transparent')};
+`;
+
+export function ItineraryDayTabs({
+  totalDays,
+  activeDay,
+  stops,
+  onSelectDay,
+  marginTop,
+}: ItineraryDayTabsProps) {
+  if (totalDays <= 1) return null;
+  const dayList = Array.from({ length: totalDays }, (_, i) => i + 1);
+  return (
+    <DayTabsRow $marginTop={marginTop}>
+      {dayList.map((day) => {
+        const active = day === activeDay;
+        return (
+          <DayTabButton key={day} onPress={() => onSelectDay(day)} activeOpacity={0.7}>
+            <DayTabTextRow>
+              <DayTabLabel $active={active}>{day}일차</DayTabLabel>
+              <DayTabCount $active={active}>
+                {stops.filter((stop) => stop.day === day).length}곳
+              </DayTabCount>
+            </DayTabTextRow>
+            <DayTabUnderline $active={active} />
+          </DayTabButton>
+        );
+      })}
+    </DayTabsRow>
+  );
+}

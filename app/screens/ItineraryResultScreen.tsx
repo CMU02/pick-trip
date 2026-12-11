@@ -1,27 +1,23 @@
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import styled from 'styled-components';
-import { Badge } from '../components/atoms/Badge';
-import { ConfirmModal } from '../components/molecules/ConfirmModal';
 import { FlowStepBar } from '../components/molecules/FlowStepBar';
 import {
   DEFAULT_STEP_INTERVAL_MS,
   GeneratingProgress,
 } from '../components/molecules/GeneratingProgress';
-import { ItineraryDayDistanceList } from '../components/molecules/ItineraryDayDistanceList';
-import { ItineraryRouteMap } from '../components/molecules/ItineraryRouteMap';
+import { ItineraryBottomBar } from '../components/molecules/ItineraryBottomBar';
+import { ItineraryDayTabs } from '../components/molecules/ItineraryDayTabs';
 import { ItineraryTitleModal } from '../components/molecules/ItineraryTitleModal';
-import { CATEGORIES } from '../constants/categories';
+import { ItineraryDaySchedule } from '../components/organisms/ItineraryDaySchedule';
 import { COLORS } from '../constants/colors';
 import { REGIONS } from '../constants/regions';
 import { FONT } from '../constants/typography';
 import { useContents } from '../hooks/useContents';
 import { useContentsByIds } from '../hooks/useContentsByIds';
 import { useItineraryRoutes } from '../hooks/useItineraryRoutes';
-import { setAddPlaceHandler } from '../services/addPlaceBridge';
 import { toErrorMessage } from '../services/apiError';
 import { syncBasketToServer } from '../services/basketService';
 import { generateItinerary } from '../services/generateItinerary';
@@ -31,7 +27,7 @@ import {
   saveItineraryPlan,
   updateItineraryPlan,
 } from '../services/itineraryService';
-import { addStop, moveStop, removeStop, swapStops } from '../services/scheduleActions';
+import { swapStops } from '../services/scheduleActions';
 import { shareItinerary } from '../services/shareItinerary';
 import { createShareLink } from '../services/shareService';
 import type { CompanionType, StylePreference } from '../types/companion';
@@ -43,14 +39,7 @@ import type {
   TravelMode,
 } from '../types/itinerary';
 import type { Priority } from '../types/priority';
-import { computeDayHops, sumDistanceKm } from '../utils/geoDistance';
-import {
-  addDays,
-  formatDateRange,
-  formatDayDate,
-  formatStayDuration,
-  fromDateString,
-} from '../utils/tripDate';
+import { formatDateRange } from '../utils/tripDate';
 
 interface ItineraryResultScreenProps {
   selectedRegions: string[];
@@ -144,45 +133,6 @@ const Subtitle = styled(Text)`
   font-size: 15px;
   color: ${COLORS.gray500};
   margin-top: 14px;
-`;
-
-// 일차 전환 탭. 리스트·동선 섹션이 이 하나의 선택을 같이 쓴다(따로 지도 위에 일차 칩을
-// 또 두지 않는다). 안이 하나뿐인 여행(당일치기 등)엔 고를 대상이 없으므로 숨긴다.
-const DayTabsRow = styled(View)`
-  flex-direction: row;
-  margin-top: 16px;
-`;
-
-const DayTabButton = styled(TouchableOpacity)`
-  flex: 1;
-  align-items: center;
-  gap: 10px;
-  padding-bottom: 10px;
-`;
-
-const DayTabTextRow = styled(View)`
-  flex-direction: row;
-  align-items: baseline;
-  gap: 6px;
-`;
-
-const DayTabLabel = styled(Text)<{ $active: boolean }>`
-  font-size: 14px;
-  font-family: ${({ $active }) => ($active ? FONT.bold : FONT.medium)};
-  color: ${({ $active }) => ($active ? COLORS.coral700 : COLORS.gray500)};
-`;
-
-const DayTabCount = styled(Text)<{ $active: boolean }>`
-  font-size: 10.5px;
-  font-family: ${FONT.regular};
-  color: ${({ $active }) => ($active ? COLORS.coral600 : COLORS.gray400)};
-`;
-
-const DayTabUnderline = styled(View)<{ $active: boolean }>`
-  width: 100%;
-  height: 3px;
-  border-radius: 2px;
-  background-color: ${({ $active }) => ($active ? COLORS.coral500 : 'transparent')};
 `;
 
 // 지역·기간·총 곳 수 + 이동시간/도보/교통비를 코랄 톤 블록 하나로 묶는다.
@@ -340,212 +290,6 @@ const SuggestionRejectLabel = styled(Text)`
   color: ${COLORS.coral700};
 `;
 
-const DayHeadRow = styled(View)`
-  flex-direction: row;
-  align-items: baseline;
-  gap: 9px;
-  padding: 22px 20px 0;
-  margin-bottom: 16px;
-`;
-
-const DayHeadDate = styled(Text)`
-  font-size: 18px;
-  font-family: ${FONT.bold};
-  color: ${COLORS.gray900};
-  letter-spacing: -0.4px;
-`;
-
-const DayHeadMeta = styled(Text)`
-  font-family: ${FONT.regular};
-  font-size: 11.5px;
-  color: ${COLORS.gray500};
-`;
-
-const StopRow = styled(View)`
-  flex-direction: row;
-  gap: 12px;
-  padding-horizontal: 20px;
-`;
-
-const TimeColumn = styled(View)`
-  width: 46px;
-  align-items: flex-end;
-`;
-
-const TimeValue = styled(Text)`
-  font-size: 13px;
-  font-family: ${FONT.bold};
-  color: ${COLORS.gray900};
-  text-align: right;
-`;
-
-const TimeStay = styled(Text)`
-  font-size: 9.5px;
-  font-family: ${FONT.regular};
-  color: ${COLORS.gray500};
-  margin-top: 3px;
-  text-align: right;
-`;
-
-// 행 높이만큼 늘어나는 코랄 세로 띠. 시간 열과 본문 사이를 잇는 자리 표시다.
-const Stripe = styled(View)`
-  width: 3px;
-  align-self: stretch;
-  border-radius: 2px;
-  background-color: ${COLORS.coral500};
-`;
-
-const StopBody = styled(View)`
-  flex: 1;
-  min-width: 0;
-  padding-bottom: 6px;
-`;
-
-const NameRow = styled(View)`
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 7px;
-`;
-
-const StopName = styled(Text)`
-  font-size: 16px;
-  font-family: ${FONT.bold};
-  color: ${COLORS.gray900};
-  letter-spacing: -0.3px;
-`;
-
-// 카테고리 배지는 항목마다 다른 색을 쓰지 않는다 — 이 화면 팔레트는 코랄 + 중성 회색뿐이다.
-const CategoryBadge = styled(View)`
-  padding-vertical: 2px;
-  padding-horizontal: 7px;
-  border-radius: 5px;
-  background-color: ${COLORS.coral50};
-`;
-
-const CategoryLabel = styled(Text)`
-  font-size: 10px;
-  font-family: ${FONT.bold};
-  color: ${COLORS.coral700};
-`;
-
-// 주소는 위치 아이콘을 붙인 한 줄 메타 정보, 추천 이유는 옅은 배경 상자로 분리한다 —
-// 예전엔 둘 다 11px 회색 글씨라 어디까지가 주소고 어디부터가 설명인지 구분이 안 됐다.
-const AddressRow = styled(View)`
-  flex-direction: row;
-  align-items: center;
-  gap: 3px;
-  margin-top: 5px;
-`;
-
-const StopAddress = styled(Text)`
-  flex: 1;
-  font-family: ${FONT.regular};
-  font-size: 11px;
-  color: ${COLORS.gray500};
-`;
-
-// 정류지 행이 화면 배경(gray50) 위에 바로 놓여 있어 gray50 상자는 묻힌다 — 한 단계 진한 gray100을 쓴다.
-const ReasonText = styled(Text)`
-  font-family: ${FONT.regular};
-  font-size: 12px;
-  line-height: 18px;
-  color: ${COLORS.gray700};
-  margin-top: 10px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background-color: ${COLORS.gray100};
-  overflow: hidden;
-`;
-
-const OpsColumn = styled(View)`
-  gap: 5px;
-`;
-
-const OpsButton = styled(TouchableOpacity)<{ $variant: 'move' | 'delete' }>`
-  width: 30px;
-  height: 27px;
-  border-radius: 8px;
-  align-items: center;
-  justify-content: center;
-  background-color: ${({ $variant }) => ($variant === 'delete' ? COLORS.coral50 : COLORS.gray100)};
-`;
-
-// 연속한 두 장소 사이에만 보이는 구간 거리. 마지막 장소 뒤에는 없다.
-const LegRow = styled(View)`
-  flex-direction: row;
-  align-items: center;
-  gap: 9px;
-  margin: 10px 0 14px 58px;
-`;
-
-const LegLine = styled(View)`
-  width: 16px;
-  height: 1px;
-  background-color: ${COLORS.gray200};
-`;
-
-const LegText = styled(Text)`
-  font-family: ${FONT.regular};
-  font-size: 10.5px;
-  color: ${COLORS.gray500};
-`;
-
-const EmptyDayBlock = styled(View)`
-  background-color: ${COLORS.gray50};
-  border-radius: 12px;
-  align-items: center;
-  padding: 20px;
-  margin: 0 20px 16px;
-`;
-
-const EmptyDayText = styled(Text)`
-  font-family: ${FONT.regular};
-  font-size: 12px;
-  color: ${COLORS.gray500};
-`;
-
-const AddButton = styled(TouchableOpacity)`
-  margin-horizontal: 20px;
-  margin-bottom: 16px;
-  height: 44px;
-  border-radius: 12px;
-  background-color: ${COLORS.coral50};
-  align-items: center;
-  justify-content: center;
-`;
-
-const AddButtonLabel = styled(Text)`
-  font-size: 12.5px;
-  color: ${COLORS.coral700};
-  font-family: ${FONT.bold};
-`;
-
-const RouteDivider = styled(View)`
-  height: 1px;
-  background-color: ${COLORS.gray100};
-  margin: 26px 20px 0;
-`;
-
-// 하단 고정 바 위에 18px 페이드 스트립을 얹어, 스크롤되는 카드가 불투명 바 경계에서
-// 뚝 끊기지 않고 배경색으로 자연스럽게 녹아들게 한다(PrioritySelectScreen과 동일 패턴).
-const BottomBarWrap = styled(View)`
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-`;
-
-const FadeStrip = styled(LinearGradient)`
-  height: 18px;
-`;
-
-const BottomBar = styled(View)`
-  padding-horizontal: 20px;
-  padding-bottom: 28px;
-  background-color: ${COLORS.gray50};
-`;
-
 const BottomActionRow = styled(View)`
   flex-direction: row;
   align-items: stretch;
@@ -628,7 +372,6 @@ export function ItineraryResultScreen({
   } | null>(null);
   // 일차 탭 하나로 장소 리스트와 동선 섹션(지도·구간 거리)이 함께 갱신된다.
   const [selectedDay, setSelectedDay] = useState(1);
-  const [deleteTarget, setDeleteTarget] = useState<ItineraryStop | null>(null);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [showSaveModal, setShowSaveModal] = useState(false);
 
@@ -885,8 +628,6 @@ export function ItineraryResultScreen({
     [stops, contentById],
   );
 
-  const usedIds = stops.map((s) => s.contentId);
-
   // totalDays는 지도·일차 탭(useItineraryRoutes)에도 필요해서, 로딩/에러 조기 return보다
   // 앞에 둬야 훅 호출 순서가 렌더마다 흔들리지 않는다.
   const planDurationForDays = plan?.duration ?? duration;
@@ -931,36 +672,6 @@ export function ItineraryResultScreen({
   const planDuration = planDurationForDays;
   const regionName = REGIONS.find((r) => r.id === planRegion)?.name ?? null;
   const dateRange = formatDateRange(planTravelDate, planDuration);
-  const dayList = Array.from({ length: totalDays }, (_, i) => i + 1);
-
-  // route(카카오 실도로 거리)가 아직 없으면 좌표로 즉석 계산한 직선거리로 채운다.
-  const getDayDistanceKm = (day: number) => {
-    const route = routeByDay[day];
-    if (route) return route.totalDistanceKm;
-    const dayStops = stops.filter((stop) => stop.day === day);
-    return sumDistanceKm(computeDayHops(dayStops, contentById));
-  };
-  const totalTripDistanceKm = dayList.reduce((sum, day) => sum + getDayDistanceKm(day), 0);
-
-  const activeDayStops = stops.filter((stop) => stop.day === activeDay);
-  const activeDayDate = planTravelDate
-    ? addDays(fromDateString(planTravelDate), activeDay - 1)
-    : null;
-  const activeDayRoute = routeByDay[activeDay];
-  const activeDayLegs =
-    activeDayRoute?.legs ??
-    computeDayHops(activeDayStops, contentById).map((hop) => ({
-      ...hop,
-      durationMinutes: null as number | null,
-    }));
-  const activeDayDistanceKm = getDayDistanceKm(activeDay);
-  const activeDayMeta = [
-    `${activeDay}일차`,
-    `${activeDayStops.length}곳`,
-    activeDayStops.length > 1 ? `${activeDayDistanceKm.toFixed(1)}km` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
 
   return (
     <ScreenContainer edges={['bottom', 'left', 'right']}>
@@ -968,24 +679,13 @@ export function ItineraryResultScreen({
           (레퍼런스 디자인의 sticky 헤더와 같은 의도). */}
       <Header>
         <FlowStepBar activeIndex={3} />
-        {totalDays > 1 && (
-          <DayTabsRow>
-            {dayList.map((day) => {
-              const active = day === activeDay;
-              return (
-                <DayTabButton key={day} onPress={() => setSelectedDay(day)} activeOpacity={0.7}>
-                  <DayTabTextRow>
-                    <DayTabLabel $active={active}>{day}일차</DayTabLabel>
-                    <DayTabCount $active={active}>
-                      {stops.filter((stop) => stop.day === day).length}곳
-                    </DayTabCount>
-                  </DayTabTextRow>
-                  <DayTabUnderline $active={active} />
-                </DayTabButton>
-              );
-            })}
-          </DayTabsRow>
-        )}
+        <ItineraryDayTabs
+          totalDays={totalDays}
+          activeDay={activeDay}
+          stops={stops}
+          onSelectDay={setSelectedDay}
+          marginTop={16}
+        />
       </Header>
       <ScrollView
         style={{ flex: 1 }}
@@ -1085,185 +785,60 @@ export function ItineraryResultScreen({
           </GuestBanner>
         )}
 
-        <DayHeadRow>
-          <DayHeadDate>
-            {activeDayDate ? formatDayDate(activeDayDate) : `${activeDay}일차`}
-          </DayHeadDate>
-          <DayHeadMeta>{activeDayMeta}</DayHeadMeta>
-        </DayHeadRow>
-
-        {activeDayStops.length === 0 ? (
-          <EmptyDayBlock>
-            <EmptyDayText>이 날은 아직 비어 있어요</EmptyDayText>
-          </EmptyDayBlock>
-        ) : (
-          activeDayStops.map((stop, index) => {
-            const content = contentById[stop.contentId];
-            const category = content && CATEGORIES.find((c) => c.id === content.category);
-            const stayDuration = formatStayDuration(stop.startTime, stop.endTime);
-            const hopToNext = activeDayLegs.find((leg) => leg.fromContentId === stop.contentId);
-            const isFirst = index === 0;
-            const isLast = index === activeDayStops.length - 1;
-            return (
-              <View key={stop.contentId}>
-                <StopRow>
-                  <TimeColumn>
-                    <TimeValue numberOfLines={1}>{stop.startTime}</TimeValue>
-                    {stayDuration && <TimeStay numberOfLines={1}>{stayDuration}</TimeStay>}
-                  </TimeColumn>
-                  <Stripe />
-                  <StopBody>
-                    {(category || stop.addedByAi || stop.addedForRest) && (
-                      <NameRow style={{ marginBottom: 0 }}>
-                        {category && (
-                          <CategoryBadge>
-                            <CategoryLabel>{category.label}</CategoryLabel>
-                          </CategoryBadge>
-                        )}
-                        {/* addedByAi와 addedForRest가 동시에 true인 경우는 서버 계약상 없다. */}
-                        {stop.addedByAi && (
-                          <Badge label="AI 추천" color={COLORS.teal700} bg={COLORS.teal50} />
-                        )}
-                        {stop.addedForRest && (
-                          <Badge label="휴식" color={COLORS.gray700} bg={COLORS.gray100} />
-                        )}
-                      </NameRow>
-                    )}
-                    <NameRow>
-                      <StopName>{content?.name}</StopName>
-                    </NameRow>
-                    {content?.address && (
-                      <AddressRow>
-                        <Ionicons name="location-outline" size={11} color={COLORS.gray400} />
-                        <StopAddress numberOfLines={1}>{content.address}</StopAddress>
-                      </AddressRow>
-                    )}
-                    {/* 이유가 비어 있으면 회색 상자만 덩그러니 남으니 상자째 숨긴다. */}
-                    {stop.reason ? <ReasonText>{stop.reason}</ReasonText> : null}
-                  </StopBody>
-                  <OpsColumn>
-                    <OpsButton
-                      $variant="move"
-                      disabled={isFirst}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      onPress={() => setStops((prev) => moveStop(prev, stop.contentId, 'up'))}
-                      accessibilityLabel="위로"
-                    >
-                      <Ionicons
-                        name="chevron-up-outline"
-                        size={14}
-                        color={isFirst ? COLORS.gray300 : COLORS.gray700}
-                      />
-                    </OpsButton>
-                    <OpsButton
-                      $variant="move"
-                      disabled={isLast}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      onPress={() => setStops((prev) => moveStop(prev, stop.contentId, 'down'))}
-                      accessibilityLabel="아래로"
-                    >
-                      <Ionicons
-                        name="chevron-down-outline"
-                        size={14}
-                        color={isLast ? COLORS.gray300 : COLORS.gray700}
-                      />
-                    </OpsButton>
-                    <OpsButton
-                      $variant="delete"
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      onPress={() => setDeleteTarget(stop)}
-                      accessibilityLabel="삭제"
-                    >
-                      <Ionicons name="close-outline" size={16} color={COLORS.coral700} />
-                    </OpsButton>
-                  </OpsColumn>
-                </StopRow>
-                {!isLast && hopToNext && (
-                  <LegRow>
-                    <LegLine />
-                    <LegText>
-                      {/* 구간 거리는 이동수단과 무관하게 항상 카카오 자동차 경로 조회
-                          결과다(TRANSIT용 실제 경로 데이터는 아직 없다) — "차로"라고
-                          단정하면 대중교통 안을 보는 중엔 틀린 정보가 된다. 자동차 안일
-                          때만 "차로"를 붙이고, 그 외엔 이동수단을 특정하지 않는다. */}
-                      {selectedVariant?.travelMode === 'CAR' ? '차로 ' : ''}
-                      {hopToNext.distanceKm.toFixed(1)}km
-                      {hopToNext.durationMinutes != null ? ` · ${hopToNext.durationMinutes}분` : ''}
-                    </LegText>
-                  </LegRow>
-                )}
-              </View>
-            );
-          })
-        )}
-        <AddButton
-          onPress={() => {
-            // 고른 장소는 지금 보고 있는 일차에 넣는다 — 화면을 연 시점의 activeDay를 묶어둔다.
-            const day = activeDay;
-            setAddPlaceHandler((contentId) => setStops((prev) => addStop(prev, contentId, day)));
-            onOpenAddPlace({ regionIds: selectedRegions, excludeIds: usedIds });
-          }}
-        >
-          <AddButtonLabel>+ 장소 추가</AddButtonLabel>
-        </AddButton>
-
-        <RouteDivider />
-        <ItineraryRouteMap
+        <ItineraryDaySchedule
           stops={stops}
+          onChangeStops={setStops}
           contentById={contentById}
           routeByDay={routeByDay}
           totalDays={totalDays}
-          selectedDay={activeDay}
-          dayLabel={`${activeDay}일차`}
-          dayDistanceText={activeDayStops.length > 1 ? `${activeDayDistanceKm.toFixed(1)}km` : null}
-        />
-        <ItineraryDayDistanceList
-          day={activeDay}
-          dayStops={activeDayStops}
-          contentById={contentById}
-          route={routeByDay[activeDay] ?? null}
-          tripTotalDistanceKm={totalTripDistanceKm}
+          activeDay={activeDay}
+          travelDate={planTravelDate}
+          editable
+          showStayDuration
+          // 구간 거리는 이동수단과 무관하게 항상 카카오 자동차 경로 조회 결과다(TRANSIT용 실제
+          // 경로 데이터는 아직 없다) — "차로"라고 단정하면 대중교통 안을 보는 중엔 틀린 정보가
+          // 된다. 자동차 안일 때만 "차로"를 붙이고, 그 외엔 이동수단을 특정하지 않는다.
+          showCarLegPrefix={selectedVariant?.travelMode === 'CAR'}
+          addPlaceRegionIds={selectedRegions}
+          onOpenAddPlace={onOpenAddPlace}
         />
       </ScrollView>
-      <BottomBarWrap>
-        <FadeStrip colors={['transparent', COLORS.gray50]} />
-        <BottomBar>
-          <BottomActionRow>
-            <SaveButton
-              onPress={handleSaveButtonPress}
-              activeOpacity={0.8}
-              disabled={saveState === 'saving' || stops.length === 0}
-              $disabled={stops.length === 0}
-            >
-              <SaveButtonLabel>
-                {stops.length === 0
-                  ? '저장할 장소가 없어요'
-                  : saveState === 'saving'
-                    ? '저장 중...'
-                    : saveState === 'saved'
-                      ? '저장 완료'
-                      : saveState === 'error'
-                        ? '저장 실패했습니다. 다시 시도해주세요.'
-                        : isGuest
-                          ? '로그인하고 일정 저장'
-                          : '일정 저장'}
-              </SaveButtonLabel>
-            </SaveButton>
-            <ShareIconButton
-              onPress={handleShare}
-              activeOpacity={0.8}
-              disabled={isSharing}
-              accessibilityLabel={isGuest ? '로그인하고 공유하기' : '공유하기'}
-            >
-              {isSharing ? (
-                <ActivityIndicator size="small" color={COLORS.gray500} />
-              ) : (
-                <Ionicons name="share-outline" size={20} color={COLORS.gray700} />
-              )}
-            </ShareIconButton>
-          </BottomActionRow>
-        </BottomBar>
-      </BottomBarWrap>
+      <ItineraryBottomBar>
+        <BottomActionRow>
+          <SaveButton
+            onPress={handleSaveButtonPress}
+            activeOpacity={0.8}
+            disabled={saveState === 'saving' || stops.length === 0}
+            $disabled={stops.length === 0}
+          >
+            <SaveButtonLabel>
+              {stops.length === 0
+                ? '저장할 장소가 없어요'
+                : saveState === 'saving'
+                  ? '저장 중...'
+                  : saveState === 'saved'
+                    ? '저장 완료'
+                    : saveState === 'error'
+                      ? '저장 실패했습니다. 다시 시도해주세요.'
+                      : isGuest
+                        ? '로그인하고 일정 저장'
+                        : '일정 저장'}
+            </SaveButtonLabel>
+          </SaveButton>
+          <ShareIconButton
+            onPress={handleShare}
+            activeOpacity={0.8}
+            disabled={isSharing}
+            accessibilityLabel={isGuest ? '로그인하고 공유하기' : '공유하기'}
+          >
+            {isSharing ? (
+              <ActivityIndicator size="small" color={COLORS.gray500} />
+            ) : (
+              <Ionicons name="share-outline" size={20} color={COLORS.gray700} />
+            )}
+          </ShareIconButton>
+        </BottomActionRow>
+      </ItineraryBottomBar>
       <ItineraryTitleModal
         visible={showSaveModal}
         initialTitle={plan?.title ?? initialItineraryTitle ?? '나만의 여행 일정'}
@@ -1272,18 +847,6 @@ export function ItineraryResultScreen({
         subtitle="나중에 '저장한 여행' 목록에서 이 이름으로 보여요"
         onConfirm={handleConfirmSave}
         onClose={() => setShowSaveModal(false)}
-      />
-      <ConfirmModal
-        visible={deleteTarget != null}
-        title="이 장소를 일정에서 뺄까요?"
-        confirmLabel="빼기"
-        cancelLabel="취소"
-        destructive
-        onConfirm={() => {
-          if (deleteTarget) setStops((prev) => removeStop(prev, deleteTarget.contentId));
-          setDeleteTarget(null);
-        }}
-        onCancel={() => setDeleteTarget(null)}
       />
     </ScreenContainer>
   );
