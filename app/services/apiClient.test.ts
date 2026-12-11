@@ -7,7 +7,7 @@ vi.mock('expo-secure-store', () => ({
   deleteItemAsync: vi.fn(),
 }));
 
-const { wasAuthenticatedRequest } = await import('./apiClient');
+const { toApiError, wasAuthenticatedRequest } = await import('./apiClient');
 
 function config(headers: Record<string, string>): InternalAxiosRequestConfig {
   return { headers } as unknown as InternalAxiosRequestConfig;
@@ -27,5 +27,35 @@ describe('wasAuthenticatedRequest', () => {
 
   it('config가 없으면 false를 반환한다', () => {
     expect(wasAuthenticatedRequest(undefined)).toBe(false);
+  });
+});
+
+describe('toApiError', () => {
+  it('서버 오류 본문의 필드를 그대로 얹은 Error를 만든다', () => {
+    const error = toApiError({
+      code: 'FAVORITE_DUPLICATE',
+      message: '이미 찜했어요',
+      traceId: 't',
+    });
+    expect(error).toBeInstanceOf(Error);
+    expect(error).toMatchObject({
+      code: 'FAVORITE_DUPLICATE',
+      message: '이미 찜했어요',
+      traceId: 't',
+    });
+  });
+
+  it('본문이 객체가 아니면 필드 없이 빈 message로 둔다', () => {
+    const error = toApiError('<html>502</html>');
+    expect(error).toBeInstanceOf(Error);
+    expect(error.message).toBe('');
+    expect(error.code).toBeUndefined();
+  });
+
+  it('message가 문자열이 아니면 빈 message로 두고 name은 덮지 않는다', () => {
+    const error = toApiError({ code: 'ERR', message: null, name: 'Hacked' });
+    expect(error.message).toBe('');
+    expect(error.name).toBe('Error');
+    expect(error.code).toBe('ERR');
   });
 });

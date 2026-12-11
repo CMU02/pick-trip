@@ -35,7 +35,7 @@ jobs:
 
       - name: 스택별 변경 감지
         id: filter
-        uses: dorny/paths-filter@v4
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           # 긍정 패턴 중 하나에 맞고 부정 패턴(!)에는 안 맞는 파일이 있을 때만 true. 문서만 바뀌면 false.
           predicate-quantifier: some-with-excludes
@@ -63,7 +63,7 @@ jobs:
 
   server:
     needs: changes
-    if: needs.changes.outputs.server == 'true'
+    if: github.event_name == 'push' || needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -119,9 +119,19 @@ jobs:
           path: server/build/reports/tests/test/
           retention-days: 7
 
+      # sonar job 이 받아 쓴다. 컴파일 결과(classes)는 Java 분석에 필요하다.
+      - name: 커버리지 리포트 업로드
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-server
+          path: |
+            server/build/reports/jacoco/test/jacocoTestReport.xml
+            server/build/classes/java/main
+          retention-days: 1
+
   app:
     needs: changes
-    if: needs.changes.outputs.app == 'true'
+    if: github.event_name == 'push' || needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: 코드 체크아웃
@@ -134,26 +144,33 @@ jobs:
           node-version-file: package.json
 
       - name: Bun 설정
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
 
       - name: 의존성 설치
-        run: bun install --frozen-lockfile
+        run: bun install --frozen-lockfile --ignore-scripts
 
       - name: 타입 검사
         working-directory: app
-        run: bunx tsc --noEmit
+        run: bun run typecheck
 
       - name: Lint
         working-directory: app
         run: bun run lint
 
-      - name: 테스트
+      - name: 테스트 (커버리지)
         working-directory: app
-        run: bun run test:run
+        run: bun run test:coverage
+
+      - name: 커버리지 리포트 업로드
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-app
+          path: app/coverage/lcov.info
+          retention-days: 1
 
   client:
     needs: changes
-    if: needs.changes.outputs.client == 'true'
+    if: github.event_name == 'push' || needs.changes.outputs.client == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: 코드 체크아웃
@@ -166,22 +183,68 @@ jobs:
           node-version-file: package.json
 
       - name: Bun 설정
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
 
       - name: 의존성 설치
-        run: bun install --frozen-lockfile
+        run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Lint
         working-directory: client
         run: bun run lint
 
-      - name: 테스트
+      - name: 테스트 (커버리지)
         working-directory: client
-        run: bun run test
+        run: bun run test:coverage
+
+      - name: 커버리지 리포트 업로드
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-client
+          path: client/coverage/lcov.info
+          retention-days: 1
 
       - name: 빌드
         working-directory: client
         run: bun run build
+
+  # SonarCloud CI 분석. 저장소 시크릿 SONAR_TOKEN 이 필요하고, SonarCloud 의 Automatic Analysis 는 꺼 둬야 한다.
+  # ci-ok 에는 넣지 않는다: 시크릿이 없는 PR(Dependabot·포크)은 스캔을 건너뛰고, 품질 게이트는 SonarCloud 체크가 따로 보여 준다.
+  sonar:
+    needs: [ changes, server, app, client ]
+    # 변경이 없어 건너뛴 스택이 있어도 분석한다. 스택 job 이 실패·취소됐으면 결과가 불완전하므로 올리지 않는다.
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    runs-on: ubuntu-latest
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    steps:
+      - name: 코드 체크아웃
+        uses: actions/checkout@v7
+        with:
+          # 새 코드 판정과 blame 에 전체 이력이 필요하다.
+          fetch-depth: 0
+
+      - name: 커버리지 리포트 받기
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: coverage-*
+          path: sonar-reports
+
+      # 스택별 리포트를 sonar-project.properties 가 가리키는 위치로 옮긴다.
+      # vitest lcov 는 패키지 기준 경로(utils/x.ts)라 저장소 기준(app/utils/x.ts)으로 바꿔야 Sonar 가 파일을 찾는다.
+      - name: 리포트 배치
+        run: |
+          mkdir -p server/build app/coverage client/coverage
+          if [ -d sonar-reports/coverage-server ]; then cp -r sonar-reports/coverage-server/. server/build/; fi
+          # server 를 건드리지 않은 PR 은 컴파일 결과가 없다. Java 분석기가 멈추지 않게 빈 디렉터리를 둔다.
+          mkdir -p server/build/classes/java/main
+          for stack in app client; do
+            f="sonar-reports/coverage-$stack/lcov.info"
+            if [ -f "$f" ]; then sed "s#^SF:#SF:$stack/#" "$f" > "$stack/coverage/lcov.info"; fi
+          done
+
+      - name: SonarCloud 스캔
+        if: env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
 
   ci-ok:
     needs: [ changes, server, app, client ]

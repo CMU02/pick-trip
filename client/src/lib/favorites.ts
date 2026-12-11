@@ -15,7 +15,9 @@ import type { Content } from "@/types/content";
 // 맨 앞에 오게 한다.
 export function sortByRecentlyFavorited(items: Content[]): Content[] {
   const time = (content: Content) => {
-    const parsed = content.createdAt ? Date.parse(content.createdAt) : NaN;
+    const parsed = content.createdAt
+      ? Date.parse(content.createdAt)
+      : Number.NaN;
     return Number.isNaN(parsed) ? Number.POSITIVE_INFINITY : parsed;
   };
   return [...items].sort((a, b) => time(b) - time(a));

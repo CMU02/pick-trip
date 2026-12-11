@@ -9,6 +9,15 @@ const NETWORK_ERROR: ApiErrorResponse = {
   traceId: '',
 };
 
+// reject 값은 Error 여야 스택이 남는다. 호출부(toErrorMessage, favoriteApi 등)는 서버 응답의
+// code·message·traceId 를 프로퍼티로 읽으므로 그 필드만 Error 에 얹는다(name·stack 등은 덮지 않는다).
+// 본문이 객체가 아니거나 message 가 문자열이 아니면 빈 message 로 둬 호출부 기본 문구가 쓰이게 한다.
+export function toApiError(data: unknown): Error & Partial<ApiErrorResponse> {
+  const fields = data && typeof data === 'object' ? (data as Partial<ApiErrorResponse>) : {};
+  const message = typeof fields.message === 'string' ? fields.message : '';
+  return Object.assign(new Error(message), { code: fields.code, traceId: fields.traceId });
+}
+
 export const apiClient = axios.create({
   baseURL: `${API_BASE_URL}${API_PREFIX}`,
   timeout: 10000,
@@ -103,8 +112,8 @@ apiClient.interceptors.response.use(
         original?.data,
         error.response.data,
       );
-      return Promise.reject(error.response.data);
+      return Promise.reject(toApiError(error.response.data));
     }
-    return Promise.reject(NETWORK_ERROR);
+    return Promise.reject(toApiError(NETWORK_ERROR));
   },
 );

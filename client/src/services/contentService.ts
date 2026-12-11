@@ -122,6 +122,12 @@ interface RawContentDetail {
   visitorStats?: VisitorStats | null;
 }
 
+// 덮어쓴 대표 사진은 https인데 서버(TourAPI)는 같은 사진을 http로 내려주므로
+// 스킴을 빼고 비교해야 갤러리에 같은 사진이 두 번 들어가지 않는다.
+function isSameImage(a: string, b: string): boolean {
+  return a.replace(/^https?:/, "") === b.replace(/^https?:/, "");
+}
+
 function toParkingAvailable(parking: string | null): boolean | null {
   if (!parking) return null;
   return !parking.includes("불가");
@@ -150,7 +156,7 @@ function toContentDetail(raw: RawContentDetail): ContentDetail {
     dataSource: raw.dataSource,
     // ContentDetailView가 [imageUrl, ...imageUrls]로 갤러리를 합치므로 중복을 피해 나머지만 담는다.
     imageUrls: override
-      ? images.filter((url) => url !== imageUrl)
+      ? images.filter((url) => !isSameImage(url, imageUrl))
       : images.slice(1),
     // 좌표는 계약 그대로 통과시킨다. 0/무효 판정은 지도 레이어(geo.ts)에서 한다.
     latitude: raw.latitude,

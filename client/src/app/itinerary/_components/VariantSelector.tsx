@@ -127,9 +127,9 @@ export function VariantSelector({
   if (variants.length <= 1) return null;
 
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: 배경 클릭 닫기는 보조 동선이고, 키보드는 Escape로 이미 지원한다
-    // biome-ignore lint/a11y/noStaticElementInteractions: 위와 같은 이유
+    // biome-ignore lint/a11y/noStaticElementInteractions: 배경 클릭 닫기는 보조 동선이고, 키보드는 Escape로 이미 지원한다
     <div
+      role="presentation"
       data-testid="variant-selector-overlay"
       className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 p-6 backdrop-blur-sm"
       onClick={onClose}
@@ -147,9 +147,9 @@ export function VariantSelector({
         <Icon name="close" size={20} />
       </button>
 
-      {/* biome-ignore lint/a11y/useKeyWithClickEvents: 배경 클릭이 카드까지 닫지 않게 막는 용도일 뿐, 그 자체는 상호작용이 아니다 */}
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: 위와 같은 이유 */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: 배경 클릭이 카드까지 닫지 않게 막는 용도일 뿐, 그 자체는 상호작용이 아니다 */}
       <div
+        role="presentation"
         className="my-auto flex w-full max-w-[1152px] flex-col items-center gap-9 py-10"
         onClick={(e) => e.stopPropagation()}
       >

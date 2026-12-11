@@ -15,7 +15,8 @@
     "format": "biome format --write .",
     "test": "vitest",
     "test:run": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",
@@ -28,6 +29,7 @@
     "axios": "^1.18.1",
     "expo": "~54.0.37",
     "expo-clipboard": "~8.0.8",
+    "expo-crypto": "~15.0.9",
     "expo-dev-client": "~6.0.21",
     "expo-font": "~14.0.12",
     "expo-linear-gradient": "~15.0.8",

@@ -84,7 +84,7 @@ export function SavedItinerariesList() {
     }
     setExpandedId(itineraryId);
     if (!details[itineraryId] || details[itineraryId].status === "error") {
-      fetchDetail(itineraryId);
+      void fetchDetail(itineraryId);
     }
   }
 
