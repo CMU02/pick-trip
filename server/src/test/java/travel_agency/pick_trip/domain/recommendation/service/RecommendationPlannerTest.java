@@ -112,12 +112,24 @@ class RecommendationPlannerTest {
 
     @Test
     void foodQuota_atLeastDurationAndAtMostTwice() {
+        // 비FOOD가 스타일 가점으로 앞서므로 할당량 단계가 없으면 FOOD가 0개가 된다.
         List<ContentSummaryResponse> cs = new ArrayList<>();
-        IntStream.range(0, 6).forEach(i -> cs.add(c("f" + i, FOOD)));
         IntStream.range(0, 10).forEach(i -> cs.add(c("o" + i, NATURE)));
-        long food = planner.plan(cs, Map.of(), crit(2, Set.of())).stream()
+        IntStream.range(0, 6).forEach(i -> cs.add(c("f" + i, FOOD)));
+        long food = planner.plan(cs, Map.of(), crit(2, Set.of(NATURE_FOCUSED))).stream()
                 .filter(i -> i.content().category() == FOOD).count();
         assertThat(food).isBetween(2L, 4L);
+    }
+
+    @Test
+    void indoorQuota_cultureIncludedEvenWhenOutscored() {
+        // 목표 8, indoorMin 2. NATURE(3점)가 CULTURE(2점)보다 앞서도 CULTURE가 2개 들어와야 한다.
+        List<ContentSummaryResponse> cs = new ArrayList<>();
+        IntStream.range(0, 10).forEach(i -> cs.add(c("n" + i, NATURE)));
+        IntStream.range(0, 4).forEach(i -> cs.add(c("c" + i, CULTURE)));
+        var result = planner.plan(cs, Map.of(), crit(2, Set.of(INDOOR_ALTERNATIVE, NATURE_FOCUSED)));
+        assertThat(result).hasSize(8);
+        assertThat(result.stream().filter(i -> i.content().category() == CULTURE).count()).isEqualTo(2);
     }
 
     @Test
