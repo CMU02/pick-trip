@@ -19,6 +19,12 @@ describe('parseStayDurationMinutes', () => {
     expect(parseStayDurationMinutes('약 30분')).toBe(30);
   });
 
+  // 자릿수 제한 정규식이 숫자 중간("1000분"의 "000분")부터 잡으면 안 된다.
+  it('세 자리를 넘는 숫자나 긴 소수도 중간부터 잘라 읽지 않는다', () => {
+    expect(parseStayDurationMinutes('1000분')).toBe(1000);
+    expect(parseStayDurationMinutes('1.125시간')).toBe(68);
+  });
+
   it('"30분~1시간"은 앞쪽 단위를 따라 30분', () => {
     expect(parseStayDurationMinutes('30분~1시간')).toBe(30);
   });
