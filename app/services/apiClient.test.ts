@@ -32,9 +32,17 @@ describe('wasAuthenticatedRequest', () => {
 
 describe('toApiError', () => {
   it('서버 오류 본문의 필드를 그대로 얹은 Error를 만든다', () => {
-    const error = toApiError({ code: 'FAVORITE_DUPLICATE', message: '이미 찜했어요', traceId: 't' });
+    const error = toApiError({
+      code: 'FAVORITE_DUPLICATE',
+      message: '이미 찜했어요',
+      traceId: 't',
+    });
     expect(error).toBeInstanceOf(Error);
-    expect(error).toMatchObject({ code: 'FAVORITE_DUPLICATE', message: '이미 찜했어요', traceId: 't' });
+    expect(error).toMatchObject({
+      code: 'FAVORITE_DUPLICATE',
+      message: '이미 찜했어요',
+      traceId: 't',
+    });
   });
 
   it('본문이 객체가 아니면 필드 없이 빈 message로 둔다', () => {
