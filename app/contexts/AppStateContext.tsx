@@ -336,7 +336,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       duration: tripDate?.nights ?? null,
       companion,
       stylePrefs,
-    });
+    }).catch(warnOnFailure('여행 조건 저장'));
   }, [selectedRegions, tripDate, companion, stylePrefs, updateConditions]);
 
   const basketItems = basket?.items ?? [];
@@ -393,7 +393,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     // 담아둔 콘텐츠는 특정 지역에 속해있으므로, 새 지역을 고르면 이전 지역 것과 섞이지
     // 않도록 바구니를 비운다. 지역 해제(선택 취소)는 그냥 둔다.
     if (isSelecting) {
-      if (basketItems.length > 0) clearItems();
+      if (basketItems.length > 0) clearItems().catch(warnOnFailure('바구니 비우기'));
       // 이전 여행에서 지정한 일차별 시작 시각이 새 지역(=새 여행)에 조용히 실리지 않게 한다.
       setDayStartTimesByDay({});
     }
@@ -409,7 +409,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const handleSelectRegion = (regionId: string) => {
     if (selectedRegions.includes(regionId)) return;
     if (basketItems.length > 0) {
-      clearItems();
+      clearItems().catch(warnOnFailure('바구니 비우기'));
     }
     // 이전 여행에서 지정한 일차별 시작 시각이 새 지역(=새 여행)에 조용히 실리지 않게 한다.
     setDayStartTimesByDay({});
