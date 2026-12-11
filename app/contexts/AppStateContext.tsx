@@ -12,6 +12,7 @@ import {
   type SavedItinerarySummary,
 } from '../services/itineraryHistoryStorage';
 import { listItineraryPlans } from '../services/itineraryService';
+import { completeLogout } from '../services/loginTransition';
 import {
   cancelAllTripReminders,
   ensureNotificationPermission,
@@ -28,7 +29,7 @@ import type { Content } from '../types/content';
 import type { GenerateMode, ItineraryStop, TravelMode } from '../types/itinerary';
 import type { Priority } from '../types/priority';
 import type { TripDate } from '../types/trip';
-import { toDateString, toDurationType } from '../utils/tripDate';
+import { restoreStartDate, toDateString, toDurationType } from '../utils/tripDate';
 
 export type { TripDate };
 
@@ -305,13 +306,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setCompanion(conditions.companion);
     setStylePrefs(conditions.stylePrefs);
     if (conditions.travelDate) {
-      // 저장된 날짜를 그대로 복원하면 며칠 뒤 다시 켰을 때 이미 지난 날짜가 보인다.
-      // 여행 기간(박 수)만 이어받고, 시작일은 항상 오늘로 맞춘다.
+      // 오늘 이후로 저장된 시작일은 재시작해도 유지하고, 이미 지난 날짜만 오늘로 맞춘다.
       const nights = conditions.duration ?? 0;
       const today = new Date();
       today.setHours(0, 0, 0, 0);
       setTripDate({
-        startDate: today,
+        startDate: restoreStartDate(conditions.travelDate, today),
         durationType: toDurationType(nights),
         nights,
       });
@@ -436,10 +436,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setInitialItineraryTitle(undefined);
   };
 
-  const handleLogout = () => {
-    logout();
-    resetSessionState();
-  };
+  const handleLogout = () => completeLogout({ logout, resetSessionState, clearItems });
 
   const handleWithdraw = async (): Promise<
     { success: true } | { success: false; message: string }
@@ -447,6 +444,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     try {
       await withdrawAccount();
       resetSessionState();
+      // 탈퇴 뒤 같은 기기의 다음 사용자에게 바구니가 넘어가지 않게 비운다. 실패해도 탈퇴 결과는 유지한다.
+      clearItems().catch((error) => console.warn('[auth] 탈퇴 바구니 초기화 실패', error));
       return { success: true };
     } catch (error) {
       return {
