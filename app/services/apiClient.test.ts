@@ -43,4 +43,11 @@ describe('toApiError', () => {
     expect(error.message).toBe('');
     expect(error.code).toBeUndefined();
   });
+
+  it('message가 문자열이 아니면 빈 message로 두고 name은 덮지 않는다', () => {
+    const error = toApiError({ code: 'ERR', message: null, name: 'Hacked' });
+    expect(error.message).toBe('');
+    expect(error.name).toBe('Error');
+    expect(error.code).toBe('ERR');
+  });
 });

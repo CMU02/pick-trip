@@ -2,8 +2,8 @@ import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { API_BASE_URL } from '../constants/api';
-import type { ApiErrorResponse } from '../types/apiError';
 import { apiClient } from './apiClient';
+import { toErrorMessage } from './apiError';
 import { clearTokens, saveTokens } from './authStorage';
 
 export type AuthProvider = 'kakao' | 'google';
@@ -39,10 +39,10 @@ export async function loginWithProvider(
     await saveTokens(data.accessToken, data.refreshToken);
     return { success: true };
   } catch (error) {
-    const apiError = error as ApiErrorResponse;
+    // 빈 message(본문 없는 실패 등)도 기본 문구로 물러나야 화면에 안내가 뜬다.
     return {
       success: false,
-      message: apiError.message ?? '로그인에 실패했습니다. 잠시 후 다시 시도해주세요.',
+      message: toErrorMessage(error, '로그인에 실패했습니다. 잠시 후 다시 시도해주세요.'),
     };
   }
 }
