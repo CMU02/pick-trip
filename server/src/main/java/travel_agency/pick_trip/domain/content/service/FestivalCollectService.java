@@ -71,6 +71,9 @@ public class FestivalCollectService {
             }
             // 축제 1건 단위 트랜잭션: 한 건의 저장 실패가 페이지 전체를 롤백하지 않게 한다.
             for (TourApiFestivalResponse.Item item : festivals) {
+                if (item.contentid() == null || item.contentid().isBlank()) {
+                    continue;
+                }
                 try {
                     if (Boolean.TRUE.equals(transactionTemplate.execute(status -> upsertFestival(region, item)))) {
                         total++;
@@ -94,18 +97,18 @@ public class FestivalCollectService {
     }
 
     private boolean upsertFestival(Region region, TourApiFestivalResponse.Item item) {
-        String contentId = item.contentid();
-        if (contentId == null || contentId.isBlank()) {
-            return false;
-        }
-
-        TravelContent content = travelContentRepository.findById(contentId)
+        TravelContent content = travelContentRepository.findById(item.contentid())
                 .orElseGet(() -> newFestival(region, item));
+        // 신분류 코드가 없으면 콘텐츠 수집이 신분류로 정한 카테고리·검수 값을 덮지 않는다.
+        boolean hasLcls = isPresent(item.lclsSystm1()) || isPresent(item.lclsSystm2());
+        ContentCategory category = hasLcls
+                ? ContentCategory.resolve(item.lclsSystm1(), item.lclsSystm2(), FESTIVAL_CONTENT_TYPE_ID)
+                : (content.getCategory() == null ? ContentCategory.FESTIVAL : null);
 
         content.updateSourceData(
                 FESTIVAL_CONTENT_TYPE_ID,
                 item.title(),
-                ContentCategory.FESTIVAL,
+                category,
                 null,
                 mapper.buildAddress(item.addr1(), item.addr2()),
                 mapper.parseLatitude(item.mapy()),
@@ -123,9 +126,15 @@ public class FestivalCollectService {
         }
         detail.updateEventPeriod(item.eventstartdate(), item.eventenddate());
 
-        contentTraitService.applyTraits(content, item.lclsSystm1(), item.lclsSystm2());
+        if (hasLcls || (detail.getWalkingLevel() == null && detail.getIndoorOutdoor() == null)) {
+            contentTraitService.applyTraits(content, item.lclsSystm1(), item.lclsSystm2());
+        }
         travelContentRepository.save(content);
         return true;
+    }
+
+    private static boolean isPresent(String value) {
+        return value != null && !value.isBlank();
     }
 
     private TravelContent newFestival(Region region, TourApiFestivalResponse.Item item) {

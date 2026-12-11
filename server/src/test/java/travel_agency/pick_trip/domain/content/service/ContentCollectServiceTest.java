@@ -508,6 +508,29 @@ class ContentCollectServiceTest {
         assertThat(existing.getTitle()).isEqualTo("옛 제목");
         verify(contentTraitService, times(1)).applyTraits(existing, null, null);
         verify(travelContentRepository, times(1)).save(existing);
+        verify(tourApiClient, never()).getDetailImage(anyString());
+    }
+
+    @Test
+    @DisplayName("한 콘텐츠의 DB 조회가 실패해도 다음 콘텐츠를 처리한다")
+    void continuesWithNextContentWhenLookupFails() {
+        // given
+        given(tourApiClient.getAreaBasedList("48", "850", "12", 1, 100))
+                .willReturn(listResponse(
+                        listItem("1", LIST_MODIFIED_TIME),
+                        listItem("2", LIST_MODIFIED_TIME)));
+        given(travelContentRepository.findById("1")).willThrow(new IllegalStateException("db"));
+        given(travelContentRepository.findById("2")).willReturn(Optional.empty());
+        given(tourApiClient.getDetailCommon("2")).willReturn(commonResponse());
+        given(tourApiClient.getDetailIntro("2", "12")).willReturn(introResponse());
+        given(tourApiClient.getDetailImage("2")).willReturn(imageResponse());
+
+        // when
+        int collected = contentCollectService.collectRegion(REGION, new DetailCallBudget(10_000));
+
+        // then
+        assertThat(collected).isEqualTo(1);
+        verify(tourApiClient, never()).getDetailCommon("1");
     }
 
     @Test

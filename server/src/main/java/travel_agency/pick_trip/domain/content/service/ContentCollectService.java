@@ -118,7 +118,13 @@ public class ContentCollectService {
         if (contentId == null || contentId.isBlank()) {
             return false;
         }
-        Optional<TravelContent> existing = travelContentRepository.findById(contentId);
+        Optional<TravelContent> existing;
+        try {
+            existing = travelContentRepository.findById(contentId);
+        } catch (RuntimeException e) {
+            log.error("[수집] 콘텐츠 {} 조회 실패 - 건너뜀", contentId, e);
+            return false;
+        }
         boolean unchanged = existing.isPresent()
                 && listItem.modifiedtime() != null
                 && listItem.modifiedtime().equals(existing.get().getModifiedTime());

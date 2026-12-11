@@ -74,6 +74,10 @@ public enum ContentCategory {
 
     /** contentTypeId 단독 매핑(fallback). 알 수 없는 값이면 {@link #ATTRACTION}으로 대체한다. */
     public static ContentCategory fromContentTypeId(String contentTypeId) {
+        // Map.of 는 null 키 조회에 NPE를 던진다.
+        if (contentTypeId == null) {
+            return ATTRACTION;
+        }
         return CONTENT_TYPE_ID_DEFAULTS.getOrDefault(contentTypeId, ATTRACTION);
     }
 

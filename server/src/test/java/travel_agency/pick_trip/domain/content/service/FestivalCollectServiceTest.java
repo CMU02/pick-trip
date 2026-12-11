@@ -23,7 +23,11 @@ import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 import travel_agency.pick_trip.domain.content.client.TourApiClient;
 import travel_agency.pick_trip.domain.content.client.dto.TourApiFestivalResponse;
+import java.util.Set;
 import travel_agency.pick_trip.domain.content.entity.ContentCategory;
+import travel_agency.pick_trip.domain.content.entity.ContentDetail;
+import travel_agency.pick_trip.domain.content.entity.IndoorOutdoor;
+import travel_agency.pick_trip.domain.content.entity.WalkingLevel;
 import travel_agency.pick_trip.domain.content.entity.TravelContent;
 import travel_agency.pick_trip.domain.content.repository.TravelContentRepository;
 import travel_agency.pick_trip.domain.region.Region;
@@ -137,6 +141,46 @@ class FestivalCollectServiceTest {
         ArgumentCaptor<TravelContent> captor = ArgumentCaptor.forClass(TravelContent.class);
         verify(travelContentRepository, times(1)).save(captor.capture());
         assertThat(captor.getValue().getSourceContentId()).isEqualTo("2");
+        verify(transactionTemplate, times(2)).execute(any());
+    }
+
+    @Test
+    @DisplayName("신분류 코드가 없으면 기존 축제의 카테고리와 검수 값을 덮지 않는다")
+    void keepsCategoryAndTraitsWhenLclsMissing() {
+        TravelContent existing = TravelContent.builder()
+                .sourceContentId(FESTIVAL_ID).contentTypeId("15").title("기존").region(Region.HADONG)
+                .category(ContentCategory.CULTURE).build();
+        ContentDetail detail = ContentDetail.builder().build();
+        detail.updateTraits(WalkingLevel.EASY, IndoorOutdoor.INDOOR, Set.of(), null);
+        existing.assignDetail(detail);
+        TourApiFestivalResponse.Item item = new TourApiFestivalResponse.Item(
+                FESTIVAL_ID, "15", "하동 공연", "경남 하동군", "화개면", "055-000-1111",
+                "127.7", "35.1", "festival.jpg", "20260705", "20260707", null, null);
+        given(tourApiClient.searchFestival(EVENT_FROM, "48", "850", 1, 100))
+                .willReturn(festivalResponse(item));
+        given(travelContentRepository.findById(FESTIVAL_ID)).willReturn(Optional.of(existing));
+
+        festivalCollectService.collectFestivals(REGION, EVENT_FROM);
+
+        assertThat(existing.getCategory()).isEqualTo(ContentCategory.CULTURE);
+        verify(contentTraitService, never()).applyTraits(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("신분류 코드가 있으면 그 코드로 카테고리를 정한다")
+    void resolvesCategoryFromLcls() {
+        TourApiFestivalResponse.Item item = new TourApiFestivalResponse.Item(
+                FESTIVAL_ID, "15", "하동 공연", "경남 하동군", "화개면", "055-000-1111",
+                "127.7", "35.1", "festival.jpg", "20260705", "20260707", "VE", "VE06");
+        given(tourApiClient.searchFestival(EVENT_FROM, "48", "850", 1, 100))
+                .willReturn(festivalResponse(item));
+        given(travelContentRepository.findById(FESTIVAL_ID)).willReturn(Optional.empty());
+
+        festivalCollectService.collectFestivals(REGION, EVENT_FROM);
+
+        ArgumentCaptor<TravelContent> captor = ArgumentCaptor.forClass(TravelContent.class);
+        verify(travelContentRepository).save(captor.capture());
+        assertThat(captor.getValue().getCategory()).isEqualTo(ContentCategory.CULTURE);
     }
 
     private TourApiFestivalResponse errorResponse() {
