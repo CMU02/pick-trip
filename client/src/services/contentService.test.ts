@@ -380,7 +380,7 @@ describe("getContentById (apiClient 이관)", () => {
         images: [
           {
             imageUrl:
-              "https://tong.visitkorea.or.kr/cms/resource/15/2870715_image2_1.jpg",
+              "http://tong.visitkorea.or.kr/cms/resource/15/2870715_image2_1.jpg",
             title: "1",
           },
           { imageUrl: "http://tong.visitkorea.or.kr/other.jpg", title: "2" },

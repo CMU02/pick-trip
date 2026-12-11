@@ -62,6 +62,11 @@ export const CONTENT_IMAGE_OVERRIDES: Record<string, ContentOverride> = {
   '2832038': { imageUrl: 'https://tong.visitkorea.or.kr/cms/resource/27/2832027_image2_1.jpg' }, // 청하 예천축산농협 한우프라자 — 탐색 페이지 사진으로 상세 화면 통일
 };
 
+// 덮어쓴 사진은 https인데 서버(TourAPI)는 같은 사진을 http로 내려주므로 스킴을 빼고 비교해야
+// 상세 사진 목록에 같은 사진이 두 번 들어가지 않는다.
+const isSameImage = (a: string, b: string) =>
+  a.replace(/^https?:/, '') === b.replace(/^https?:/, '');
+
 // Content/NearbyContentItem 등 화면에 내려주기 직전에 호출해 이름·대표 사진·(있으면) 사진
 // 목록을 덮어쓴다. images가 없는 타입(NearbyContentItem)에도 그대로 쓸 수 있게 images는
 // 선택 인자로 받는다.
@@ -74,7 +79,7 @@ export function applyContentImageOverride<
   const imageUrl = override.imageUrl ?? content.imageUrl;
   const images = content.images
     ? imageUrl
-      ? [imageUrl, ...content.images.filter((url) => url !== imageUrl)]
+      ? [imageUrl, ...content.images.filter((url) => !isSameImage(url, imageUrl))]
       : content.images
     : undefined;
 
