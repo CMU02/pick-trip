@@ -387,7 +387,11 @@ export function ItineraryResultScreen({
       if (isGuest) {
         // 백엔드 AI 일정 생성은 로그인이 필요하다. 게스트는 로그인 없이도 바로 일정을
         // 볼 수 있도록 프론트 규칙 기반 생성기를 대신 쓴다.
-        const result = generateItinerary({ selectedIds, priorities });
+        const result = generateItinerary({
+          selectedIds,
+          priorities,
+          totalDays: (duration ?? 0) + 1,
+        });
         await minDelay;
         setVariants([]);
         setSelectedVariantIndex(0);
