@@ -6,13 +6,13 @@ import { apiClient } from './apiClient';
 
 // 프론트 값(camelCase/설명형)과 백엔드 enum 이름이 1:1로 안 맞는 것들이 있어
 // 여기서 명시적으로 매핑한다. (예: with_kids → WITH_CHILD, must → MUST_VISIT)
-const COMPANION_TO_API: Record<CompanionType, string> = {
+export const COMPANION_TO_API: Record<CompanionType, string> = {
   with_kids: 'WITH_CHILD',
   with_parents: 'WITH_PARENTS',
   whole_family: 'WHOLE_FAMILY',
 };
 
-const STYLE_TO_API: Record<StylePreference, string> = {
+export const STYLE_TO_API: Record<StylePreference, string> = {
   less_walking: 'LESS_WALKING',
   nature_focused: 'NATURE_FOCUSED',
   experience_focused: 'EXPERIENCE_FOCUSED',

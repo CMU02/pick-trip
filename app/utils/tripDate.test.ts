@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fromDateString, toDateString, toDurationType } from './tripDate';
+import { fromDateString, restoreStartDate, toDateString, toDurationType } from './tripDate';
 
 describe('toDateString', () => {
   // 날짜 선택기는 로컬 자정 Date를 만든다. toISOString()을 쓰면 UTC+ 지역에서
@@ -39,5 +39,25 @@ describe('toDurationType', () => {
     expect(toDurationType(1)).toBe('1night');
     expect(toDurationType(2)).toBe('2night');
     expect(toDurationType(5)).toBe('custom');
+  });
+});
+
+describe('restoreStartDate', () => {
+  const today = new Date(2026, 11, 10);
+
+  it('오늘 이후로 저장된 날짜는 그대로 복원한다', () => {
+    expect(restoreStartDate('2026-12-20', today)).toEqual(new Date(2026, 11, 20));
+  });
+
+  it('지난 날짜는 오늘로 맞춘다', () => {
+    expect(restoreStartDate('2026-12-01', today)).toEqual(today);
+  });
+
+  it('저장된 날짜가 오늘이면 오늘을 돌려준다', () => {
+    expect(restoreStartDate('2026-12-10', today)).toEqual(today);
+  });
+
+  it('저장된 날짜가 없으면 오늘을 돌려준다', () => {
+    expect(restoreStartDate(null, today)).toEqual(today);
   });
 });

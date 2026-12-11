@@ -3,7 +3,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { StackNavigationProp } from '@react-navigation/stack';
 import { setStatusBarStyle } from 'expo-status-bar';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import styled from 'styled-components';
@@ -12,11 +12,15 @@ import { TabBar } from '../components/molecules/TabBar';
 import { COLORS } from '../constants/colors';
 import { useAppState } from '../contexts/AppStateContext';
 import { useOpenSavedItinerary } from '../hooks/useOpenSavedItinerary';
-import { BasketContent } from '../screens/BasketContent';
+import { BasketRefineContent } from '../screens/BasketRefineContent';
 import { ContentExploreScreen } from '../screens/ContentExploreScreen';
 import { HomeContent } from '../screens/HomeContent';
 import { ProfileContent } from '../screens/ProfileContent';
+import { fetchRecommendations } from '../services/recommendationService';
+import { startNewItinerary } from '../services/startNewItinerary';
+import type { Content } from '../types/content';
 import type { MainTabParamList, RootStackParamList } from '../types/navigation';
+import { toDateString } from '../utils/tripDate';
 import { routeNameToTabKey, tabKeyToRouteName } from './tabRoutes';
 
 const ScreenContainer = styled(SafeAreaView)`
@@ -103,7 +107,7 @@ function ExploreTabScreen() {
     favoriteIds,
     handleToggleFavorite,
   } = useAppState();
-  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>();
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList & MainTabParamList>>();
 
   return (
     <ContentExploreScreen
@@ -111,7 +115,7 @@ function ExploreTabScreen() {
       onToggleRegion={handleToggleRegion}
       selectedIds={selectedIds}
       onToggle={handleToggleContent}
-      onContinue={() => navigation.navigate('Priority')}
+      onContinue={() => navigation.navigate('Basket')}
       favoriteIds={favoriteIds}
       onToggleFavorite={handleToggleFavorite}
       onPressDetail={(contentId) => navigation.navigate('ContentDetail', { contentId })}
@@ -120,19 +124,115 @@ function ExploreTabScreen() {
 }
 
 function BasketTabScreen() {
-  const { selectedIds, tripDate, handleToggleContent, favoriteIds, handleToggleFavorite } =
-    useAppState();
-  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>();
+  const {
+    selectedIds,
+    priorities,
+    stayMinutesByContentId,
+    itemIdByContentId,
+    updateItemPriority,
+    updateItemStayMinutes,
+    addItem,
+    removeItem,
+    selectedRegions,
+    tripDate,
+    handleChangeTripDate,
+    companion,
+    stylePrefs,
+    travelModes,
+    handleToggleTravelMode,
+    startContentId,
+    setStartContentId,
+    dayStartTimesByDay,
+    setDayStartTimesByDay,
+    handleToggleContent,
+    favoriteIds,
+    handleToggleFavorite,
+    setInitialStops,
+    setInitialItineraryId,
+    setInitialItineraryTitle,
+  } = useAppState();
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList & MainTabParamList>>();
+  // 이번에 바구니에서 뺀 장소. 바꾸기(↻) 추천에 다시 나오지 않게 한다(기기에 저장하지 않음).
+  const removedThisSession = useRef<string[]>([]);
+  // 로그아웃·지역 변경으로 바구니가 새로 시작되면 이전 기록을 비운다.
+  const prevRegions = useRef(selectedRegions);
+  useEffect(() => {
+    if (selectedIds.length === 0 || prevRegions.current !== selectedRegions)
+      removedThisSession.current = [];
+    prevRegions.current = selectedRegions;
+  }, [selectedIds.length, selectedRegions]);
+
+  const handleReplace = async (content: Content): Promise<'replaced' | 'none' | 'error'> => {
+    const oldItemId = itemIdByContentId[content.id];
+    const priority = priorities[content.id] ?? 'good';
+    try {
+      const [recommended] = await fetchRecommendations({
+        regionId: content.regionId,
+        nights: tripDate?.nights ?? 0,
+        travelDate: tripDate ? toDateString(tripDate.startDate) : null,
+        companion,
+        stylePrefs,
+        size: 1,
+        category: content.category,
+        excludeContentIds: [...selectedIds, ...removedThisSession.current],
+      });
+      if (!recommended) return 'none';
+      // 담기가 실패해도 원래 장소가 사라지지 않게 새 장소를 먼저 담고 뺀다.
+      await addItem(recommended.content, priority);
+      if (oldItemId) await removeItem(oldItemId);
+      // 바꾼 장소가 다음 바꾸기에서 다시 나오면 두 장소 사이를 오가게 된다.
+      removedThisSession.current.push(content.id);
+      return 'replaced';
+    } catch {
+      return 'error';
+    }
+  };
 
   return (
-    <BasketContent
+    <BasketRefineContent
       selectedIds={selectedIds}
+      priorities={priorities}
+      stayMinutes={stayMinutesByContentId}
+      selectedRegions={selectedRegions}
       tripDate={tripDate}
-      onToggle={handleToggleContent}
-      onCreateItinerary={() => navigation.navigate('Priority')}
+      onChangeDate={handleChangeTripDate}
+      travelModes={travelModes}
+      onToggleTravelMode={handleToggleTravelMode}
+      startContentId={startContentId}
+      onSelectStartContent={setStartContentId}
+      dayStartTimes={dayStartTimesByDay}
+      onChangePriority={(contentId, priority) => {
+        const itemId = itemIdByContentId[contentId];
+        if (!itemId) return;
+        updateItemPriority(itemId, priority).catch((error) =>
+          console.warn('[basket] 우선순위 저장 실패', error),
+        );
+      }}
+      onChangeStayMinutes={(contentId, minutes) => {
+        const itemId = itemIdByContentId[contentId];
+        if (!itemId) return;
+        updateItemStayMinutes(itemId, minutes).catch((error) =>
+          console.warn('[basket] 머무는 시간 저장 실패', error),
+        );
+      }}
+      onChangeDayStartTimes={setDayStartTimesByDay}
+      onRemove={async (content) => {
+        await handleToggleContent(content);
+        removedThisSession.current.push(content.id);
+      }}
+      onReplace={handleReplace}
+      onAddMore={() => navigation.navigate('Explore')}
+      onPressDetail={(contentId) => navigation.navigate('ContentDetail', { contentId })}
       favoriteIds={favoriteIds}
       onToggleFavorite={handleToggleFavorite}
-      onPressDetail={(contentId) => navigation.navigate('ContentDetail', { contentId })}
+      onContinue={() =>
+        startNewItinerary({
+          setInitialStops,
+          setInitialItineraryId,
+          setInitialItineraryTitle,
+          navigate: () => navigation.navigate('Itinerary'),
+        })
+      }
     />
   );
 }

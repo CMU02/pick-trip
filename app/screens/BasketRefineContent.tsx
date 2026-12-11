@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
-import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import styled from 'styled-components';
 import { ConfirmModal } from '../components/molecules/ConfirmModal';
@@ -11,9 +11,11 @@ import { TimeSelectModal } from '../components/molecules/TimeSelectModal';
 import { TripDatePickerModal } from '../components/molecules/TripDatePickerModal';
 import { CATEGORIES } from '../constants/categories';
 import { COLORS } from '../constants/colors';
+import { TAB_BAR_TOTAL } from '../constants/layout';
 import { REGIONS } from '../constants/regions';
 import { FONT } from '../constants/typography';
 import { useContentsByIds } from '../hooks/useContentsByIds';
+import type { Content } from '../types/content';
 import type { TravelMode } from '../types/itinerary';
 import { PRIORITY_LABELS, PRIORITY_ORDER, type Priority } from '../types/priority';
 import type { TripDate } from '../types/trip';
@@ -26,29 +28,33 @@ import {
 import { buildTimeOptions } from '../utils/timeOptions';
 import { formatMinutesDuration } from '../utils/tripDate';
 
-interface PrioritySelectScreenProps {
+// 탭 화면은 계속 마운트돼 있어서 값을 로컬로 복사해두면 이후 바뀐 바구니가 안 보인다 —
+// 우선순위·체류시간·시작 시각은 props에서 읽고 바꿀 때마다 콜백으로 바로 저장한다.
+interface BasketRefineContentProps {
   selectedIds: string[];
-  initialPriorities: Record<string, Priority>;
+  priorities: Record<string, Priority>;
   // 사용자가 직접 지정한 희망 체류시간(분). null이면 콘텐츠 타입별 기본값을 그대로 쓴다.
-  initialStayMinutes: Record<string, number | null>;
+  stayMinutes: Record<string, number | null>;
   selectedRegions: string[];
   tripDate: TripDate | null;
   onChangeDate: (value: TripDate) => void;
   travelModes: TravelMode[];
   onToggleTravelMode: (mode: TravelMode) => void;
-  // AUGMENT 모드(AI가 바구니 밖 장소도 추가 제안) 노출 토글. 기본은 꺼짐(STRICT).
-  isAugmentMode: boolean;
-  onToggleAugmentMode: (enabled: boolean) => void;
   // 시작 장소 고정(Phase 5). 바구니에 담은 장소 중 하나를 고르면 AI가 그 장소부터 일정을 시작한다.
   startContentId: string | null;
   onSelectStartContent: (contentId: string | null) => void;
   // 일차별 하루 시작 시각("HH:mm"). 키는 일차 번호(1부터). 값이 없는 일차는 서버 기본값(09:00).
-  initialDayStartTimes: Record<number, string>;
-  onContinue: (
-    priorities: Record<string, Priority>,
-    stayMinutes: Record<string, number | null>,
-    dayStartTimes: Record<number, string>,
-  ) => void;
+  dayStartTimes: Record<number, string>;
+  onChangePriority: (contentId: string, priority: Priority) => void;
+  onChangeStayMinutes: (contentId: string, minutes: number) => void;
+  onChangeDayStartTimes: (value: Record<number, string>) => void;
+  onRemove: (content: Content) => void;
+  onReplace: (content: Content) => Promise<'replaced' | 'none' | 'error'>;
+  onAddMore: () => void;
+  onPressDetail: (contentId: string) => void;
+  favoriteIds: string[];
+  onToggleFavorite: (content: Content) => void;
+  onContinue: () => void;
 }
 
 // 일차 시작 시각 스테퍼 범위. 서버 검증(05:00~18:00)과 맞춘다.
@@ -96,20 +102,49 @@ function formatDateRange(tripDate: TripDate | null): string | null {
   return `${fmt(tripDate.startDate)} - ${fmt(end)}`;
 }
 
-// 이 화면은 네이티브 스택 헤더(RootNavigator의 headerScreenOptions)가 이미 위에 떠 있어서
-// top 세이프에어리어를 또 적용하면 헤더와 본문 사이가 붕 떠 보인다.
+// top은 여기서 직접 처리한다 — MainTabNavigator의 공유 SafeAreaView는 홈 탭 코랄 헤더가
+// 상태바 뒤까지 닿도록 top을 비워두기 때문.
 const ScreenContainer = styled(SafeAreaView)`
   flex: 1;
   background-color: ${COLORS.gray50};
 `;
 
-// 이 화면은 네이티브 스택 헤더(RootNavigator의 headerScreenOptions)가 이미 타이틀·뒤로가기를
-// 그려준다. 그 아래에 별도 헤더를 또 만들지 않고, 단계 진행 바만 이 자리에 놓는다.
 const Header = styled(View)`
-  padding: 12px 20px 0;
+  padding: 14px 20px 0;
+  gap: 14px;
 `;
 
-// 지역/날짜/담은 수 + 이동수단 + AI 추천을 한 카드로 묶고, 행 사이는 구분선으로만 나눈다.
+const Title = styled(Text)`
+  font-size: 24px;
+  font-family: ${FONT.medium};
+  color: ${COLORS.gray900};
+`;
+
+const EmptyText = styled(Text)`
+  font-family: ${FONT.regular};
+  font-size: 15px;
+  color: ${COLORS.gray500};
+  text-align: center;
+  margin-top: 60px;
+`;
+
+const OutlineButton = styled(TouchableOpacity)`
+  align-self: center;
+  border-width: 1px;
+  border-color: ${COLORS.coral500};
+  border-radius: 8px;
+  padding-vertical: 8px;
+  padding-horizontal: 16px;
+  margin-top: 12px;
+`;
+
+const OutlineButtonLabel = styled(Text)`
+  color: ${COLORS.coral500};
+  font-size: 14px;
+  font-family: ${FONT.medium};
+`;
+
+// 지역/날짜/담은 수 + 이동수단을 한 카드로 묶고, 행 사이는 구분선으로만 나눈다.
 const SettingsCard = styled(View)`
   background-color: ${COLORS.white};
   border-radius: 18px;
@@ -193,43 +228,6 @@ const TravelModeChipLabel = styled(Text)<{ $active: boolean }>`
   font-size: 12px;
   font-family: ${FONT.bold};
   color: ${({ $active }) => ($active ? COLORS.coral700 : COLORS.gray700)};
-`;
-
-const AugmentTextColumn = styled(View)`
-  flex: 1;
-  min-width: 0;
-  gap: 2px;
-`;
-
-const AugmentTitle = styled(Text)`
-  font-size: 13px;
-  font-family: ${FONT.medium};
-  color: ${COLORS.gray900};
-`;
-
-const AugmentDescription = styled(Text)`
-  font-family: ${FONT.regular};
-  font-size: 11px;
-  line-height: 15px;
-  color: ${COLORS.gray500};
-`;
-
-// 네이티브 Switch 대신 이 화면의 다른 토글(이동수단 칩)과 같은 필 형태 컴포넌트로 통일한다.
-const AugmentToggleTrack = styled(TouchableOpacity)<{ $active: boolean }>`
-  width: 48px;
-  height: 28px;
-  border-radius: 14px;
-  padding: 3px;
-  background-color: ${({ $active }) => ($active ? COLORS.coral500 : COLORS.gray200)};
-  align-items: ${({ $active }) => ($active ? 'flex-end' : 'flex-start')};
-  justify-content: center;
-`;
-
-const AugmentToggleThumb = styled(View)`
-  width: 22px;
-  height: 22px;
-  border-radius: 100px;
-  background-color: ${COLORS.white};
 `;
 
 const ListSectionHeader = styled(View)`
@@ -339,9 +337,10 @@ const FadeStrip = styled(LinearGradient)`
   height: 18px;
 `;
 
+// 배경을 플로팅 탭바 뒤까지 채워 스크롤되는 카드가 CTA 바와 탭바 사이로 비치지 않게 한다.
 const BottomBar = styled(View)`
   padding-horizontal: 20px;
-  padding-bottom: 28px;
+  padding-bottom: ${16 + TAB_BAR_TOTAL}px;
   background-color: ${COLORS.gray50};
 `;
 
@@ -375,8 +374,8 @@ const LegendLabel = styled(Text)`
   color: ${COLORS.gray700};
 `;
 
-const CTAButton = styled(TouchableOpacity)`
-  background-color: ${COLORS.coral500};
+const CTAButton = styled(TouchableOpacity)<{ $disabled: boolean }>`
+  background-color: ${({ $disabled }) => ($disabled ? COLORS.gray200 : COLORS.coral500)};
   border-radius: 15px;
   padding-vertical: 16px;
   align-items: center;
@@ -420,7 +419,7 @@ const CardTopRow = styled(View)`
   gap: 10px;
 `;
 
-const NameColumn = styled(View)`
+const NameColumn = styled(TouchableOpacity)`
   flex: 1;
   min-width: 0;
 `;
@@ -449,6 +448,13 @@ const StartButtonLabel = styled(Text)<{ $active: boolean }>`
   font-size: 11.5px;
   font-family: ${FONT.semibold};
   color: ${({ $active }) => ($active ? COLORS.coral600 : COLORS.gray500)};
+`;
+
+const CardIconButton = styled(TouchableOpacity)`
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
 `;
 
 const SegmentTrack = styled(View)`
@@ -532,62 +538,66 @@ const StayValueLabel = styled(Text)`
   text-align: center;
 `;
 
-export function PrioritySelectScreen({
+export function BasketRefineContent({
   selectedIds,
-  initialPriorities,
-  initialStayMinutes,
+  priorities,
+  stayMinutes,
   selectedRegions,
   tripDate,
   onChangeDate,
   travelModes,
   onToggleTravelMode,
-  isAugmentMode,
-  onToggleAugmentMode,
   startContentId,
   onSelectStartContent,
-  initialDayStartTimes,
+  dayStartTimes,
+  onChangePriority,
+  onChangeStayMinutes,
+  onChangeDayStartTimes,
+  onRemove,
+  onReplace,
+  onAddMore,
+  onPressDetail,
+  favoriteIds,
+  onToggleFavorite,
   onContinue,
-}: PrioritySelectScreenProps) {
-  const { contents: selectedContents, isLoading } = useContentsByIds(selectedIds);
+}: BasketRefineContentProps) {
+  const { contents: selectedContents, isLoading, isError, refetch } = useContentsByIds(selectedIds);
   const [showDatePicker, setShowDatePicker] = useState(false);
   // CTA를 눌렀는데 날짜가 없을 때 뜨는 안내. 날짜 선택 시트와 동시에 띄우지 않고,
   // 이 안내를 닫아야(확인을 눌러야) 그 다음 시트가 열리도록 순서를 분리한다.
   const [showDateRequiredModal, setShowDateRequiredModal] = useState(false);
 
-  const [priorities, setPriorities] = useState<Record<string, Priority>>(() =>
-    Object.fromEntries(selectedIds.map((id) => [id, initialPriorities[id] ?? 'good'])),
-  );
-  const [stayMinutes, setStayMinutes] = useState<Record<string, number | null>>(() =>
-    Object.fromEntries(selectedIds.map((id) => [id, initialStayMinutes[id] ?? null])),
-  );
-  const [dayStartTimes, setDayStartTimes] = useState<Record<number, string>>(initialDayStartTimes);
   // 시작 시각 선택 모달을 연 일차. null이면 닫힘.
   const [editingDay, setEditingDay] = useState<number | null>(null);
-
-  const handleChange = (id: string, priority: Priority) => {
-    setPriorities((prev) => ({ ...prev, [id]: priority }));
-  };
+  // 바꾸기(↻)가 진행 중인 장소. 동시에 여러 번 바꾸면 같은 후보를 두 번 담을 수 있어 하나씩만 한다.
+  const [replacingId, setReplacingId] = useState<string | null>(null);
 
   // 처음 커스터마이즈를 시작할 때는 콘텐츠의 "예상 체류"(stayDuration)에서 시작한다.
   // 예전엔 60분 고정이라, 기본 2시간인 곳을 누르기만 해도 1시간으로 덮어써졌다 —
   // 한 번 정한 값은 서버 제약상 null로 되돌릴 수 없어 그대로 일정에 반영됐다.
   const handleAdjustStay = (id: string, delta: number, defaultMinutes: number) => {
-    setStayMinutes((prev) => {
-      const base = prev[id] ?? defaultMinutes;
-      const next = Math.min(STAY_MAX_MINUTES, Math.max(STAY_MIN_MINUTES, base + delta));
-      return { ...prev, [id]: next };
-    });
+    const base = stayMinutes[id] ?? defaultMinutes;
+    onChangeStayMinutes(id, Math.min(STAY_MAX_MINUTES, Math.max(STAY_MIN_MINUTES, base + delta)));
   };
 
   // 30분 단위로 조정한다. 05:00~18:00 범위(서버 검증)를 벗어나지 않게 자른다.
   const handleAdjustDayStart = (day: number, delta: number) => {
-    setDayStartTimes((prev) => {
-      const current = prev[day];
-      const base = current ? timeToMinutes(current) : timeToMinutes(DAY_START_DEFAULT);
-      const next = Math.min(DAY_START_MAX_MINUTES, Math.max(DAY_START_MIN_MINUTES, base + delta));
-      return { ...prev, [day]: minutesToTime(next) };
-    });
+    const current = dayStartTimes[day];
+    const base = current ? timeToMinutes(current) : timeToMinutes(DAY_START_DEFAULT);
+    const next = Math.min(DAY_START_MAX_MINUTES, Math.max(DAY_START_MIN_MINUTES, base + delta));
+    onChangeDayStartTimes({ ...dayStartTimes, [day]: minutesToTime(next) });
   };
+
+  const handleReplace = async (content: Content) => {
+    setReplacingId(content.id);
+    const result = await onReplace(content);
+    setReplacingId(null);
+    if (result === 'none') Alert.alert('바꿀 만한 장소가 없어요');
+    if (result === 'error') Alert.alert('잠시 후 다시 시도해 주세요');
+  };
+
+  // 예전 바구니 탭처럼 2곳 이상 담아야 일정을 만들 수 있다.
+  const ready = selectedIds.length >= 2;
 
   const totalTripDays = tripDate ? tripDate.nights + 1 : 1;
 
@@ -603,15 +613,32 @@ export function PrioritySelectScreen({
     { must: 0, good: 0, optional: 0 },
   );
 
+  const header = (
+    <Header>
+      <Title>내 여행 바구니</Title>
+      <FlowStepBar activeIndex={1} />
+    </Header>
+  );
+
+  if (selectedIds.length === 0) {
+    return (
+      <ScreenContainer edges={['top']}>
+        {header}
+        <EmptyText>아직 담은 장소가 없어요</EmptyText>
+        <OutlineButton onPress={onAddMore} activeOpacity={0.8}>
+          <OutlineButtonLabel>담으러 가기</OutlineButtonLabel>
+        </OutlineButton>
+      </ScreenContainer>
+    );
+  }
+
   return (
-    <ScreenContainer edges={['bottom', 'left', 'right']}>
+    <ScreenContainer edges={['top']}>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 140 }}
+        contentContainerStyle={{ paddingBottom: 140 + TAB_BAR_TOTAL }}
       >
-        <Header>
-          <FlowStepBar activeIndex={2} />
-        </Header>
+        {header}
 
         <SettingsCard>
           {/* 예전엔 이 행 전체가 regionNames가 있을 때만 떠서, 지역 정보 없이 이 화면에
@@ -677,24 +704,6 @@ export function PrioritySelectScreen({
                 );
               })}
             </TravelModeChipGroup>
-          </SettingsRow>
-
-          <SettingsDivider />
-
-          <SettingsRow>
-            <AugmentTextColumn>
-              <AugmentTitle>AI가 새로운 장소도 추천하게 할까요?</AugmentTitle>
-              <AugmentDescription>담지 않은 근처 장소를 일정에 더해요</AugmentDescription>
-            </AugmentTextColumn>
-            <AugmentToggleTrack
-              $active={isAugmentMode}
-              onPress={() => onToggleAugmentMode(!isAugmentMode)}
-              activeOpacity={0.8}
-              accessibilityRole="switch"
-              accessibilityState={{ checked: isAugmentMode }}
-            >
-              <AugmentToggleThumb />
-            </AugmentToggleTrack>
           </SettingsRow>
         </SettingsCard>
 
@@ -771,16 +780,20 @@ export function PrioritySelectScreen({
               <PriorityCardSkeleton key={i} />
             ))}
           </View>
+        ) : isError ? (
+          <>
+            <EmptyText>컨텐츠를 불러오지 못했습니다. 다시 시도해주세요.</EmptyText>
+            <OutlineButton onPress={() => refetch()} activeOpacity={0.8}>
+              <OutlineButtonLabel>다시 시도</OutlineButtonLabel>
+            </OutlineButton>
+          </>
         ) : (
           <View style={{ paddingTop: 4, gap: 10 }}>
             {selectedContents.map((content) => {
               const category = CATEGORIES.find((c) => c.id === content.category);
-              // priorities는 마운트 시점 selectedIds 스냅샷으로 한 번만 초기화된다(초기
-              // useState). 화면이 열린 채로 바구니에 새 항목이 추가되거나, 뺐다가 다시
-              // 담은 콘텐츠의 캐시된 상세가 나중에 도착하면 이 id가 아직 키에 없을 수
-              // 있다 — 기본값 'good'으로 방어한다.
               const priority = priorities[content.id] ?? 'good';
               const isStart = startContentId === content.id;
+              const isFavorite = favoriteIds.includes(content.id);
               const stay = stayMinutes[content.id] ?? null;
               const stayDefault = defaultStayMinutes(content.stayDuration);
               return (
@@ -788,7 +801,8 @@ export function PrioritySelectScreen({
                   <CardColorBar $color={PRIORITY_COLORS[priority].bg} />
                   <CardBody>
                     <CardTopRow>
-                      <NameColumn>
+                      {/* 카드 전체를 누를 수 있게 하면 스크린리더가 안쪽 버튼들을 한 요소로 묶어버려 이름 영역만 누르게 한다. */}
+                      <NameColumn onPress={() => onPressDetail(content.id)} activeOpacity={0.7}>
                         <ContentName numberOfLines={1}>{content.name}</ContentName>
                         <ContentMeta numberOfLines={1}>
                           {category?.label ?? content.category} · {content.address}
@@ -801,6 +815,40 @@ export function PrioritySelectScreen({
                       >
                         <StartButtonLabel $active={isStart}>시작</StartButtonLabel>
                       </StartButton>
+                      <CardIconButton
+                        onPress={() => onToggleFavorite(content)}
+                        accessibilityLabel={isFavorite ? '찜 해제' : '찜하기'}
+                        hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                      >
+                        <Ionicons
+                          name={isFavorite ? 'heart' : 'heart-outline'}
+                          size={18}
+                          color={isFavorite ? COLORS.coral500 : COLORS.gray400}
+                        />
+                      </CardIconButton>
+                      {/* 축제는 서버가 추천에서 빼 항상 후보가 없고, 지역이 없으면 보낼 지역이 없어 숨긴다. */}
+                      {content.category !== 'festival' && !!content.regionId && (
+                        <CardIconButton
+                          onPress={() => handleReplace(content)}
+                          disabled={replacingId != null}
+                          accessibilityLabel="비슷한 곳으로 바꾸기"
+                          hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                        >
+                          {replacingId === content.id ? (
+                            <ActivityIndicator size="small" color={COLORS.coral500} />
+                          ) : (
+                            <Ionicons name="refresh-outline" size={18} color={COLORS.gray500} />
+                          )}
+                        </CardIconButton>
+                      )}
+                      <CardIconButton
+                        onPress={() => onRemove(content)}
+                        disabled={replacingId === content.id}
+                        accessibilityLabel="바구니에서 빼기"
+                        hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                      >
+                        <Ionicons name="close-outline" size={20} color={COLORS.gray500} />
+                      </CardIconButton>
                     </CardTopRow>
                     <SegmentTrack>
                       {PRIORITY_ORDER.map((option) => {
@@ -810,7 +858,7 @@ export function PrioritySelectScreen({
                             key={option}
                             $active={active}
                             $priority={option}
-                            onPress={() => handleChange(content.id, option)}
+                            onPress={() => onChangePriority(content.id, option)}
                             activeOpacity={0.8}
                           >
                             <SegmentButtonLabel $active={active} $priority={option}>
@@ -867,6 +915,9 @@ export function PrioritySelectScreen({
             })}
           </View>
         )}
+        <OutlineButton onPress={onAddMore} activeOpacity={0.8}>
+          <OutlineButtonLabel>+ 더 담기</OutlineButtonLabel>
+        </OutlineButton>
       </ScrollView>
 
       <TimeSelectModal
@@ -875,7 +926,7 @@ export function PrioritySelectScreen({
         options={DAY_START_OPTIONS}
         selected={editingDay != null ? (dayStartTimes[editingDay] ?? DAY_START_DEFAULT) : null}
         onSelect={(time) => {
-          if (editingDay != null) setDayStartTimes((prev) => ({ ...prev, [editingDay]: time }));
+          if (editingDay != null) onChangeDayStartTimes({ ...dayStartTimes, [editingDay]: time });
           setEditingDay(null);
         }}
         onClose={() => setEditingDay(null)}
@@ -895,16 +946,22 @@ export function PrioritySelectScreen({
             ))}
           </LegendRow>
           <CTAButton
+            $disabled={!ready}
+            disabled={!ready}
             onPress={() => {
               if (!tripDate) {
                 setShowDateRequiredModal(true);
                 return;
               }
-              onContinue(priorities, stayMinutes, dayStartTimes);
+              onContinue();
             }}
             activeOpacity={0.9}
           >
-            <CTALabel>{selectedIds.length}곳으로 일정 만들기</CTALabel>
+            <CTALabel>
+              {ready
+                ? `${selectedIds.length}곳으로 일정 만들기`
+                : '1곳 더 담으면 일정을 만들 수 있어요'}
+            </CTALabel>
           </CTAButton>
         </BottomBar>
       </BottomBarWrap>

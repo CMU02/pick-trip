@@ -21,7 +21,6 @@ import { ContentDetailScreen } from '../screens/ContentDetailScreen';
 import { FavoritesScreen } from '../screens/FavoritesScreen';
 import { ItineraryResultScreen } from '../screens/ItineraryResultScreen';
 import { LegalDocumentScreen } from '../screens/LegalDocumentScreen';
-import { PrioritySelectScreen } from '../screens/PrioritySelectScreen';
 import { SavedItineraryScreen } from '../screens/SavedItineraryScreen';
 import { SavedTripsScreen } from '../screens/SavedTripsScreen';
 import { SharedItineraryScreen } from '../screens/SharedItineraryScreen';
@@ -59,7 +58,7 @@ function HeaderBackButton({
   );
 }
 
-// 스택 화면(뒤로가기가 필요한 Login/Priority/Itinerary/Shared)에 공통으로 쓰는 헤더 스타일.
+// 스택 화면(뒤로가기가 필요한 Login/Itinerary/Shared)에 공통으로 쓰는 헤더 스타일.
 // 그림자 대신 다른 카드 컴포넌트들과 통일된 gray200 밑줄 테두리를 쓴다.
 const headerScreenOptions = {
   headerShown: true,
@@ -106,72 +105,6 @@ function AuthGate() {
   }, [isAuthLoading, isBasketLoading, minTimeElapsed]);
 
   return <SplashScreen />;
-}
-
-function PriorityGate() {
-  const navigation = useNavigation<Nav>();
-  const {
-    selectedIds,
-    priorities,
-    stayMinutesByContentId,
-    itemIdByContentId,
-    updateItemPriority,
-    updateItemStayMinutes,
-    selectedRegions,
-    tripDate,
-    handleChangeTripDate,
-    travelModes,
-    handleToggleTravelMode,
-    generateMode,
-    handleToggleAugmentMode,
-    startContentId,
-    setStartContentId,
-    dayStartTimesByDay,
-    setDayStartTimesByDay,
-    setInitialStops,
-    setInitialItineraryId,
-    setInitialItineraryTitle,
-  } = useAppState();
-
-  return (
-    <PrioritySelectScreen
-      selectedIds={selectedIds}
-      initialPriorities={priorities}
-      initialStayMinutes={stayMinutesByContentId}
-      selectedRegions={selectedRegions}
-      tripDate={tripDate}
-      onChangeDate={handleChangeTripDate}
-      travelModes={travelModes}
-      onToggleTravelMode={handleToggleTravelMode}
-      isAugmentMode={generateMode === 'AUGMENT'}
-      onToggleAugmentMode={handleToggleAugmentMode}
-      startContentId={startContentId}
-      onSelectStartContent={setStartContentId}
-      initialDayStartTimes={dayStartTimesByDay}
-      onContinue={async (newPriorities, newStayMinutes, newDayStartTimes) => {
-        setDayStartTimesByDay(newDayStartTimes);
-        await Promise.all([
-          ...Object.entries(newPriorities).map(([contentId, priority]) => {
-            const itemId = itemIdByContentId[contentId];
-            return itemId ? updateItemPriority(itemId, priority) : Promise.resolve();
-          }),
-          ...Object.entries(newStayMinutes)
-            .filter((entry): entry is [string, number] => entry[1] != null)
-            .map(([contentId, minutes]) => {
-              const itemId = itemIdByContentId[contentId];
-              return itemId ? updateItemStayMinutes(itemId, minutes) : Promise.resolve();
-            }),
-        ]);
-        // 저장한 여행을 한 번이라도 열어봤으면 initialItineraryId/initialStops/initialItineraryTitle이
-        // 그때 값으로 남아있다. 여기서 안 지우면 방금 새로 만든 일정을 저장할 때 그 값으로 폴백해서
-        // (ItineraryResultScreen.handleSave 참고) 새 일정 대신 예전 일정을 덮어써버린다.
-        setInitialStops(undefined);
-        setInitialItineraryId(undefined);
-        setInitialItineraryTitle(undefined);
-        navigation.navigate('Itinerary');
-      }}
-    />
-  );
 }
 
 function ItineraryGate() {
@@ -287,7 +220,7 @@ function SavedTripsGate() {
 
 function LoginGate() {
   const navigation = useNavigation<Nav>();
-  const { setIsGuest, clearItems } = useAppState();
+  const { setIsGuest } = useAppState();
 
   // 로그인 화면은 상단이 코랄색 브랜드 배경으로 상태바 아래까지 꽉 차 있어서, 이 화면에
   // 있는 동안만 상태바 아이콘을 밝은색으로 바꾼다. 벗어나면 App.tsx의 기본값(dark)으로 되돌린다.
@@ -301,7 +234,7 @@ function LoginGate() {
   return (
     <AuthScreen
       onAuthed={() => {
-        completeLogin({ clearItems, setIsGuest });
+        completeLogin({ setIsGuest });
         navigation.goBack();
       }}
       onOpenTerms={() => navigation.navigate('Terms')}
@@ -392,11 +325,6 @@ export function RootNavigator() {
         }}
       />
       <Stack.Screen name="Main" component={MainTabNavigator} options={{ headerShown: false }} />
-      <Stack.Screen
-        name="Priority"
-        component={PriorityGate}
-        options={{ title: '우선순위를 정해주세요' }}
-      />
       <Stack.Screen
         name="Itinerary"
         component={ItineraryGate}

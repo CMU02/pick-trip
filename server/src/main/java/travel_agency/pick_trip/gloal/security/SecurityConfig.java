@@ -66,6 +66,8 @@ public class SecurityConfig {
                         // Content - 인증 불필요
                         .requestMatchers(HttpMethod.GET, "/api/v1/contents").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/contents/**").permitAll()
+                        // Recommendation - 비로그인 추천 허용
+                        .requestMatchers(HttpMethod.POST, "/api/v1/recommendations").permitAll()
                         // Home - 홈 화면 조회 인증 불필요
                         .requestMatchers(HttpMethod.GET, "/api/v1/home").permitAll()
                         // Share - 공유 토큰 조회 인증 불필요

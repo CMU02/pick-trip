@@ -1,0 +1,26 @@
+import { describe, expect, it, vi } from 'vitest';
+import { startNewItinerary } from './startNewItinerary';
+
+describe('startNewItinerary', () => {
+  it('저장한 일정 값을 모두 비운 뒤에 일정 화면으로 간다', () => {
+    const calls: string[] = [];
+    const setInitialStops = vi.fn(() => calls.push('stops'));
+    const setInitialItineraryId = vi.fn(() => calls.push('id'));
+    const setInitialItineraryTitle = vi.fn(() => calls.push('title'));
+    const navigate = vi.fn(() => calls.push('navigate'));
+
+    startNewItinerary({
+      setInitialStops,
+      setInitialItineraryId,
+      setInitialItineraryTitle,
+      navigate,
+    });
+
+    expect(setInitialStops).toHaveBeenCalledWith(undefined);
+    expect(setInitialItineraryId).toHaveBeenCalledWith(undefined);
+    expect(setInitialItineraryTitle).toHaveBeenCalledWith(undefined);
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(calls.at(-1)).toBe('navigate');
+    expect(calls).toHaveLength(4);
+  });
+});

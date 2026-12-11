@@ -16,6 +16,13 @@ export function fromDateString(value: string): Date {
   return new Date(year, month - 1, day);
 }
 
+// 저장된 시작일을 복원한다. 오늘 이후면 그대로, 지났거나 없으면 오늘로 맞춘다.
+export function restoreStartDate(saved: string | null, today: Date): Date {
+  if (!saved) return today;
+  const date = fromDateString(saved);
+  return date.getTime() >= today.getTime() ? date : today;
+}
+
 // 저장된 박 수로부터 날짜 선택기가 쓰는 기간 종류를 되돌린다.
 export function toDurationType(nights: number): DurationType {
   if (nights <= 0) return 'day';
@@ -60,7 +67,7 @@ export function formatDateRange(travelDate: string | null, duration: number | nu
   return `${formatShort(start)} - ${formatShort(addDays(start, duration))}`;
 }
 
-// 분을 사람이 읽는 문구("1시간 30분")로 바꾼다. PrioritySelectScreen의 희망 체류시간
+// 분을 사람이 읽는 문구("1시간 30분")로 바꾼다. BasketRefineContent의 희망 체류시간
 // 스테퍼와 formatStayDuration이 같이 쓴다.
 export function formatMinutesDuration(totalMinutes: number): string {
   const hours = Math.floor(totalMinutes / 60);
