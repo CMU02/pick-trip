@@ -10,6 +10,8 @@ interface HomeDockProps {
   // 담이 답을 기다리는 동안 입력·전송을 잠근다.
   pending: boolean;
   onSend: (text: string) => void;
+  // 채팅을 닫았지만 대화가 남아 있으면 보내지 않고 다시 연다.
+  onResume?: () => void;
 }
 
 const EXAMPLES = [
@@ -78,7 +80,7 @@ const SendButton = styled(TouchableOpacity)<{ $ready: boolean }>`
   background-color: ${({ $ready }) => ($ready ? COLORS.gray900 : COLORS.gray100)};
 `;
 
-export function HomeDock({ pending, onSend }: HomeDockProps) {
+export function HomeDock({ pending, onSend, onResume }: HomeDockProps) {
   const [text, setText] = useState('');
   const [hintIndex, setHintIndex] = useState(0);
   const ready = !pending && text.trim().length > 0;
@@ -105,6 +107,11 @@ export function HomeDock({ pending, onSend }: HomeDockProps) {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingHorizontal: 14 }}
       >
+        {onResume && (
+          <Chip onPress={onResume} activeOpacity={0.7}>
+            <ChipLabel>담이 대화 이어보기</ChipLabel>
+          </Chip>
+        )}
         {EXAMPLES.map((example) => (
           <Chip
             key={example}

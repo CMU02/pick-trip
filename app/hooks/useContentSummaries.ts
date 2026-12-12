@@ -17,6 +17,8 @@ export function useContentSummaries(ids: string[]) {
   return {
     contents,
     isLoading: query.isLoading,
+    // 바뀐 ids로 새로 받는 동안 이전 결과를 보여 주는 중인지. 이때 빠진 id는 아직 "없는" 게 아니다.
+    isPlaceholderData: query.isPlaceholderData,
     isError: query.isError,
     refetch: () => query.refetch(),
   };

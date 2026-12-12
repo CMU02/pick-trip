@@ -437,7 +437,11 @@ export function HomeContent({
           </Section>
         </Body>
       )}
-      <HomeDock pending={chat.pending} onSend={send} />
+      <HomeDock
+        pending={chat.pending}
+        onSend={send}
+        onResume={!showChat && chat.messages.length > 0 ? () => setChatOpen(true) : undefined}
+      />
     </Screen>
   );
 }

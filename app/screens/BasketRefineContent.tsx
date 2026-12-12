@@ -15,10 +15,12 @@ import { TAB_BAR_TOTAL } from '../constants/layout';
 import { REGIONS } from '../constants/regions';
 import { FONT } from '../constants/typography';
 import { useContentSummaries } from '../hooks/useContentSummaries';
+import { useContentsByIds } from '../hooks/useContentsByIds';
 import type { Content } from '../types/content';
 import type { TravelMode } from '../types/itinerary';
 import { PRIORITY_LABELS, PRIORITY_ORDER, type Priority } from '../types/priority';
 import type { TripDate } from '../types/trip';
+import { mergeBasketCards } from '../utils/basketCards';
 import {
   defaultStayMinutes,
   STAY_MAX_MINUTES,
@@ -32,6 +34,8 @@ import { formatMinutesDuration } from '../utils/tripDate';
 // 우선순위·체류시간·시작 시각은 props에서 읽고 바꿀 때마다 콜백으로 바로 저장한다.
 interface BasketRefineContentProps {
   selectedIds: string[];
+  // 바구니에 저장된 장소 이름. 카드 정보를 못 불러온 장소도 이름과 빼기(✕)는 보여 준다.
+  basketTitles: Record<string, string | null>;
   priorities: Record<string, Priority>;
   // 사용자가 직접 지정한 희망 체류시간(분). null이면 콘텐츠 타입별 기본값을 그대로 쓴다.
   stayMinutes: Record<string, number | null>;
@@ -540,6 +544,7 @@ const StayValueLabel = styled(Text)`
 
 export function BasketRefineContent({
   selectedIds,
+  basketTitles,
   priorities,
   stayMinutes,
   selectedRegions,
@@ -561,7 +566,19 @@ export function BasketRefineContent({
   onToggleFavorite,
   onContinue,
 }: BasketRefineContentProps) {
-  const { contents: selectedContents, isLoading, isError, refetch } = useContentSummaries(selectedIds);
+  const {
+    contents: summaries,
+    isLoading,
+    isPlaceholderData,
+    isError,
+    refetch,
+  } = useContentSummaries(selectedIds);
+  // 일괄 요약(DB)에 없는 장소만 상세 조회로 다시 불러온다. 요약을 받는 중에는 아직 빠진 게 아니라 부르지 않는다.
+  const summaryIds = new Set(summaries.map((content) => content.id));
+  const missingIds =
+    isLoading || isPlaceholderData ? [] : selectedIds.filter((id) => !summaryIds.has(id));
+  const { contents: details, isLoading: detailsLoading } = useContentsByIds(missingIds);
+  const cards = mergeBasketCards(selectedIds, summaries, details, basketTitles);
   const [showDatePicker, setShowDatePicker] = useState(false);
   // CTA를 눌렀는데 날짜가 없을 때 뜨는 안내. 날짜 선택 시트와 동시에 띄우지 않고,
   // 이 안내를 닫아야(확인을 눌러야) 그 다음 시트가 열리도록 순서를 분리한다.
@@ -789,9 +806,35 @@ export function BasketRefineContent({
           </>
         ) : (
           <View style={{ paddingTop: 4, gap: 10 }}>
-            {selectedContents.map((content) => {
-              const category = CATEGORIES.find((c) => c.id === content.category);
+            {cards.map(({ content, missing }) => {
               const priority = priorities[content.id] ?? 'good';
+              if (missing) {
+                return (
+                  <Card key={content.id}>
+                    <CardColorBar $color={PRIORITY_COLORS[priority].bg} />
+                    <CardBody>
+                      <CardTopRow>
+                        <NameColumn disabled>
+                          <ContentName numberOfLines={1}>{content.name}</ContentName>
+                          <ContentMeta numberOfLines={1}>
+                            {isPlaceholderData || detailsLoading
+                              ? '불러오는 중…'
+                              : '장소 정보를 불러오지 못했어요'}
+                          </ContentMeta>
+                        </NameColumn>
+                        <CardIconButton
+                          onPress={() => onRemove(content)}
+                          accessibilityLabel="바구니에서 빼기"
+                          hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                        >
+                          <Ionicons name="close-outline" size={20} color={COLORS.gray500} />
+                        </CardIconButton>
+                      </CardTopRow>
+                    </CardBody>
+                  </Card>
+                );
+              }
+              const category = CATEGORIES.find((c) => c.id === content.category);
               const isStart = startContentId === content.id;
               const isFavorite = favoriteIds.includes(content.id);
               const stay = stayMinutes[content.id] ?? null;
@@ -877,9 +920,7 @@ export function BasketRefineContent({
                           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                         >
                           <StayDefaultLabel>
-                            {content.stayDuration
-                              ? `기본 ${content.stayDuration}`
-                              : '기본 체류시간'}
+                            {`기본 ${formatMinutesDuration(stayDefault)}`}
                           </StayDefaultLabel>
                           <Ionicons name="pencil-outline" size={11} color={COLORS.coral600} />
                         </StayDefaultButton>

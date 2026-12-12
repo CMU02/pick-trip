@@ -111,6 +111,7 @@ function ExploreTabScreen() {
 function BasketTabScreen() {
   const {
     selectedIds,
+    basketItems,
     priorities,
     stayMinutesByContentId,
     itemIdByContentId,
@@ -177,6 +178,7 @@ function BasketTabScreen() {
   return (
     <BasketRefineContent
       selectedIds={selectedIds}
+      basketTitles={Object.fromEntries(basketItems.map((item) => [item.contentId, item.title]))}
       priorities={priorities}
       stayMinutes={stayMinutesByContentId}
       selectedRegions={selectedRegions}
