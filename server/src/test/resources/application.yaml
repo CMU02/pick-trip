@@ -79,3 +79,17 @@ itinerary:
 
 elevation:
   base-url: http://localhost
+
+# 담이 설정. 전체 컨텍스트 로드 시 담이 ChatClient 빈이 만들어지므로 더미 키를 주입한다(실제 호출 없음).
+pick-trip:
+  dami:
+    base-url: http://localhost
+    api-key: ci-dummy-anthropic-key
+    model: claude-haiku-5-5
+    max-tokens: 8000
+    timeout: 20s
+    turn-timeout: 45s
+    guest-daily-limit: 20
+    user-daily-limit: 60
+    global-daily-limit: 2000
+    guest-global-daily-limit: 1000

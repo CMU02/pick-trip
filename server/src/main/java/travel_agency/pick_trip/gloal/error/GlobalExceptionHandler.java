@@ -2,9 +2,12 @@ package travel_agency.pick_trip.gloal.error;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
+import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -27,7 +30,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleValidationException(MethodArgumentNotValidException e, HttpServletRequest request) {
-        log.warn("[{}] VALIDATION_FAILED - {}", request.getAttribute("traceId"), e.getMessage());
+        log.warn("[{}] VALIDATION_FAILED - {}", request.getAttribute("traceId"), summarize(e));
         return ResponseEntity.status(ErrorCode.VALIDATION_FAILED.getStatus())
                 .body(ErrorResponse.of(ErrorCode.VALIDATION_FAILED, (String) request.getAttribute("traceId")));
     }
@@ -39,9 +42,29 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> handleMessageNotReadable(
             HttpMessageNotReadableException e, HttpServletRequest request) {
-        log.warn("[{}] VALIDATION_FAILED - {}", request.getAttribute("traceId"), e.getMessage());
+        log.warn("[{}] VALIDATION_FAILED - {}", request.getAttribute("traceId"), summarize(e));
         return ResponseEntity.status(ErrorCode.VALIDATION_FAILED.getStatus())
                 .body(ErrorResponse.of(ErrorCode.VALIDATION_FAILED, (String) request.getAttribute("traceId")));
+    }
+
+    /**
+     * 검증 실패 로그 요약. 기본 메시지에는 거부된 값(사용자 대화 원문 등)이 그대로 들어가므로
+     * 필드 이름과 제약 메시지만 남긴다.
+     */
+    static String summarize(MethodArgumentNotValidException e) {
+        return e.getBindingResult().getAllErrors().stream()
+                .map(err -> err instanceof FieldError f
+                        // 형 변환 실패 메시지는 입력값을 담으므로 오류 코드(typeMismatch 등)만 남긴다.
+                        ? f.getField() + ": " + (f.isBindingFailure() ? f.getCode() : f.getDefaultMessage())
+                        : err.getObjectName() + ": " + err.getDefaultMessage())
+                .collect(Collectors.joining(", "));
+    }
+
+    /** 파싱 실패 메시지는 요청 JSON 조각을 담을 수 있어 예외 클래스 이름만 남긴다. */
+    static String summarize(HttpMessageNotReadableException e) {
+        Throwable cause = NestedExceptionUtils.getMostSpecificCause(e);
+        return e.getClass().getSimpleName()
+                + (cause == e ? "" : "(" + cause.getClass().getSimpleName() + ")");
     }
 
     @ExceptionHandler(ConstraintViolationException.class)

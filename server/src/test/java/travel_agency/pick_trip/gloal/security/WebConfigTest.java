@@ -30,14 +30,14 @@ class WebConfigTest {
     class AllowedHeaders {
 
         @Test
-        @DisplayName("Authorization/Content-Type 헤더만 허용하고 와일드카드는 허용하지 않는다")
-        void allowedHeaders_containsOnlyAuthorizationAndContentType() {
+        @DisplayName("Authorization/Content-Type/X-Device-Id 헤더만 허용하고 와일드카드는 허용하지 않는다")
+        void allowedHeaders_containsOnlyAuthorizationContentTypeAndDeviceId() {
             // when
             CorsConfiguration cfg = corsConfiguration(true);
 
             // then
             assertThat(cfg.getAllowedHeaders())
-                    .containsExactlyInAnyOrder("Authorization", "Content-Type")
+                    .containsExactlyInAnyOrder("Authorization", "Content-Type", "X-Device-Id")
                     .doesNotContain("*");
         }
     }

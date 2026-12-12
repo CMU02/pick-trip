@@ -47,6 +47,7 @@
 | GET   | `/api/v1/contents`            | X        | 콘텐츠 목록 조회 (지역, 카테고리, 필터 등) |
 | GET   | `/api/v1/contents/{id}`       | X        | 콘텐츠 상세 조회                           |
 | GET   | `/api/v1/contents/{id}/nearby` | X       | 해당 콘텐츠 좌표 기준 반경 내 주변 콘텐츠 조회 (거리순) |
+| POST  | `/api/v1/contents/summaries`  | X        | 콘텐츠 카드 DB 일괄 조회 (바구니·담이 카드, TourAPI 미호출) |
 
 목록·상세 응답의 각 콘텐츠에는 관광객수 지표 `visitorStats` 가 붙는다 (없으면 `null`).
 
@@ -58,6 +59,10 @@
 - `approximate` — **항상 `true`**. 개별 장소 단위 관광객수를 주는 공개 데이터가 없어, 지역(시군구) 단위 통계를 그 지역 콘텐츠 값으로 그대로 내려주거나 자체 프록시로 대체하기 때문이다.
 
 폴백 순서는 `지역 통계 → 자체 프록시(바구니에 담긴 횟수) → null` 이다. 지표 조회가 실패해도 콘텐츠 응답 자체는 정상 반환하며 `visitorStats` 만 `null` 이 된다.
+
+목록·일괄 조회 카드에는 `defaultStayMinutes`(정수, 분)도 붙는다. 일정 생성이 그 장소에 쓰는 기본 체류 시간으로, 콘텐츠 유형별 값이다(관광지 120, 문화시설 90, 축제 150, 레포츠 150, 쇼핑 60, 음식점 60, 그 밖 90). 앱은 바구니 체류 시간 스테퍼를 이 값에서 시작한다. 나중에 붙인 필드라 없거나 `null`일 수 있다.
+
+`POST /api/v1/contents/summaries` 는 요청 `{ "contentIds": ["..."] }`(1~30개, 빈 값·null 원소 불가, 아니면 400)를 받아 `{ "items": [<콘텐츠 카드>] }` 를 돌려준다. 요청 순서를 지키고 중복 id는 한 번만 돌려주며, DB에 없거나 좌표·카테고리·유형 ID가 없어 카드를 못 만드는 id는 건너뛴다. `dataStatus` 는 거르지 않는다.
 
 `GET /api/v1/contents/{id}/nearby` 는 쿼리 파라미터 `radiusKm`(기본 5, 최대 20)과 `size`(기본 10, 최대 30)를 받는다.
 
@@ -276,6 +281,41 @@ Naismith 규칙 근사(상승 600m 당 +60분)로 이동시간에 더한다. 자
 응답: `{ "items": [{ "content": <콘텐츠 카드>, "priority": "MUST_VISIT", "reason": "..." }] }`
 
 규칙 요약: 후보는 DB의 해당 지역 활성(`ACTIVE`) 콘텐츠 중 좌표·카테고리·유형 ID가 있는 것이다. 검수된 콘텐츠 특성(동행·걷기·실내외)으로 조건 점수를 매겨 높은 순으로 고르며, 축제는 제외한다. 후보가 없으면 `items` 는 빈 배열이다.
+
+## 담이
+
+| 메서드 | URL | 인증 필요 | 설명 |
+| ----- | --- | :------: | ---- |
+| POST  | `/api/v1/dami/messages` | X | 담이 대화 한 턴 (비로그인 허용). 로그인하면 `Authorization`으로 사용자 단위 제한을 쓴다 |
+
+헤더: `X-Device-Id` — 비로그인이면 필수(최대 64자), 없으면 400 `DAMI_DEVICE_ID_REQUIRED`.
+
+요청 필드:
+
+| 필드 | 타입 | 필수 | 설명 |
+| ---- | ---- | :--: | ---- |
+| `message` | string | O | 사용자 말. 최대 500자 |
+| `history` | 배열 | O | 이전 턴 `{ user, dami, places[] }`. 최대 20턴, 턴당 말 1000자, `places` 최대 12개. 모델에는 최근 턴부터 8000자까지만 싣는다 |
+| `trip` | object | O | 현재 여행 상태 `{ region, tripDate{startDate,nights}, companion, styles, travelModes, departTime, basket[] }`. `styles` 최대 5개·`travelModes` 최대 2개(null 원소 불가), `basket`은 최대 30개 `{ contentId, title, priority(최대 20자), stayMinutes }` |
+| `today` | `yyyy-MM-dd` | O | 클라이언트 기준 오늘. 서버가 자기 날짜로 다시 맞춘다 |
+
+응답: `{ text, mood, places, actions, suggestions, missing, readyToPlan }`
+
+- `mood` — `neutral` `happy` `thinking` `surprised` `sad` `cheer`
+- `places` — `{ content: <콘텐츠 카드>, reason }`
+- `suggestions` — 다음 말 제안, 최대 3개
+- `missing` — 아직 없는 것 `REGION` `TRIP_DATE` `PLACES`
+- `actions` — 서버가 검증한 것만 오며, 앱은 배열 순서대로 적용한다. `type`은 7종이다.
+  - `SET_REGION`(`region`), `SET_TRIP_DATE`(`startDate`, `nights`), `SET_COMPANION`(`companion`), `SET_STYLES`(`styles`), `SET_TRAVEL_MODES`(`travelModes`), `ADD_PLACES`(`contentIds`), `REMOVE_PLACE`(`contentIds`)
+  - `ADD_PLACES`는 한 지역 장소만 담는다. 바구니가 비어 있고 지역이 다르면 장소 지역으로 `SET_REGION`을 함께 낸다. 바구니가 차 있으면 바구니에 실제로 담긴 장소의 지역(섞였거나 못 찾으면 `trip.region`)과 다른 장소는 버린다. 지금 지역과 같은 `SET_REGION`은 내지 않는다.
+  - `ADD_PLACES`는 활성이고 콘텐츠 카드로 만들 수 있는 장소만, 바구니 30곳을 넘지 않게 요청 순서대로 담는다. 같은 응답의 `SET_REGION`으로 바구니가 비면 30곳이 다 비고, 아니면 같은 응답의 `REMOVE_PLACE` 수만큼 자리가 난다.
+  - `SET_COMPANION`의 `companion`이 `null`이면 동행 해제다. 모델이 목록 밖 값을 내면 action을 버린다.
+- `places[].reason`은 없으면 `""`다. `suggestions`는 공백을 지우고 중복을 뺀다.
+- `trip.region`이 지원하지 않는 값이거나 비어 있으면 `missing`에 `REGION`이 들어간다.
+
+제한: 하루 기준 비로그인 기기당 20회, 비로그인 전체 1000회(기기 ID를 바꿔 가며 보내는 경우 대비), 로그인 사용자당 60회, 전체 2000회. 막힌 호출은 횟수에 세지 않는다. 메모리로 세므로 서버 재시작 시 초기화되고 인스턴스 간에 공유되지 않는다.
+
+오류 코드: `DAMI_DEVICE_ID_REQUIRED`(400), `DAMI_RATE_LIMITED`(429), `DAMI_TIMEOUT`(504, Haiku 요청 하나가 20초를 넘었거나 한 턴이 45초를 넘긴 뒤 도구를 또 부름), `DAMI_PROVIDER_FAILED`(502, 연결 실패·응답 해석 실패·한 턴 도구 호출 한도 초과). 요청 검증 실패는 400.
 
 ## 일정 공유
 

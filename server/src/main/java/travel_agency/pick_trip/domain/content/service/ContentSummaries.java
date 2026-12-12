@@ -1,6 +1,7 @@
 package travel_agency.pick_trip.domain.content.service;
 
 import java.util.Optional;
+import travel_agency.pick_trip.domain.content.adapter.ContentTypeCategory;
 import travel_agency.pick_trip.domain.content.dto.response.ContentSummaryResponse;
 import travel_agency.pick_trip.domain.content.entity.TravelContent;
 
@@ -27,6 +28,6 @@ public final class ContentSummaries {
                 content.getAddress(), content.getFirstImage(),
                 content.getLatitude(), content.getLongitude(),
                 content.getCategory(), content.getSummary(), content.getCategory().isIndoor(),
-                content.getRegion().name(), null));
+                content.getRegion().name(), null, ContentTypeCategory.stayMinutesFor(contentTypeId)));
     }
 }

@@ -34,6 +34,12 @@ public enum ErrorCode {
     ITINERARY_INVALID_CONTENT(HttpStatus.BAD_REQUEST, "유효하지 않은 콘텐츠가 포함되어 있습니다."),
     ITINERARY_SAVE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "저장에 실패했습니다. 다시 시도해주세요."),
 
+    // Dami
+    DAMI_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "오늘은 여기까지 도와드릴 수 있어요."),
+    DAMI_TIMEOUT(HttpStatus.GATEWAY_TIMEOUT, "답이 늦어지고 있어요. 다시 보내 주세요."),
+    DAMI_PROVIDER_FAILED(HttpStatus.BAD_GATEWAY, "지금은 답하기 어려워요. 잠시 후 다시 보내 주세요."),
+    DAMI_DEVICE_ID_REQUIRED(HttpStatus.BAD_REQUEST, "기기 정보를 확인할 수 없어요. 앱을 다시 실행해 주세요."),
+
     // Basket
     BASKET_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "바구니 항목을 찾을 수 없습니다."),
     BASKET_ITEM_DUPLICATE(HttpStatus.CONFLICT, "이미 바구니에 담은 콘텐츠입니다."),

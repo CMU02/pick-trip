@@ -1,0 +1,191 @@
+package travel_agency.pick_trip.domain.dami.service;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.springframework.ai.tool.annotation.Tool;
+import org.springframework.ai.tool.annotation.ToolParam;
+import travel_agency.pick_trip.domain.basket.entity.TravelCondition;
+import travel_agency.pick_trip.domain.content.entity.ContentCategory;
+import travel_agency.pick_trip.domain.content.entity.DataStatus;
+import travel_agency.pick_trip.domain.content.entity.FamilyTag;
+import travel_agency.pick_trip.domain.content.repository.ContentDetailRepository;
+import travel_agency.pick_trip.domain.content.repository.TravelContentRepository;
+import travel_agency.pick_trip.domain.content.service.ContentTraitService;
+import travel_agency.pick_trip.domain.recommendation.service.RecommendationCriteria;
+import travel_agency.pick_trip.domain.recommendation.service.RecommendationService;
+import travel_agency.pick_trip.domain.region.Region;
+
+/**
+ * 담이(Haiku)가 tool calling 으로 부르는 콘텐츠 DB 조회 도구. DB만 읽고, 호출 한도·턴 시간 초과 말고는 예외를 던지지 않는다.
+ * 호출 카운터가 턴 단위라 Spring 빈이 아니라 턴마다 새로 만든다.
+ */
+public class DamiTools {
+
+    private static final int DEFAULT_SIZE = 5;
+    private static final int MAX_SIZE = 12;
+    private static final ToolNotice LIMIT = new ToolNotice("도구 호출 한도에 닿았어요. 지금까지의 정보로 답하세요.");
+
+    public record RegionInfo(String id, String name, String provinceName, String intro) {}
+
+    public record PlaceHit(String contentId, String title, String category, String address, String reason) {}
+
+    public record PlaceDetail(String contentId, String title, String address, String useTime, String restDate,
+                              String parking, String babyCarriage, String useFee, String indoorOutdoor,
+                              String walkingLevel, List<String> familyTags) {}
+
+    public record ToolNotice(String notice) {}
+
+    private final RecommendationService recommendationService;
+    private final ContentDetailRepository detailRepository;
+    private final TravelContentRepository contentRepository;
+    private final ContentTraitService traitService;
+    private final int maxCalls;
+    private final Clock clock;
+    private final Instant deadline;
+    private final AtomicInteger calls = new AtomicInteger();
+
+    /** 턴 시간 상한 없이 만든다. */
+    public DamiTools(RecommendationService recommendationService, ContentDetailRepository detailRepository,
+                     TravelContentRepository contentRepository, ContentTraitService traitService, int maxCalls) {
+        this(recommendationService, detailRepository, contentRepository, traitService, maxCalls,
+                Clock.systemUTC(), Instant.MAX);
+    }
+
+    public DamiTools(RecommendationService recommendationService, ContentDetailRepository detailRepository,
+                     TravelContentRepository contentRepository, ContentTraitService traitService, int maxCalls,
+                     Clock clock, Instant deadline) {
+        this.recommendationService = recommendationService;
+        this.detailRepository = detailRepository;
+        this.contentRepository = contentRepository;
+        this.traitService = traitService;
+        this.maxCalls = maxCalls;
+        this.clock = clock;
+        this.deadline = deadline;
+    }
+
+    /** 턴 시간 상한이 지났으면 루프를 끊는다. 한도를 넘으면 안내를 돌려주고, 안내를 두 번 받고도 또 부르면 루프를 끊는다. */
+    private boolean overLimit() {
+        if (clock.instant().isAfter(deadline)) {
+            throw new DamiTurnTimeoutException();
+        }
+        int n = calls.incrementAndGet();
+        if (n > maxCalls + 2) {
+            throw new DamiToolLimitExceededException();
+        }
+        return n > maxCalls;
+    }
+
+    @Tool(description = "지원하는 여행 지역(id, 이름, 광역 자치단체, 한 줄 소개) 목록을 돌려준다.")
+    public Object listRegions() {
+        if (overLimit()) {
+            return LIMIT;
+        }
+        return Arrays.stream(Region.values())
+                .map(r -> new RegionInfo(r.name(), r.getName(), r.getProvinceName(), r.getIntro()))
+                .toList();
+    }
+
+    @Tool(description = "지역 안에서 장소를 찾는다. 키워드는 장소 이름에 포함된 것만 남긴다. 장소 id는 이 결과의 contentId만 쓴다.")
+    public Object findPlaces(
+            @ToolParam(description = "지역 id 또는 이름 (listRegions 결과)") String region,
+            @ToolParam(description = "장소 이름에 포함될 키워드", required = false) String keyword,
+            @ToolParam(description = "FOOD, FESTIVAL, ATTRACTION, CULTURE, NATURE, EXPERIENCE 중 하나", required = false) String category,
+            @ToolParam(description = "여행 조건 (WITH_CHILD, WITH_PARENTS, WHOLE_FAMILY, LESS_WALKING, NATURE_FOCUSED, EXPERIENCE_FOCUSED, FOOD_FOCUSED, INDOOR_ALTERNATIVE)", required = false) List<String> conditions,
+            @ToolParam(description = "결과에서 뺄 장소 id", required = false) List<String> excludeIds,
+            @ToolParam(description = "결과 개수 (기본 5, 최대 12)", required = false) Integer size) {
+        if (overLimit()) {
+            return LIMIT;
+        }
+        Region r = parseRegion(region);
+        if (r == null) {
+            return new ToolNotice("지원하지 않는 지역이에요. listRegions로 지원 지역을 확인하세요.");
+        }
+        int n = size == null ? DEFAULT_SIZE : Math.max(1, Math.min(size, MAX_SIZE));
+        var criteria = new RecommendationCriteria(1, parseConditions(conditions),
+                cleanIds(excludeIds), n, parseCategory(category));
+        return recommendationService.recommend(r, criteria, keyword).stream()
+                .map(i -> new PlaceHit(i.content().contentId(), i.content().title(),
+                        i.content().category() == null ? null : i.content().category().name(),
+                        i.content().address(), i.reason()))
+                .toList();
+    }
+
+    @Tool(description = "장소 한 곳의 운영시간·휴무·주차·유모차·이용요금·실내외·걷기 난이도·가족 태그를 돌려준다.")
+    public Object getPlaceDetail(@ToolParam(description = "findPlaces 결과의 contentId") String contentId) {
+        if (overLimit()) {
+            return LIMIT;
+        }
+        var notice = new ToolNotice("자세한 정보는 상세 화면에서 확인해 주세요.");
+        if (contentId == null || contentId.isBlank()) {
+            return notice;
+        }
+        contentId = contentId.strip();
+        var detail = detailRepository.findById(contentId).orElse(null);
+        var content = detail == null ? null : contentRepository.findById(contentId).orElse(null);
+        if (content == null || content.getDataStatus() != DataStatus.ACTIVE) {
+            return notice;
+        }
+        // 검수 필드(태그 컬렉션)는 지연 로딩이라 트랜잭션을 가진 traitService 로 읽는다.
+        var traits = traitService.findTraits(Set.of(contentId)).get(contentId);
+        return new PlaceDetail(contentId, content.getTitle(), content.getAddress(), detail.getUseTime(),
+                detail.getRestDate(), detail.getParking(), detail.getChkBabyCarriage(), detail.getUseFee(),
+                traits == null || traits.indoorOutdoor() == null ? null : traits.indoorOutdoor().name(),
+                traits == null || traits.walkingLevel() == null ? null : traits.walkingLevel().name(),
+                traits == null ? List.of() : traits.familyTags().stream().map(FamilyTag::name).sorted().toList());
+    }
+
+    private static Set<String> cleanIds(List<String> ids) {
+        if (ids == null) {
+            return null;
+        }
+        Set<String> out = new HashSet<>();
+        for (String id : ids) {
+            if (id != null && !id.isBlank()) {
+                out.add(id.strip());
+            }
+        }
+        return out;
+    }
+
+    private static Region parseRegion(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String v = value.strip();
+        return Arrays.stream(Region.values())
+                .filter(r -> r.name().equalsIgnoreCase(v) || r.getName().equals(v))
+                .findFirst().orElse(null);
+    }
+
+    private static ContentCategory parseCategory(String value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            return ContentCategory.valueOf(value.strip().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private static Set<TravelCondition> parseConditions(List<String> values) {
+        Set<TravelCondition> out = new HashSet<>();
+        if (values == null) {
+            return out;
+        }
+        for (String v : values) {
+            try {
+                out.add(TravelCondition.valueOf(v.strip().toUpperCase(Locale.ROOT)));
+            } catch (IllegalArgumentException | NullPointerException ignored) {
+                // 알 수 없는 조건은 무시한다
+            }
+        }
+        return out;
+    }
+}

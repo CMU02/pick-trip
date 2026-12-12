@@ -20,7 +20,7 @@ export const STYLE_TO_API: Record<StylePreference, string> = {
   indoor_alternative: 'INDOOR_ALTERNATIVE',
 };
 
-const PRIORITY_TO_API: Record<Priority, string> = {
+export const PRIORITY_TO_API: Record<Priority, string> = {
   must: 'MUST_VISIT',
   good: 'PREFERRED',
   optional: 'OPTIONAL',

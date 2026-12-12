@@ -1,9 +1,8 @@
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useNavigation } from '@react-navigation/native';
 import type { StackNavigationProp } from '@react-navigation/stack';
-import { setStatusBarStyle } from 'expo-status-bar';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import styled from 'styled-components';
@@ -11,6 +10,7 @@ import { ConfirmModal } from '../components/molecules/ConfirmModal';
 import { TabBar } from '../components/molecules/TabBar';
 import { COLORS } from '../constants/colors';
 import { useAppState } from '../contexts/AppStateContext';
+import { useDamiChat } from '../hooks/useDamiChat';
 import { useOpenSavedItinerary } from '../hooks/useOpenSavedItinerary';
 import { BasketRefineContent } from '../screens/BasketRefineContent';
 import { ContentExploreScreen } from '../screens/ContentExploreScreen';
@@ -48,53 +48,35 @@ function HomeTabScreen() {
     isGuest,
     selectedRegions,
     selectedIds,
-    tripDate,
-    handleChangeTripDate,
-    favoriteIds,
-    handleToggleFavorite,
-    recentlyViewedIds,
-    handleToggleContent,
     handleSelectRegion,
+    setInitialStops,
+    setInitialItineraryId,
+    setInitialItineraryTitle,
+    resetDamiChat,
   } = useAppState();
   const navigation = useNavigation<StackNavigationProp<RootStackParamList & MainTabParamList>>();
-  const { itineraryHistory, openingItineraryId, openItinerary, deleteItinerary, deleteModal } =
-    useOpenSavedItinerary();
-
-  // 홈 탭은 상단이 코랄색으로 상태바 아래까지 꽉 차 있어서, 이 탭에 있는 동안만 상태바
-  // 아이콘을 밝은색으로 바꾼다. 다른 탭으로 이동하면(blur) App.tsx의 기본값(dark)으로 되돌린다.
-  useFocusEffect(
-    useCallback(() => {
-      setStatusBarStyle('light');
-      return () => setStatusBarStyle('dark');
-    }, []),
-  );
+  // 홈 탭 수준에서 한 번만 만든다. 채팅에서 홈 본문으로 돌아가거나 다른 탭에 다녀와도 대화가 남는다.
+  const chat = useDamiChat();
 
   return (
-    <>
-      <HomeContent
-        isGuest={isGuest}
-        selectedRegions={selectedRegions}
-        selectedIds={selectedIds}
-        tripDate={tripDate}
-        itineraryHistory={itineraryHistory}
-        openingItineraryId={openingItineraryId}
-        onOpenItinerary={openItinerary}
-        onDeleteItinerary={deleteItinerary}
-        onOpenSavedTrips={() => navigation.navigate('SavedTrips')}
-        onBrowse={() => navigation.navigate('Explore')}
-        onOpenBasket={() => navigation.navigate('Basket')}
-        onLogin={() => navigation.navigate('Login')}
-        onSelectDate={handleChangeTripDate}
-        favoriteIds={favoriteIds}
-        onToggleFavorite={handleToggleFavorite}
-        onOpenFavorites={() => navigation.navigate('Favorites')}
-        onPressDetail={(contentId) => navigation.navigate('ContentDetail', { contentId })}
-        onToggle={handleToggleContent}
-        recentlyViewedIds={recentlyViewedIds}
-        onSelectRegion={handleSelectRegion}
-      />
-      {deleteModal}
-    </>
+    <HomeContent
+      isGuest={isGuest}
+      selectedRegions={selectedRegions}
+      selectedIds={selectedIds}
+      onBrowse={() => navigation.navigate('Explore')}
+      onPressDetail={(contentId) => navigation.navigate('ContentDetail', { contentId })}
+      onSelectRegion={handleSelectRegion}
+      chat={chat}
+      onPlan={() =>
+        startNewItinerary({
+          setInitialStops,
+          setInitialItineraryId,
+          setInitialItineraryTitle,
+          resetDamiChat,
+          navigate: () => navigation.navigate('Itinerary'),
+        })
+      }
+    />
   );
 }
 
@@ -106,6 +88,7 @@ function ExploreTabScreen() {
     handleToggleContent,
     favoriteIds,
     handleToggleFavorite,
+    recentlyViewedIds,
   } = useAppState();
   const navigation = useNavigation<StackNavigationProp<RootStackParamList & MainTabParamList>>();
 
@@ -119,6 +102,8 @@ function ExploreTabScreen() {
       favoriteIds={favoriteIds}
       onToggleFavorite={handleToggleFavorite}
       onPressDetail={(contentId) => navigation.navigate('ContentDetail', { contentId })}
+      onOpenFavorites={() => navigation.navigate('Favorites')}
+      recentlyViewedIds={recentlyViewedIds}
     />
   );
 }
@@ -126,6 +111,7 @@ function ExploreTabScreen() {
 function BasketTabScreen() {
   const {
     selectedIds,
+    basketItems,
     priorities,
     stayMinutesByContentId,
     itemIdByContentId,
@@ -150,6 +136,7 @@ function BasketTabScreen() {
     setInitialStops,
     setInitialItineraryId,
     setInitialItineraryTitle,
+    resetDamiChat,
   } = useAppState();
   const navigation = useNavigation<StackNavigationProp<RootStackParamList & MainTabParamList>>();
   // 이번에 바구니에서 뺀 장소. 바꾸기(↻) 추천에 다시 나오지 않게 한다(기기에 저장하지 않음).
@@ -191,6 +178,7 @@ function BasketTabScreen() {
   return (
     <BasketRefineContent
       selectedIds={selectedIds}
+      basketTitles={Object.fromEntries(basketItems.map((item) => [item.contentId, item.title]))}
       priorities={priorities}
       stayMinutes={stayMinutesByContentId}
       selectedRegions={selectedRegions}
@@ -230,6 +218,7 @@ function BasketTabScreen() {
           setInitialStops,
           setInitialItineraryId,
           setInitialItineraryTitle,
+          resetDamiChat,
           navigate: () => navigation.navigate('Itinerary'),
         })
       }
@@ -327,8 +316,7 @@ function ProfileTabScreen() {
 
 export function MainTabNavigator() {
   return (
-    // top은 각 탭 화면이 직접 처리한다 — 홈 탭은 코랄 헤더를 상태바 뒤까지 꽉 채워야 해서
-    // 여기서 미리 top을 띄워두면 그 자리에 흰/회색 틈이 남아 상태바 아이콘이 안 보이게 된다.
+    // top은 각 탭 화면이 직접 처리한다 — 탭마다 상태바 뒤 배경색이 달라서다.
     <ScreenContainer edges={['bottom', 'left', 'right']}>
       <Tab.Navigator
         tabBar={(props) => <CustomTabBar {...props} />}

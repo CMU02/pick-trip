@@ -39,6 +39,8 @@ export interface ContentSummaryResponse {
   indoor: boolean;
   region: string;
   visitorStats: VisitorStatsResponse | null;
+  // 일정 생성이 이 장소에 쓰는 기본 체류 시간(분). 예전 서버 응답에는 없다.
+  defaultStayMinutes?: number | null;
 }
 
 interface ContentListResponse {
@@ -70,7 +72,8 @@ export function toContent(item: ContentSummaryResponse): Content {
     useTime: null,
     restDate: null,
     parking: null,
-    stayDuration: null,
+    // 바구니 체류 스테퍼가 서버 일정 생성과 같은 기본값에서 시작하게 한다(parseStayDurationMinutes가 "N분"을 읽는다).
+    stayDuration: item.defaultStayMinutes == null ? null : `${item.defaultStayMinutes}분`,
     reservationRequired: null,
     visitorStats: toVisitorStats(item.visitorStats),
   });
@@ -209,4 +212,19 @@ export async function fetchNearbyContents(
     params: { radiusKm: options?.radiusKm, size: options?.size },
   });
   return data.items.map(toNearbyContentItem);
+}
+
+// 바구니·담이 카드용 — 상세 조회(건당 TourAPI 최대 3콜) 대신 DB에서 한 번에 받는다. 서버가 요청 순서를 지킨다.
+// 서버가 한 번에 30개까지만 받는다 — 바구니는 상한이 없어 나눠서 병렬로 부른다.
+const SUMMARY_CHUNK = 30;
+
+export async function fetchContentSummaries(ids: string[]): Promise<Content[]> {
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += SUMMARY_CHUNK) chunks.push(ids.slice(i, i + SUMMARY_CHUNK));
+  const pages = await Promise.all(
+    chunks.map((contentIds) =>
+      apiClient.post<{ items: ContentSummaryResponse[] }>('/contents/summaries', { contentIds }),
+    ),
+  );
+  return pages.flatMap(({ data }) => data.items.map(toContent));
 }

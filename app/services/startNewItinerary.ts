@@ -2,6 +2,7 @@ interface StartNewItineraryDeps {
   setInitialStops: (value: undefined) => void;
   setInitialItineraryId: (value: undefined) => void;
   setInitialItineraryTitle: (value: undefined) => void;
+  resetDamiChat: () => void;
   navigate: () => void;
 }
 
@@ -10,6 +11,7 @@ export function startNewItinerary({
   setInitialStops,
   setInitialItineraryId,
   setInitialItineraryTitle,
+  resetDamiChat,
   navigate,
 }: StartNewItineraryDeps): void {
   // 저장한 여행을 한 번이라도 열어봤으면 initialItineraryId/initialStops/initialItineraryTitle이
@@ -18,5 +20,7 @@ export function startNewItinerary({
   setInitialStops(undefined);
   setInitialItineraryId(undefined);
   setInitialItineraryTitle(undefined);
+  // 새 일정으로 넘어가면 담이 대화도 새로 시작한다. 늦게 온 답이 바구니를 바꾸지 않게 한다.
+  resetDamiChat();
   navigate();
 }

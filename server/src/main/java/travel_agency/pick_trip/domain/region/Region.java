@@ -13,18 +13,22 @@ import java.util.Arrays;
  * legacy 결과의 완전한 상위집합임을 실측 확인해 legacy 코드는 제거했다.
  */
 public enum Region {
-  HADONG("하동", "48", "850"),    // 경남 하동군
-  YEONGJU("영주", "47", "210"),   // 경북 영주시
-  YECHEON("예천", "47", "900");   // 경북 예천군
+  HADONG("하동", "48", "850", "경상남도", "지리산과 섬진강, 녹차밭이 어우러진 슬로시티"),    // 경남 하동군
+  YEONGJU("영주", "47", "210", "경상북도", "부석사와 소수서원이 있는 선비 문화의 고장"),   // 경북 영주시
+  YECHEON("예천", "47", "900", "경상북도", "회룡포와 삼강주막이 있는 물돌이 마을");   // 경북 예천군
 
   private final String name;
   private final String lDongRegnCd;
   private final String lDongSignguCd;
+  private final String provinceName;
+  private final String intro;
 
-  Region(String name, String lDongRegnCd, String lDongSignguCd) {
+  Region(String name, String lDongRegnCd, String lDongSignguCd, String provinceName, String intro) {
     this.name = name;
     this.lDongRegnCd = lDongRegnCd;
     this.lDongSignguCd = lDongSignguCd;
+    this.provinceName = provinceName;
+    this.intro = intro;
   }
 
   public String getName() {
@@ -39,6 +43,16 @@ public enum Region {
   /** 법정동 시군구 코드 ({@code /ldongCode2}). */
   public String getLDongSignguCd() {
     return lDongSignguCd;
+  }
+
+  /** 광역 자치단체 이름 (담이 안내문용). */
+  public String getProvinceName() {
+    return provinceName;
+  }
+
+  /** 지역 한 줄 소개 (담이 안내문용). */
+  public String getIntro() {
+    return intro;
   }
 
   public static Region fromCode(String code) {

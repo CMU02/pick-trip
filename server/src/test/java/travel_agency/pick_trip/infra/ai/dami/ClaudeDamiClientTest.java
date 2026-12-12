@@ -1,0 +1,200 @@
+package travel_agency.pick_trip.infra.ai.dami;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+
+import java.time.LocalDate;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.client.ChatClient;
+import travel_agency.pick_trip.domain.basket.entity.TravelCondition;
+import travel_agency.pick_trip.domain.dami.dto.request.DamiBasketItem;
+import travel_agency.pick_trip.domain.dami.dto.request.DamiHistoryPlace;
+import travel_agency.pick_trip.domain.dami.dto.request.DamiHistoryTurn;
+import travel_agency.pick_trip.domain.dami.dto.request.DamiMessageRequest;
+import travel_agency.pick_trip.domain.dami.dto.request.DamiTrip;
+import travel_agency.pick_trip.domain.dami.dto.request.DamiTripDate;
+import travel_agency.pick_trip.domain.dami.dto.response.DamiActionType;
+import travel_agency.pick_trip.domain.dami.dto.response.DamiMood;
+import travel_agency.pick_trip.domain.itinerary.scheduling.TravelMode;
+import travel_agency.pick_trip.gloal.error.ErrorCode;
+import travel_agency.pick_trip.gloal.error.exception.DamiException;
+
+class ClaudeDamiClientTest {
+
+    private final ClaudeDamiClient client = new ClaudeDamiClient(mock(ChatClient.class));
+
+    private static DamiMessageRequest request() {
+        var trip = new DamiTrip("HADONG", new DamiTripDate(LocalDate.of(2026, 12, 20), 2),
+                TravelCondition.WITH_CHILD, List.of(TravelCondition.LESS_WALKING), List.of(TravelMode.CAR), null,
+                List.of(new DamiBasketItem("126", "화개장터", null, null)));
+        var history = List.of(new DamiHistoryTurn("하동 어때요?", "하동은 녹차밭이 좋아요.",
+                List.of(new DamiHistoryPlace("777", "쌍계사", "HADONG"))));
+        return new DamiMessageRequest("아이랑 갈 만한 곳 더 알려 줘", history, trip, LocalDate.of(2026, 12, 12));
+    }
+
+    @Test
+    void userPrompt_containsTodayTripHistoryAndMessage() {
+        String prompt = client.buildUserPrompt(request());
+
+        assertThat(prompt).contains("[오늘] 2026-12-12", "[지금 여행 상태]", "하동", "2026-12-20", "2박",
+                "화개장터 (126, 하동)", "[이전 대화]", "사용자: 하동 어때요?", "담이: 하동은 녹차밭이 좋아요.",
+                "- 쌍계사 (777, 하동)", "[이번 메시지]", "아이랑 갈 만한 곳 더 알려 줘");
+        assertThat(prompt.indexOf("[오늘]")).isLessThan(prompt.indexOf("[지금 여행 상태]"));
+        assertThat(prompt.indexOf("[지금 여행 상태]")).isLessThan(prompt.indexOf("[이전 대화]"));
+        assertThat(prompt.indexOf("[이전 대화]")).isLessThan(prompt.indexOf("[이번 메시지]"));
+    }
+
+    private static String historySection(String prompt) {
+        return prompt.substring(prompt.indexOf("[이전 대화]\n") + "[이전 대화]\n".length(), prompt.indexOf("\n[이번 메시지]"));
+    }
+
+    @Test
+    void userPrompt_historyOverBudget_dropsOldestTurnsFirst() {
+        List<DamiHistoryTurn> history = new java.util.ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            history.add(new DamiHistoryTurn("<u" + i + ">" + "가".repeat(900), "<d" + i + ">" + "나".repeat(900), null));
+        }
+        var trip = new DamiTrip(null, null, null, null, null, null, null);
+        String section = historySection(client.buildUserPrompt(
+                new DamiMessageRequest("안녕", history, trip, LocalDate.of(2026, 12, 12))));
+
+        assertThat(section.length()).isLessThanOrEqualTo(ClaudeDamiClient.HISTORY_CHAR_BUDGET);
+        assertThat(section).contains("<u19>", "<d19>", "<u17>").doesNotContain("<u0>", "<u10>");
+        assertThat(section.indexOf("<u18>")).isLessThan(section.indexOf("<u19>"));
+    }
+
+    @Test
+    void userPrompt_newestTurnLongerThanBudget_keptTruncated() {
+        var history = List.of(new DamiHistoryTurn("<old>", null, null),
+                new DamiHistoryTurn("<new>" + "가".repeat(9000), null, null));
+        var trip = new DamiTrip(null, null, null, null, null, null, null);
+        String section = historySection(client.buildUserPrompt(
+                new DamiMessageRequest("안녕", history, trip, LocalDate.of(2026, 12, 12))));
+
+        assertThat(section).startsWith("사용자: <new>").doesNotContain("<old>");
+        assertThat(section.length()).isLessThanOrEqualTo(ClaudeDamiClient.HISTORY_CHAR_BUDGET);
+    }
+
+    @Test
+    void userPrompt_usesKoreanLabels_notEnumNames() {
+        String prompt = client.buildUserPrompt(request());
+
+        assertThat(prompt).contains("아이와 함께", "걷기 적게");
+        assertThat(prompt).doesNotContain("WITH_CHILD", "LESS_WALKING");
+    }
+
+    @Test
+    void userPrompt_emptyTrip_usesDash() {
+        var trip = new DamiTrip(null, null, null, null, null, null, null);
+        String prompt = client.buildUserPrompt(new DamiMessageRequest("안녕", List.of(), trip, LocalDate.of(2026, 12, 12)));
+
+        assertThat(prompt).contains("- 지역: -", "- 날짜: -", "- 동행: -", "- 바구니: -");
+    }
+
+    @Test
+    void userPrompt_nullTitle_usesContentId() {
+        var trip = new DamiTrip("HADONG", null, null, null, null, null, List.of(new DamiBasketItem("126", null, null, null)));
+        String prompt = client.buildUserPrompt(new DamiMessageRequest("안녕", List.of(), trip, LocalDate.of(2026, 12, 12)));
+
+        assertThat(prompt).contains("  - 126 (126, 하동)").doesNotContain("null");
+    }
+
+    @Test
+    void userPrompt_duplicateStylesAndModes_listedOnce() {
+        var trip = new DamiTrip("HADONG", null, null,
+                List.of(TravelCondition.LESS_WALKING, TravelCondition.LESS_WALKING),
+                List.of(TravelMode.CAR, TravelMode.CAR), null, null);
+        String prompt = client.buildUserPrompt(new DamiMessageRequest("안녕", List.of(), trip, LocalDate.of(2026, 12, 12)));
+
+        assertThat(prompt).contains("- 스타일: 걷기 적게\n", "- 이동수단: CAR\n");
+    }
+
+    @Test
+    void parse_unknownActionTypeAndUppercaseMood_tolerated() {
+        String json = """
+                {"text":"좋아요!","mood":"HAPPY","places":[{"contentId":"126","reason":"가까워요"}],
+                 "actions":[{"type":"SET_PRIORITY","contentIds":["126"]},{"type":"set_companion","companion":"with_child"}],
+                 "suggestions":["더 보여 줘"]}
+                """;
+
+        DamiModelReply reply = client.parse(json);
+
+        assertThat(reply.text()).isEqualTo("좋아요!");
+        assertThat(reply.mood()).isEqualTo(DamiMood.happy);
+        assertThat(reply.actions()).hasSize(2);
+        assertThat(reply.actions().get(0).type()).isNull();
+        assertThat(reply.actions().get(1).type()).isEqualTo(DamiActionType.SET_COMPANION);
+        assertThat(reply.actions().get(1).toAction().companion()).isEqualTo(TravelCondition.WITH_CHILD);
+        assertThat(reply.places()).extracting(DamiModelReply.ModelPlace::contentId).containsExactly("126");
+    }
+
+    @Test
+    void parse_schemaShapedActionsWithNullAndEmptyFillers_tolerated() {
+        // 스키마가 모든 action 필드를 required로 내보내므로 모델은 안 쓰는 필드를 null 이나 "" 로 채운다.
+        String json = """
+                ```json
+                {"text":"날짜를 바꿨어요.","mood":"","places":[],
+                 "actions":[
+                   {"type":"SET_TRIP_DATE","region":null,"startDate":"2026-12-20","nights":2,"companion":null,
+                    "styles":null,"travelModes":null,"contentIds":null},
+                   {"type":"ADD_PLACES","region":"","startDate":"","nights":"","companion":"",
+                    "styles":[],"travelModes":[],"contentIds":["126"]}],
+                 "suggestions":[]}
+                ```
+                """;
+
+        DamiModelReply reply = client.parse(json);
+
+        assertThat(reply.mood()).isNull();
+        assertThat(reply.actions()).hasSize(2);
+        assertThat(reply.actions().get(0).startDate()).isEqualTo(LocalDate.of(2026, 12, 20));
+        assertThat(reply.actions().get(0).nights()).isEqualTo(2);
+        assertThat(reply.actions().get(1).type()).isEqualTo(DamiActionType.ADD_PLACES);
+        assertThat(reply.actions().get(1).startDate()).isNull();
+        assertThat(reply.actions().get(1).nights()).isNull();
+        assertThat(reply.actions().get(1).toAction().companion()).isNull();
+        assertThat(reply.actions().get(1).contentIds()).containsExactly("126");
+    }
+
+    @Test
+    void outputFormat_listsCompanionCodes() {
+        // companion 을 문자열로 받아 스키마에서 enum 값이 빠지므로 설명으로 허용 값을 알린다.
+        String format = new org.springframework.ai.converter.BeanOutputConverter<>(DamiModelReply.class).getFormat();
+
+        assertThat(format).contains("WITH_CHILD, WITH_PARENTS, WHOLE_FAMILY");
+    }
+
+    @Test
+    void companion_nullClears_knownSets_unknownOrEmptyDropsAction() {
+        String json = """
+                {"text":"네","actions":[
+                  {"type":"SET_COMPANION","companion":null},
+                  {"type":"SET_COMPANION","companion":" with_parents "},
+                  {"type":"SET_COMPANION","companion":"FRIENDS"},
+                  {"type":"SET_COMPANION","companion":""}]}
+                """;
+
+        List<DamiModelReply.ModelAction> actions = client.parse(json).actions();
+
+        assertThat(actions.get(0).toAction()).isNotNull().extracting(a -> a.companion()).isNull();
+        assertThat(actions.get(1).toAction().companion()).isEqualTo(TravelCondition.WITH_PARENTS);
+        assertThat(actions.get(2).toAction()).isNull();
+        assertThat(actions.get(3).toAction()).isNull();
+    }
+
+    @Test
+    void parse_unknownMood_readAsNull() {
+        DamiModelReply reply = client.parse("{\"text\":\"네\",\"mood\":\"angry\"}");
+
+        assertThat(reply.mood()).isNull();
+    }
+
+    @Test
+    void parse_invalidJson_throwsProviderFailed() {
+        assertThatThrownBy(() -> client.parse("이건 JSON이 아니에요"))
+                .isInstanceOf(DamiException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.DAMI_PROVIDER_FAILED);
+    }
+}

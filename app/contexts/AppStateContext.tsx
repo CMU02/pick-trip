@@ -24,6 +24,7 @@ import {
 } from '../services/recentlyViewedStorage';
 import { loadTripReminderEnabled, saveTripReminderEnabled } from '../services/tripReminderStorage';
 import { withdrawAccount } from '../services/userService';
+import type { BasketItem } from '../types/basket';
 import type { CompanionType, StylePreference } from '../types/companion';
 import type { Content } from '../types/content';
 import type { GenerateMode, ItineraryStop, TravelMode } from '../types/itinerary';
@@ -94,13 +95,25 @@ interface AppStateValue {
   // 사용자가 직접 지정한 희망 체류시간(분). 지정 안 했으면 null(콘텐츠 타입별 기본값을 따름).
   stayMinutesByContentId: Record<string, number | null>;
   itemIdByContentId: Record<string, string>;
-  handleToggleContent: (content: Content) => Promise<void>;
+  // 성공하면 true. 실패는 여기서 알림으로 알리고 false를 돌려준다(담이 채팅이 성공 안내를 띄울지 정한다).
+  handleToggleContent: (content: Content) => Promise<boolean>;
   addItem: (content: Content, priority: Priority) => Promise<void>;
   removeItem: (itemId: string) => Promise<void>;
   updateItemPriority: (itemId: string, priority: Priority) => Promise<void>;
   updateItemStayMinutes: (itemId: string, minutes: number) => Promise<void>;
   // 일정 저장에 성공하면 바구니를 비울 때 쓴다(RootNavigator ItineraryGate).
   clearItems: () => Promise<void>;
+  // 담이 action 적용용. 지역을 하나로 좁히고, 바구니가 있으면 비우는 것까지 기다린다.
+  setTripRegion: (regionId: string) => Promise<void>;
+  addPlaces: (contents: Content[]) => Promise<void>;
+  removePlaces: (contentIds: string[]) => Promise<void>;
+  // 담이 요청(buildDamiTrip)에 이름·우선순위·머무는 시간을 싣기 위해 노출한다.
+  basketItems: BasketItem[];
+  // 담이 대화 세대. 로그아웃·새 일정에서 올려 대화를 비우고, 그 전에 보낸 요청의 답을 버리게 한다.
+  // getDamiEpoch는 ref를 읽어서, 멈춘 렌더 값을 들고 있는 비동기 코드도 최신 값을 본다.
+  damiEpoch: number;
+  getDamiEpoch: () => number;
+  resetDamiChat: () => void;
   updateConditions: (input: {
     regionId: string | null;
     travelDate: string | null;
@@ -134,6 +147,13 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [initialStops, setInitialStops] = useState<ItineraryStop[] | undefined>(undefined);
   const [initialItineraryId, setInitialItineraryId] = useState<string | undefined>(undefined);
   const [initialItineraryTitle, setInitialItineraryTitle] = useState<string | undefined>(undefined);
+  const damiEpochRef = useRef(0);
+  const [damiEpoch, setDamiEpoch] = useState(0);
+  const getDamiEpoch = () => damiEpochRef.current;
+  const resetDamiChat = () => {
+    damiEpochRef.current += 1;
+    setDamiEpoch(damiEpochRef.current);
+  };
 
   // 앱을 다시 켰을 때 저장된 토큰으로 로그인 상태를 복원한다.
   // 이 확인이 끝나기 전에 화면을 그리면 게스트 UI가 잠깐 보였다 바뀌므로,
@@ -376,12 +396,14 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       } else {
         await addItem(content, 'good');
       }
+      return true;
     } catch (error) {
       const message =
         error && typeof error === 'object' && 'message' in error
           ? String((error as { message: unknown }).message)
           : String(error);
       Alert.alert('바구니 처리 실패', message);
+      return false;
     }
   };
 
@@ -416,6 +438,28 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setSelectedRegions([regionId]);
   };
 
+  // handleSelectRegion과 달리 이미 고른 지역이어도 한 곳으로 좁히고, 바구니 비우기를 기다린다 —
+  // 같은 턴에 이어서 담는 장소가 비우기보다 먼저 들어가면 함께 지워진다.
+  const setTripRegion = async (regionId: string) => {
+    setSelectedRegions([regionId]);
+    setDayStartTimesByDay({});
+    if (basketItems.length > 0) await clearItems();
+  };
+
+  // addItem이 최신 바구니 기준으로 이미 담긴 것을 건너뛴다. 담이가 준 순서대로 담으려고 하나씩 기다린다.
+  const addPlaces = async (contents: Content[]) => {
+    for (const content of contents) {
+      await addItem(content, 'good');
+    }
+  };
+
+  const removePlaces = async (contentIds: string[]) => {
+    for (const contentId of contentIds) {
+      const itemId = itemIdByContentId[contentId];
+      if (itemId) await removeItem(itemId);
+    }
+  };
+
   const handleToggleStylePref = (pref: StylePreference) => {
     setStylePrefs((prev) =>
       prev.includes(pref) ? prev.filter((p) => p !== pref) : [...prev, pref],
@@ -438,6 +482,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setInitialStops(undefined);
     setInitialItineraryId(undefined);
     setInitialItineraryTitle(undefined);
+    // 다음 사용자에게 앞 사용자의 대화가 보이지 않게 하고, 응답 대기 중이던 답도 버린다.
+    resetDamiChat();
   };
 
   const handleLogout = () =>
@@ -516,6 +562,13 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     updateItemPriority,
     updateItemStayMinutes,
     clearItems,
+    setTripRegion,
+    addPlaces,
+    removePlaces,
+    basketItems,
+    damiEpoch,
+    getDamiEpoch,
+    resetDamiChat,
     updateConditions,
     resetSessionState,
     handleLogout,

@@ -1,0 +1,58 @@
+package travel_agency.pick_trip.infra.ai.dami;
+
+import com.fasterxml.jackson.annotation.JsonPropertyDescription;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Locale;
+import travel_agency.pick_trip.domain.basket.entity.TravelCondition;
+import travel_agency.pick_trip.domain.dami.dto.response.DamiAction;
+import travel_agency.pick_trip.domain.dami.dto.response.DamiActionType;
+import travel_agency.pick_trip.domain.dami.dto.response.DamiMood;
+import travel_agency.pick_trip.domain.itinerary.scheduling.TravelMode;
+
+/** 모델이 낸 한 턴 답. 서버가 장소 카드·action·준비 상태를 다시 검증해 응답을 만든다. */
+public record DamiModelReply(
+        String text,
+        DamiMood mood,
+        List<ModelPlace> places,
+        List<ModelAction> actions,
+        List<String> suggestions) {
+
+    public record ModelPlace(String contentId, String reason) {}
+
+    /**
+     * 모델이 낸 action. companion 만 문자열로 받는다. enum 으로 받으면 모르는 값도 null(=동행 해제)로 읽혀
+     * 사용자가 말하지 않은 해제가 일어나기 때문이다.
+     */
+    public record ModelAction(
+            DamiActionType type,
+            String region,
+            LocalDate startDate,
+            Integer nights,
+            @JsonPropertyDescription("SET_COMPANION일 때 WITH_CHILD, WITH_PARENTS, WHOLE_FAMILY 중 하나. 동행을 지우려면 null")
+            String companion,
+            List<TravelCondition> styles,
+            List<TravelMode> travelModes,
+            List<String> contentIds) {
+
+        /** JSON null 은 해제, 아는 값은 설정이다. SET_COMPANION 의 모르는 값·빈 문자열은 action 을 버린다(null). */
+        public DamiAction toAction() {
+            TravelCondition parsed = parseCompanion(companion);
+            if (type == DamiActionType.SET_COMPANION && companion != null && parsed == null) {
+                return null;
+            }
+            return new DamiAction(type, region, startDate, nights, parsed, styles, travelModes, contentIds);
+        }
+
+        private static TravelCondition parseCompanion(String value) {
+            if (value == null || value.isBlank()) {
+                return null;
+            }
+            try {
+                return TravelCondition.valueOf(value.strip().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException e) {
+                return null;
+            }
+        }
+    }
+}
