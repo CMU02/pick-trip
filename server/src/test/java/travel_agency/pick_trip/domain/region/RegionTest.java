@@ -33,4 +33,16 @@ class RegionTest {
         assertThat(Region.YEONGJU.getLDongRegnCd()).isEqualTo("47");
         assertThat(Region.YEONGJU.getLDongSignguCd()).isEqualTo("210");
     }
+
+    @Test
+    @DisplayName("모든 지역은 광역 이름과 소개를 가진다")
+    void everyRegionHasProvinceAndIntro() {
+        for (Region region : Region.values()) {
+            assertThat(region.getProvinceName()).isIn("경상남도", "경상북도");
+            assertThat(region.getIntro()).isNotBlank();
+        }
+        assertThat(Region.HADONG.getProvinceName()).isEqualTo("경상남도");
+        assertThat(Region.YEONGJU.getProvinceName()).isEqualTo("경상북도");
+        assertThat(Region.YECHEON.getProvinceName()).isEqualTo("경상북도");
+    }
 }

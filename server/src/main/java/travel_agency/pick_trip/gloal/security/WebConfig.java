@@ -35,7 +35,8 @@ public class WebConfig {
         configuration.setAllowedOriginPatterns(origins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         // 실제로 필요한 Authorization/Content-Type 만 허용하고 나머지는 차단해 공격 표면을 축소한다.
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+        // X-Device-Id: 담이 비로그인 호출을 기기 단위로 제한하기 위해 허용한다.
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Device-Id"));
         configuration.setAllowCredentials(allowCredentials);
         configuration.setMaxAge(3600L);
 
