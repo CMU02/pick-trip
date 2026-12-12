@@ -122,6 +122,8 @@ export function HomeDock({ pending, onSend }: HomeDockProps) {
           onChangeText={setText}
           placeholder={EXAMPLES[hintIndex]}
           accessibilityLabel="담이에게 메시지 보내기"
+          // 서버 검증(message 500자)과 맞춘다. 넘으면 400이라 보내기 전에 막는다.
+          maxLength={500}
           editable={!pending}
           returnKeyType="send"
           onSubmitEditing={submit}

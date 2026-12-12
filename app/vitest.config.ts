@@ -1,6 +1,9 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
+  // RN 번들러가 넣는 전역. 없으면 node 테스트에서 `if (__DEV__)`가 ReferenceError로 깨진다.
+  // biome-ignore lint/style/useNamingConvention: RN 전역 이름 그대로다
+  define: { __DEV__: true },
   test: {
     // describe/it/expect 등을 import 없이 전역으로 사용
     globals: true,

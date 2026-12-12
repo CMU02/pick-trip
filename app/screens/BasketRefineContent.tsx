@@ -572,7 +572,7 @@ export function BasketRefineContent({
   // 바꾸기(↻)가 진행 중인 장소. 동시에 여러 번 바꾸면 같은 후보를 두 번 담을 수 있어 하나씩만 한다.
   const [replacingId, setReplacingId] = useState<string | null>(null);
 
-  // 처음 커스터마이즈를 시작할 때는 기본 체류시간(defaultMinutes)에서 시작한다. 일괄 조회 카드엔 stayDuration이 없어 기본값 60분이 쓰인다.
+  // 처음 커스터마이즈를 시작할 때는 기본 체류시간(defaultMinutes)에서 시작한다. 목록·일괄 조회 카드는 서버 기본값(defaultStayMinutes)을 쓰고, 그 값이 없을 때만 60분이다.
   // 예전엔 60분 고정이라, 기본 2시간인 곳을 누르기만 해도 1시간으로 덮어써졌다 —
   // 한 번 정한 값은 서버 제약상 null로 되돌릴 수 없어 그대로 일정에 반영됐다.
   const handleAdjustStay = (id: string, delta: number, defaultMinutes: number) => {

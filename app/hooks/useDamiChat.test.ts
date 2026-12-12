@@ -20,7 +20,8 @@ vi.mock('../services/apiClient', () => ({ apiClient: {} }));
 vi.mock('../services/deviceId', () => ({ getDeviceId: async () => 'dev-1' }));
 vi.mock('../services/contentService', () => ({ fetchContentSummaries }));
 
-const content = (id: string): Content => ({ id, regionId: 'hadong', name: `장소${id}` }) as Content;
+const content = (id: string, regionId = 'hadong'): Content =>
+  ({ id, regionId, name: `장소${id}` }) as Content;
 
 const reply = (over: Partial<DamiReply> = {}): DamiReply => ({
   text: '좋아요',
@@ -52,7 +53,7 @@ const deps = (over: Partial<DamiApplyDeps> = {}): DamiApplyDeps => ({
   setCompanion: vi.fn(),
   setStylePrefs: vi.fn(),
   setTravelModes: vi.fn(),
-  resolveContents: vi.fn(async (ids: string[]) => ids.map(content)),
+  resolveContents: vi.fn(async (ids: string[]) => ids.map((id) => content(id))),
   addPlaces: vi.fn(async () => {}),
   removePlaces: vi.fn(async () => {}),
   isLive: () => true,
@@ -267,11 +268,76 @@ describe('applyDamiReply', () => {
   });
 
   it('regionConfirmed_appliesInOrder', async () => {
-    const d = deps();
+    const d = deps({
+      resolveContents: vi.fn(async (ids: string[]) => ids.map((id) => content(id, 'yeongju'))),
+    });
 
     expect(await applyDamiReply(regionChange, d)).toBeNull();
     expect(d.setTripRegion).toHaveBeenCalledWith('yeongju');
+    expect(d.addPlaces).toHaveBeenCalledWith([content('a', 'yeongju')]);
+  });
+
+  it('addPlaces_otherRegionContents_droppedWithNotice', async () => {
+    const d = deps({
+      resolveContents: vi.fn(async () => [content('a'), content('b', 'yeongju')]),
+    });
+
+    const bubble = await applyDamiReply(
+      reply({ actions: [act({ type: 'ADD_PLACES', contentIds: ['a', 'b'] })] }),
+      d,
+    );
+
     expect(d.addPlaces).toHaveBeenCalledWith([content('a')]);
+    expect(bubble).toEqual({
+      role: 'dami-local',
+      mood: 'neutral',
+      text: '지금 지역과 다른 곳은 담지 않았어요.',
+      actions: [],
+    });
+  });
+
+  it('addPlaces_regionChangedThisTurn_filtersByNewRegion', async () => {
+    const d = deps({
+      resolveContents: vi.fn(async () => [content('a'), content('b', 'yeongju')]),
+    });
+
+    const bubble = await applyDamiReply(
+      reply({
+        actions: [
+          act({ type: 'SET_REGION', region: 'YEONGJU' }),
+          act({ type: 'ADD_PLACES', contentIds: ['a', 'b'] }),
+        ],
+      }),
+      d,
+    );
+
+    expect(d.addPlaces).toHaveBeenCalledWith([content('b', 'yeongju')]);
+    expect(bubble?.text).toBe('지금 지역과 다른 곳은 담지 않았어요.');
+  });
+
+  it('addPlaces_allOtherRegion_skipsAdd', async () => {
+    const d = deps({ resolveContents: vi.fn(async () => [content('b', 'yeongju')]) });
+
+    const bubble = await applyDamiReply(
+      reply({ actions: [act({ type: 'ADD_PLACES', contentIds: ['b'] })] }),
+      d,
+    );
+
+    expect(d.addPlaces).not.toHaveBeenCalled();
+    expect(bubble?.text).toBe('지금 지역과 다른 곳은 담지 않았어요.');
+  });
+
+  it('planFails_showsApplyFailedBubble', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // 서버가 깨진 actions를 보내도 대화가 실패(다시 보내기)로 번지지 않고 적용 실패 말풍선만 뜬다.
+    const broken = reply({ actions: null as unknown as DamiAction[] });
+
+    await expect(applyDamiReply(broken, deps())).resolves.toEqual({
+      role: 'dami-local',
+      mood: 'sad',
+      text: '바꾸는 중에 문제가 생겼어요. 바구니에서 확인해 주세요.',
+      actions: [],
+    });
   });
 
   it('stepFails_stopsRemaining', async () => {
@@ -301,7 +367,7 @@ describe('applyDamiReply', () => {
       current: { regionId: 'yeongju', hasBasketItems: false },
       resolveContents: vi.fn(async (ids: string[]) => {
         live = false; // 상세를 받는 동안 로그아웃·새 일정으로 대화가 리셋됨
-        return ids.map(content);
+        return ids.map((id) => content(id));
       }),
       isLive: () => live,
     });

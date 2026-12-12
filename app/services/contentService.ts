@@ -39,6 +39,8 @@ export interface ContentSummaryResponse {
   indoor: boolean;
   region: string;
   visitorStats: VisitorStatsResponse | null;
+  // 일정 생성이 이 장소에 쓰는 기본 체류 시간(분). 예전 서버 응답에는 없다.
+  defaultStayMinutes?: number | null;
 }
 
 interface ContentListResponse {
@@ -70,7 +72,8 @@ export function toContent(item: ContentSummaryResponse): Content {
     useTime: null,
     restDate: null,
     parking: null,
-    stayDuration: null,
+    // 바구니 체류 스테퍼가 서버 일정 생성과 같은 기본값에서 시작하게 한다(parseStayDurationMinutes가 "N분"을 읽는다).
+    stayDuration: item.defaultStayMinutes == null ? null : `${item.defaultStayMinutes}분`,
     reservationRequired: null,
     visitorStats: toVisitorStats(item.visitorStats),
   });

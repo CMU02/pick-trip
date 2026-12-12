@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchContents, fetchContentSummaries } from './contentService';
+import { defaultStayMinutes } from '../utils/stayDuration';
+import { fetchContentSummaries, fetchContents, toContent } from './contentService';
 
 // vi.mock은 import보다 먼저 끌어올려지므로 mock 함수도 vi.hoisted로 함께 끌어올린다.
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
@@ -73,6 +74,34 @@ describe('fetchContentSummaries', () => {
   it('빈 배열이면 호출하지 않는다', async () => {
     expect(await fetchContentSummaries([])).toEqual([]);
     expect(post).not.toHaveBeenCalled();
+  });
+});
+
+describe('toContent 기본 체류 시간', () => {
+  const base = {
+    contentId: 'a',
+    title: '쌍계사',
+    contentTypeId: 12,
+    address: '경남',
+    firstImage: '',
+    latitude: 35.1,
+    longitude: 127.6,
+    category: 'NATURE',
+    summary: null,
+    indoor: false,
+    region: 'HADONG',
+    visitorStats: null,
+  };
+
+  it('서버 기본 체류 시간(분)으로 바구니 스테퍼가 시작한다', () => {
+    const content = toContent({ ...base, defaultStayMinutes: 120 });
+    expect(content.stayDuration).toBe('120분');
+    expect(defaultStayMinutes(content.stayDuration)).toBe(120);
+  });
+
+  it('필드가 없거나 null이면 비워 둔다(앱 기본값 60분)', () => {
+    expect(toContent(base).stayDuration).toBeNull();
+    expect(toContent({ ...base, defaultStayMinutes: null }).stayDuration).toBeNull();
   });
 });
 

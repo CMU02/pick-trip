@@ -18,6 +18,7 @@ const MAX_TURNS = 20;
 const LOGIN_HINT = '로그인하면 더 대화할 수 있어요.';
 const KEEP_BASKET = '바꾸지 않았어요. 지금 바구니를 그대로 둘게요.';
 const APPLY_FAILED = '바꾸는 중에 문제가 생겼어요. 바구니에서 확인해 주세요.';
+const OTHER_REGION = '지금 지역과 다른 곳은 담지 않았어요.';
 const UNKNOWN_ERROR = '잠시 후 다시 보내 주세요.';
 const MISSING_LABEL: Record<DamiMissing, string> = {
   REGION: '어느 지역으로 갈지',
@@ -192,7 +193,22 @@ export interface DamiApplyDeps {
   isLive: () => boolean;
 }
 
-async function applyStep(step: DamiStep, deps: DamiApplyDeps): Promise<void> {
+// 바구니는 한 지역만 담는다. regionId(이 턴의 지역 step까지 반영한 지금 지역)와 다른 장소는 거른다.
+// 거른 장소가 있으면 true.
+async function addPlacesInRegion(
+  contentIds: string[],
+  regionId: string | null,
+  deps: DamiApplyDeps,
+): Promise<boolean> {
+  const contents = await deps.resolveContents(contentIds);
+  // 상세를 받는 사이에 리셋됐으면 새 사용자·새 일정의 바구니에 담지 않는다.
+  if (!deps.isLive()) return false;
+  const inRegion = contents.filter((c) => c.regionId === regionId);
+  if (inRegion.length) await deps.addPlaces(inRegion);
+  return inRegion.length < contents.length;
+}
+
+async function applyStep(step: Exclude<DamiStep, { kind: 'addPlaces' }>, deps: DamiApplyDeps) {
   switch (step.kind) {
     case 'region':
       return deps.setTripRegion(step.regionId);
@@ -208,37 +224,39 @@ async function applyStep(step: DamiStep, deps: DamiApplyDeps): Promise<void> {
       return deps.setStylePrefs(step.styles);
     case 'travelModes':
       return deps.setTravelModes(step.modes);
-    case 'addPlaces': {
-      const contents = await deps.resolveContents(step.contentIds);
-      // 상세를 받는 사이에 리셋됐으면 새 사용자·새 일정의 바구니에 담지 않는다.
-      if (!deps.isLive()) return;
-      return deps.addPlaces(contents);
-    }
     case 'removePlaces':
       return deps.removePlaces(step.contentIds);
   }
 }
 
 // 지역 변경 확인은 그 턴 전체에 걸린다. 취소하면 어떤 step도 적용하지 않는다.
-// 돌려주는 말풍선이 있으면 화면에 띄운다(취소·실패).
+// 돌려주는 말풍선이 있으면 화면에 띄운다(취소·실패·다른 지역 장소 거름).
 export async function applyDamiReply(
   reply: DamiReply,
   deps: DamiApplyDeps,
 ): Promise<DamiLocalMessage | null> {
-  const { needsRegionConfirm, steps } = planDamiActions(reply.actions, deps.current);
-  if (needsRegionConfirm && !(await deps.confirmRegionChange())) {
-    return { role: 'dami-local', mood: 'neutral', text: KEEP_BASKET, actions: [] };
-  }
+  let regionId = deps.current.regionId;
+  let dropped = false;
   try {
+    // 계획 단계 오류(깨진 actions)도 적용 실패로 보여 준다. 대화 실패로 번지면 다시 보내기로 같은 턴이 또 쌓인다.
+    const { needsRegionConfirm, steps } = planDamiActions(reply.actions, deps.current);
+    if (needsRegionConfirm && !(await deps.confirmRegionChange())) {
+      return { role: 'dami-local', mood: 'neutral', text: KEEP_BASKET, actions: [] };
+    }
     for (const step of steps) {
       if (!deps.isLive()) return null;
-      await applyStep(step, deps);
+      if (step.kind === 'addPlaces') {
+        dropped = (await addPlacesInRegion(step.contentIds, regionId, deps)) || dropped;
+      } else {
+        await applyStep(step, deps);
+        if (step.kind === 'region') regionId = step.regionId;
+      }
     }
   } catch (error) {
     console.warn('[dami] action 적용 실패', error);
     return { role: 'dami-local', mood: 'sad', text: APPLY_FAILED, actions: [] };
   }
-  return null;
+  return dropped ? { role: 'dami-local', mood: 'neutral', text: OTHER_REGION, actions: [] } : null;
 }
 
 // 채팅 카드의 ＋도 같은 확인을 쓴다.
