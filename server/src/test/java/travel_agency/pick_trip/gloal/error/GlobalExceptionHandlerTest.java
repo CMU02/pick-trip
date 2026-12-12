@@ -30,6 +30,18 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void validationSummary_bindingFailure_logsCodeNotConversionMessage() throws Exception {
+        // 형 변환 실패의 기본 메시지는 "For input string: ..." 처럼 입력값을 담으므로 코드만 남긴다.
+        var binding = new BeanPropertyBindingResult(new Object(), "form");
+        binding.addError(new FieldError("form", "nights", SECRET, true, new String[] {"typeMismatch"}, null,
+                "Failed to convert value; For input string: \"" + SECRET + "\""));
+        var e = new MethodArgumentNotValidException(
+                new MethodParameter(Object.class.getMethod("toString"), -1), binding);
+
+        assertThat(GlobalExceptionHandler.summarize(e)).isEqualTo("nights: typeMismatch");
+    }
+
+    @Test
     void notReadableSummary_isOnlyExceptionClasses() {
         var e = new HttpMessageNotReadableException("JSON parse error: " + SECRET,
                 new IllegalArgumentException(SECRET), mock(HttpInputMessage.class));

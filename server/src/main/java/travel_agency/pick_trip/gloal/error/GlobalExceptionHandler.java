@@ -53,8 +53,10 @@ public class GlobalExceptionHandler {
      */
     static String summarize(MethodArgumentNotValidException e) {
         return e.getBindingResult().getAllErrors().stream()
-                .map(err -> (err instanceof FieldError f ? f.getField() : err.getObjectName())
-                        + ": " + err.getDefaultMessage())
+                .map(err -> err instanceof FieldError f
+                        // 형 변환 실패 메시지는 입력값을 담으므로 오류 코드(typeMismatch 등)만 남긴다.
+                        ? f.getField() + ": " + (f.isBindingFailure() ? f.getCode() : f.getDefaultMessage())
+                        : err.getObjectName() + ": " + err.getDefaultMessage())
                 .collect(Collectors.joining(", "));
     }
 

@@ -1,5 +1,6 @@
 package travel_agency.pick_trip.infra.ai.dami;
 
+import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
@@ -28,6 +29,7 @@ public record DamiModelReply(
             String region,
             LocalDate startDate,
             Integer nights,
+            @JsonPropertyDescription("SET_COMPANION일 때 WITH_CHILD, WITH_PARENTS, WHOLE_FAMILY 중 하나. 동행을 지우려면 null")
             String companion,
             List<TravelCondition> styles,
             List<TravelMode> travelModes,

@@ -159,6 +159,14 @@ class ClaudeDamiClientTest {
     }
 
     @Test
+    void outputFormat_listsCompanionCodes() {
+        // companion 을 문자열로 받아 스키마에서 enum 값이 빠지므로 설명으로 허용 값을 알린다.
+        String format = new org.springframework.ai.converter.BeanOutputConverter<>(DamiModelReply.class).getFormat();
+
+        assertThat(format).contains("WITH_CHILD, WITH_PARENTS, WHOLE_FAMILY");
+    }
+
+    @Test
     void companion_nullClears_knownSets_unknownOrEmptyDropsAction() {
         String json = """
                 {"text":"네","actions":[
