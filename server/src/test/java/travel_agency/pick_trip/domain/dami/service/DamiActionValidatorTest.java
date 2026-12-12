@@ -245,8 +245,18 @@ class DamiActionValidatorTest {
         stubContents(content("a", Region.HADONG, DataStatus.ACTIVE));
         List<DamiAction> result = validator.validate(
                 List.of(ids(DamiActionType.ADD_PLACES, "a", "b0", "c")), trip("HADONG", basket), TODAY);
-        // b0는 이미 바구니에 있어 슬롯을 쓰지 않고, 새 id는 a만 들어간다.
-        org.mockito.Mockito.verify(repository).findAllById(List.of("a", "b0"));
+        // b0는 이미 바구니에 있어 빠지고, 새 id는 a만 들어간다.
+        org.mockito.Mockito.verify(repository).findAllById(List.of("a"));
         assertThat(result.get(0).contentIds()).containsExactly("a");
+    }
+
+    @Test
+    void addPlaces_idsAlreadyInBasket_removedAndEmptyDropped() {
+        stubContents(content("n", Region.HADONG, DataStatus.ACTIVE));
+        List<DamiAction> result = validator.validate(
+                List.of(ids(DamiActionType.ADD_PLACES, "a", "n")), trip("HADONG", "a"), TODAY);
+        assertThat(result.get(0).contentIds()).containsExactly("n");
+        assertThat(validator.validate(List.of(ids(DamiActionType.ADD_PLACES, "a")), trip("HADONG", "a"), TODAY))
+                .isEmpty();
     }
 }

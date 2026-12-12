@@ -140,11 +140,11 @@ public class DamiActionValidator {
 
     private void addPlaces(LinkedHashSet<String> requested, Set<String> basketIds, DamiTrip trip,
                            Region currentRegion, Map<DamiActionType, DamiAction> kept) {
-        // 바구니 상한: 기존 id + 아직 없는 새 id가 30을 넘지 않게 요청 순서대로 자른다.
+        // 이미 바구니에 있는 id는 no-op이라 뺀다. 기존 + 새 id가 30을 넘지 않게 요청 순서대로 자른다.
         int room = BASKET_LIMIT - basketIds.size();
         List<String> ids = new ArrayList<>();
         for (String id : requested) {
-            if (basketIds.contains(id) || room-- > 0) {
+            if (!basketIds.contains(id) && room-- > 0) {
                 ids.add(id);
             }
         }
@@ -152,7 +152,7 @@ public class DamiActionValidator {
             log.info("담이 ADD_PLACES 바구니 상한으로 {}개 제외", requested.size() - ids.size());
         }
         if (ids.isEmpty()) {
-            drop(DamiActionType.ADD_PLACES, "추가할 id 없음");
+            drop(DamiActionType.ADD_PLACES, "추가할 새 id 없음(이미 바구니에 있거나 상한)");
             return;
         }
         List<TravelContent> found = travelContentRepository.findAllById(List.copyOf(ids)).stream()
