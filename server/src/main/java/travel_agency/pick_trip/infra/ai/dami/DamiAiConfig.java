@@ -1,0 +1,36 @@
+package travel_agency.pick_trip.infra.ai.dami;
+
+import java.util.Map;
+import org.springframework.ai.anthropic.AnthropicCacheOptions;
+import org.springframework.ai.anthropic.AnthropicCacheStrategy;
+import org.springframework.ai.anthropic.AnthropicChatModel;
+import org.springframework.ai.anthropic.AnthropicChatOptions;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.util.StringUtils;
+
+/**
+ * 담이 전용 Haiku 연결. 일정 생성이 쓰는 자동 구성 ChatModel 을 가리지 않도록
+ * 모델은 빈으로 등록하지 않고 ChatClient 하나만 노출한다.
+ */
+@Configuration
+public class DamiAiConfig {
+
+    @Bean("damiChatClient")
+    ChatClient damiChatClient(DamiProperties properties) {
+        // Spring AI 2.0.0 은 키·주소·타임아웃·헤더를 모델 빌더가 아니라 옵션에서 받는다.
+        var options = AnthropicChatOptions.builder()
+                .apiKey(properties.apiKey())
+                .baseUrl(properties.baseUrl())
+                .timeout(properties.timeout())
+                .model(properties.model())
+                .maxTokens(properties.maxTokens())
+                .cacheOptions(AnthropicCacheOptions.builder().strategy(AnthropicCacheStrategy.SYSTEM_AND_TOOLS).build());
+        if (StringUtils.hasText(properties.gatewayToken())) {
+            options.customHeaders(Map.of("cf-aig-authorization", "Bearer " + properties.gatewayToken()));
+        }
+        AnthropicChatModel model = AnthropicChatModel.builder().options(options.build()).build();
+        return ChatClient.builder(model).build();
+    }
+}
