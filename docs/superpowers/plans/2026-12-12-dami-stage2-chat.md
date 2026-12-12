@@ -134,7 +134,7 @@
 
 ### Task 2: DB 일괄 카드 조회 (TourAPI 절약)
 
-설계서의 "TourAPI 절약" 결정이다. 바구니 탭과 채팅 카드는 상세 조회(건당 TourAPI 최대 3콜) 대신, 콘텐츠 DB에서 카드 정보를 한 번에 받는다. 상세 조회는 상세 화면에서만 한다. 그래서 바구니의 "기본 체류시간"은 콘텐츠별 문구 대신 기본값 30분(앱 `STAY_FALLBACK_MINUTES`)에서 시작한다.
+설계서의 "TourAPI 절약" 결정이다. 바구니 탭과 채팅 카드는 상세 조회(건당 TourAPI 최대 3콜) 대신, 콘텐츠 DB에서 카드 정보를 한 번에 받는다. 상세 조회는 상세 화면에서만 한다. 그래서 바구니의 "기본 체류시간"은 콘텐츠별 문구 대신 기본값 60분(앱 `STAY_FALLBACK_MINUTES`)에서 시작한다.
 
 **Files:**
 - Create: `domain/content/dto/request/ContentSummariesRequest.java`, `domain/content/dto/response/ContentSummariesResponse.java`, `domain/content/service/ContentSummaryService.java`, `domain/content/controller/ContentSummaryController.java`
