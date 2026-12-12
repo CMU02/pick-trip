@@ -19,7 +19,6 @@ const LOGIN_HINT = '로그인하면 더 대화할 수 있어요.';
 const KEEP_BASKET = '바꾸지 않았어요. 지금 바구니를 그대로 둘게요.';
 const APPLY_FAILED = '바꾸는 중에 문제가 생겼어요. 바구니에서 확인해 주세요.';
 const UNKNOWN_ERROR = '잠시 후 다시 보내 주세요.';
-const RETRYABLE_CODES = new Set(['DAMI_TIMEOUT', 'DAMI_PROVIDER_FAILED', 'NETWORK_ERROR']);
 const MISSING_LABEL: Record<DamiMissing, string> = {
   REGION: '어느 지역으로 갈지',
   TRIP_DATE: '언제, 며칠 갈지',
@@ -33,7 +32,7 @@ export interface DamiLocalMessage {
   role: 'dami-local';
   text: string;
   mood: DamiMood;
-  action?: DamiLocalAction;
+  actions: DamiLocalAction[];
 }
 
 export type DamiChatMessage =
@@ -53,6 +52,7 @@ export type DamiChatEvent =
   | { type: 'send'; text: string }
   | { type: 'reply'; text: string; reply: DamiReply }
   | { type: 'local'; message: DamiLocalMessage }
+  | { type: 'retry'; message: DamiLocalMessage }
   | { type: 'settle' };
 
 export const createDamiChatState = (): DamiChatState => ({
@@ -62,7 +62,10 @@ export const createDamiChatState = (): DamiChatState => ({
   lastReply: null,
 });
 
-// 'send'가 상태를 바꾸지 않으면(같은 객체) 보내지 않는다. 답을 기다리는 중의 두 번째 전송을 막는다.
+export const retryTextOf = (message: DamiLocalMessage) =>
+  message.actions.find((a) => a.kind === 'retry')?.text;
+
+// 'send'·'retry'가 상태를 바꾸지 않으면(같은 객체) 보내지 않는다. 답을 기다리는 중의 두 번째 전송을 막는다.
 export function reduceDamiChat(state: DamiChatState, event: DamiChatEvent): DamiChatState {
   switch (event.type) {
     case 'send':
@@ -71,6 +74,14 @@ export function reduceDamiChat(state: DamiChatState, event: DamiChatEvent): Dami
         ...state,
         pending: true,
         messages: [...state.messages, { role: 'user', text: event.text }],
+      };
+    // 사용자 말풍선은 처음 보낼 때 이미 있다. 실패 말풍선만 지우고 같은 문장을 다시 보낸다.
+    case 'retry':
+      if (state.pending || !retryTextOf(event.message)) return state;
+      return {
+        ...state,
+        pending: true,
+        messages: state.messages.filter((m) => m !== event.message),
       };
     case 'reply': {
       const turn: DamiHistoryTurn = {
@@ -98,28 +109,28 @@ export function reduceDamiChat(state: DamiChatState, event: DamiChatEvent): Dami
 
 // apiClient 인터셉터가 toApiError로 code·message를 얹어 reject한다. code가 없으면 코드 버그라 문구를 감춘다.
 export function damiErrorBubble(error: unknown, text: string, isGuest: boolean): DamiLocalMessage {
+  const retry: DamiLocalAction = { kind: 'retry', text };
+  const explore: DamiLocalAction = { kind: 'explore' };
+  const bubble = (message: string, actions: DamiLocalAction[]): DamiLocalMessage => ({
+    role: 'dami-local',
+    mood: 'sad',
+    text: message,
+    actions,
+  });
   const code = (error as { code?: unknown } | null)?.code;
-  if (typeof code !== 'string') {
-    return {
-      role: 'dami-local',
-      mood: 'sad',
-      text: UNKNOWN_ERROR,
-      action: { kind: 'retry', text },
-    };
-  }
+  if (typeof code !== 'string') return bubble(UNKNOWN_ERROR, [retry]);
   const message = toErrorMessage(error, UNKNOWN_ERROR);
-  if (code === 'DAMI_RATE_LIMITED') {
-    return {
-      role: 'dami-local',
-      mood: 'sad',
-      text: isGuest ? `${message}\n${LOGIN_HINT}` : message,
-      action: { kind: 'explore' },
-    };
+  switch (code) {
+    case 'DAMI_RATE_LIMITED':
+      return bubble(isGuest ? `${message}\n${LOGIN_HINT}` : message, [explore]);
+    case 'DAMI_TIMEOUT':
+    case 'DAMI_PROVIDER_FAILED':
+      return bubble(message, [retry, explore]);
+    case 'NETWORK_ERROR':
+      return bubble(message, [retry]);
+    default:
+      return bubble(message, []);
   }
-  if (RETRYABLE_CODES.has(code)) {
-    return { role: 'dami-local', mood: 'sad', text: message, action: { kind: 'retry', text } };
-  }
-  return { role: 'dami-local', mood: 'sad', text: message };
 }
 
 export const missingSentence = (missing: DamiMissing[]) =>
@@ -187,7 +198,7 @@ export async function applyDamiReply(
 ): Promise<DamiLocalMessage | null> {
   const { needsRegionConfirm, steps } = planDamiActions(reply.actions, deps.current);
   if (needsRegionConfirm && !(await deps.confirmRegionChange())) {
-    return { role: 'dami-local', mood: 'neutral', text: KEEP_BASKET };
+    return { role: 'dami-local', mood: 'neutral', text: KEEP_BASKET, actions: [] };
   }
   try {
     for (const step of steps) {
@@ -195,7 +206,7 @@ export async function applyDamiReply(
     }
   } catch (error) {
     console.warn('[dami] action 적용 실패', error);
-    return { role: 'dami-local', mood: 'sad', text: APPLY_FAILED };
+    return { role: 'dami-local', mood: 'sad', text: APPLY_FAILED, actions: [] };
   }
   return null;
 }
@@ -232,9 +243,10 @@ export function useDamiChat() {
     return next;
   };
 
-  const send = async (text: string) => {
+  // send·retry 공통. 리듀서가 상태를 바꾸지 않으면(pending 등) 아무것도 보내지 않는다.
+  const run = async (event: DamiChatEvent, text: string) => {
     const before = stateRef.current;
-    if (dispatch({ type: 'send', text }) === before) return;
+    if (dispatch(event) === before) return;
     try {
       const a = appRef.current;
       const reply = await sendDamiMessage({
@@ -270,11 +282,22 @@ export function useDamiChat() {
     }
   };
 
+  const send = (text: string) => run({ type: 'send', text }, text);
+
+  // 실패 말풍선의 "다시 보내기". 사용자 말풍선을 새로 붙이지 않는다.
+  const retry = (message: DamiLocalMessage) =>
+    run({ type: 'retry', message }, retryTextOf(message) ?? '');
+
   const showMissing = (missing: DamiMissing[]) => {
     if (missing.length) {
       dispatch({
         type: 'local',
-        message: { role: 'dami-local', mood: 'thinking', text: missingSentence(missing) },
+        message: {
+          role: 'dami-local',
+          mood: 'thinking',
+          text: missingSentence(missing),
+          actions: [],
+        },
       });
     }
   };
@@ -283,6 +306,7 @@ export function useDamiChat() {
     messages: state.messages,
     pending: state.pending,
     send,
+    retry,
     showMissing,
     lastReply: state.lastReply,
   };

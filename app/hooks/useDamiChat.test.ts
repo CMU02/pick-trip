@@ -86,6 +86,31 @@ describe('reduceDamiChat', () => {
     expect(state.lastReply?.text).toBe('답25');
     expect(state.pending).toBe(false);
   });
+
+  it('retry_replacesFailedBubble_withoutNewUserMessage', () => {
+    let state = reduceDamiChat(createDamiChatState(), { type: 'send', text: '하동 추천' });
+    const failed = damiErrorBubble(
+      Object.assign(new Error('늦어요'), { code: 'DAMI_TIMEOUT' }),
+      '하동 추천',
+      false,
+    );
+    state = reduceDamiChat(state, { type: 'local', message: failed });
+    expect(reduceDamiChat(state, { type: 'retry', message: failed })).toBe(state); // 아직 pending
+    state = reduceDamiChat(state, { type: 'settle' });
+
+    state = reduceDamiChat(state, { type: 'retry', message: failed });
+
+    expect(state.pending).toBe(true);
+    expect(state.messages).toEqual([{ role: 'user', text: '하동 추천' }]);
+    expect(state.turns).toEqual([]);
+  });
+
+  it('retry_bubbleWithoutRetryAction_ignored', () => {
+    const bubble = { role: 'dami-local' as const, mood: 'sad' as const, text: 'x', actions: [] };
+    const state = reduceDamiChat(createDamiChatState(), { type: 'local', message: bubble });
+
+    expect(reduceDamiChat(state, { type: 'retry', message: bubble })).toBe(state);
+  });
 });
 
 describe('damiErrorBubble', () => {
@@ -101,7 +126,7 @@ describe('damiErrorBubble', () => {
       role: 'dami-local',
       mood: 'sad',
       text: '오늘은 여기까지 도와드릴 수 있어요.\n로그인하면 더 대화할 수 있어요.',
-      action: { kind: 'explore' },
+      actions: [{ kind: 'explore' }],
     });
   });
 
@@ -110,15 +135,20 @@ describe('damiErrorBubble', () => {
     expect(bubble.text).toBe('그만');
   });
 
-  it('timeoutOrNetwork_offersRetryWithSameText', () => {
-    for (const code of ['DAMI_TIMEOUT', 'DAMI_PROVIDER_FAILED', 'NETWORK_ERROR']) {
+  it('timeoutOrProviderFailed_offersRetryAndExplore', () => {
+    for (const code of ['DAMI_TIMEOUT', 'DAMI_PROVIDER_FAILED']) {
       expect(damiErrorBubble(error(code, '실패'), '질문', false)).toEqual({
         role: 'dami-local',
         mood: 'sad',
         text: '실패',
-        action: { kind: 'retry', text: '질문' },
+        actions: [{ kind: 'retry', text: '질문' }, { kind: 'explore' }],
       });
     }
+  });
+
+  it('network_offersRetryWithSameText', () => {
+    const bubble = damiErrorBubble(error('NETWORK_ERROR', '인터넷'), '질문', false);
+    expect(bubble.actions).toEqual([{ kind: 'retry', text: '질문' }]);
   });
 
   it('errorWithoutCode_hidesInternalMessage', () => {
@@ -177,6 +207,7 @@ describe('applyDamiReply', () => {
       role: 'dami-local',
       mood: 'sad',
       text: '바꾸는 중에 문제가 생겼어요. 바구니에서 확인해 주세요.',
+      actions: [],
     });
     expect(d.addPlaces).not.toHaveBeenCalled();
   });
