@@ -3,7 +3,7 @@
 # 사용: server/scripts/dami-scenarios.sh [BASE_URL]   (기본 BASE_URL 또는 http://localhost:8080)
 # AI 키는 서버 환경변수로만 받는다. 이 스크립트는 키를 다루지 않는다.
 # jq가 없으면 응답 원문만 출력하고, 여러 턴 시나리오의 history·basket 이어붙이기는 건너뛴다.
-set -u
+set -euo pipefail
 
 BASE_URL="${1:-${BASE_URL:-http://localhost:8080}}"
 URL="$BASE_URL/api/v1/dami/messages"
@@ -13,7 +13,7 @@ HAS_JQ=0; command -v jq >/dev/null 2>&1 && HAS_JQ=1
 
 # 시나리오 사이에 이어지는 상태
 HISTORY='[]'
-LAST_BODY=''
+LAST_BODY=""; LAST_CODE=000
 EMPTY_TRIP='{"region":null,"tripDate":null,"companion":null,"styles":[],"travelModes":[],"departTime":null,"basket":[]}'
 
 # send <device-id> <message> <trip-json> <history-json>  -> LAST_BODY, LAST_CODE
@@ -21,11 +21,11 @@ send() {
   local payload out
   if [ "$HAS_JQ" = 1 ]; then
     payload="$(jq -nc --arg m "$2" --argjson t "$3" --argjson h "$4" --arg d "$TODAY" \
-      '{message:$m,history:$h,trip:$t,today:$d}')"
+      '{message:$m,history:$h,trip:$t,today:$d}')" || payload='{}'
   else
     payload="{\"message\":\"$2\",\"history\":[],\"trip\":$3,\"today\":\"$TODAY\"}"
   fi
-  out="$(curl -sS -m 90 -w $'\n%{http_code}' -X POST "$URL" \
+  out="$(curl -sS --connect-timeout 5 -m 90 -w $'\n%{http_code}' -X POST "$URL" \
     -H 'Content-Type: application/json' -H "X-Device-Id: $1" -d "$payload")" || { LAST_CODE=000; LAST_BODY=''; return; }
   LAST_CODE="${out##*$'\n'}"
   LAST_BODY="${out%$'\n'*}"
@@ -49,8 +49,8 @@ turn() {
   send "$DEVICE_ID" "$2" "$3" "$HISTORY"
   show
   if [ "$HAS_JQ" = 1 ] && [ "$LAST_CODE" = 200 ]; then
-    HISTORY="$(jq -c --arg u "$2" --argjson r "$LAST_BODY" \
-      '. + [{user:$u, dami:$r.text, places:[$r.places[]? | {contentId:.content.contentId, title:.content.title, region:(.content.region // null)}]}]' <<<"$HISTORY")"
+    NEXT="$(jq -c --arg u "$2" --argjson r "$LAST_BODY" \
+      '. + [{user:$u, dami:$r.text, places:[$r.places[]? | {contentId:.content.contentId, title:.content.title, region:(.content.region // null)}]}]' <<<"$HISTORY")" && HISTORY="$NEXT" || true
   fi
 }
 
