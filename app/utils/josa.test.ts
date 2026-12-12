@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { withRo } from './josa';
+import { withEulReul, withRo } from './josa';
 
 describe('withRo', () => {
   it('받침이 없으면 로를 붙인다', () => {
@@ -18,5 +18,20 @@ describe('withRo', () => {
   it('한글이 아닌 글자로 끝나면 로를 붙인다', () => {
     expect(withRo('AI')).toBe('AI로');
     expect(withRo('')).toBe('로');
+  });
+});
+
+describe('withEulReul', () => {
+  it('받침이 있으면 을을 붙인다', () => {
+    expect(withEulReul('부석사 무량수전')).toBe('부석사 무량수전을');
+  });
+
+  it('받침이 없으면 를을 붙인다', () => {
+    expect(withEulReul('쌍계사')).toBe('쌍계사를');
+  });
+
+  it('한글이 아닌 글자로 끝나면 를을 붙인다', () => {
+    expect(withEulReul('카페 B')).toBe('카페 B를');
+    expect(withEulReul('')).toBe('를');
   });
 });

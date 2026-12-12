@@ -13,6 +13,7 @@ import {
 } from '../../hooks/useDamiChat';
 import type { Content } from '../../types/content';
 import type { DamiReply } from '../../types/dami';
+import { withEulReul } from '../../utils/josa';
 import { DamiBubble } from './DamiBubble';
 import { DamiPlaceCard } from './DamiPlaceCard';
 import { cardActionState, isMixedRegionGroup, missingForPlan } from './damiCardRules';
@@ -109,6 +110,8 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail }: DamiChatPro
   // 앱에 공용 토스트가 없어 채팅 위에 잠깐 띄우는 안내로 대신한다.
   const [notice, setNotice] = useState<string | null>(null);
   const retryBubble = lastRetryBubble(chat.messages);
+  // 담는 중에 ＋·모두 담기를 또 누르면 지역 확인·담기가 겹친다. 끝날 때까지 다음 탭은 무시한다.
+  const addingRef = useRef(false);
 
   useEffect(() => {
     if (!notice) return;
@@ -121,22 +124,34 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail }: DamiChatPro
     setNotice(ADD_FAILED);
   };
 
+  const runAdd = (task: () => Promise<void>) => {
+    if (addingRef.current) return;
+    addingRef.current = true;
+    task()
+      .catch(reportAddFailure)
+      .finally(() => {
+        addingRef.current = false;
+      });
+  };
+
   // 여행 지역과 다른 장소는 그 지역으로 바꾼 뒤 담는다(바구니가 비워지므로 차 있으면 먼저 묻는다).
   // 같은 지역 안에서 담고 빼는 것은 다른 화면과 같은 handleToggleContent로 한다.
   const toggleCard = async (content: Content) => {
     const { added, needsRegionConfirm } = cardActionState(content, ctx);
     if (added || content.regionId === ctx.regionId) {
-      await handleToggleContent(content);
-      setNotice(`'${content.name}' 바구니${added ? '에서 뺐어요' : '에 담았어요'}`);
+      // 실패는 handleToggleContent가 알림으로 알리므로 성공했을 때만 안내한다.
+      if (await handleToggleContent(content)) {
+        setNotice(`${withEulReul(content.name)} 바구니${added ? '에서 뺐어요' : '에 담았어요'}`);
+      }
       return;
     }
     if (needsRegionConfirm && !(await confirmRegionChange())) return;
     await setTripRegion(content.regionId);
     await addPlaces([content]);
-    setNotice(`'${content.name}' 바구니에 담았어요`);
+    setNotice(`${withEulReul(content.name)} 바구니에 담았어요`);
   };
 
-  // 지역이 섞인 묶음에서는 버튼을 숨기므로 여기 오는 카드는 한 지역이다.
+  // 지역이 섞이거나 담을 수 있는 카드가 없는 묶음에서는 버튼을 숨기므로 여기 오는 카드는 한 지역이다.
   const addAll = async (contents: Content[]) => {
     const addable = contents.filter((c) => cardActionState(c, ctx).showAdd);
     const [first] = addable;
@@ -155,15 +170,16 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail }: DamiChatPro
     setNotice(`${toAdd.length}곳을 바구니에 담았어요`);
   };
 
-  // readyToPlan이 아니면 담이가 모자란 조건을 묻는다. 보여 준 카드를 자동으로 담지는 않는다.
-  // 답 이후 바구니가 바뀌었을 수 있어 바구니 탭 CTA와 같은 조건을 지금 상태로 한 번 더 본다.
+  // 지금 바구니·조건으로 판단한다(답의 readyToPlan은 답 이후 담고 뺀 것을 모른다).
+  // 모자라면 담이가 그 조건을 묻는다. 보여 준 카드를 자동으로 담지는 않는다.
   const makePlan = () => {
     const missing = missingForPlan({
+      hasRegion: ctx.regionId !== null,
       hasTripDate: tripDate !== null,
       basketCount: selectedIds.length,
     });
-    if (chat.lastReply?.readyToPlan && !missing.length) onPlan();
-    else chat.showMissing(missing.length ? missing : (chat.lastReply?.missing ?? []));
+    if (missing.length) chat.showMissing(missing);
+    else onPlan();
   };
 
   const send = (text: string) => {
@@ -187,26 +203,23 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail }: DamiChatPro
                   added={state.added}
                   disabled={chat.pending}
                   onPress={() => onPressDetail(content.id)}
-                  onToggle={() => {
-                    toggleCard(content).catch(reportAddFailure);
-                  }}
+                  onToggle={() => runAdd(() => toggleCard(content))}
                 />
               );
             })}
           </PlaceList>
           <ActionRow>
-            {!isMixedRegionGroup(reply.places) && (
-              <ActionButton
-                $primary
-                disabled={chat.pending}
-                onPress={() => {
-                  addAll(reply.places.map((p) => p.content)).catch(reportAddFailure);
-                }}
-                activeOpacity={0.8}
-              >
-                <ActionLabel $primary>모두 바구니에 담기</ActionLabel>
-              </ActionButton>
-            )}
+            {!isMixedRegionGroup(reply.places) &&
+              reply.places.some((p) => cardActionState(p.content, ctx).showAdd) && (
+                <ActionButton
+                  $primary
+                  disabled={chat.pending}
+                  onPress={() => runAdd(() => addAll(reply.places.map((p) => p.content)))}
+                  activeOpacity={0.8}
+                >
+                  <ActionLabel $primary>모두 바구니에 담기</ActionLabel>
+                </ActionButton>
+              )}
             <ActionButton disabled={chat.pending} onPress={makePlan} activeOpacity={0.8}>
               <ActionLabel>이대로 일정 만들기</ActionLabel>
             </ActionButton>
@@ -282,6 +295,8 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail }: DamiChatPro
         accessibilityLabel="담이와 여행 대화"
         contentContainerStyle={{ gap: 22, paddingHorizontal: 14, paddingVertical: 14 }}
         onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
+        // 키보드가 올라와 로그 높이가 줄어도 마지막 말풍선이 보이게 한다.
+        onLayout={() => scrollRef.current?.scrollToEnd({ animated: false })}
         keyboardShouldPersistTaps="handled"
       >
         {chat.messages.map((message, index) => (

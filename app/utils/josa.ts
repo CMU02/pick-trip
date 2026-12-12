@@ -14,3 +14,10 @@ export function withRo(word: string): string {
   const needsEu = jongseong !== 0 && jongseong !== JONGSEONG_RIEUL;
   return needsEu ? `${word}으로` : `${word}로`;
 }
+
+// 앞 글자에 받침이 있으면 '을', 없으면 '를'을 붙인다. 한글이 아니면 받침을 알 수 없어 '를'을 쓴다.
+export function withEulReul(word: string): string {
+  const code = word.charCodeAt(word.length - 1);
+  if (Number.isNaN(code) || code < HANGUL_FIRST || code > HANGUL_LAST) return `${word}를`;
+  return (code - HANGUL_FIRST) % JONGSEONG_COUNT === 0 ? `${word}를` : `${word}을`;
+}

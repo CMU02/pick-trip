@@ -20,10 +20,15 @@ export function cardActionState(card: Pick<Content, 'id' | 'regionId'>, ctx: Car
   };
 }
 
-// 바구니 탭 CTA와 같은 조건(날짜, 2곳 이상)이다. 담이 답 이후 바구니가 바뀌었을 수 있어
-// readyToPlan만 믿지 않고 지금 상태로 다시 본다.
-export function missingForPlan(s: { hasTripDate: boolean; basketCount: number }): DamiMissing[] {
+// 일정을 만들 수 있는지는 답의 readyToPlan이 아니라 지금 상태로 본다 — 답 이후 카드를 담거나
+// 빼서 바구니가 바뀌었을 수 있다. 날짜·2곳 이상은 바구니 탭 CTA와 같은 조건이다.
+export function missingForPlan(s: {
+  hasRegion: boolean;
+  hasTripDate: boolean;
+  basketCount: number;
+}): DamiMissing[] {
   const missing: DamiMissing[] = [];
+  if (!s.hasRegion) missing.push('REGION');
   if (!s.hasTripDate) missing.push('TRIP_DATE');
   if (s.basketCount < 2) missing.push('PLACES');
   return missing;

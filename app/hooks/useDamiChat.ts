@@ -117,8 +117,12 @@ export function reduceDamiChat(state: DamiChatState, event: DamiChatEvent): Dami
         lastReply: event.reply,
       };
     }
-    case 'local':
+    case 'local': {
+      // 같은 안내(예: 모자란 조건)를 연달아 누르면 말풍선을 또 붙이지 않는다.
+      const last = state.messages[state.messages.length - 1];
+      if (last?.role === 'dami-local' && last.text === event.message.text) return state;
       return { ...state, messages: [...state.messages, event.message] };
+    }
     case 'settle':
       return { ...state, pending: false };
     case 'reset':
@@ -184,6 +188,8 @@ export interface DamiApplyDeps {
   resolveContents: (ids: string[]) => Promise<Content[]>;
   addPlaces: (contents: Content[]) => Promise<void>;
   removePlaces: (contentIds: string[]) => Promise<void>;
+  // 적용 도중 대화가 리셋되면(로그아웃·새 일정) 남은 step을 적용하지 않는다.
+  isLive: () => boolean;
 }
 
 async function applyStep(step: DamiStep, deps: DamiApplyDeps): Promise<void> {
@@ -202,8 +208,12 @@ async function applyStep(step: DamiStep, deps: DamiApplyDeps): Promise<void> {
       return deps.setStylePrefs(step.styles);
     case 'travelModes':
       return deps.setTravelModes(step.modes);
-    case 'addPlaces':
-      return deps.addPlaces(await deps.resolveContents(step.contentIds));
+    case 'addPlaces': {
+      const contents = await deps.resolveContents(step.contentIds);
+      // 상세를 받는 사이에 리셋됐으면 새 사용자·새 일정의 바구니에 담지 않는다.
+      if (!deps.isLive()) return;
+      return deps.addPlaces(contents);
+    }
     case 'removePlaces':
       return deps.removePlaces(step.contentIds);
   }
@@ -221,6 +231,7 @@ export async function applyDamiReply(
   }
   try {
     for (const step of steps) {
+      if (!deps.isLive()) return null;
       await applyStep(step, deps);
     }
   } catch (error) {
@@ -301,8 +312,8 @@ export function useDamiChat() {
           regionId: latest.selectedRegions[0] ?? null,
           hasBasketItems: latest.hasBasketItems,
         },
-        // 확인 알림이 떠 있는 동안 세션이 만료돼 리셋됐으면 "바꾸기"를 눌러도 적용하지 않는다.
-        confirmRegionChange: async () => (await confirmRegionChange()) && isLive(),
+        confirmRegionChange,
+        isLive,
         resolveContents: (ids) => resolveContents(ids, stateRef.current.messages),
       });
       if (bubble) dispatch({ type: 'local', epoch, message: bubble });

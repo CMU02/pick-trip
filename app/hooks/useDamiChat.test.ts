@@ -55,6 +55,7 @@ const deps = (over: Partial<DamiApplyDeps> = {}): DamiApplyDeps => ({
   resolveContents: vi.fn(async (ids: string[]) => ids.map(content)),
   addPlaces: vi.fn(async () => {}),
   removePlaces: vi.fn(async () => {}),
+  isLive: () => true,
   ...over,
 });
 
@@ -116,6 +117,22 @@ describe('reduceDamiChat', () => {
     });
 
     expect(reduceDamiChat(state, { type: 'retry', message: bubble })).toBe(state);
+  });
+
+  it('local_sameNoticeTwiceInARow_notDuplicated', () => {
+    const notice = {
+      role: 'dami-local' as const,
+      mood: 'thinking' as const,
+      text: 'n',
+      actions: [],
+    };
+    const once = reduceDamiChat(createDamiChatState(), {
+      type: 'local',
+      epoch: 0,
+      message: notice,
+    });
+
+    expect(reduceDamiChat(once, { type: 'local', epoch: 0, message: { ...notice } })).toBe(once);
   });
 
   it('reset_clearsConversationAndUnlocks', () => {
@@ -275,6 +292,31 @@ describe('applyDamiReply', () => {
       text: '바꾸는 중에 문제가 생겼어요. 바구니에서 확인해 주세요.',
       actions: [],
     });
+    expect(d.addPlaces).not.toHaveBeenCalled();
+  });
+
+  it('resetWhileResolvingContents_skipsAddPlaces', async () => {
+    let live = true;
+    const d = deps({
+      current: { regionId: 'yeongju', hasBasketItems: false },
+      resolveContents: vi.fn(async (ids: string[]) => {
+        live = false; // 상세를 받는 동안 로그아웃·새 일정으로 대화가 리셋됨
+        return ids.map(content);
+      }),
+      isLive: () => live,
+    });
+
+    await applyDamiReply(reply({ actions: [act({ type: 'ADD_PLACES', contentIds: ['a'] })] }), d);
+
+    expect(d.resolveContents).toHaveBeenCalled();
+    expect(d.addPlaces).not.toHaveBeenCalled();
+  });
+
+  it('resetBeforeApplying_appliesNothing', async () => {
+    const d = deps({ isLive: () => false });
+
+    expect(await applyDamiReply(regionChange, d)).toBeNull();
+    expect(d.setTripRegion).not.toHaveBeenCalled();
     expect(d.addPlaces).not.toHaveBeenCalled();
   });
 });

@@ -95,7 +95,8 @@ interface AppStateValue {
   // 사용자가 직접 지정한 희망 체류시간(분). 지정 안 했으면 null(콘텐츠 타입별 기본값을 따름).
   stayMinutesByContentId: Record<string, number | null>;
   itemIdByContentId: Record<string, string>;
-  handleToggleContent: (content: Content) => Promise<void>;
+  // 성공하면 true. 실패는 여기서 알림으로 알리고 false를 돌려준다(담이 채팅이 성공 안내를 띄울지 정한다).
+  handleToggleContent: (content: Content) => Promise<boolean>;
   addItem: (content: Content, priority: Priority) => Promise<void>;
   removeItem: (itemId: string) => Promise<void>;
   updateItemPriority: (itemId: string, priority: Priority) => Promise<void>;
@@ -395,12 +396,14 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       } else {
         await addItem(content, 'good');
       }
+      return true;
     } catch (error) {
       const message =
         error && typeof error === 'object' && 'message' in error
           ? String((error as { message: unknown }).message)
           : String(error);
       Alert.alert('바구니 처리 실패', message);
+      return false;
     }
   };
 

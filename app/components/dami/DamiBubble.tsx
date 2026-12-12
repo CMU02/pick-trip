@@ -63,7 +63,7 @@ export function DamiBubble({ mood, text, children }: DamiBubbleProps) {
         </Name>
       </Head>
       {text === null ? (
-        <Typing accessibilityLabel="담이가 답변을 쓰고 있어요">
+        <Typing accessible accessibilityLabel="담이가 답변을 쓰고 있어요">
           <TypingDot />
           <TypingDot />
           <TypingDot />

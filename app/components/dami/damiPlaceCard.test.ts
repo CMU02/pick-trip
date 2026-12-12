@@ -58,12 +58,23 @@ describe('cardActionState', () => {
 });
 
 describe('missingForPlan', () => {
-  it('missingForPlan_readyBasket_empty', () => {
-    expect(missingForPlan({ hasTripDate: true, basketCount: 2 })).toEqual([]);
+  // 답 뒤에 카드를 담아 조건이 채워졌으면, 답의 readyToPlan과 상관없이 일정을 만든다.
+  it('missingForPlan_cardsAddedAfterReply_empty', () => {
+    expect(missingForPlan({ hasRegion: true, hasTripDate: true, basketCount: 2 })).toEqual([]);
   });
 
   it('missingForPlan_basketChangedAfterReply_reportsCurrentGaps', () => {
-    expect(missingForPlan({ hasTripDate: false, basketCount: 1 })).toEqual(['TRIP_DATE', 'PLACES']);
+    expect(missingForPlan({ hasRegion: true, hasTripDate: false, basketCount: 1 })).toEqual([
+      'TRIP_DATE',
+      'PLACES',
+    ]);
+  });
+
+  it('missingForPlan_noRegion_reportsRegion', () => {
+    expect(missingForPlan({ hasRegion: false, hasTripDate: true, basketCount: 0 })).toEqual([
+      'REGION',
+      'PLACES',
+    ]);
   });
 });
 
