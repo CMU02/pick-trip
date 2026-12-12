@@ -66,6 +66,8 @@ public class SecurityConfig {
                         // Content - 인증 불필요
                         .requestMatchers(HttpMethod.GET, "/api/v1/contents").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/contents/**").permitAll()
+                        // 바구니·담이 카드용 DB 일괄 조회 - 비로그인 허용
+                        .requestMatchers(HttpMethod.POST, "/api/v1/contents/summaries").permitAll()
                         // Recommendation - 비로그인 추천 허용
                         .requestMatchers(HttpMethod.POST, "/api/v1/recommendations").permitAll()
                         // Home - 홈 화면 조회 인증 불필요
