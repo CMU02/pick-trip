@@ -46,11 +46,11 @@ describe('sendDamiMessage', () => {
     });
   });
 
-  it('sendsDeviceIdHeaderAnd60sTimeout', async () => {
+  it('sendsDeviceIdHeaderAnd70sTimeout', async () => {
     const input = { message: '안녕', history: [], trip, today: '2026-12-12' };
     await sendDamiMessage(input);
     expect(post).toHaveBeenCalledWith('/dami/messages', input, {
-      timeout: 60000,
+      timeout: 70000,
       headers: { 'X-Device-Id': 'dev-1' },
     });
   });

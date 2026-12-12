@@ -57,7 +57,8 @@ export async function sendDamiMessage(input: DamiSendInput): Promise<DamiReply> 
     })),
   };
   const { data } = await apiClient.post<DamiReplyResponse>('/dami/messages', body, {
-    timeout: 60000,
+    // 서버 최악(한 턴 45초 + 마지막 모델 요청 20초)보다 길게 기다려 서버의 504를 받는다.
+    timeout: 70000,
     headers: { 'X-Device-Id': await getDeviceId() },
   });
   return { ...data, places: data.places.map((p) => ({ ...p, content: toContent(p.content) })) };
