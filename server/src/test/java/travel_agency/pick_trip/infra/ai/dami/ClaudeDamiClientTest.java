@@ -63,6 +63,14 @@ class ClaudeDamiClientTest {
     }
 
     @Test
+    void userPrompt_nullTitle_usesContentId() {
+        var trip = new DamiTrip("HADONG", null, null, null, null, null, List.of(new DamiBasketItem("126", null, null, null)));
+        String prompt = client.buildUserPrompt(new DamiMessageRequest("안녕", List.of(), trip, LocalDate.of(2026, 12, 12)));
+
+        assertThat(prompt).contains("  - 126 (126, 하동)").doesNotContain("null");
+    }
+
+    @Test
     void parse_unknownActionTypeAndUppercaseMood_tolerated() {
         String json = """
                 {"text":"좋아요!","mood":"HAPPY","places":[{"contentId":"126","reason":"가까워요"}],
@@ -79,6 +87,34 @@ class ClaudeDamiClientTest {
         assertThat(reply.actions().get(1).type()).isEqualTo(DamiActionType.SET_COMPANION);
         assertThat(reply.actions().get(1).companion()).isEqualTo(TravelCondition.WITH_CHILD);
         assertThat(reply.places()).extracting(DamiModelReply.ModelPlace::contentId).containsExactly("126");
+    }
+
+    @Test
+    void parse_schemaShapedActionsWithNullAndEmptyFillers_tolerated() {
+        // 스키마가 모든 action 필드를 required로 내보내므로 모델은 안 쓰는 필드를 null 이나 "" 로 채운다.
+        String json = """
+                ```json
+                {"text":"날짜를 바꿨어요.","mood":"","places":[],
+                 "actions":[
+                   {"type":"SET_TRIP_DATE","region":null,"startDate":"2026-12-20","nights":2,"companion":null,
+                    "styles":null,"travelModes":null,"contentIds":null},
+                   {"type":"ADD_PLACES","region":"","startDate":"","nights":"","companion":"",
+                    "styles":[],"travelModes":[],"contentIds":["126"]}],
+                 "suggestions":[]}
+                ```
+                """;
+
+        DamiModelReply reply = client.parse(json);
+
+        assertThat(reply.mood()).isNull();
+        assertThat(reply.actions()).hasSize(2);
+        assertThat(reply.actions().get(0).startDate()).isEqualTo(LocalDate.of(2026, 12, 20));
+        assertThat(reply.actions().get(0).nights()).isEqualTo(2);
+        assertThat(reply.actions().get(1).type()).isEqualTo(DamiActionType.ADD_PLACES);
+        assertThat(reply.actions().get(1).startDate()).isNull();
+        assertThat(reply.actions().get(1).nights()).isNull();
+        assertThat(reply.actions().get(1).companion()).isNull();
+        assertThat(reply.actions().get(1).contentIds()).containsExactly("126");
     }
 
     @Test
