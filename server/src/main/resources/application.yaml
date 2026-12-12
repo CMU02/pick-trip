@@ -132,3 +132,16 @@ itinerary:
     car-cost-per-km-won: 142
     # 경남·경북 시내버스 성인 현금 기본요금(2025년 기준)
     transit-base-fare-won: 1500
+
+pick-trip:
+  dami:
+    # Cloudflare AI Gateway 주소 예: https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/anthropic
+    base-url: ${DAMI_BASE_URL:https://api.anthropic.com}
+    api-key: ${ANTHROPIC_API_KEY:}
+    gateway-token: ${DAMI_GATEWAY_TOKEN:}
+    model: ${DAMI_MODEL:claude-haiku-5-5}
+    max-tokens: 2048
+    timeout: 50s
+    guest-daily-limit: 20
+    user-daily-limit: 60
+    global-daily-limit: ${DAMI_GLOBAL_DAILY_LIMIT:2000}
