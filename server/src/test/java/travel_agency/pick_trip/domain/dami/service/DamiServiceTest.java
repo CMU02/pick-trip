@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -42,6 +43,8 @@ import travel_agency.pick_trip.infra.ai.dami.DamiModelReply;
 import travel_agency.pick_trip.infra.ai.dami.DamiModelReply.ModelPlace;
 
 class DamiServiceTest {
+
+    private static final UUID USER_ID = UUID.randomUUID();
 
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 12);
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-12T03:00:00Z"), ZoneId.of("Asia/Seoul"));
@@ -82,7 +85,7 @@ class DamiServiceTest {
         given(contents.findAllById(anyList())).willReturn(List.of(
                 content("1", DataStatus.ACTIVE), content("2", DataStatus.ACTIVE), content("3", DataStatus.INACTIVE)));
 
-        DamiMessageResponse res = service.reply(request(TODAY), 7L, null);
+        DamiMessageResponse res = service.reply(request(TODAY), USER_ID, null);
 
         assertThat(res.places()).extracting(p -> p.content().contentId()).containsExactly("2", "1");
         assertThat(res.places()).extracting(p -> p.reason()).containsExactly("둘", "하나");
@@ -103,7 +106,7 @@ class DamiServiceTest {
         given(aiClient.reply(any(), any())).willReturn(reply(places, List.of(), List.of()));
         given(contents.findAllById(anyList())).willReturn(found);
 
-        DamiMessageResponse res = service.reply(request(TODAY), 7L, null);
+        DamiMessageResponse res = service.reply(request(TODAY), USER_ID, null);
 
         assertThat(res.places()).hasSize(12);
         assertThat(res.places()).extracting(p -> p.content().contentId())
@@ -138,9 +141,9 @@ class DamiServiceTest {
     void reply_userKey_usesUserId() {
         given(aiClient.reply(any(), any())).willReturn(reply(null, null, null));
 
-        service.reply(request(TODAY), 7L, null);
+        service.reply(request(TODAY), USER_ID, null);
 
-        verify(limiter).acquire("u:7");
+        verify(limiter).acquire("u:" + USER_ID);
     }
 
     @Test
@@ -152,7 +155,7 @@ class DamiServiceTest {
         given(aiClient.reply(any(), any())).willReturn(reply(List.of(), proposed, List.of()));
         given(validator.validate(eq(proposed), any(), eq(TODAY))).willReturn(validated);
 
-        DamiMessageResponse res = service.reply(request(TODAY, "1"), 7L, null);
+        DamiMessageResponse res = service.reply(request(TODAY, "1"), USER_ID, null);
 
         assertThat(res.actions()).isEqualTo(validated);
         // 바구니 1 + 검증된 ADD 1 = 2곳이라 PLACES는 빠지고, 날짜만 남는다.
@@ -164,14 +167,14 @@ class DamiServiceTest {
     void reply_trimsSuggestionsToThree() {
         given(aiClient.reply(any(), any())).willReturn(reply(List.of(), List.of(), List.of("a", "b", "c", "d")));
 
-        assertThat(service.reply(request(TODAY), 7L, null).suggestions()).containsExactly("a", "b", "c");
+        assertThat(service.reply(request(TODAY), USER_ID, null).suggestions()).containsExactly("a", "b", "c");
     }
 
     @Test
     void reply_nullMood_neutral() {
         given(aiClient.reply(any(), any())).willReturn(new DamiModelReply("네", null, null, null, null));
 
-        DamiMessageResponse res = service.reply(request(TODAY), 7L, null);
+        DamiMessageResponse res = service.reply(request(TODAY), USER_ID, null);
 
         assertThat(res.mood()).isEqualTo(DamiMood.neutral);
         assertThat(res.places()).isEmpty();
@@ -182,7 +185,7 @@ class DamiServiceTest {
     void reply_blankText_throwsProviderFailed() {
         given(aiClient.reply(any(), any())).willReturn(new DamiModelReply(" ", DamiMood.happy, null, null, null));
 
-        assertThatThrownBy(() -> service.reply(request(TODAY), 7L, null))
+        assertThatThrownBy(() -> service.reply(request(TODAY), USER_ID, null))
                 .extracting("errorCode").isEqualTo(ErrorCode.DAMI_PROVIDER_FAILED);
     }
 
@@ -190,7 +193,7 @@ class DamiServiceTest {
     void reply_farTodayReplacedWithServerDate() {
         given(aiClient.reply(any(), any())).willReturn(reply(null, null, null));
 
-        service.reply(request(LocalDate.of(2020, 1, 1)), 7L, null);
+        service.reply(request(LocalDate.of(2020, 1, 1)), USER_ID, null);
 
         ArgumentCaptor<DamiMessageRequest> sent = ArgumentCaptor.forClass(DamiMessageRequest.class);
         verify(aiClient).reply(sent.capture(), any());
@@ -203,7 +206,7 @@ class DamiServiceTest {
         given(aiClient.reply(any(), any())).willReturn(reply(null, null, null));
         LocalDate tomorrow = TODAY.plusDays(1);
 
-        service.reply(request(tomorrow), 7L, null);
+        service.reply(request(tomorrow), USER_ID, null);
 
         verify(validator).validate(any(), any(), eq(tomorrow));
     }

@@ -1,0 +1,100 @@
+package travel_agency.pick_trip.domain.dami.controller;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import travel_agency.pick_trip.domain.dami.dto.response.DamiMessageResponse;
+import travel_agency.pick_trip.domain.dami.dto.response.DamiMood;
+import travel_agency.pick_trip.gloal.error.exception.DamiException;
+import travel_agency.pick_trip.domain.dami.service.DamiService;
+import travel_agency.pick_trip.gloal.error.ErrorCode;
+import travel_agency.pick_trip.gloal.error.GlobalExceptionHandler;
+
+@ExtendWith(MockitoExtension.class)
+class DamiControllerTest {
+
+    @Mock private DamiService damiService;
+    @InjectMocks private DamiController controller;
+
+    private MockMvc mockMvc;
+
+    @BeforeEach
+    void setUp() {
+        mockMvc = MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new GlobalExceptionHandler()).build();
+    }
+
+    private static String body(String message, int history, int basket) {
+        String turns = "{\"user\":\"q\"},".repeat(history);
+        if (history > 0) {
+            turns = turns.substring(0, turns.length() - 1);
+        }
+        String items = "{\"contentId\":\"1\"},".repeat(basket);
+        if (basket > 0) {
+            items = items.substring(0, items.length() - 1);
+        }
+        return "{\"message\":\"" + message + "\",\"history\":[" + turns + "],"
+                + "\"trip\":{\"basket\":[" + items + "]},\"today\":\"2026-12-12\"}";
+    }
+
+    private ResultActions call(String body, String deviceId) throws Exception {
+        var req = post("/api/v1/dami/messages").contentType(MediaType.APPLICATION_JSON).content(body);
+        if (deviceId != null) {
+            req.header("X-Device-Id", deviceId);
+        }
+        return mockMvc.perform(req);
+    }
+
+    @Test
+    void guestWithDeviceId_ok() throws Exception {
+        given(damiService.reply(any(), eq(null), eq("dev-1"))).willReturn(
+                new DamiMessageResponse("안녕", DamiMood.happy, List.of(), List.of(), List.of(), List.of(), false));
+        call(body("안녕", 0, 0), "dev-1").andExpect(status().isOk()).andExpect(jsonPath("$.text").value("안녕"));
+    }
+
+    @Test
+    void guestWithoutDeviceId_returns400() throws Exception {
+        given(damiService.reply(any(), eq(null), eq(null)))
+                .willThrow(new DamiException(ErrorCode.DAMI_DEVICE_ID_REQUIRED));
+        call(body("안녕", 0, 0), null).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("DAMI_DEVICE_ID_REQUIRED"));
+    }
+
+    @Test
+    void message501Chars_returns400() throws Exception {
+        call(body("a".repeat(501), 0, 0), "d").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void history21Turns_returns400() throws Exception {
+        call(body("hi", 21, 0), "d").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void basket31_returns400() throws Exception {
+        call(body("hi", 0, 31), "d").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void rateLimited_returns429WithCode() throws Exception {
+        given(damiService.reply(any(), eq(null), eq("d")))
+                .willThrow(new DamiException(ErrorCode.DAMI_RATE_LIMITED));
+        call(body("hi", 0, 0), "d").andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("DAMI_RATE_LIMITED"));
+    }
+}

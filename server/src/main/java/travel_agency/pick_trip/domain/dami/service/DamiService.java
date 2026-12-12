@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -74,7 +75,7 @@ public class DamiService {
         this.clock = clock;
     }
 
-    public DamiMessageResponse reply(DamiMessageRequest request, Long userId, String deviceId) {
+    public DamiMessageResponse reply(DamiMessageRequest request, UUID userId, String deviceId) {
         limiter.acquire(limitKey(userId, deviceId));
         DamiMessageRequest req = withServerToday(request);
 
@@ -95,7 +96,7 @@ public class DamiService {
                 readiness.missing(), readiness.readyToPlan());
     }
 
-    private static String limitKey(Long userId, String deviceId) {
+    private static String limitKey(UUID userId, String deviceId) {
         if (userId != null) {
             return "u:" + userId;
         }

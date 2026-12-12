@@ -68,6 +68,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/contents/**").permitAll()
                         // 바구니·담이 카드용 DB 일괄 조회 - 비로그인 허용
                         .requestMatchers(HttpMethod.POST, "/api/v1/contents/summaries").permitAll()
+                        // 담이 대화 - 비로그인 허용(기기 ID 기준 하루 제한은 서비스에서 건다)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/dami/messages").permitAll()
                         // Recommendation - 비로그인 추천 허용
                         .requestMatchers(HttpMethod.POST, "/api/v1/recommendations").permitAll()
                         // Home - 홈 화면 조회 인증 불필요
