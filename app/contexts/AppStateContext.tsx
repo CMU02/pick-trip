@@ -24,8 +24,8 @@ import {
 } from '../services/recentlyViewedStorage';
 import { loadTripReminderEnabled, saveTripReminderEnabled } from '../services/tripReminderStorage';
 import { withdrawAccount } from '../services/userService';
-import type { CompanionType, StylePreference } from '../types/companion';
 import type { BasketItem } from '../types/basket';
+import type { CompanionType, StylePreference } from '../types/companion';
 import type { Content } from '../types/content';
 import type { GenerateMode, ItineraryStop, TravelMode } from '../types/itinerary';
 import type { Priority } from '../types/priority';

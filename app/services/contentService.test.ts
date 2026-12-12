@@ -115,9 +115,18 @@ describe('fetchContentSummaries 분할', () => {
     post.mockImplementation(async (_url: string, body: { contentIds: string[] }) => ({
       data: {
         items: body.contentIds.map((contentId) => ({
-          contentId, title: contentId, contentTypeId: 12, address: '', firstImage: '',
-          latitude: 1, longitude: 1, category: 'FOOD', summary: null, indoor: false,
-          region: 'HADONG', visitorStats: null,
+          contentId,
+          title: contentId,
+          contentTypeId: 12,
+          address: '',
+          firstImage: '',
+          latitude: 1,
+          longitude: 1,
+          category: 'FOOD',
+          summary: null,
+          indoor: false,
+          region: 'HADONG',
+          visitorStats: null,
         })),
       },
     }));
