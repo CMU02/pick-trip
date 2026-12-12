@@ -60,6 +60,8 @@
 
 폴백 순서는 `지역 통계 → 자체 프록시(바구니에 담긴 횟수) → null` 이다. 지표 조회가 실패해도 콘텐츠 응답 자체는 정상 반환하며 `visitorStats` 만 `null` 이 된다.
 
+목록·일괄 조회 카드에는 `defaultStayMinutes`(정수, 분)도 붙는다. 일정 생성이 그 장소에 쓰는 기본 체류 시간으로, 콘텐츠 유형별 값이다(관광지 120, 문화시설 90, 축제 150, 레포츠 150, 쇼핑 60, 음식점 60, 그 밖 90). 앱은 바구니 체류 시간 스테퍼를 이 값에서 시작한다. 나중에 붙인 필드라 없거나 `null`일 수 있다.
+
 `POST /api/v1/contents/summaries` 는 요청 `{ "contentIds": ["..."] }`(1~30개, 빈 값·null 원소 불가, 아니면 400)를 받아 `{ "items": [<콘텐츠 카드>] }` 를 돌려준다. 요청 순서를 지키고 중복 id는 한 번만 돌려주며, DB에 없거나 좌표·카테고리·유형 ID가 없어 카드를 못 만드는 id는 건너뛴다. `dataStatus` 는 거르지 않는다.
 
 `GET /api/v1/contents/{id}/nearby` 는 쿼리 파라미터 `radiusKm`(기본 5, 최대 20)과 `size`(기본 10, 최대 30)를 받는다.
@@ -294,7 +296,7 @@ Naismith 규칙 근사(상승 600m 당 +60분)로 이동시간에 더한다. 자
 | ---- | ---- | :--: | ---- |
 | `message` | string | O | 사용자 말. 최대 500자 |
 | `history` | 배열 | O | 이전 턴 `{ user, dami, places[] }`. 최대 20턴, 턴당 말 1000자, `places` 최대 12개 |
-| `trip` | object | O | 현재 여행 상태 `{ region, tripDate{startDate,nights}, companion, styles, travelModes, departTime, basket[] }`. `basket`은 최대 30개 `{ contentId, title, priority, stayMinutes }` |
+| `trip` | object | O | 현재 여행 상태 `{ region, tripDate{startDate,nights}, companion, styles, travelModes, departTime, basket[] }`. `styles` 최대 5개·`travelModes` 최대 2개(null 원소 불가), `basket`은 최대 30개 `{ contentId, title, priority(최대 20자), stayMinutes }` |
 | `today` | `yyyy-MM-dd` | O | 클라이언트 기준 오늘. 서버가 자기 날짜로 다시 맞춘다 |
 
 응답: `{ text, mood, places, actions, suggestions, missing, readyToPlan }`
@@ -305,10 +307,11 @@ Naismith 규칙 근사(상승 600m 당 +60분)로 이동시간에 더한다. 자
 - `missing` — 아직 없는 것 `REGION` `TRIP_DATE` `PLACES`
 - `actions` — 서버가 검증한 것만 오며, 앱은 배열 순서대로 적용한다. `type`은 7종이다.
   - `SET_REGION`(`region`), `SET_TRIP_DATE`(`startDate`, `nights`), `SET_COMPANION`(`companion`), `SET_STYLES`(`styles`), `SET_TRAVEL_MODES`(`travelModes`), `ADD_PLACES`(`contentIds`), `REMOVE_PLACE`(`contentIds`)
+  - `ADD_PLACES`는 한 지역 장소만 담는다. 바구니가 비어 있고 지역이 다르면 장소 지역으로 `SET_REGION`을 함께 낸다. 바구니가 차 있으면 바구니에 실제로 담긴 장소의 지역(섞였거나 못 찾으면 `trip.region`)과 다른 장소는 버린다. 지금 지역과 같은 `SET_REGION`은 내지 않는다.
 
-제한: 하루 기준 비로그인 기기당 20회, 로그인 사용자당 60회, 전체 2000회. 메모리로 세므로 서버 재시작 시 초기화되고 인스턴스 간에 공유되지 않는다.
+제한: 하루 기준 비로그인 기기당 20회, 비로그인 전체 1000회(기기 ID를 바꿔 가며 보내는 경우 대비), 로그인 사용자당 60회, 전체 2000회. 막힌 호출은 횟수에 세지 않는다. 메모리로 세므로 서버 재시작 시 초기화되고 인스턴스 간에 공유되지 않는다.
 
-오류 코드: `DAMI_DEVICE_ID_REQUIRED`(400), `DAMI_RATE_LIMITED`(429), `DAMI_TIMEOUT`(408), `DAMI_PROVIDER_FAILED`(502). 요청 검증 실패는 400.
+오류 코드: `DAMI_DEVICE_ID_REQUIRED`(400), `DAMI_RATE_LIMITED`(429), `DAMI_TIMEOUT`(504, Haiku 응답 타임아웃), `DAMI_PROVIDER_FAILED`(502, 연결 실패·응답 해석 실패·한 턴 도구 호출 한도 초과). 요청 검증 실패는 400.
 
 ## 일정 공유
 
