@@ -3,11 +3,11 @@ import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { FONT } from '../../constants/typography';
 
-// AI 일정 생성 플로우(담기 → 다듬기 → 완성) 전체에서 같은 모양으로 쓰는
-// 3분할 진행 바. BasketRefineContent·ItineraryResultScreen이 이 컴포넌트를 같이 쓴다.
+// 일정 흐름(조건(담이) → 바구니 → 완성)에서 같은 모양으로 쓰는 3분할 진행 바.
+// 조건은 홈의 담이 대화에서 정하고, 바구니 탭(1)·일정 결과(2) 화면이 이 컴포넌트를 쓴다.
 export const FLOW_STEPS = [
-  { key: 'basket', label: '담기' },
-  { key: 'refine', label: '다듬기' },
+  { key: 'conditions', label: '조건' },
+  { key: 'basket', label: '바구니' },
   { key: 'done', label: '완성' },
 ] as const;
 
