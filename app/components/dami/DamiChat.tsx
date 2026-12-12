@@ -15,7 +15,7 @@ import type { Content } from '../../types/content';
 import type { DamiReply } from '../../types/dami';
 import { DamiBubble } from './DamiBubble';
 import { DamiPlaceCard } from './DamiPlaceCard';
-import { cardActionState, isMixedRegionGroup } from './damiCardRules';
+import { cardActionState, isMixedRegionGroup, missingForPlan } from './damiCardRules';
 
 interface DamiChatProps {
   chat: ReturnType<typeof useDamiChat>;
@@ -99,6 +99,7 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail }: DamiChatPro
     selectedIds,
     selectedRegions,
     hasBasketItems,
+    tripDate,
     handleToggleContent,
     setTripRegion,
     addPlaces,
@@ -137,17 +138,17 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail }: DamiChatPro
 
   // 지역이 섞인 묶음에서는 버튼을 숨기므로 여기 오는 카드는 한 지역이다.
   const addAll = async (contents: Content[]) => {
-    const toAdd = contents.filter((c) => {
-      const state = cardActionState(c, ctx);
-      return state.showAdd && !state.added;
-    });
+    const addable = contents.filter((c) => cardActionState(c, ctx).showAdd);
+    const [first] = addable;
+    // 지역을 바꾸면 바구니가 비워지므로 이미 담긴(✓) 카드도 다시 담는다.
+    const changeRegion = first !== undefined && first.regionId !== ctx.regionId;
+    const toAdd = changeRegion ? addable : addable.filter((c) => !selectedIds.includes(c.id));
     if (!toAdd.length) {
       setNotice('이미 모두 담았어요');
       return;
     }
-    const [first] = toAdd;
-    if (first.regionId !== ctx.regionId) {
-      if (cardActionState(first, ctx).needsRegionConfirm && !(await confirmRegionChange())) return;
+    if (changeRegion) {
+      if (hasBasketItems && !(await confirmRegionChange())) return;
       await setTripRegion(first.regionId);
     }
     await addPlaces(toAdd);
@@ -155,9 +156,14 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail }: DamiChatPro
   };
 
   // readyToPlan이 아니면 담이가 모자란 조건을 묻는다. 보여 준 카드를 자동으로 담지는 않는다.
+  // 답 이후 바구니가 바뀌었을 수 있어 바구니 탭 CTA와 같은 조건을 지금 상태로 한 번 더 본다.
   const makePlan = () => {
-    if (chat.lastReply?.readyToPlan) onPlan();
-    else chat.showMissing(chat.lastReply?.missing ?? []);
+    const missing = missingForPlan({
+      hasTripDate: tripDate !== null,
+      basketCount: selectedIds.length,
+    });
+    if (chat.lastReply?.readyToPlan && !missing.length) onPlan();
+    else chat.showMissing(missing.length ? missing : (chat.lastReply?.missing ?? []));
   };
 
   const send = (text: string) => {

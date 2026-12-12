@@ -69,11 +69,16 @@ export const createDamiChatState = (): DamiChatState => ({
 export const retryTextOf = (message: DamiLocalMessage) =>
   message.actions.find((a) => a.kind === 'retry')?.text;
 
-// "다시 보내기"는 가장 최근 실패 말풍선에서만 누를 수 있다. 오래된 문장을 대화 중간에 다시 보내지 않게 한다.
-export const lastRetryBubble = (messages: DamiChatMessage[]) =>
-  messages.findLast(
-    (m): m is DamiLocalMessage => m.role === 'dami-local' && retryTextOf(m) !== undefined,
-  );
+// "다시 보내기"는 가장 최근 실패 말풍선에서만, 그 뒤로 사용자가 새로 말하지 않았을 때만 누를 수 있다.
+// 오래된 문장을 대화 중간에 다시 보내지 않게 한다.
+export function lastRetryBubble(messages: DamiChatMessage[]): DamiLocalMessage | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.role === 'user') return undefined;
+    if (m.role === 'dami-local' && retryTextOf(m) !== undefined) return m;
+  }
+  return undefined;
+}
 
 // 'send'·'retry'가 상태를 바꾸지 않으면(같은 객체) 보내지 않는다. 답을 기다리는 중의 두 번째 전송을 막는다.
 // 'reply'·'local'·'settle'은 보낸 때의 epoch를 싣는다. 그사이 대화가 리셋됐으면 버린다.
@@ -296,7 +301,8 @@ export function useDamiChat() {
           regionId: latest.selectedRegions[0] ?? null,
           hasBasketItems: latest.hasBasketItems,
         },
-        confirmRegionChange,
+        // 확인 알림이 떠 있는 동안 세션이 만료돼 리셋됐으면 "바꾸기"를 눌러도 적용하지 않는다.
+        confirmRegionChange: async () => (await confirmRegionChange()) && isLive(),
         resolveContents: (ids) => resolveContents(ids, stateRef.current.messages),
       });
       if (bubble) dispatch({ type: 'local', epoch, message: bubble });

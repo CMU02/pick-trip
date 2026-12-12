@@ -164,6 +164,19 @@ describe('lastRetryBubble', () => {
     ).toBe(newer);
     expect(lastRetryBubble([noRetry])).toBeUndefined();
   });
+
+  it('userMessageAfterFailure_disablesRetry', () => {
+    const failed = damiErrorBubble(new Error('x'), '첫 질문', false);
+
+    expect(
+      lastRetryBubble([
+        { role: 'user', text: '첫 질문' },
+        failed,
+        { role: 'user', text: '다른 질문' },
+        { role: 'dami', reply: reply() },
+      ]),
+    ).toBeUndefined();
+  });
 });
 
 describe('damiErrorBubble', () => {

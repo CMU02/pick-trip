@@ -1,5 +1,6 @@
 import { REGIONS } from '../../constants/regions';
 import type { Content } from '../../types/content';
+import type { DamiMissing } from '../../types/dami';
 
 export interface CardContext {
   selectedIds: string[];
@@ -17,6 +18,15 @@ export function cardActionState(card: Pick<Content, 'id' | 'regionId'>, ctx: Car
     added,
     needsRegionConfirm: !added && card.regionId !== ctx.regionId && ctx.hasBasketItems,
   };
+}
+
+// 바구니 탭 CTA와 같은 조건(날짜, 2곳 이상)이다. 담이 답 이후 바구니가 바뀌었을 수 있어
+// readyToPlan만 믿지 않고 지금 상태로 다시 본다.
+export function missingForPlan(s: { hasTripDate: boolean; basketCount: number }): DamiMissing[] {
+  const missing: DamiMissing[] = [];
+  if (!s.hasTripDate) missing.push('TRIP_DATE');
+  if (s.basketCount < 2) missing.push('PLACES');
+  return missing;
 }
 
 // 지역을 좁히는 단계에서는 여러 지역 카드가 함께 온다. 이때 "모두 담기"는 숨긴다.
