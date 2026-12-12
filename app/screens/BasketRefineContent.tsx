@@ -14,7 +14,7 @@ import { COLORS } from '../constants/colors';
 import { TAB_BAR_TOTAL } from '../constants/layout';
 import { REGIONS } from '../constants/regions';
 import { FONT } from '../constants/typography';
-import { useContentsByIds } from '../hooks/useContentsByIds';
+import { useContentSummaries } from '../hooks/useContentSummaries';
 import type { Content } from '../types/content';
 import type { TravelMode } from '../types/itinerary';
 import { PRIORITY_LABELS, PRIORITY_ORDER, type Priority } from '../types/priority';
@@ -561,7 +561,7 @@ export function BasketRefineContent({
   onToggleFavorite,
   onContinue,
 }: BasketRefineContentProps) {
-  const { contents: selectedContents, isLoading, isError, refetch } = useContentsByIds(selectedIds);
+  const { contents: selectedContents, isLoading, isError, refetch } = useContentSummaries(selectedIds);
   const [showDatePicker, setShowDatePicker] = useState(false);
   // CTA를 눌렀는데 날짜가 없을 때 뜨는 안내. 날짜 선택 시트와 동시에 띄우지 않고,
   // 이 안내를 닫아야(확인을 눌러야) 그 다음 시트가 열리도록 순서를 분리한다.

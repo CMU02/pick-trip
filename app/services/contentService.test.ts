@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchContents } from './contentService';
+import { fetchContents, fetchContentSummaries } from './contentService';
 
 // vi.mock은 import보다 먼저 끌어올려지므로 mock 함수도 vi.hoisted로 함께 끌어올린다.
-const { get } = vi.hoisted(() => ({ get: vi.fn() }));
-vi.mock('./apiClient', () => ({ apiClient: { get } }));
+const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+vi.mock('./apiClient', () => ({ apiClient: { get, post } }));
 
 function page(totalCount: number, size: number) {
   return { data: { totalCount, page: 0, size, items: [] } };
@@ -40,5 +40,36 @@ describe('fetchContents', () => {
     get.mockResolvedValue(page(14, 7));
     expect((await fetchContents(['hadong', 'yeongju', 'yecheon'], 0, true)).hasMore).toBe(true);
     expect((await fetchContents(['hadong', 'yeongju', 'yecheon'], 1, true)).hasMore).toBe(false);
+  });
+});
+
+describe('fetchContentSummaries', () => {
+  const row = {
+    contentId: 'a',
+    title: '쌍계사',
+    contentTypeId: 12,
+    address: '경남',
+    firstImage: '',
+    latitude: 35.1,
+    longitude: 127.6,
+    category: 'FOOD',
+    summary: null,
+    indoor: false,
+    region: 'HADONG',
+    visitorStats: null,
+  };
+
+  beforeEach(() => post.mockReset());
+
+  it('일괄 조회 API를 한 번 부르고 Content 배열로 바꾼다', async () => {
+    post.mockResolvedValue({ data: { items: [row] } });
+    const result = await fetchContentSummaries(['a', 'b']);
+    expect(post).toHaveBeenCalledWith('/contents/summaries', { contentIds: ['a', 'b'] });
+    expect(result.map((c) => c.id)).toEqual(['a']);
+  });
+
+  it('빈 배열이면 호출하지 않는다', async () => {
+    expect(await fetchContentSummaries([])).toEqual([]);
+    expect(post).not.toHaveBeenCalled();
   });
 });
