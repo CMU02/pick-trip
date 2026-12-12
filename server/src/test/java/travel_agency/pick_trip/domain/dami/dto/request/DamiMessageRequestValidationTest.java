@@ -8,6 +8,8 @@ import jakarta.validation.Validator;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import travel_agency.pick_trip.domain.basket.entity.TravelCondition;
+import travel_agency.pick_trip.domain.itinerary.scheduling.TravelMode;
 
 /** 프롬프트에 그대로 들어가는 문자열은 길이를 막아 큰 요청이 모델 비용으로 번지지 않게 한다. */
 class DamiMessageRequestValidationTest {
@@ -41,5 +43,30 @@ class DamiMessageRequestValidationTest {
                 "trip.region",
                 "trip.basket[0].contentId", "trip.basket[0].title",
                 "history[0].places[0].contentId", "history[0].places[0].title", "history[0].places[0].region");
+    }
+
+    @Test
+    void oversizedStylesModesAndPriority_rejected() {
+        var styles = java.util.Collections.nCopies(6, TravelCondition.LESS_WALKING);
+        var modes = List.of(TravelMode.CAR, TravelMode.TRANSIT, TravelMode.CAR);
+        var trip = new DamiTrip("HADONG", null, null, styles, modes, null,
+                List.of(new DamiBasketItem("126", "화개장터", "P".repeat(21), null)));
+
+        assertThat(violations(new DamiMessageRequest("안녕", List.of(), trip, LocalDate.of(2026, 12, 12))))
+                .containsExactlyInAnyOrder("trip.styles", "trip.travelModes", "trip.basket[0].priority");
+    }
+
+    @Test
+    void nullStyleOrModeElement_rejected() {
+        var styles = new java.util.ArrayList<TravelCondition>();
+        styles.add(null);
+        var modes = new java.util.ArrayList<TravelMode>();
+        modes.add(null);
+        var trip = new DamiTrip("HADONG", null, null, styles, modes, null, null);
+
+        assertThat(violations(new DamiMessageRequest("안녕", List.of(), trip, LocalDate.of(2026, 12, 12))))
+                .hasSize(2)
+                .anyMatch(p -> p.startsWith("trip.styles["))
+                .anyMatch(p -> p.startsWith("trip.travelModes["));
     }
 }

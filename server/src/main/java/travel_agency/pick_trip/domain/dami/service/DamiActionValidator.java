@@ -132,14 +132,19 @@ public class DamiActionValidator {
                     null, null, null, null, null, null, List.copyOf(removeIds)));
         }
         if (hasAdd) {
-            addPlaces(addIds, basketIds, trip, currentRegion, kept);
+            addPlaces(addIds, basketIds, currentRegion, kept);
+        }
+        // 같은 턴 SET_REGION이 장소 지역으로 바뀌어 지금 지역과 같아졌으면 변경이 아니다.
+        DamiAction setRegion = kept.get(DamiActionType.SET_REGION);
+        if (setRegion != null && Region.fromCode(setRegion.region()) == currentRegion) {
+            kept.remove(DamiActionType.SET_REGION);
         }
 
         return kept.values().stream().sorted(Comparator.comparing(DamiAction::type)).toList();
     }
 
-    private void addPlaces(LinkedHashSet<String> requested, Set<String> basketIds, DamiTrip trip,
-                           Region currentRegion, Map<DamiActionType, DamiAction> kept) {
+    private void addPlaces(LinkedHashSet<String> requested, Set<String> basketIds, Region currentRegion,
+                           Map<DamiActionType, DamiAction> kept) {
         // 이미 바구니에 있는 id는 no-op이라 뺀다. 기존 + 새 id가 30을 넘지 않게 요청 순서대로 자른다.
         int room = BASKET_LIMIT - basketIds.size();
         List<String> ids = new ArrayList<>();
@@ -170,9 +175,16 @@ public class DamiActionValidator {
         }
         Region placeRegion = regions.iterator().next();
         DamiAction setRegion = kept.get(DamiActionType.SET_REGION);
-        Region base = setRegion != null ? Region.fromCode(setRegion.region()) : currentRegion;
+        boolean basketFilled = setRegion == null && !basketIds.isEmpty();
+        Region base;
+        if (setRegion != null) {
+            base = Region.fromCode(setRegion.region());
+        } else if (basketFilled) {
+            base = basketRegion(basketIds, currentRegion);
+        } else {
+            base = currentRegion;
+        }
         if (placeRegion != base) {
-            boolean basketFilled = setRegion == null && trip.basket() != null && !trip.basket().isEmpty();
             if (basketFilled) {
                 drop(DamiActionType.ADD_PLACES, "바구니가 찬 상태에서 다른 지역");
                 return;
@@ -185,6 +197,13 @@ public class DamiActionValidator {
         ids.retainAll(foundIds);
         kept.put(DamiActionType.ADD_PLACES, new DamiAction(DamiActionType.ADD_PLACES,
                 null, null, null, null, null, null, ids));
+    }
+
+    /** 바구니에 실제로 담긴 장소의 지역. 앱의 trip.region이 바구니와 어긋날 수 있어 내용으로 판단한다. 섞였거나 못 찾으면 trip.region. */
+    private Region basketRegion(Set<String> basketIds, Region fallback) {
+        Set<Region> regions = new HashSet<>();
+        travelContentRepository.findAllById(List.copyOf(basketIds)).forEach(c -> regions.add(c.getRegion()));
+        return regions.size() == 1 ? regions.iterator().next() : fallback;
     }
 
     private static DamiAction regionAction(Region region) {

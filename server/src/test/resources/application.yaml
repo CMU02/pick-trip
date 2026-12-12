@@ -91,3 +91,4 @@ pick-trip:
     guest-daily-limit: 20
     user-daily-limit: 60
     global-daily-limit: 2000
+    guest-global-daily-limit: 1000

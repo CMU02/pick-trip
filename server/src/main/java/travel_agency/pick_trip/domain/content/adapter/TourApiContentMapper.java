@@ -152,10 +152,11 @@ public class TourApiContentMapper {
     private ContentSummaryResponse toSummaryResponse(TourApiListResponse.Item item, Region region) {
         ContentCategory category = ContentCategory.resolve(
                 item.lclsSystm1(), item.lclsSystm2(), item.contenttypeid());
+        int contentTypeId = parseIntOrZero(item.contenttypeid());
         return new ContentSummaryResponse(
                 item.contentid(),
                 item.title(),
-                parseIntOrZero(item.contenttypeid()),
+                contentTypeId,
                 buildAddress(item.addr1(), item.addr2()),
                 item.firstimage(),
                 parseDouble(item.mapy()),
@@ -164,7 +165,8 @@ public class TourApiContentMapper {
                 null,
                 category.isIndoor(),
                 region.name(),
-                null
+                null,
+                ContentTypeCategory.stayMinutesFor(contentTypeId)
         );
     }
 

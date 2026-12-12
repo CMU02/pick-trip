@@ -36,6 +36,18 @@ class ContentSummariesTest {
         assertThat(r.longitude()).isEqualTo(127.6);
         assertThat(r.indoor()).isEqualTo(ContentCategory.FOOD.isIndoor());
         assertThat(r.visitorStats()).isNull();
+        // 관광지(12)의 기본 체류 시간. 일정 생성(StayDurationPolicy)과 같은 규칙이다.
+        assertThat(r.defaultStayMinutes()).isEqualTo(120);
+    }
+
+    @Test
+    void defaultStayMinutes_followsContentType_andSurvivesVisitorStats() {
+        ContentSummaryResponse food = ContentSummaries.fromEntity(full().contentTypeId("39").build()).orElseThrow();
+        ContentSummaryResponse unknown = ContentSummaries.fromEntity(full().contentTypeId("99").build()).orElseThrow();
+
+        assertThat(food.defaultStayMinutes()).isEqualTo(60);
+        assertThat(unknown.defaultStayMinutes()).isEqualTo(90);
+        assertThat(food.withVisitorStats(null).defaultStayMinutes()).isEqualTo(60);
     }
 
     @Test

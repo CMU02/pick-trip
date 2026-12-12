@@ -20,7 +20,7 @@ import travel_agency.pick_trip.domain.recommendation.service.RecommendationServi
 import travel_agency.pick_trip.domain.region.Region;
 
 /**
- * 담이(Haiku)가 tool calling 으로 부르는 콘텐츠 DB 조회 도구. DB만 읽고, 모델에 예외를 던지지 않는다.
+ * 담이(Haiku)가 tool calling 으로 부르는 콘텐츠 DB 조회 도구. DB만 읽고, 호출 한도 초과 말고는 예외를 던지지 않는다.
  * 호출 카운터가 턴 단위라 Spring 빈이 아니라 턴마다 새로 만든다.
  */
 public class DamiTools {
@@ -55,8 +55,13 @@ public class DamiTools {
         this.maxCalls = maxCalls;
     }
 
+    /** 한도를 넘으면 안내를 돌려주고, 안내를 두 번 받고도 또 부르면 루프를 끊는다. */
     private boolean overLimit() {
-        return calls.incrementAndGet() > maxCalls;
+        int n = calls.incrementAndGet();
+        if (n > maxCalls + 2) {
+            throw new DamiToolLimitExceededException();
+        }
+        return n > maxCalls;
     }
 
     @Tool(description = "지원하는 여행 지역(id, 이름, 광역 자치단체, 한 줄 소개) 목록을 돌려준다.")

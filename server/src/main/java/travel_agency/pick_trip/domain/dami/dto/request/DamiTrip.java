@@ -13,7 +13,7 @@ public record DamiTrip(
         @Size(max = 20) String region,
         @Valid DamiTripDate tripDate,
         TravelCondition companion,
-        List<TravelCondition> styles,
-        List<TravelMode> travelModes,
+        @Size(max = 5) List<@NotNull TravelCondition> styles,
+        @Size(max = 2) List<@NotNull TravelMode> travelModes,
         LocalTime departTime,
         @Size(max = 30) List<@NotNull @Valid DamiBasketItem> basket) {}

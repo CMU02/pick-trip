@@ -71,6 +71,16 @@ class ClaudeDamiClientTest {
     }
 
     @Test
+    void userPrompt_duplicateStylesAndModes_listedOnce() {
+        var trip = new DamiTrip("HADONG", null, null,
+                List.of(TravelCondition.LESS_WALKING, TravelCondition.LESS_WALKING),
+                List.of(TravelMode.CAR, TravelMode.CAR), null, null);
+        String prompt = client.buildUserPrompt(new DamiMessageRequest("안녕", List.of(), trip, LocalDate.of(2026, 12, 12)));
+
+        assertThat(prompt).contains("- 스타일: 걷기 적게\n", "- 이동수단: CAR\n");
+    }
+
+    @Test
     void parse_unknownActionTypeAndUppercaseMood_tolerated() {
         String json = """
                 {"text":"좋아요!","mood":"HAPPY","places":[{"contentId":"126","reason":"가까워요"}],

@@ -36,7 +36,7 @@ public enum ErrorCode {
 
     // Dami
     DAMI_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "오늘은 여기까지 도와드릴 수 있어요."),
-    DAMI_TIMEOUT(HttpStatus.REQUEST_TIMEOUT, "답이 늦어지고 있어요. 다시 보내 주세요."),
+    DAMI_TIMEOUT(HttpStatus.GATEWAY_TIMEOUT, "답이 늦어지고 있어요. 다시 보내 주세요."),
     DAMI_PROVIDER_FAILED(HttpStatus.BAD_GATEWAY, "지금은 답하기 어려워요. 잠시 후 다시 보내 주세요."),
     DAMI_DEVICE_ID_REQUIRED(HttpStatus.BAD_REQUEST, "기기 정보를 확인할 수 없어요. 앱을 다시 실행해 주세요."),
 

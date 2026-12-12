@@ -70,6 +70,8 @@ class TourApiContentMapperTest {
             assertThat(result.items().get(0).indoor()).isTrue();
             assertThat(result.items().get(0).region()).isEqualTo("HADONG");
             assertThat(result.items().get(0).summary()).isNull();
+            // 관광지(12)의 기본 체류 시간 — 일정 생성이 쓰는 값과 같다
+            assertThat(result.items().get(0).defaultStayMinutes()).isEqualTo(120);
         }
 
         @Test

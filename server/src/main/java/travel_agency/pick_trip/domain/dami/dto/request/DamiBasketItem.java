@@ -6,5 +6,5 @@ import jakarta.validation.constraints.Size;
 public record DamiBasketItem(
         @NotBlank @Size(max = 40) String contentId,
         @Size(max = 100) String title,
-        String priority,
+        @Size(max = 20) String priority,
         Integer stayMinutes) {}

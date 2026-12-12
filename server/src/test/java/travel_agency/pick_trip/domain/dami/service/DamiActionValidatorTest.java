@@ -48,8 +48,14 @@ class DamiActionValidatorTest {
         return TravelContent.builder().sourceContentId(id).title(id).region(region).dataStatus(status).build();
     }
 
+    /** 요청한 id만 돌려준다. 바구니 조회와 ADD 조회가 서로의 결과를 받지 않게 한다. */
     private void stubContents(TravelContent... contents) {
-        when(repository.findAllById(any())).thenReturn(List.of(contents));
+        when(repository.findAllById(any())).thenAnswer(inv -> {
+            Iterable<?> ids = inv.getArgument(0);
+            var wanted = new java.util.HashSet<Object>();
+            ids.forEach(wanted::add);
+            return java.util.Arrays.stream(contents).filter(c -> wanted.contains(c.getSourceContentId())).toList();
+        });
     }
 
     @Test
@@ -134,6 +140,38 @@ class DamiActionValidatorTest {
         assertThat(result).extracting(DamiAction::type)
                 .containsExactly(DamiActionType.SET_REGION, DamiActionType.ADD_PLACES);
         assertThat(result.get(0).region()).isEqualTo("YEONGJU");
+    }
+
+    @Test
+    void addPlaces_basketRegionDecides_notTripRegion() {
+        // trip.region은 영주지만 바구니에는 하동 장소가 있다. 영주 장소를 담으면 바구니가 섞인다.
+        stubContents(content("h", Region.HADONG, DataStatus.ACTIVE), content("y", Region.YEONGJU, DataStatus.ACTIVE),
+                content("h2", Region.HADONG, DataStatus.ACTIVE));
+        assertThat(validator.validate(List.of(ids(DamiActionType.ADD_PLACES, "y")), trip("YEONGJU", "h"), TODAY))
+                .isEmpty();
+
+        // 바구니와 같은 지역이면 담되, 바구니를 비우는 SET_REGION은 만들지 않는다.
+        assertThat(validator.validate(List.of(ids(DamiActionType.ADD_PLACES, "h2")), trip("YEONGJU", "h"), TODAY))
+                .extracting(DamiAction::type).containsExactly(DamiActionType.ADD_PLACES);
+    }
+
+    @Test
+    void addPlaces_basketContentsUnknownOrMixed_fallsBackToTripRegion() {
+        stubContents(content("h", Region.HADONG, DataStatus.ACTIVE), content("y", Region.YEONGJU, DataStatus.ACTIVE),
+                content("h2", Region.HADONG, DataStatus.ACTIVE));
+        assertThat(validator.validate(List.of(ids(DamiActionType.ADD_PLACES, "h2")), trip("HADONG", "h", "y"), TODAY))
+                .extracting(DamiAction::type).containsExactly(DamiActionType.ADD_PLACES);
+        assertThat(validator.validate(List.of(ids(DamiActionType.ADD_PLACES, "h2")), trip("YEONGJU", "ghost"), TODAY))
+                .isEmpty();
+    }
+
+    @Test
+    void addPlaces_sameTurnSetRegionReplacedByCurrentRegion_setRegionRemoved() {
+        // 모델이 다른 지역으로 바꾸자 했지만 담는 장소가 지금 지역이면 지역 변경은 없다.
+        stubContents(content("h", Region.HADONG, DataStatus.ACTIVE));
+        DamiAction setYeongju = new DamiAction(DamiActionType.SET_REGION, "YEONGJU", null, null, null, null, null, null);
+        assertThat(validator.validate(List.of(setYeongju, ids(DamiActionType.ADD_PLACES, "h")), trip("HADONG", "a"), TODAY))
+                .extracting(DamiAction::type).containsExactly(DamiActionType.ADD_PLACES);
     }
 
     @Test

@@ -1,6 +1,7 @@
 package travel_agency.pick_trip.domain.dami.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
@@ -180,5 +181,19 @@ class DamiToolsTest {
         assertThat(res.indoorOutdoor()).isEqualTo("OUTDOOR");
         assertThat(res.familyTags()).hasSize(1);
         assertThat(tools.getPlaceDetail("2")).isInstanceOf(ToolNotice.class);
+    }
+
+    @Test
+    void callsPastLimitPlusTwo_throwToStopToolLoop() {
+        // 6회까지는 정상, 7·8회는 한도 안내, 9회째부터는 루프를 끊도록 예외를 던진다.
+        for (int i = 0; i < 6; i++) {
+            assertThat(tools.listRegions()).isNotInstanceOf(ToolNotice.class);
+        }
+        assertThat(tools.listRegions()).isInstanceOf(ToolNotice.class);
+        assertThat(tools.getPlaceDetail("x")).isInstanceOf(ToolNotice.class);
+
+        assertThatThrownBy(() -> tools.findPlaces("HADONG", null, null, null, null, null))
+                .isInstanceOf(DamiToolLimitExceededException.class);
+        verify(recommendation, times(0)).recommend(any(), any(), any());
     }
 }

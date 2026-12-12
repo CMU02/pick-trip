@@ -97,4 +97,13 @@ class DamiControllerTest {
         call(body("hi", 0, 0), "d").andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.code").value("DAMI_RATE_LIMITED"));
     }
+
+    @Test
+    void timeout_returns504WithCode() throws Exception {
+        // 담이 쪽 상류(Haiku) 응답이 늦은 것이라 408(클라이언트가 늦음)이 아니라 504다.
+        given(damiService.reply(any(), eq(null), eq("d")))
+                .willThrow(new DamiException(ErrorCode.DAMI_TIMEOUT));
+        call(body("hi", 0, 0), "d").andExpect(status().isGatewayTimeout())
+                .andExpect(jsonPath("$.code").value("DAMI_TIMEOUT"));
+    }
 }

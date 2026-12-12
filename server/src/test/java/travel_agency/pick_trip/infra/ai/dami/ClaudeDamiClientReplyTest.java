@@ -7,6 +7,9 @@ import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
 
 import com.anthropic.errors.AnthropicIoException;
+import java.io.InterruptedIOException;
+import java.net.ConnectException;
+import java.net.SocketTimeoutException;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +23,7 @@ import org.springframework.ai.chat.model.Generation;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiMessageRequest;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiTrip;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiMood;
+import travel_agency.pick_trip.domain.dami.service.DamiToolLimitExceededException;
 import travel_agency.pick_trip.domain.dami.service.DamiTools;
 import travel_agency.pick_trip.gloal.error.ErrorCode;
 
@@ -45,11 +49,37 @@ class ClaudeDamiClientReplyTest {
     }
 
     @Test
-    void reply_ioException_mapsToTimeout() {
-        given(call.chatResponse()).willThrow(new AnthropicIoException("timeout"));
+    void reply_ioTimeout_mapsToTimeout() {
+        given(call.chatResponse()).willThrow(new AnthropicIoException("Request failed", new SocketTimeoutException("timeout")));
 
         assertThatThrownBy(() -> client.reply(request, tools))
                 .extracting("errorCode").isEqualTo(ErrorCode.DAMI_TIMEOUT);
+    }
+
+    @Test
+    void reply_ioCallTimeoutNested_mapsToTimeout() {
+        // OkHttp 전체 호출 타임아웃은 InterruptedIOException 이다.
+        var nested = new java.io.IOException("wrapped", new InterruptedIOException("timeout"));
+        given(call.chatResponse()).willThrow(new AnthropicIoException("Request failed", nested));
+
+        assertThatThrownBy(() -> client.reply(request, tools))
+                .extracting("errorCode").isEqualTo(ErrorCode.DAMI_TIMEOUT);
+    }
+
+    @Test
+    void reply_ioConnectionFailure_mapsToProviderFailed() {
+        given(call.chatResponse()).willThrow(new AnthropicIoException("Request failed", new ConnectException("refused")));
+
+        assertThatThrownBy(() -> client.reply(request, tools))
+                .extracting("errorCode").isEqualTo(ErrorCode.DAMI_PROVIDER_FAILED);
+    }
+
+    @Test
+    void reply_toolLimitExceeded_mapsToProviderFailed() {
+        given(call.chatResponse()).willThrow(new DamiToolLimitExceededException());
+
+        assertThatThrownBy(() -> client.reply(request, tools))
+                .extracting("errorCode").isEqualTo(ErrorCode.DAMI_PROVIDER_FAILED);
     }
 
     @Test

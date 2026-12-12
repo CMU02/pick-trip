@@ -145,3 +145,5 @@ pick-trip:
     guest-daily-limit: 20
     user-daily-limit: 60
     global-daily-limit: ${DAMI_GLOBAL_DAILY_LIMIT:2000}
+    # 기기 id를 바꿔 가며 보내는 비로그인 호출의 하루 합계 상한
+    guest-global-daily-limit: ${DAMI_GUEST_GLOBAL_DAILY_LIMIT:1000}

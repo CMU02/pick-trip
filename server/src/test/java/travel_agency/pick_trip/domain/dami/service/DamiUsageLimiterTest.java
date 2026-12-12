@@ -25,7 +25,11 @@ class DamiUsageLimiterTest {
     }
 
     private static DamiProperties props(int guest, int user, int global) {
-        return new DamiProperties(null, null, null, null, null, null, guest, user, global);
+        return props(guest, user, global, global);
+    }
+
+    private static DamiProperties props(int guest, int user, int global, int guestGlobal) {
+        return new DamiProperties(null, null, null, null, null, null, guest, user, global, guestGlobal);
     }
 
     private static void callTimes(DamiUsageLimiter l, String key, int n) {
@@ -59,6 +63,28 @@ class DamiUsageLimiterTest {
         l.acquire("u:1");
 
         assertThatThrownBy(() -> l.acquire("d:c")).isInstanceOf(DamiException.class);
+    }
+
+    @Test
+    void guestGlobalLimit_blocksOnlyGuests_andRejectedGuestDoesNotConsume() {
+        var l = new DamiUsageLimiter(props(20, 60, 2000, 2), new MutableClock());
+        l.acquire("d:a");
+        l.acquire("d:b");
+
+        // 기기 id를 바꿔 가며 보내도 비로그인 전체 한도에서 막힌다.
+        assertThatThrownBy(() -> l.acquire("d:c")).isInstanceOf(DamiException.class);
+        assertThatThrownBy(() -> l.acquire("d:a")).isInstanceOf(DamiException.class);
+        assertThatCode(() -> l.acquire("u:1")).doesNotThrowAnyException();
+    }
+
+    @Test
+    void guestGlobalLimit_rejectedGuestCall_doesNotConsumeGuestTotal() {
+        var l = new DamiUsageLimiter(props(1, 60, 2000, 2), new MutableClock());
+        l.acquire("d:a");
+        // 사람별 한도에 막힌 호출이 비로그인 합계를 올렸다면 d:b가 막힌다.
+        assertThatThrownBy(() -> l.acquire("d:a")).isInstanceOf(DamiException.class);
+
+        assertThatCode(() -> l.acquire("d:b")).doesNotThrowAnyException();
     }
 
     @Test

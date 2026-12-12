@@ -11,7 +11,7 @@ import travel_agency.pick_trip.gloal.error.ErrorCode;
 import travel_agency.pick_trip.gloal.error.exception.DamiException;
 import travel_agency.pick_trip.infra.ai.dami.DamiProperties;
 
-/** 사람별·전체 하루 호출 한도. key는 로그인이면 "u:"+userId, 아니면 "d:"+deviceId. */
+/** 사람별·비로그인 전체·전체 하루 호출 한도. key는 로그인이면 "u:"+userId, 아니면 "d:"+deviceId. */
 @Component
 public class DamiUsageLimiter {
 
@@ -24,6 +24,7 @@ public class DamiUsageLimiter {
     private final Map<String, Integer> counts = new ConcurrentHashMap<>();
     private LocalDate day;
     private int total;
+    private int guestTotal;
 
     @Autowired
     public DamiUsageLimiter(DamiProperties props) {
@@ -35,19 +36,26 @@ public class DamiUsageLimiter {
         this.clock = clock;
     }
 
-    /** 전체 → 사람별 순서로 확인하고, 둘 다 통과할 때만 함께 올린다. */
+    /** 전체 → 비로그인 전체 → 사람별 순서로 확인하고, 모두 통과할 때만 함께 올린다. */
     public synchronized void acquire(String key) {
         LocalDate today = LocalDate.now(clock.withZone(SEOUL));
         if (!today.equals(day)) {
             day = today;
             counts.clear();
             total = 0;
+            guestTotal = 0;
         }
-        int personLimit = key.startsWith("u:") ? props.userDailyLimit() : props.guestDailyLimit();
-        if (total >= props.globalDailyLimit() || counts.getOrDefault(key, 0) >= personLimit) {
+        boolean guest = !key.startsWith("u:");
+        int personLimit = guest ? props.guestDailyLimit() : props.userDailyLimit();
+        // 기기 id는 앱이 만들어 바꿔 보낼 수 있어, 비로그인 호출 합계에도 따로 상한을 둔다.
+        if (total >= props.globalDailyLimit() || (guest && guestTotal >= props.guestGlobalDailyLimit())
+                || counts.getOrDefault(key, 0) >= personLimit) {
             throw new DamiException(ErrorCode.DAMI_RATE_LIMITED);
         }
         total++;
+        if (guest) {
+            guestTotal++;
+        }
         counts.merge(key, 1, Integer::sum);
     }
 }

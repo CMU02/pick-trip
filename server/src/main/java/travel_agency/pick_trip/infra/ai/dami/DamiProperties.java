@@ -14,4 +14,5 @@ public record DamiProperties(
         Duration timeout,
         int guestDailyLimit,
         int userDailyLimit,
-        int globalDailyLimit) {}
+        int globalDailyLimit,
+        int guestGlobalDailyLimit) {}
