@@ -175,4 +175,78 @@ class DamiActionValidatorTest {
     void nullType_dropped() {
         assertThat(validator.validate(List.of(of(null)), trip(null), TODAY)).isEmpty();
     }
+
+    @Test
+    void removePlace_nullElementWithNullBasket_dropped() {
+        List<String> withNull = new java.util.ArrayList<>();
+        withNull.add(null);
+        DamiAction a = new DamiAction(DamiActionType.REMOVE_PLACE, null, null, null, null, null, null, withNull);
+        DamiTrip nullBasket = new DamiTrip(null, null, null, null, null, null, null);
+        assertThat(validator.validate(List.of(a), nullBasket, TODAY)).isEmpty();
+    }
+
+    @Test
+    void removePlace_empty_dropped_andMerged() {
+        assertThat(validator.validate(List.of(ids(DamiActionType.REMOVE_PLACE)), trip(null, "a"), TODAY)).isEmpty();
+        List<DamiAction> merged = validator.validate(List.of(ids(DamiActionType.REMOVE_PLACE, "a"),
+                ids(DamiActionType.REMOVE_PLACE, "b", "a")), trip(null, "a", "b"), TODAY);
+        assertThat(merged).hasSize(1);
+        assertThat(merged.get(0).contentIds()).containsExactly("a", "b");
+    }
+
+    @Test
+    void passThroughActions_stripForeignFields() {
+        DamiAction a = new DamiAction(DamiActionType.SET_COMPANION, "HADONG", TODAY, 3,
+                TravelCondition.WITH_CHILD, List.of(TravelCondition.FOOD_FOCUSED), List.of(TravelMode.CAR), List.of("x"));
+        assertThat(validator.validate(List.of(a), trip(null), TODAY)).containsExactly(
+                new DamiAction(DamiActionType.SET_COMPANION, null, null, null, TravelCondition.WITH_CHILD,
+                        null, null, null));
+    }
+
+    @Test
+    void sameTypeNonMerge_lastWins_andNullModesDropped_dedupe() {
+        List<DamiAction> result = validator.validate(List.of(tripDate(TODAY, 1), tripDate(TODAY.plusDays(2), 3)),
+                trip(null), TODAY);
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).nights()).isEqualTo(3);
+
+        List<TravelMode> withNull = new java.util.ArrayList<>(List.of(TravelMode.CAR));
+        withNull.add(null);
+        DamiAction bad = new DamiAction(DamiActionType.SET_TRAVEL_MODES, null, null, null, null, null, withNull, null);
+        DamiAction dup = new DamiAction(DamiActionType.SET_TRAVEL_MODES, null, null, null, null, null,
+                List.of(TravelMode.CAR, TravelMode.CAR), null);
+        assertThat(validator.validate(List.of(bad), trip(null), TODAY)).isEmpty();
+        assertThat(validator.validate(List.of(dup), trip(null), TODAY).get(0).travelModes())
+                .containsExactly(TravelMode.CAR);
+    }
+
+    @Test
+    void setRegion_sameAsTripRegion_droppedAndBasketFilledRuleApplies() {
+        stubContents(content("y", Region.YEONGJU, DataStatus.ACTIVE));
+        DamiAction same = new DamiAction(DamiActionType.SET_REGION, "hadong", null, null, null, null, null, null);
+        assertThat(validator.validate(List.of(same, ids(DamiActionType.ADD_PLACES, "y")),
+                trip("HADONG", "a"), TODAY)).isEmpty();
+        assertThat(validator.validate(List.of(same), trip("HADONG"), TODAY)).isEmpty();
+    }
+
+    @Test
+    void addPlaces_nullIdsRemoved_andQueriedIdsVerified() {
+        stubContents(content("ok", Region.HADONG, DataStatus.ACTIVE));
+        List<String> withNull = new java.util.ArrayList<>(List.of("ok"));
+        withNull.add(null);
+        DamiAction a = new DamiAction(DamiActionType.ADD_PLACES, null, null, null, null, null, null, withNull);
+        assertThat(validator.validate(List.of(a), trip("HADONG"), TODAY).get(0).contentIds()).containsExactly("ok");
+        org.mockito.Mockito.verify(repository).findAllById(List.of("ok"));
+    }
+
+    @Test
+    void addPlaces_cappedAt30WithBasket() {
+        String[] basket = java.util.stream.IntStream.range(0, 29).mapToObj(i -> "b" + i).toArray(String[]::new);
+        stubContents(content("a", Region.HADONG, DataStatus.ACTIVE));
+        List<DamiAction> result = validator.validate(
+                List.of(ids(DamiActionType.ADD_PLACES, "a", "b0", "c")), trip("HADONG", basket), TODAY);
+        // b0는 이미 바구니에 있어 슬롯을 쓰지 않고, 새 id는 a만 들어간다.
+        org.mockito.Mockito.verify(repository).findAllById(List.of("a", "b0"));
+        assertThat(result.get(0).contentIds()).containsExactly("a");
+    }
 }

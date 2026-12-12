@@ -9,6 +9,6 @@ import java.util.List;
 
 public record DamiMessageRequest(
         @NotBlank @Size(max = 500) String message,
-        @NotNull @Size(max = 20) @Valid List<DamiHistoryTurn> history,
+        @NotNull @Size(max = 20) List<@NotNull @Valid DamiHistoryTurn> history,
         @NotNull @Valid DamiTrip trip,
         @NotNull LocalDate today) {}

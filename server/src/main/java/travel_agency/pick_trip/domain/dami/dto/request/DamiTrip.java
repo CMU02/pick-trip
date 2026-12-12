@@ -1,6 +1,7 @@
 package travel_agency.pick_trip.domain.dami.dto.request;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.LocalTime;
 import java.util.List;
@@ -15,4 +16,4 @@ public record DamiTrip(
         List<TravelCondition> styles,
         List<TravelMode> travelModes,
         LocalTime departTime,
-        @Size(max = 30) @Valid List<DamiBasketItem> basket) {}
+        @Size(max = 30) List<@NotNull @Valid DamiBasketItem> basket) {}
