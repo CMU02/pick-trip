@@ -19,7 +19,7 @@ EMPTY_TRIP='{"region":null,"tripDate":null,"companion":null,"styles":[],"travelM
 # send <device-id> <message> <trip-json> <history-json>  -> LAST_BODY, LAST_CODE
 send() {
   local payload out
-  if [ "$HAS_JQ" = 1 ]; then
+  if [[ "$HAS_JQ" = 1 ]]; then
     payload="$(jq -nc --arg m "$2" --argjson t "$3" --argjson h "$4" --arg d "$TODAY" \
       '{message:$m,history:$h,trip:$t,today:$d}')" || payload='{}'
   else
@@ -33,7 +33,7 @@ send() {
 
 show() {
   echo "  HTTP $LAST_CODE"
-  if [ "$HAS_JQ" = 1 ]; then
+  if [[ "$HAS_JQ" = 1 ]]; then
     echo "$LAST_BODY" | jq -r '"  text: \(.text // .code // .)",
       "  places: \([.places[]?.content.title] | join(", "))",
       "  actions: \(.actions // [] | tojson)",
@@ -48,7 +48,7 @@ turn() {
   echo "== $1"; echo "  > $2"
   send "$DEVICE_ID" "$2" "$3" "$HISTORY"
   show
-  if [ "$HAS_JQ" = 1 ] && [ "$LAST_CODE" = 200 ]; then
+  if [[ "$HAS_JQ" = 1 ]] && [[ "$LAST_CODE" = 200 ]]; then
     NEXT="$(jq -c --arg u "$2" --argjson r "$LAST_BODY" \
       '. + [{user:$u, dami:$r.text, places:[$r.places[]? | {contentId:.content.contentId, title:.content.title, region:(.content.region // null)}]}]' <<<"$HISTORY")" && HISTORY="$NEXT" || true
   fi
@@ -67,16 +67,16 @@ turn "3. 지원 밖 지역 (안내 못 함 + 지원 지역 권함)" "부산 가�
 # 4: 날짜 없이 바구니 1곳 -> 날짜와 한 곳 더 담기를 물음, readyToPlan false. 바구니 장소는 1번 응답의 첫 카드(jq 필요).
 HISTORY='[]'
 BASKET='[]'; REGION=null
-if [ "$HAS_JQ" = 1 ]; then
+if [[ "$HAS_JQ" = 1 ]]; then
   BASKET="$(echo "$S1_BODY" | jq -c '[.places[0:2][]? | {contentId:.content.contentId, title:.content.title, priority:null, stayMinutes:null}]' 2>/dev/null || echo '[]')"
   REGION="$(echo "$S1_BODY" | jq -c '.places[0].content.region // null' 2>/dev/null || echo null)"
 fi
 BASKET="${BASKET:-[]}"; REGION="${REGION:-null}"
-TRIP4="$(  [ "$HAS_JQ" = 1 ] && jq -c --argjson b "$BASKET" --argjson r "$REGION" '.basket=($b[0:1]) | .region=$r' <<<"$EMPTY_TRIP" || echo "$EMPTY_TRIP")"
+TRIP4="$(  [[ "$HAS_JQ" = 1 ]] && jq -c --argjson b "$BASKET" --argjson r "$REGION" '.basket=($b[0:1]) | .region=$r' <<<"$EMPTY_TRIP" || echo "$EMPTY_TRIP")"
 turn "4. 날짜 없이 일정 만들기 (readyToPlan=false, 날짜·한 곳 더)" "일정 만들어 줘" "$TRIP4"
 
 # 5: 날짜가 있는 상태에서 세 가지 말 -> 올바른 actions (이 단계 서버는 SET_TRAVEL_MODES 등만 내고, 체류시간·출발시각은 아직 action이 없다)
-TRIP5="$(  [ "$HAS_JQ" = 1 ] && jq -c --argjson b "$BASKET" --argjson r "$REGION" --arg d "$TODAY" \
+TRIP5="$(  [[ "$HAS_JQ" = 1 ]] && jq -c --argjson b "$BASKET" --argjson r "$REGION" --arg d "$TODAY" \
   '.basket=$b | .region=$r | .tripDate={startDate:$d,nights:1}' <<<"$EMPTY_TRIP" || echo "$EMPTY_TRIP")"
 HISTORY='[]'
 turn "5a. 박수 변경 (SET_TRIP_DATE nights=2; 출발 시각은 아직 action 없음)" "2박 3일로 바꾸고 10시에 출발할래" "$TRIP5"
@@ -93,6 +93,6 @@ echo "== 8. 같은 기기로 21번 (마지막이 429여야 함)"
 D8="scn8-$(date +%s)-$RANDOM"
 for i in $(seq 1 21); do
   send "$D8" "안녕" "$EMPTY_TRIP" '[]'
-  [ "$i" -ge 20 ] && echo "  $i번째: HTTP $LAST_CODE"
+  [[ "$i" -ge 20 ]] && echo "  $i번째: HTTP $LAST_CODE"
 done
-[ "$LAST_CODE" = 429 ] && echo "  OK: 21번째 429" || echo "  FAIL: 21번째가 429가 아님($LAST_CODE)"
+[[ "$LAST_CODE" = 429 ]] && echo "  OK: 21번째 429" || echo "  FAIL: 21번째가 429가 아님($LAST_CODE)"

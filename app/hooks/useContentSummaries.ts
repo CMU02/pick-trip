@@ -3,7 +3,7 @@ import { fetchContentSummaries } from '../services/contentService';
 
 export function useContentSummaries(ids: string[]) {
   const query = useQuery({
-    queryKey: ['content-summaries', [...ids].sort().join(',')],
+    queryKey: ['content-summaries', [...ids].sort((a, b) => a.localeCompare(b)).join(',')],
     queryFn: () => fetchContentSummaries(ids),
     enabled: ids.length > 0,
     // 항목을 빼면 키가 바뀌어 data가 비는데, 이전 데이터를 유지해 목록이 스켈레톤으로 깜빡이지 않게 한다.
