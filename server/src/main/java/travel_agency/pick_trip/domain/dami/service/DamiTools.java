@@ -10,6 +10,7 @@ import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import travel_agency.pick_trip.domain.basket.entity.TravelCondition;
 import travel_agency.pick_trip.domain.content.entity.ContentCategory;
+import travel_agency.pick_trip.domain.content.entity.DataStatus;
 import travel_agency.pick_trip.domain.content.entity.FamilyTag;
 import travel_agency.pick_trip.domain.content.repository.ContentDetailRepository;
 import travel_agency.pick_trip.domain.content.repository.TravelContentRepository;
@@ -26,6 +27,7 @@ public class DamiTools {
 
     private static final int DEFAULT_SIZE = 5;
     private static final int MAX_SIZE = 12;
+    private static final ToolNotice LIMIT = new ToolNotice("도구 호출 한도에 닿았어요. 지금까지의 정보로 답하세요.");
 
     public record RegionInfo(String id, String name, String provinceName, String intro) {}
 
@@ -57,8 +59,6 @@ public class DamiTools {
         return calls.incrementAndGet() > maxCalls;
     }
 
-    private static final ToolNotice LIMIT = new ToolNotice("도구 호출 한도에 닿았어요. 지금까지의 정보로 답하세요.");
-
     @Tool(description = "지원하는 여행 지역(id, 이름, 광역 자치단체, 한 줄 소개) 목록을 돌려준다.")
     public Object listRegions() {
         if (overLimit()) {
@@ -86,7 +86,7 @@ public class DamiTools {
         }
         int n = size == null ? DEFAULT_SIZE : Math.max(1, Math.min(size, MAX_SIZE));
         var criteria = new RecommendationCriteria(1, parseConditions(conditions),
-                excludeIds == null ? null : new HashSet<>(excludeIds), n, parseCategory(category));
+                cleanIds(excludeIds), n, parseCategory(category));
         return recommendationService.recommend(r, criteria, keyword).stream()
                 .map(i -> new PlaceHit(i.content().contentId(), i.content().title(),
                         i.content().category() == null ? null : i.content().category().name(),
@@ -103,9 +103,10 @@ public class DamiTools {
         if (contentId == null || contentId.isBlank()) {
             return notice;
         }
+        contentId = contentId.strip();
         var detail = detailRepository.findById(contentId).orElse(null);
         var content = detail == null ? null : contentRepository.findById(contentId).orElse(null);
-        if (content == null) {
+        if (content == null || content.getDataStatus() != DataStatus.ACTIVE) {
             return notice;
         }
         // 검수 필드(태그 컬렉션)는 지연 로딩이라 트랜잭션을 가진 traitService 로 읽는다.
@@ -115,6 +116,19 @@ public class DamiTools {
                 traits == null || traits.indoorOutdoor() == null ? null : traits.indoorOutdoor().name(),
                 traits == null || traits.walkingLevel() == null ? null : traits.walkingLevel().name(),
                 traits == null ? List.of() : traits.familyTags().stream().map(FamilyTag::name).sorted().toList());
+    }
+
+    private static Set<String> cleanIds(List<String> ids) {
+        if (ids == null) {
+            return null;
+        }
+        Set<String> out = new HashSet<>();
+        for (String id : ids) {
+            if (id != null && !id.isBlank()) {
+                out.add(id.strip());
+            }
+        }
+        return out;
     }
 
     private static Region parseRegion(String value) {

@@ -141,4 +141,44 @@ class DamiToolsTest {
         assertThat(tools.listRegions()).isInstanceOf(ToolNotice.class);
         verify(details, times(6)).findById("x");
     }
+
+    @Test
+    void findPlaces_sanitizesInputs() {
+        given(recommendation.recommend(any(), any(), any())).willReturn(List.of());
+
+        Object res = tools.findPlaces("HADONG", null, " ", null, java.util.Arrays.asList("9", null, " ", " 8 "), -3);
+
+        assertThat(res).isEqualTo(List.of());
+        var crit = ArgumentCaptor.forClass(RecommendationCriteria.class);
+        verify(recommendation).recommend(any(), crit.capture(), any());
+        assertThat(crit.getValue().excludeContentIds()).containsExactlyInAnyOrder("9", "8");
+        assertThat(crit.getValue().category()).isNull();
+        assertThat(crit.getValue().size()).isEqualTo(1);
+    }
+
+    @Test
+    void getPlaceDetail_returnsTraitsAndTags_andHidesInactive() {
+        var d = ContentDetail.builder().useTime("09-18").build();
+        var active = TravelContent.builder().sourceContentId("1").contentTypeId("12").title("차밭")
+                .region(Region.HADONG).category(ContentCategory.NATURE).address("하동군").build();
+        var gone = TravelContent.builder().sourceContentId("2").contentTypeId("12").title("폐업")
+                .region(Region.HADONG).category(ContentCategory.NATURE).address("a")
+                .dataStatus(travel_agency.pick_trip.domain.content.entity.DataStatus.INACTIVE).build();
+        given(details.findById("1")).willReturn(Optional.of(d));
+        given(details.findById("2")).willReturn(Optional.of(d));
+        given(contents.findById("1")).willReturn(Optional.of(active));
+        given(contents.findById("2")).willReturn(Optional.of(gone));
+        given(traits.findTraits(Set.of("1"))).willReturn(java.util.Map.of("1",
+                new travel_agency.pick_trip.domain.content.service.ContentTraits(
+                        travel_agency.pick_trip.domain.content.entity.WalkingLevel.EASY,
+                        travel_agency.pick_trip.domain.content.entity.IndoorOutdoor.OUTDOOR,
+                        Set.of(travel_agency.pick_trip.domain.content.entity.FamilyTag.values()[0]))));
+
+        PlaceDetail res = (PlaceDetail) tools.getPlaceDetail(" 1 ");
+
+        assertThat(res.walkingLevel()).isEqualTo("EASY");
+        assertThat(res.indoorOutdoor()).isEqualTo("OUTDOOR");
+        assertThat(res.familyTags()).hasSize(1);
+        assertThat(tools.getPlaceDetail("2")).isInstanceOf(ToolNotice.class);
+    }
 }
