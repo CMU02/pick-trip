@@ -573,10 +573,12 @@ export function BasketRefineContent({
     isError,
     refetch,
   } = useContentSummaries(selectedIds);
-  // 일괄 요약(DB)에 없는 장소만 상세 조회로 다시 불러온다. 요약을 받는 중에는 아직 빠진 게 아니라 부르지 않는다.
+  // 일괄 요약(DB)에 없는 장소만 상세 조회로 다시 불러온다. 요약을 받는 중이거나 요약 자체가 실패했으면 부르지 않는다.
   const summaryIds = new Set(summaries.map((content) => content.id));
   const missingIds =
-    isLoading || isPlaceholderData ? [] : selectedIds.filter((id) => !summaryIds.has(id));
+    isLoading || isPlaceholderData || isError
+      ? []
+      : selectedIds.filter((id) => !summaryIds.has(id));
   const { contents: details, isLoading: detailsLoading } = useContentsByIds(missingIds);
   const cards = mergeBasketCards(selectedIds, summaries, details, basketTitles);
   const [showDatePicker, setShowDatePicker] = useState(false);
