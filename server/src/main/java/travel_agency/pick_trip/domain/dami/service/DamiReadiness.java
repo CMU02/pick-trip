@@ -21,7 +21,8 @@ public final class DamiReadiness {
     public record Result(List<DamiMissing> missing, boolean readyToPlan) {}
 
     public static Result compute(DamiTrip trip, List<DamiAction> validated) {
-        String region = trip.region();
+        // 지원하지 않거나 빈 지역 코드는 지역이 없는 것으로 본다.
+        boolean hasRegion = DamiActionValidator.tryRegion(trip.region()) != null;
         boolean hasDate = trip.tripDate() != null;
         Set<String> basket = new HashSet<>();
         if (trip.basket() != null) {
@@ -32,7 +33,7 @@ public final class DamiReadiness {
             switch (a.type()) {
                 case SET_REGION -> {
                     // 검증기가 같은 지역 SET_REGION은 이미 버렸으므로 여기 오면 지역이 바뀐 것이다.
-                    region = a.region();
+                    hasRegion = true;
                     basket.clear();
                 }
                 case SET_TRIP_DATE -> hasDate = true;
@@ -42,7 +43,7 @@ public final class DamiReadiness {
             }
         }
         List<DamiMissing> missing = new ArrayList<>();
-        if (region == null) missing.add(DamiMissing.REGION);
+        if (!hasRegion) missing.add(DamiMissing.REGION);
         if (!hasDate) missing.add(DamiMissing.TRIP_DATE);
         if (basket.size() < MIN_PLACES) missing.add(DamiMissing.PLACES);
         return new Result(missing, missing.isEmpty());

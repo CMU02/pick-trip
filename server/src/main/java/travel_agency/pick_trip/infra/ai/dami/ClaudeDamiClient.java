@@ -2,7 +2,9 @@ package travel_agency.pick_trip.infra.ai.dami;
 
 import com.anthropic.errors.AnthropicIoException;
 import java.io.InterruptedIOException;
+import java.util.ArrayDeque;
 import java.util.Arrays;
+import java.util.Deque;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
@@ -24,6 +26,7 @@ import travel_agency.pick_trip.domain.dami.dto.request.DamiMessageRequest;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiTrip;
 import travel_agency.pick_trip.domain.dami.service.DamiToolLimitExceededException;
 import travel_agency.pick_trip.domain.dami.service.DamiTools;
+import travel_agency.pick_trip.domain.dami.service.DamiTurnTimeoutException;
 import travel_agency.pick_trip.domain.region.Region;
 import travel_agency.pick_trip.gloal.error.ErrorCode;
 import travel_agency.pick_trip.gloal.error.exception.DamiException;
@@ -68,6 +71,9 @@ public class ClaudeDamiClient implements DamiAiClient {
             - mood는 답의 분위기입니다.
             """;
 
+    /** [이전 대화] 글자 상한. 20턴 × 2000자를 다 실으면 매 턴 입력 토큰과 지연이 커진다. */
+    static final int HISTORY_CHAR_BUDGET = 8000;
+
     private final ChatClient chatClient;
 
     /** 모델이 모르는 enum 값(예: 다음 단계 action 타입)이나 대문자 값을 내도 답 전체가 실패하지 않게 한다. */
@@ -104,6 +110,9 @@ public class ClaudeDamiClient implements DamiAiClient {
         } catch (DamiToolLimitExceededException e) {
             log.warn("담이 도구 호출 한도를 넘어 대화를 끊었습니다.");
             throw new DamiException(ErrorCode.DAMI_PROVIDER_FAILED);
+        } catch (DamiTurnTimeoutException e) {
+            log.warn("담이 한 턴 시간 상한을 넘어 대화를 끊었습니다.");
+            throw new DamiException(ErrorCode.DAMI_TIMEOUT);
         } catch (AnthropicIoException e) {
             if (isTimeout(e)) {
                 log.warn("담이 응답 타임아웃이 발생했습니다.");
@@ -185,20 +194,42 @@ public class ClaudeDamiClient implements DamiAiClient {
         if (history.isEmpty()) {
             sb.append("-\n");
         }
-        for (DamiHistoryTurn turn : history) {
-            sb.append("사용자: ").append(turn.user()).append('\n');
-            if (turn.dami() != null) {
-                sb.append("담이: ").append(turn.dami()).append('\n');
-            }
-            if (turn.places() != null) {
-                for (DamiHistoryPlace p : turn.places()) {
-                    sb.append("- ").append(nameOr(p.title(), p.contentId())).append(" (").append(p.contentId()).append(", ")
-                            .append(regionName(p.region())).append(")\n");
-                }
-            }
-        }
+        sb.append(recentHistory(history));
 
         sb.append("\n[이번 메시지]\n").append(request.message()).append('\n');
+        return sb.toString();
+    }
+
+    /** 최근 턴부터 글자 상한까지 담고 오래된 턴을 버린다. 가장 최근 턴은 상한보다 길어도 앞부분을 잘라 남긴다. */
+    private static String recentHistory(List<DamiHistoryTurn> history) {
+        Deque<String> kept = new ArrayDeque<>();
+        int used = 0;
+        for (int i = history.size() - 1; i >= 0; i--) {
+            String turn = turnText(history.get(i));
+            if (kept.isEmpty() && turn.length() > HISTORY_CHAR_BUDGET) {
+                turn = turn.substring(0, HISTORY_CHAR_BUDGET - 1) + '\n';
+            }
+            if (used + turn.length() > HISTORY_CHAR_BUDGET) {
+                break;
+            }
+            kept.addFirst(turn);
+            used += turn.length();
+        }
+        return String.join("", kept);
+    }
+
+    private static String turnText(DamiHistoryTurn turn) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("사용자: ").append(turn.user()).append('\n');
+        if (turn.dami() != null) {
+            sb.append("담이: ").append(turn.dami()).append('\n');
+        }
+        if (turn.places() != null) {
+            for (DamiHistoryPlace p : turn.places()) {
+                sb.append("- ").append(nameOr(p.title(), p.contentId())).append(" (").append(p.contentId()).append(", ")
+                        .append(regionName(p.region())).append(")\n");
+            }
+        }
         return sb.toString();
     }
 

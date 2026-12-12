@@ -11,7 +11,10 @@ public record DamiProperties(
         String gatewayToken,
         String model,
         Integer maxTokens,
+        // HTTP 요청 하나의 상한. 도구 왕복마다 새로 걸린다.
         Duration timeout,
+        // 한 턴 전체 상한. 지나면 다음 도구 호출에서 끊는다(마지막 모델 요청은 timeout 만큼 더 걸릴 수 있다).
+        Duration turnTimeout,
         int guestDailyLimit,
         int userDailyLimit,
         int globalDailyLimit,

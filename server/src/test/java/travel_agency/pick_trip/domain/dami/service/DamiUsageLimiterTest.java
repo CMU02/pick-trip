@@ -29,7 +29,7 @@ class DamiUsageLimiterTest {
     }
 
     private static DamiProperties props(int guest, int user, int global, int guestGlobal) {
-        return new DamiProperties(null, null, null, null, null, null, guest, user, global, guestGlobal);
+        return new DamiProperties(null, null, null, null, null, null, null, guest, user, global, guestGlobal);
     }
 
     private static void callTimes(DamiUsageLimiter l, String key, int n) {

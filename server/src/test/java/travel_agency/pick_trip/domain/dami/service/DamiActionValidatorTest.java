@@ -9,6 +9,7 @@ import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import travel_agency.pick_trip.domain.basket.entity.TravelCondition;
+import travel_agency.pick_trip.domain.content.entity.ContentCategory;
 import travel_agency.pick_trip.domain.content.entity.DataStatus;
 import travel_agency.pick_trip.domain.content.entity.TravelContent;
 import travel_agency.pick_trip.domain.content.repository.TravelContentRepository;
@@ -45,7 +46,18 @@ class DamiActionValidatorTest {
     }
 
     private static TravelContent content(String id, Region region, DataStatus status) {
-        return TravelContent.builder().sourceContentId(id).title(id).region(region).dataStatus(status).build();
+        return TravelContent.builder().sourceContentId(id).title(id).region(region).dataStatus(status)
+                .category(ContentCategory.NATURE).contentTypeId("12").latitude(35.0).longitude(127.0).build();
+    }
+
+    /** 좌표가 없어 카드(ContentSummaries)로 만들 수 없는 장소. */
+    private static TravelContent uncardable(String id, Region region) {
+        return TravelContent.builder().sourceContentId(id).title(id).region(region).dataStatus(DataStatus.ACTIVE)
+                .category(ContentCategory.NATURE).contentTypeId("12").build();
+    }
+
+    private static String[] basketOf(int n) {
+        return java.util.stream.IntStream.range(0, n).mapToObj(i -> "b" + i).toArray(String[]::new);
     }
 
     /** 요청한 id만 돌려준다. 바구니 조회와 ADD 조회가 서로의 결과를 받지 않게 한다. */
@@ -283,8 +295,8 @@ class DamiActionValidatorTest {
         stubContents(content("a", Region.HADONG, DataStatus.ACTIVE));
         List<DamiAction> result = validator.validate(
                 List.of(ids(DamiActionType.ADD_PLACES, "a", "b0", "c")), trip("HADONG", basket), TODAY);
-        // b0는 이미 바구니에 있어 빠지고, 새 id는 a만 들어간다.
-        org.mockito.Mockito.verify(repository).findAllById(List.of("a"));
+        // b0는 이미 바구니에 있어 빠진다. 남은 자리(1)는 조회 뒤에 요청 순서로 채우므로 a만 들어간다.
+        org.mockito.Mockito.verify(repository).findAllById(List.of("a", "c"));
         assertThat(result.get(0).contentIds()).containsExactly("a");
     }
 
@@ -296,5 +308,53 @@ class DamiActionValidatorTest {
         assertThat(result.get(0).contentIds()).containsExactly("n");
         assertThat(validator.validate(List.of(ids(DamiActionType.ADD_PLACES, "a")), trip("HADONG", "a"), TODAY))
                 .isEmpty();
+    }
+
+    @Test
+    void addPlaces_fullBasketWithSetRegion_basketCountsAsEmpty() {
+        stubContents(content("y1", Region.YEONGJU, DataStatus.ACTIVE), content("y2", Region.YEONGJU, DataStatus.ACTIVE));
+        DamiAction setYeongju = new DamiAction(DamiActionType.SET_REGION, "YEONGJU", null, null, null, null, null, null);
+        List<DamiAction> result = validator.validate(List.of(setYeongju, ids(DamiActionType.ADD_PLACES, "y1", "y2")),
+                trip("HADONG", basketOf(30)), TODAY);
+        assertThat(result).extracting(DamiAction::type)
+                .containsExactly(DamiActionType.SET_REGION, DamiActionType.ADD_PLACES);
+        assertThat(result.get(1).contentIds()).containsExactly("y1", "y2");
+    }
+
+    @Test
+    void addPlaces_fullBasketWithRemove_freedRoomUsed() {
+        stubContents(content("h", Region.HADONG, DataStatus.ACTIVE));
+        List<DamiAction> result = validator.validate(
+                List.of(ids(DamiActionType.REMOVE_PLACE, "b0"), ids(DamiActionType.ADD_PLACES, "h")),
+                trip("HADONG", basketOf(30)), TODAY);
+        assertThat(result).extracting(DamiAction::type)
+                .containsExactly(DamiActionType.ADD_PLACES, DamiActionType.REMOVE_PLACE);
+        assertThat(result.get(0).contentIds()).containsExactly("h");
+    }
+
+    @Test
+    void addPlaces_roomAppliedAfterLookup_unknownDoesNotTakeLastSlot() {
+        stubContents(content("valid", Region.HADONG, DataStatus.ACTIVE));
+        List<DamiAction> result = validator.validate(List.of(ids(DamiActionType.ADD_PLACES, "unknown", "valid")),
+                trip("HADONG", basketOf(29)), TODAY);
+        assertThat(result.get(0).contentIds()).containsExactly("valid");
+    }
+
+    @Test
+    void addPlaces_setRegionRevertedToCurrentRegion_fullBasketStillFull() {
+        // 담는 곳이 지금 지역(하동)이면 지역 변경이 사라져 바구니가 그대로다. 자리가 없어 담기는 버리고,
+        // 버려진 담기가 모델의 지역 변경을 바꿔 놓지 않는다.
+        stubContents(content("h", Region.HADONG, DataStatus.ACTIVE));
+        DamiAction setYeongju = new DamiAction(DamiActionType.SET_REGION, "YEONGJU", null, null, null, null, null, null);
+        assertThat(validator.validate(List.of(setYeongju, ids(DamiActionType.ADD_PLACES, "h")),
+                trip("HADONG", basketOf(30)), TODAY)).containsExactly(setYeongju);
+    }
+
+    @Test
+    void addPlaces_uncardableContent_dropped() {
+        stubContents(content("ok", Region.HADONG, DataStatus.ACTIVE), uncardable("nocard", Region.HADONG));
+        List<DamiAction> result = validator.validate(List.of(ids(DamiActionType.ADD_PLACES, "nocard", "ok")),
+                trip("HADONG"), TODAY);
+        assertThat(result.get(0).contentIds()).containsExactly("ok");
     }
 }

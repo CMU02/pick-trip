@@ -22,12 +22,13 @@ import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.execution.ToolExecutionException;
 import travel_agency.pick_trip.domain.dami.service.DamiToolLimitExceededException;
 import travel_agency.pick_trip.domain.dami.service.DamiTools;
+import travel_agency.pick_trip.domain.dami.service.DamiTurnTimeoutException;
 
 class DamiAiConfigTest {
 
     private static DamiProperties props(String apiKey, String gatewayToken) {
-        return new DamiProperties("http://localhost", apiKey, gatewayToken, "claude-haiku-5-5", 2048,
-                Duration.ofSeconds(50), 20, 60, 2000, 1000);
+        return new DamiProperties("http://localhost", apiKey, gatewayToken, "claude-haiku-5-5", 8000,
+                Duration.ofSeconds(20), Duration.ofSeconds(45), 20, 60, 2000, 1000);
     }
 
     @Test
@@ -83,5 +84,8 @@ class DamiAiConfigTest {
         assertThatThrownBy(() -> DamiAiConfig.toolExecutionExceptionProcessor()
                 .process(new ToolExecutionException(definition, new DamiToolLimitExceededException())))
                 .isInstanceOf(DamiToolLimitExceededException.class);
+        assertThatThrownBy(() -> DamiAiConfig.toolExecutionExceptionProcessor()
+                .process(new ToolExecutionException(definition, new DamiTurnTimeoutException())))
+                .isInstanceOf(DamiTurnTimeoutException.class);
     }
 }

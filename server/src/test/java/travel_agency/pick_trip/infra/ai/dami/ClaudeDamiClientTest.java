@@ -46,6 +46,37 @@ class ClaudeDamiClientTest {
         assertThat(prompt.indexOf("[이전 대화]")).isLessThan(prompt.indexOf("[이번 메시지]"));
     }
 
+    private static String historySection(String prompt) {
+        return prompt.substring(prompt.indexOf("[이전 대화]\n") + "[이전 대화]\n".length(), prompt.indexOf("\n[이번 메시지]"));
+    }
+
+    @Test
+    void userPrompt_historyOverBudget_dropsOldestTurnsFirst() {
+        List<DamiHistoryTurn> history = new java.util.ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            history.add(new DamiHistoryTurn("<u" + i + ">" + "가".repeat(900), "<d" + i + ">" + "나".repeat(900), null));
+        }
+        var trip = new DamiTrip(null, null, null, null, null, null, null);
+        String section = historySection(client.buildUserPrompt(
+                new DamiMessageRequest("안녕", history, trip, LocalDate.of(2026, 12, 12))));
+
+        assertThat(section.length()).isLessThanOrEqualTo(ClaudeDamiClient.HISTORY_CHAR_BUDGET);
+        assertThat(section).contains("<u19>", "<d19>", "<u17>").doesNotContain("<u0>", "<u10>");
+        assertThat(section.indexOf("<u18>")).isLessThan(section.indexOf("<u19>"));
+    }
+
+    @Test
+    void userPrompt_newestTurnLongerThanBudget_keptTruncated() {
+        var history = List.of(new DamiHistoryTurn("<old>", null, null),
+                new DamiHistoryTurn("<new>" + "가".repeat(9000), null, null));
+        var trip = new DamiTrip(null, null, null, null, null, null, null);
+        String section = historySection(client.buildUserPrompt(
+                new DamiMessageRequest("안녕", history, trip, LocalDate.of(2026, 12, 12))));
+
+        assertThat(section).startsWith("사용자: <new>").doesNotContain("<old>");
+        assertThat(section.length()).isLessThanOrEqualTo(ClaudeDamiClient.HISTORY_CHAR_BUDGET);
+    }
+
     @Test
     void userPrompt_usesKoreanLabels_notEnumNames() {
         String prompt = client.buildUserPrompt(request());
@@ -95,7 +126,7 @@ class ClaudeDamiClientTest {
         assertThat(reply.actions()).hasSize(2);
         assertThat(reply.actions().get(0).type()).isNull();
         assertThat(reply.actions().get(1).type()).isEqualTo(DamiActionType.SET_COMPANION);
-        assertThat(reply.actions().get(1).companion()).isEqualTo(TravelCondition.WITH_CHILD);
+        assertThat(reply.actions().get(1).toAction().companion()).isEqualTo(TravelCondition.WITH_CHILD);
         assertThat(reply.places()).extracting(DamiModelReply.ModelPlace::contentId).containsExactly("126");
     }
 
@@ -123,8 +154,26 @@ class ClaudeDamiClientTest {
         assertThat(reply.actions().get(1).type()).isEqualTo(DamiActionType.ADD_PLACES);
         assertThat(reply.actions().get(1).startDate()).isNull();
         assertThat(reply.actions().get(1).nights()).isNull();
-        assertThat(reply.actions().get(1).companion()).isNull();
+        assertThat(reply.actions().get(1).toAction().companion()).isNull();
         assertThat(reply.actions().get(1).contentIds()).containsExactly("126");
+    }
+
+    @Test
+    void companion_nullClears_knownSets_unknownOrEmptyDropsAction() {
+        String json = """
+                {"text":"네","actions":[
+                  {"type":"SET_COMPANION","companion":null},
+                  {"type":"SET_COMPANION","companion":" with_parents "},
+                  {"type":"SET_COMPANION","companion":"FRIENDS"},
+                  {"type":"SET_COMPANION","companion":""}]}
+                """;
+
+        List<DamiModelReply.ModelAction> actions = client.parse(json).actions();
+
+        assertThat(actions.get(0).toAction()).isNotNull().extracting(a -> a.companion()).isNull();
+        assertThat(actions.get(1).toAction().companion()).isEqualTo(TravelCondition.WITH_PARENTS);
+        assertThat(actions.get(2).toAction()).isNull();
+        assertThat(actions.get(3).toAction()).isNull();
     }
 
     @Test

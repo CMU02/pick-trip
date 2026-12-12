@@ -25,6 +25,7 @@ import travel_agency.pick_trip.domain.dami.dto.request.DamiTrip;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiMood;
 import travel_agency.pick_trip.domain.dami.service.DamiToolLimitExceededException;
 import travel_agency.pick_trip.domain.dami.service.DamiTools;
+import travel_agency.pick_trip.domain.dami.service.DamiTurnTimeoutException;
 import travel_agency.pick_trip.gloal.error.ErrorCode;
 
 /** ChatClient 경계를 mock 해 reply() 의 예외 변환을 확인한다. */
@@ -80,6 +81,14 @@ class ClaudeDamiClientReplyTest {
 
         assertThatThrownBy(() -> client.reply(request, tools))
                 .extracting("errorCode").isEqualTo(ErrorCode.DAMI_PROVIDER_FAILED);
+    }
+
+    @Test
+    void reply_turnDeadlinePassed_mapsToTimeout() {
+        given(call.chatResponse()).willThrow(new DamiTurnTimeoutException());
+
+        assertThatThrownBy(() -> client.reply(request, tools))
+                .extracting("errorCode").isEqualTo(ErrorCode.DAMI_TIMEOUT);
     }
 
     @Test

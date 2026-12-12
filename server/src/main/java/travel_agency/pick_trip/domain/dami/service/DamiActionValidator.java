@@ -18,6 +18,7 @@ import travel_agency.pick_trip.domain.basket.entity.TravelCondition;
 import travel_agency.pick_trip.domain.content.entity.DataStatus;
 import travel_agency.pick_trip.domain.content.entity.TravelContent;
 import travel_agency.pick_trip.domain.content.repository.TravelContentRepository;
+import travel_agency.pick_trip.domain.content.service.ContentSummaries;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiBasketItem;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiTrip;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiAction;
@@ -132,7 +133,7 @@ public class DamiActionValidator {
                     null, null, null, null, null, null, List.copyOf(removeIds)));
         }
         if (hasAdd) {
-            addPlaces(addIds, basketIds, currentRegion, kept);
+            addPlaces(addIds, basketIds, removeIds, currentRegion, kept);
         }
         // 같은 턴 SET_REGION이 장소 지역으로 바뀌어 지금 지역과 같아졌으면 변경이 아니다.
         DamiAction setRegion = kept.get(DamiActionType.SET_REGION);
@@ -143,25 +144,24 @@ public class DamiActionValidator {
         return kept.values().stream().sorted(Comparator.comparing(DamiAction::type)).toList();
     }
 
-    private void addPlaces(LinkedHashSet<String> requested, Set<String> basketIds, Region currentRegion,
-                           Map<DamiActionType, DamiAction> kept) {
-        // 이미 바구니에 있는 id는 no-op이라 뺀다. 기존 + 새 id가 30을 넘지 않게 요청 순서대로 자른다.
-        int room = BASKET_LIMIT - basketIds.size();
+    private void addPlaces(LinkedHashSet<String> requested, Set<String> basketIds, Set<String> removeIds,
+                           Region currentRegion, Map<DamiActionType, DamiAction> kept) {
+        DamiAction setRegion = kept.get(DamiActionType.SET_REGION);
+        // 이미 바구니에 있는 id는 no-op이라 뺀다(지역을 바꾸면 바구니가 비므로 빼지 않는다). 조회는 상한만큼만 한다.
         List<String> ids = new ArrayList<>();
         for (String id : requested) {
-            if (!basketIds.contains(id) && room-- > 0) {
+            if (ids.size() < BASKET_LIMIT && (setRegion != null || !basketIds.contains(id))) {
                 ids.add(id);
             }
         }
-        if (ids.size() < requested.size()) {
-            log.info("담이 ADD_PLACES 바구니 상한으로 {}개 제외", requested.size() - ids.size());
-        }
         if (ids.isEmpty()) {
-            drop(DamiActionType.ADD_PLACES, "추가할 새 id 없음(이미 바구니에 있거나 상한)");
+            drop(DamiActionType.ADD_PLACES, "추가할 새 id 없음(이미 바구니에 있음)");
             return;
         }
+        // 카드로 만들 수 없는 장소는 앱이 바구니에 보여 주지 못하므로 담지 않는다(카드 목록과 같은 기준).
         List<TravelContent> found = travelContentRepository.findAllById(List.copyOf(ids)).stream()
                 .filter(c -> c.getDataStatus() == DataStatus.ACTIVE)
+                .filter(c -> ContentSummaries.fromEntity(c).isPresent())
                 .toList();
         if (found.isEmpty()) {
             drop(DamiActionType.ADD_PLACES, "조회되는 활성 장소 없음");
@@ -174,7 +174,6 @@ public class DamiActionValidator {
             return;
         }
         Region placeRegion = regions.iterator().next();
-        DamiAction setRegion = kept.get(DamiActionType.SET_REGION);
         boolean basketFilled = setRegion == null && !basketIds.isEmpty();
         Region base;
         if (setRegion != null) {
@@ -184,19 +183,37 @@ public class DamiActionValidator {
         } else {
             base = currentRegion;
         }
+        DamiAction regionChange = setRegion;
         if (placeRegion != base) {
             if (basketFilled) {
                 drop(DamiActionType.ADD_PLACES, "바구니가 찬 상태에서 다른 지역");
                 return;
             }
-            kept.put(DamiActionType.SET_REGION, regionAction(placeRegion));
+            regionChange = regionAction(placeRegion);
         }
-        // 조회 순서가 아닌 요청 순서를 유지한다
+        // 지금 지역과 같은 SET_REGION은 validate 끝에서 빠지므로, 바구니가 비는지는 최종 지역으로 판단한다.
+        boolean clearsBasket = regionChange != null && Region.fromCode(regionChange.region()) != currentRegion;
+        int room = clearsBasket ? BASKET_LIMIT : BASKET_LIMIT - (basketIds.size() - removeIds.size());
+        // 조회 순서가 아닌 요청 순서를 유지하고, 조회를 통과한 것만으로 남은 자리를 채운다.
         Set<String> foundIds = new HashSet<>();
         found.forEach(c -> foundIds.add(c.getSourceContentId()));
-        ids.retainAll(foundIds);
+        List<String> added = ids.stream()
+                .filter(foundIds::contains)
+                .filter(id -> clearsBasket || !basketIds.contains(id))
+                .limit(Math.max(room, 0))
+                .toList();
+        if (added.size() < requested.size()) {
+            log.info("담이 ADD_PLACES {}개 제외(이미 담김·조회 실패·바구니 상한)", requested.size() - added.size());
+        }
+        if (added.isEmpty()) {
+            drop(DamiActionType.ADD_PLACES, "바구니 상한 또는 새 장소 없음");
+            return;
+        }
+        if (regionChange != null) {
+            kept.put(DamiActionType.SET_REGION, regionChange);
+        }
         kept.put(DamiActionType.ADD_PLACES, new DamiAction(DamiActionType.ADD_PLACES,
-                null, null, null, null, null, null, ids));
+                null, null, null, null, null, null, added));
     }
 
     /** 바구니에 실제로 담긴 장소의 지역. 앱의 trip.region이 바구니와 어긋날 수 있어 내용으로 판단한다. 섞였거나 못 찾으면 trip.region. */
@@ -215,7 +232,7 @@ public class DamiActionValidator {
     }
 
     /** 알 수 없는 코드면 null. */
-    private static Region tryRegion(String code) {
+    static Region tryRegion(String code) {
         try {
             return Region.fromCode(code);
         } catch (ContentException e) {

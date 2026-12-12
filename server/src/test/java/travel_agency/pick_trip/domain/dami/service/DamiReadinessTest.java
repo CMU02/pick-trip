@@ -37,6 +37,16 @@ class DamiReadinessTest {
     }
 
     @Test
+    void blankOrUnknownRegion_regionMissing() {
+        assertThat(DamiReadiness.compute(trip(" ", DATE, item("a"), item("b")), List.of()).missing())
+                .containsExactly(DamiMissing.REGION);
+        assertThat(DamiReadiness.compute(trip("BUSAN", DATE, item("a"), item("b")), List.of()).missing())
+                .containsExactly(DamiMissing.REGION);
+        assertThat(DamiReadiness.compute(trip("hadong", DATE, item("a"), item("b")), List.of()).readyToPlan())
+                .isTrue();
+    }
+
+    @Test
     void regionChangeClearsBasket_placesMissing() {
         var t = trip("HADONG", DATE, item("a"), item("b"), item("c"));
 

@@ -196,4 +196,18 @@ class DamiToolsTest {
                 .isInstanceOf(DamiToolLimitExceededException.class);
         verify(recommendation, times(0)).recommend(any(), any(), any());
     }
+
+    @Test
+    void callAfterTurnDeadline_throwsTurnTimeout() {
+        var now = java.time.Instant.parse("2026-12-12T03:00:00Z");
+        var clock = java.time.Clock.fixed(now, java.time.ZoneOffset.UTC);
+        var onTime = new DamiTools(recommendation, details, contents, traits, 6, clock, now);
+        var late = new DamiTools(recommendation, details, contents, traits, 6, clock, now.minusMillis(1));
+
+        assertThat(onTime.listRegions()).isNotInstanceOf(ToolNotice.class);
+        assertThatThrownBy(late::listRegions).isInstanceOf(DamiTurnTimeoutException.class);
+        assertThatThrownBy(() -> late.findPlaces("HADONG", null, null, null, null, null))
+                .isInstanceOf(DamiTurnTimeoutException.class);
+        verify(recommendation, times(0)).recommend(any(), any(), any());
+    }
 }

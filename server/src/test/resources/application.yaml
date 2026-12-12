@@ -86,8 +86,9 @@ pick-trip:
     base-url: http://localhost
     api-key: ci-dummy-anthropic-key
     model: claude-haiku-5-5
-    max-tokens: 2048
-    timeout: 50s
+    max-tokens: 8000
+    timeout: 20s
+    turn-timeout: 45s
     guest-daily-limit: 20
     user-daily-limit: 60
     global-daily-limit: 2000

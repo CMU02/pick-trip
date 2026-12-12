@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -40,6 +41,7 @@ import travel_agency.pick_trip.gloal.error.ErrorCode;
 import travel_agency.pick_trip.gloal.error.exception.DamiException;
 import travel_agency.pick_trip.infra.ai.dami.DamiAiClient;
 import travel_agency.pick_trip.infra.ai.dami.DamiModelReply;
+import travel_agency.pick_trip.infra.ai.dami.DamiModelReply.ModelAction;
 import travel_agency.pick_trip.infra.ai.dami.DamiModelReply.ModelPlace;
 
 class DamiServiceTest {
@@ -58,7 +60,7 @@ class DamiServiceTest {
     @BeforeEach
     void setUp() {
         service = new DamiService(aiClient, validator, limiter, contents, mock(RecommendationService.class),
-                mock(ContentDetailRepository.class), mock(ContentTraitService.class), CLOCK);
+                mock(ContentDetailRepository.class), mock(ContentTraitService.class), Duration.ofSeconds(45), CLOCK);
         given(validator.validate(any(), any(), any())).willReturn(List.of());
     }
 
@@ -67,7 +69,7 @@ class DamiServiceTest {
         return new DamiMessageRequest("안녕", List.of(), new DamiTrip("HADONG", null, null, null, null, null, basket), today);
     }
 
-    private static DamiModelReply reply(List<ModelPlace> places, List<DamiAction> actions, List<String> suggestions) {
+    private static DamiModelReply reply(List<ModelPlace> places, List<ModelAction> actions, List<String> suggestions) {
         return new DamiModelReply("안녕하세요!", DamiMood.happy, places, actions, suggestions);
     }
 
@@ -152,7 +154,9 @@ class DamiServiceTest {
                 List.of("2", "fake")));
         var validated = List.of(new DamiAction(DamiActionType.ADD_PLACES, null, null, null, null, null, null,
                 List.of("2")));
-        given(aiClient.reply(any(), any())).willReturn(reply(List.of(), proposed, List.of()));
+        var modelActions = List.of(new ModelAction(DamiActionType.ADD_PLACES, null, null, null, null, null, null,
+                List.of("2", "fake")));
+        given(aiClient.reply(any(), any())).willReturn(reply(List.of(), modelActions, List.of()));
         given(validator.validate(eq(proposed), any(), eq(TODAY))).willReturn(validated);
 
         DamiMessageResponse res = service.reply(request(TODAY, "1"), USER_ID, null);
@@ -168,6 +172,49 @@ class DamiServiceTest {
         given(aiClient.reply(any(), any())).willReturn(reply(List.of(), List.of(), List.of("a", "b", "c", "d")));
 
         assertThat(service.reply(request(TODAY), USER_ID, null).suggestions()).containsExactly("a", "b", "c");
+    }
+
+    @Test
+    void reply_unknownCompanion_actionDroppedBeforeValidation() {
+        var modelActions = List.of(
+                new ModelAction(DamiActionType.SET_COMPANION, null, null, null, "FRIENDS", null, null, null),
+                new ModelAction(DamiActionType.SET_TRIP_DATE, null, TODAY, 1, null, null, null, null));
+        given(aiClient.reply(any(), any())).willReturn(reply(List.of(), modelActions, List.of()));
+
+        service.reply(request(TODAY), USER_ID, null);
+
+        verify(validator).validate(eq(List.of(
+                new DamiAction(DamiActionType.SET_TRIP_DATE, null, TODAY, 1, null, null, null, null))), any(), any());
+    }
+
+    @Test
+    void reply_toolsCarryTurnDeadline() {
+        service = new DamiService(aiClient, validator, limiter, contents, mock(RecommendationService.class),
+                mock(ContentDetailRepository.class), mock(ContentTraitService.class), Duration.ofSeconds(-1), CLOCK);
+        given(aiClient.reply(any(), any())).willReturn(reply(null, null, null));
+
+        service.reply(request(TODAY), USER_ID, null);
+
+        ArgumentCaptor<DamiTools> tools = ArgumentCaptor.forClass(DamiTools.class);
+        verify(aiClient).reply(any(), tools.capture());
+        assertThatThrownBy(() -> tools.getValue().listRegions()).isInstanceOf(DamiTurnTimeoutException.class);
+    }
+
+    @Test
+    void reply_suggestionsStrippedAndDistinct() {
+        given(aiClient.reply(any(), any())).willReturn(
+                reply(List.of(), List.of(), List.of(" a ", "a", " ", "b\n", "b", "c", "d")));
+
+        assertThat(service.reply(request(TODAY), USER_ID, null).suggestions()).containsExactly("a", "b", "c");
+    }
+
+    @Test
+    void reply_nullCardReason_emptyString() {
+        given(aiClient.reply(any(), any())).willReturn(reply(List.of(new ModelPlace("1", null)), List.of(), List.of()));
+        given(contents.findAllById(anyList())).willReturn(List.of(content("1", DataStatus.ACTIVE)));
+
+        assertThat(service.reply(request(TODAY), USER_ID, null).places()).extracting(p -> p.reason())
+                .containsExactly("");
     }
 
     @Test

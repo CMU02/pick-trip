@@ -140,8 +140,11 @@ pick-trip:
     api-key: ${ANTHROPIC_API_KEY:}
     gateway-token: ${DAMI_GATEWAY_TOKEN:}
     model: ${DAMI_MODEL:claude-haiku-5-5}
-    max-tokens: 2048
-    timeout: 50s
+    # Haiku 5.5 는 thinking 이 기본으로 켜져 있고 사고 토큰도 이 상한에 들어간다. 일정 생성(ADR 0020)처럼 켜 둔 채 여유를 준다.
+    max-tokens: 8000
+    # HTTP 요청 하나의 상한(도구 왕복마다). 한 턴 전체는 turn-timeout 이 지나면 다음 도구 호출에서 끊는다.
+    timeout: 20s
+    turn-timeout: 45s
     guest-daily-limit: 20
     user-daily-limit: 60
     global-daily-limit: ${DAMI_GLOBAL_DAILY_LIMIT:2000}

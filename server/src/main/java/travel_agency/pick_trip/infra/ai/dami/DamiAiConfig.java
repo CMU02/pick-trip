@@ -17,6 +17,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.util.StringUtils;
 import travel_agency.pick_trip.domain.dami.service.DamiToolLimitExceededException;
+import travel_agency.pick_trip.domain.dami.service.DamiTurnTimeoutException;
 
 /**
  * 담이 전용 Haiku 연결. 일정 생성이 쓰는 자동 구성 ChatModel 을 가리지 않도록
@@ -53,7 +54,7 @@ public class DamiAiConfig {
                 ToolCallingAdvisor.builder().toolCallingManager(toolCallingManager())).build();
     }
 
-    /** 도구 예외는 기본적으로 모델에게 문자열로 돌아가 루프가 이어진다. 한도 초과만 호출 밖으로 던진다. */
+    /** 도구 예외는 기본적으로 모델에게 문자열로 돌아가 루프가 이어진다. 호출 한도·턴 시간 초과만 호출 밖으로 던진다. */
     static ToolCallingManager toolCallingManager() {
         return ToolCallingManager.builder()
                 .toolExecutionExceptionProcessor(toolExecutionExceptionProcessor())
@@ -62,7 +63,7 @@ public class DamiAiConfig {
 
     static ToolExecutionExceptionProcessor toolExecutionExceptionProcessor() {
         return DefaultToolExecutionExceptionProcessor.builder()
-                .rethrowExceptions(List.of(DamiToolLimitExceededException.class))
+                .rethrowExceptions(List.of(DamiToolLimitExceededException.class, DamiTurnTimeoutException.class))
                 .build();
     }
 }

@@ -1,5 +1,7 @@
 package travel_agency.pick_trip.domain.dami.service;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -20,7 +22,7 @@ import travel_agency.pick_trip.domain.recommendation.service.RecommendationServi
 import travel_agency.pick_trip.domain.region.Region;
 
 /**
- * 담이(Haiku)가 tool calling 으로 부르는 콘텐츠 DB 조회 도구. DB만 읽고, 호출 한도 초과 말고는 예외를 던지지 않는다.
+ * 담이(Haiku)가 tool calling 으로 부르는 콘텐츠 DB 조회 도구. DB만 읽고, 호출 한도·턴 시간 초과 말고는 예외를 던지지 않는다.
  * 호출 카운터가 턴 단위라 Spring 빈이 아니라 턴마다 새로 만든다.
  */
 public class DamiTools {
@@ -44,19 +46,34 @@ public class DamiTools {
     private final TravelContentRepository contentRepository;
     private final ContentTraitService traitService;
     private final int maxCalls;
+    private final Clock clock;
+    private final Instant deadline;
     private final AtomicInteger calls = new AtomicInteger();
 
+    /** 턴 시간 상한 없이 만든다. */
     public DamiTools(RecommendationService recommendationService, ContentDetailRepository detailRepository,
                      TravelContentRepository contentRepository, ContentTraitService traitService, int maxCalls) {
+        this(recommendationService, detailRepository, contentRepository, traitService, maxCalls,
+                Clock.systemUTC(), Instant.MAX);
+    }
+
+    public DamiTools(RecommendationService recommendationService, ContentDetailRepository detailRepository,
+                     TravelContentRepository contentRepository, ContentTraitService traitService, int maxCalls,
+                     Clock clock, Instant deadline) {
         this.recommendationService = recommendationService;
         this.detailRepository = detailRepository;
         this.contentRepository = contentRepository;
         this.traitService = traitService;
         this.maxCalls = maxCalls;
+        this.clock = clock;
+        this.deadline = deadline;
     }
 
-    /** 한도를 넘으면 안내를 돌려주고, 안내를 두 번 받고도 또 부르면 루프를 끊는다. */
+    /** 턴 시간 상한이 지났으면 루프를 끊는다. 한도를 넘으면 안내를 돌려주고, 안내를 두 번 받고도 또 부르면 루프를 끊는다. */
     private boolean overLimit() {
+        if (clock.instant().isAfter(deadline)) {
+            throw new DamiTurnTimeoutException();
+        }
         int n = calls.incrementAndGet();
         if (n > maxCalls + 2) {
             throw new DamiToolLimitExceededException();
