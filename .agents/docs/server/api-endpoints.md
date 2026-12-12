@@ -280,6 +280,36 @@ Naismith 규칙 근사(상승 600m 당 +60분)로 이동시간에 더한다. 자
 
 규칙 요약: 후보는 DB의 해당 지역 활성(`ACTIVE`) 콘텐츠 중 좌표·카테고리·유형 ID가 있는 것이다. 검수된 콘텐츠 특성(동행·걷기·실내외)으로 조건 점수를 매겨 높은 순으로 고르며, 축제는 제외한다. 후보가 없으면 `items` 는 빈 배열이다.
 
+## 담이
+
+| 메서드 | URL | 인증 필요 | 설명 |
+| ----- | --- | :------: | ---- |
+| POST  | `/api/v1/dami/messages` | X | 담이 대화 한 턴 (비로그인 허용). 로그인하면 `Authorization`으로 사용자 단위 제한을 쓴다 |
+
+헤더: `X-Device-Id` — 비로그인이면 필수(최대 64자), 없으면 400 `DAMI_DEVICE_ID_REQUIRED`.
+
+요청 필드:
+
+| 필드 | 타입 | 필수 | 설명 |
+| ---- | ---- | :--: | ---- |
+| `message` | string | O | 사용자 말. 최대 500자 |
+| `history` | 배열 | O | 이전 턴 `{ user, dami, places[] }`. 최대 20턴, 턴당 말 1000자, `places` 최대 12개 |
+| `trip` | object | O | 현재 여행 상태 `{ region, tripDate{startDate,nights}, companion, styles, travelModes, departTime, basket[] }`. `basket`은 최대 30개 `{ contentId, title, priority, stayMinutes }` |
+| `today` | `yyyy-MM-dd` | O | 클라이언트 기준 오늘. 서버가 자기 날짜로 다시 맞춘다 |
+
+응답: `{ text, mood, places, actions, suggestions, missing, readyToPlan }`
+
+- `mood` — `neutral` `happy` `thinking` `surprised` `sad` `cheer`
+- `places` — `{ content: <콘텐츠 카드>, reason }`
+- `suggestions` — 다음 말 제안, 최대 3개
+- `missing` — 아직 없는 것 `REGION` `TRIP_DATE` `PLACES`
+- `actions` — 서버가 검증한 것만 오며, 앱은 배열 순서대로 적용한다. `type`은 7종이다.
+  - `SET_REGION`(`region`), `SET_TRIP_DATE`(`startDate`, `nights`), `SET_COMPANION`(`companion`), `SET_STYLES`(`styles`), `SET_TRAVEL_MODES`(`travelModes`), `ADD_PLACES`(`contentIds`), `REMOVE_PLACE`(`contentIds`)
+
+제한: 하루 기준 비로그인 기기당 20회, 로그인 사용자당 60회, 전체 2000회. 메모리로 세므로 서버 재시작 시 초기화되고 인스턴스 간에 공유되지 않는다.
+
+오류 코드: `DAMI_DEVICE_ID_REQUIRED`(400), `DAMI_RATE_LIMITED`(429), `DAMI_TIMEOUT`(408), `DAMI_PROVIDER_FAILED`(502). 요청 검증 실패는 400.
+
 ## 일정 공유
 
 | 메서드 | URL                              | 인증 필요 | 설명                         |

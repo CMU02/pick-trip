@@ -75,3 +75,4 @@
 | [0019](server/0019-monthly-nationwide-visitor-fetch.md) | 방문자수는 월마다 전국 응답 1회를 페이지 순회해 세 지역을 함께 적재 | 2026-09-11 |
 | [0020](server/0020-claude-sonnet-for-itinerary.md) | AI 일정 생성은 Claude Sonnet 5.5, Max 요금제 API 크레딧으로 운영 | 2026-10-17 |
 | [0021](server/0021-content-traits-rules-and-overrides.md) | 검수 필드는 규칙 값 + 보정 CSV로 채우고, 추천은 조회 메서드 한 번으로 반영 | 2026-12-11 |
+| [0022](server/0022-dami-haiku-tools-gateway.md) | 담이는 도구를 쓰는 Claude Haiku로, Cloudflare AI Gateway를 거쳐 호출 | 2026-12-12 |
