@@ -25,6 +25,7 @@ import {
 import { loadTripReminderEnabled, saveTripReminderEnabled } from '../services/tripReminderStorage';
 import { withdrawAccount } from '../services/userService';
 import type { CompanionType, StylePreference } from '../types/companion';
+import type { BasketItem } from '../types/basket';
 import type { Content } from '../types/content';
 import type { GenerateMode, ItineraryStop, TravelMode } from '../types/itinerary';
 import type { Priority } from '../types/priority';
@@ -101,6 +102,12 @@ interface AppStateValue {
   updateItemStayMinutes: (itemId: string, minutes: number) => Promise<void>;
   // 일정 저장에 성공하면 바구니를 비울 때 쓴다(RootNavigator ItineraryGate).
   clearItems: () => Promise<void>;
+  // 담이 action 적용용. 지역을 하나로 좁히고, 바구니가 있으면 비우는 것까지 기다린다.
+  setTripRegion: (regionId: string) => Promise<void>;
+  addPlaces: (contents: Content[]) => Promise<void>;
+  removePlaces: (contentIds: string[]) => Promise<void>;
+  // 담이 요청(buildDamiTrip)에 이름·우선순위·머무는 시간을 싣기 위해 노출한다.
+  basketItems: BasketItem[];
   updateConditions: (input: {
     regionId: string | null;
     travelDate: string | null;
@@ -416,6 +423,28 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setSelectedRegions([regionId]);
   };
 
+  // handleSelectRegion과 달리 이미 고른 지역이어도 한 곳으로 좁히고, 바구니 비우기를 기다린다 —
+  // 같은 턴에 이어서 담는 장소가 비우기보다 먼저 들어가면 함께 지워진다.
+  const setTripRegion = async (regionId: string) => {
+    setSelectedRegions([regionId]);
+    setDayStartTimesByDay({});
+    if (basketItems.length > 0) await clearItems();
+  };
+
+  // addItem이 최신 바구니 기준으로 이미 담긴 것을 건너뛴다. 담이가 준 순서대로 담으려고 하나씩 기다린다.
+  const addPlaces = async (contents: Content[]) => {
+    for (const content of contents) {
+      await addItem(content, 'good');
+    }
+  };
+
+  const removePlaces = async (contentIds: string[]) => {
+    for (const contentId of contentIds) {
+      const itemId = itemIdByContentId[contentId];
+      if (itemId) await removeItem(itemId);
+    }
+  };
+
   const handleToggleStylePref = (pref: StylePreference) => {
     setStylePrefs((prev) =>
       prev.includes(pref) ? prev.filter((p) => p !== pref) : [...prev, pref],
@@ -516,6 +545,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     updateItemPriority,
     updateItemStayMinutes,
     clearItems,
+    setTripRegion,
+    addPlaces,
+    removePlaces,
+    basketItems,
     updateConditions,
     resetSessionState,
     handleLogout,

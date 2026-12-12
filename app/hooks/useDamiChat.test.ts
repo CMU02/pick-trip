@@ -1,0 +1,202 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { Content } from '../types/content';
+import type { DamiAction, DamiReply } from '../types/dami';
+import {
+  applyDamiReply,
+  createDamiChatState,
+  type DamiApplyDeps,
+  damiErrorBubble,
+  missingSentence,
+  reduceDamiChat,
+  resolveContents,
+} from './useDamiChat';
+
+const { fetchContentSummaries } = vi.hoisted(() => ({ fetchContentSummaries: vi.fn() }));
+// biome-ignore lint/style/useNamingConvention: react-native의 export 이름 그대로다
+vi.mock('react-native', () => ({ Alert: { alert: vi.fn() } }));
+vi.mock('../contexts/AppStateContext', () => ({ useAppState: vi.fn() }));
+vi.mock('../services/apiClient', () => ({ apiClient: {} }));
+vi.mock('../services/deviceId', () => ({ getDeviceId: async () => 'dev-1' }));
+vi.mock('../services/contentService', () => ({ fetchContentSummaries }));
+
+const content = (id: string): Content => ({ id, regionId: 'hadong', name: `장소${id}` }) as Content;
+
+const reply = (over: Partial<DamiReply> = {}): DamiReply => ({
+  text: '좋아요',
+  mood: 'happy',
+  places: [],
+  actions: [],
+  suggestions: [],
+  missing: [],
+  readyToPlan: false,
+  ...over,
+});
+
+const act = (a: Partial<DamiAction> & Pick<DamiAction, 'type'>): DamiAction => ({
+  region: null,
+  startDate: null,
+  nights: null,
+  companion: null,
+  styles: null,
+  travelModes: null,
+  contentIds: null,
+  ...a,
+});
+
+const deps = (over: Partial<DamiApplyDeps> = {}): DamiApplyDeps => ({
+  current: { regionId: 'hadong', hasBasketItems: true },
+  confirmRegionChange: vi.fn(async () => true),
+  setTripRegion: vi.fn(async () => {}),
+  handleChangeTripDate: vi.fn(),
+  setCompanion: vi.fn(),
+  setStylePrefs: vi.fn(),
+  setTravelModes: vi.fn(),
+  resolveContents: vi.fn(async (ids: string[]) => ids.map(content)),
+  addPlaces: vi.fn(async () => {}),
+  removePlaces: vi.fn(async () => {}),
+  ...over,
+});
+
+describe('reduceDamiChat', () => {
+  it('send_whilePending_ignored', () => {
+    const sent = reduceDamiChat(createDamiChatState(), { type: 'send', text: '하동 가고 싶어' });
+    expect(sent.pending).toBe(true);
+
+    expect(reduceDamiChat(sent, { type: 'send', text: '두 번째' })).toBe(sent);
+  });
+
+  it('history_keepsLast20Turns', () => {
+    let state = createDamiChatState();
+    for (let i = 1; i <= 25; i++) {
+      state = reduceDamiChat(state, { type: 'send', text: `질문${i}` });
+      state = reduceDamiChat(state, {
+        type: 'reply',
+        text: `질문${i}`,
+        reply: reply({ text: `답${i}`, places: [{ content: content(`c${i}`), reason: '' }] }),
+      });
+      state = reduceDamiChat(state, { type: 'settle' });
+    }
+
+    expect(state.turns).toHaveLength(20);
+    expect(state.turns[0]).toEqual({
+      user: '질문6',
+      dami: '답6',
+      places: [{ contentId: 'c6', title: '장소c6', region: 'HADONG' }],
+    });
+    expect(state.lastReply?.text).toBe('답25');
+    expect(state.pending).toBe(false);
+  });
+});
+
+describe('damiErrorBubble', () => {
+  const error = (code: string, message: string) => Object.assign(new Error(message), { code });
+
+  it('rateLimited_guest_addsLoginHint', () => {
+    const bubble = damiErrorBubble(
+      error('DAMI_RATE_LIMITED', '오늘은 여기까지 도와드릴 수 있어요.'),
+      '질문',
+      true,
+    );
+    expect(bubble).toEqual({
+      role: 'dami-local',
+      mood: 'sad',
+      text: '오늘은 여기까지 도와드릴 수 있어요.\n로그인하면 더 대화할 수 있어요.',
+      action: { kind: 'explore' },
+    });
+  });
+
+  it('rateLimited_member_noLoginHint', () => {
+    const bubble = damiErrorBubble(error('DAMI_RATE_LIMITED', '그만'), '질문', false);
+    expect(bubble.text).toBe('그만');
+  });
+
+  it('timeoutOrNetwork_offersRetryWithSameText', () => {
+    for (const code of ['DAMI_TIMEOUT', 'DAMI_PROVIDER_FAILED', 'NETWORK_ERROR']) {
+      expect(damiErrorBubble(error(code, '실패'), '질문', false)).toEqual({
+        role: 'dami-local',
+        mood: 'sad',
+        text: '실패',
+        action: { kind: 'retry', text: '질문' },
+      });
+    }
+  });
+
+  it('errorWithoutCode_hidesInternalMessage', () => {
+    const bubble = damiErrorBubble(new TypeError('x is undefined'), '질문', false);
+    expect(bubble.text).not.toContain('undefined');
+  });
+});
+
+describe('missingSentence', () => {
+  it('showMissing_buildsSentence', () => {
+    expect(missingSentence(['TRIP_DATE', 'PLACES'])).toBe(
+      '일정을 만들려면 언제, 며칠 갈지, 가 볼 곳 두 곳 이상만 알려 주세요.',
+    );
+  });
+});
+
+describe('applyDamiReply', () => {
+  const regionChange = reply({
+    actions: [
+      act({ type: 'SET_REGION', region: 'YEONGJU' }),
+      act({ type: 'ADD_PLACES', contentIds: ['a'] }),
+    ],
+  });
+
+  it('regionConfirmCancelled_appliesNothing', async () => {
+    const d = deps({ confirmRegionChange: vi.fn(async () => false) });
+
+    const bubble = await applyDamiReply(regionChange, d);
+
+    expect(bubble?.text).toBe('바꾸지 않았어요. 지금 바구니를 그대로 둘게요.');
+    expect(d.setTripRegion).not.toHaveBeenCalled();
+    expect(d.addPlaces).not.toHaveBeenCalled();
+  });
+
+  it('regionConfirmed_appliesInOrder', async () => {
+    const d = deps();
+
+    expect(await applyDamiReply(regionChange, d)).toBeNull();
+    expect(d.setTripRegion).toHaveBeenCalledWith('yeongju');
+    expect(d.addPlaces).toHaveBeenCalledWith([content('a')]);
+  });
+
+  it('stepFails_stopsRemaining', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const d = deps({
+      current: { regionId: null, hasBasketItems: false },
+      setTripRegion: vi.fn(async () => {
+        throw new Error('disk');
+      }),
+    });
+
+    const bubble = await applyDamiReply(regionChange, d);
+
+    expect(d.confirmRegionChange).not.toHaveBeenCalled();
+    expect(bubble).toEqual({
+      role: 'dami-local',
+      mood: 'sad',
+      text: '바꾸는 중에 문제가 생겼어요. 바구니에서 확인해 주세요.',
+    });
+    expect(d.addPlaces).not.toHaveBeenCalled();
+  });
+});
+
+describe('resolveContents', () => {
+  it('usesCardsBeforeFetching_keepsOrder', async () => {
+    fetchContentSummaries.mockResolvedValue([content('b')]);
+    const state = reduceDamiChat(
+      reduceDamiChat(createDamiChatState(), { type: 'send', text: 'q' }),
+      {
+        type: 'reply',
+        text: 'q',
+        reply: reply({ places: [{ content: content('a'), reason: '' }] }),
+      },
+    );
+
+    const contents = await resolveContents(['b', 'a'], state.messages);
+
+    expect(fetchContentSummaries).toHaveBeenCalledWith(['b']);
+    expect(contents.map((c) => c.id)).toEqual(['b', 'a']);
+  });
+});

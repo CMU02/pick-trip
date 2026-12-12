@@ -1,0 +1,289 @@
+// biome-ignore-all lint/style/useNamingConvention: MISSING_LABEL 키가 서버 enum 이름(대문자)을 그대로 따른다
+
+import { useEffect, useRef, useState } from 'react';
+import { Alert } from 'react-native';
+import { useAppState } from '../contexts/AppStateContext';
+import { toErrorMessage } from '../services/apiError';
+import { fetchContentSummaries } from '../services/contentService';
+import { planDamiActions } from '../services/damiActions';
+import { buildDamiTrip, sendDamiMessage } from '../services/damiService';
+import type { CompanionType, StylePreference } from '../types/companion';
+import type { Content } from '../types/content';
+import type { DamiHistoryTurn, DamiMissing, DamiMood, DamiReply, DamiStep } from '../types/dami';
+import type { TravelMode } from '../types/itinerary';
+import type { TripDate } from '../types/trip';
+import { toDateString, toDurationType } from '../utils/tripDate';
+
+const MAX_TURNS = 20;
+const LOGIN_HINT = '로그인하면 더 대화할 수 있어요.';
+const KEEP_BASKET = '바꾸지 않았어요. 지금 바구니를 그대로 둘게요.';
+const APPLY_FAILED = '바꾸는 중에 문제가 생겼어요. 바구니에서 확인해 주세요.';
+const UNKNOWN_ERROR = '잠시 후 다시 보내 주세요.';
+const RETRYABLE_CODES = new Set(['DAMI_TIMEOUT', 'DAMI_PROVIDER_FAILED', 'NETWORK_ERROR']);
+const MISSING_LABEL: Record<DamiMissing, string> = {
+  REGION: '어느 지역으로 갈지',
+  TRIP_DATE: '언제, 며칠 갈지',
+  PLACES: '가 볼 곳 두 곳 이상',
+};
+
+// 로컬 말풍선에 붙는 버튼. explore는 직접 담기(탐색), retry는 같은 문장 다시 보내기다.
+export type DamiLocalAction = { kind: 'explore' } | { kind: 'retry'; text: string };
+
+export interface DamiLocalMessage {
+  role: 'dami-local';
+  text: string;
+  mood: DamiMood;
+  action?: DamiLocalAction;
+}
+
+export type DamiChatMessage =
+  | { role: 'user'; text: string }
+  | { role: 'dami'; reply: DamiReply }
+  | DamiLocalMessage;
+
+export interface DamiChatState {
+  messages: DamiChatMessage[];
+  // 서버에 보낼 이전 턴. 답을 받은 턴만 쌓는다 — 실패한 문장을 다시 보내도 중복되지 않는다.
+  turns: DamiHistoryTurn[];
+  pending: boolean;
+  lastReply: DamiReply | null;
+}
+
+export type DamiChatEvent =
+  | { type: 'send'; text: string }
+  | { type: 'reply'; text: string; reply: DamiReply }
+  | { type: 'local'; message: DamiLocalMessage }
+  | { type: 'settle' };
+
+export const createDamiChatState = (): DamiChatState => ({
+  messages: [],
+  turns: [],
+  pending: false,
+  lastReply: null,
+});
+
+// 'send'가 상태를 바꾸지 않으면(같은 객체) 보내지 않는다. 답을 기다리는 중의 두 번째 전송을 막는다.
+export function reduceDamiChat(state: DamiChatState, event: DamiChatEvent): DamiChatState {
+  switch (event.type) {
+    case 'send':
+      if (state.pending || !event.text.trim()) return state;
+      return {
+        ...state,
+        pending: true,
+        messages: [...state.messages, { role: 'user', text: event.text }],
+      };
+    case 'reply': {
+      const turn: DamiHistoryTurn = {
+        user: event.text,
+        dami: event.reply.text,
+        places: event.reply.places.map(({ content }) => ({
+          contentId: content.id,
+          title: content.name,
+          region: content.regionId.toUpperCase(),
+        })),
+      };
+      return {
+        ...state,
+        messages: [...state.messages, { role: 'dami', reply: event.reply }],
+        turns: [...state.turns, turn].slice(-MAX_TURNS),
+        lastReply: event.reply,
+      };
+    }
+    case 'local':
+      return { ...state, messages: [...state.messages, event.message] };
+    case 'settle':
+      return { ...state, pending: false };
+  }
+}
+
+// apiClient 인터셉터가 toApiError로 code·message를 얹어 reject한다. code가 없으면 코드 버그라 문구를 감춘다.
+export function damiErrorBubble(error: unknown, text: string, isGuest: boolean): DamiLocalMessage {
+  const code = (error as { code?: unknown } | null)?.code;
+  if (typeof code !== 'string') {
+    return {
+      role: 'dami-local',
+      mood: 'sad',
+      text: UNKNOWN_ERROR,
+      action: { kind: 'retry', text },
+    };
+  }
+  const message = toErrorMessage(error, UNKNOWN_ERROR);
+  if (code === 'DAMI_RATE_LIMITED') {
+    return {
+      role: 'dami-local',
+      mood: 'sad',
+      text: isGuest ? `${message}\n${LOGIN_HINT}` : message,
+      action: { kind: 'explore' },
+    };
+  }
+  if (RETRYABLE_CODES.has(code)) {
+    return { role: 'dami-local', mood: 'sad', text: message, action: { kind: 'retry', text } };
+  }
+  return { role: 'dami-local', mood: 'sad', text: message };
+}
+
+export const missingSentence = (missing: DamiMissing[]) =>
+  `일정을 만들려면 ${missing.map((m) => MISSING_LABEL[m]).join(', ')}만 알려 주세요.`;
+
+// 이번·이전 턴 카드에 있는 장소는 다시 받지 않는다. 결과는 ids 순서를 따른다.
+export async function resolveContents(
+  ids: string[],
+  messages: DamiChatMessage[],
+): Promise<Content[]> {
+  const known = new Map<string, Content>();
+  for (const message of messages) {
+    if (message.role === 'dami') {
+      for (const { content } of message.reply.places) known.set(content.id, content);
+    }
+  }
+  const missing = ids.filter((id) => !known.has(id));
+  if (missing.length) {
+    for (const content of await fetchContentSummaries(missing)) known.set(content.id, content);
+  }
+  return ids.flatMap((id) => known.get(id) ?? []);
+}
+
+export interface DamiApplyDeps {
+  current: { regionId: string | null; hasBasketItems: boolean };
+  confirmRegionChange: () => Promise<boolean>;
+  setTripRegion: (regionId: string) => Promise<void>;
+  handleChangeTripDate: (value: TripDate) => void;
+  setCompanion: (value: CompanionType | null) => void;
+  setStylePrefs: (value: StylePreference[]) => void;
+  setTravelModes: (value: TravelMode[]) => void;
+  resolveContents: (ids: string[]) => Promise<Content[]>;
+  addPlaces: (contents: Content[]) => Promise<void>;
+  removePlaces: (contentIds: string[]) => Promise<void>;
+}
+
+async function applyStep(step: DamiStep, deps: DamiApplyDeps): Promise<void> {
+  switch (step.kind) {
+    case 'region':
+      return deps.setTripRegion(step.regionId);
+    case 'tripDate':
+      return deps.handleChangeTripDate({
+        startDate: step.startDate,
+        nights: step.nights,
+        durationType: toDurationType(step.nights),
+      });
+    case 'companion':
+      return deps.setCompanion(step.companion);
+    case 'styles':
+      return deps.setStylePrefs(step.styles);
+    case 'travelModes':
+      return deps.setTravelModes(step.modes);
+    case 'addPlaces':
+      return deps.addPlaces(await deps.resolveContents(step.contentIds));
+    case 'removePlaces':
+      return deps.removePlaces(step.contentIds);
+  }
+}
+
+// 지역 변경 확인은 그 턴 전체에 걸린다. 취소하면 어떤 step도 적용하지 않는다.
+// 돌려주는 말풍선이 있으면 화면에 띄운다(취소·실패).
+export async function applyDamiReply(
+  reply: DamiReply,
+  deps: DamiApplyDeps,
+): Promise<DamiLocalMessage | null> {
+  const { needsRegionConfirm, steps } = planDamiActions(reply.actions, deps.current);
+  if (needsRegionConfirm && !(await deps.confirmRegionChange())) {
+    return { role: 'dami-local', mood: 'neutral', text: KEEP_BASKET };
+  }
+  try {
+    for (const step of steps) {
+      await applyStep(step, deps);
+    }
+  } catch (error) {
+    console.warn('[dami] action 적용 실패', error);
+    return { role: 'dami-local', mood: 'sad', text: APPLY_FAILED };
+  }
+  return null;
+}
+
+const confirmRegionChange = () =>
+  new Promise<boolean>((resolve) => {
+    Alert.alert(
+      '지역을 바꿀까요?',
+      '지역을 바꾸면 바구니가 비워져요.',
+      [
+        { text: '취소', style: 'cancel', onPress: () => resolve(false) },
+        { text: '바꾸기', onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    );
+  });
+
+// 대화는 앱이 켜져 있는 동안 메모리에만 둔다.
+export function useDamiChat() {
+  const app = useAppState();
+  // 답이 오는 동안 바구니·조건이 바뀔 수 있어, 적용할 때는 최신 컨텍스트를 읽는다.
+  const appRef = useRef(app);
+  useEffect(() => {
+    appRef.current = app;
+  });
+  const [state, setState] = useState(createDamiChatState);
+  // 같은 렌더에서 send가 두 번 불려도 두 번째가 pending을 보도록 상태를 ref로도 들고 있는다.
+  const stateRef = useRef(state);
+
+  const dispatch = (event: DamiChatEvent) => {
+    const next = reduceDamiChat(stateRef.current, event);
+    stateRef.current = next;
+    setState(next);
+    return next;
+  };
+
+  const send = async (text: string) => {
+    const before = stateRef.current;
+    if (dispatch({ type: 'send', text }) === before) return;
+    try {
+      const a = appRef.current;
+      const reply = await sendDamiMessage({
+        message: text,
+        history: before.turns,
+        trip: buildDamiTrip({
+          ...a,
+          basketItems: a.basketItems.map((item) => ({
+            contentId: item.contentId,
+            title: item.title ?? '',
+            priority: item.priority,
+            desiredStayMinutes: item.desiredStayMinutes ?? null,
+          })),
+        }),
+        today: toDateString(new Date()),
+      });
+      dispatch({ type: 'reply', text, reply });
+      const latest = appRef.current;
+      const bubble = await applyDamiReply(reply, {
+        ...latest,
+        current: {
+          regionId: latest.selectedRegions[0] ?? null,
+          hasBasketItems: latest.hasBasketItems,
+        },
+        confirmRegionChange,
+        resolveContents: (ids) => resolveContents(ids, stateRef.current.messages),
+      });
+      if (bubble) dispatch({ type: 'local', message: bubble });
+    } catch (error) {
+      dispatch({ type: 'local', message: damiErrorBubble(error, text, appRef.current.isGuest) });
+    } finally {
+      dispatch({ type: 'settle' });
+    }
+  };
+
+  const showMissing = (missing: DamiMissing[]) => {
+    if (missing.length) {
+      dispatch({
+        type: 'local',
+        message: { role: 'dami-local', mood: 'thinking', text: missingSentence(missing) },
+      });
+    }
+  };
+
+  return {
+    messages: state.messages,
+    pending: state.pending,
+    send,
+    showMissing,
+    lastReply: state.lastReply,
+  };
+}
