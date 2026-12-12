@@ -1,6 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import {
+  ActivityIndicator,
+  FlatList,
+  Image,
+  ScrollView,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import styled from 'styled-components';
 import { CategoryFilter } from '../components/molecules/CategoryFilter';
@@ -12,6 +21,7 @@ import { TAB_BAR_CLEARANCE, TAB_BAR_TOTAL } from '../constants/layout';
 import { REGIONS } from '../constants/regions';
 import { FONT } from '../constants/typography';
 import { useContents } from '../hooks/useContents';
+import { useContentsByIds } from '../hooks/useContentsByIds';
 import type { Content, ContentCategory } from '../types/content';
 
 interface ContentExploreScreenProps {
@@ -23,20 +33,78 @@ interface ContentExploreScreenProps {
   favoriteIds: string[];
   onToggleFavorite: (content: Content) => void;
   onPressDetail: (contentId: string) => void;
+  onOpenFavorites: () => void;
+  // 이 기기에서 최근에 연 콘텐츠 id 목록(최신순). services/recentlyViewedStorage.ts 참고.
+  recentlyViewedIds: string[];
 }
 
-// top은 여기서 직접 처리한다 — MainTabNavigator의 공유 SafeAreaView는 홈 탭 코랄 헤더가
-// 상태바 뒤까지 닿도록 top을 비워두기 때문.
+// top은 여기서 직접 처리한다 — MainTabNavigator의 공유 SafeAreaView는 각 탭이 top을
+// 직접 다루도록 비워두기 때문.
 const ScreenContainer = styled(SafeAreaView)`
   flex: 1;
   background-color: ${COLORS.gray50};
 `;
 
 const Header = styled(View)`
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
   padding-top: 14px;
   padding-horizontal: 20px;
   padding-bottom: 12px;
 `;
+
+const FavoritesButton = styled(TouchableOpacity)`
+  width: 40px;
+  height: 40px;
+  border-radius: 20px;
+  border-width: 1px;
+  border-color: ${COLORS.gray300};
+  align-items: center;
+  justify-content: center;
+`;
+
+// --- 최근 본 장소 (홈에서 옮겨 옴) ---
+
+const RecentSection = styled(View)`
+  margin-bottom: 16px;
+`;
+
+const RecentTitle = styled(Text)`
+  padding-horizontal: 20px;
+  font-family: ${FONT.bold};
+  font-size: 15px;
+  color: ${COLORS.gray900};
+  margin-bottom: 10px;
+`;
+
+const RecentCard = styled(TouchableOpacity)`
+  width: 156px;
+  margin-right: 10px;
+`;
+
+const RecentPhoto = styled(Image)`
+  width: 156px;
+  height: 112px;
+  border-radius: 18px;
+  background-color: ${COLORS.gray100};
+`;
+
+const RecentName = styled(Text)`
+  margin-top: 8px;
+  font-family: ${FONT.semibold};
+  font-size: 15px;
+  color: ${COLORS.gray900};
+`;
+
+const RecentMeta = styled(Text)`
+  font-family: ${FONT.regular};
+  font-size: 12px;
+  color: ${COLORS.gray400};
+`;
+
+// 최근 본 장소는 상세 조회로 다시 받아 온다(건당 TourAPI 호출) — 그래서 몇 곳만 보여 준다.
+const RECENTLY_VIEWED_PREVIEW_COUNT = 3;
 
 const Title = styled(Text)`
   font-size: 24px;
@@ -165,8 +233,14 @@ export function ContentExploreScreen({
   favoriteIds,
   onToggleFavorite,
   onPressDetail,
+  onOpenFavorites,
+  recentlyViewedIds,
 }: ContentExploreScreenProps) {
   const [selectedCategory, setSelectedCategory] = useState<ContentCategory | 'all'>('all');
+  // useContentsByIds는 넘긴 id 순서를 그대로 유지한다.
+  const { contents: recentContents } = useContentsByIds(
+    recentlyViewedIds.slice(0, RECENTLY_VIEWED_PREVIEW_COUNT),
+  );
   const regionIds = REGIONS.map((r) => r.id);
   // 지역 칩은 홈의 "어디부터 둘러볼까요?" 카드, 프로필의 "선호 지역"과 같은 전역
   // selectedRegions를 그대로 쓴다 — 예전엔 이 화면만의 로컬 상태를 따로 뒀는데, 그러면
@@ -204,6 +278,9 @@ export function ContentExploreScreen({
     <ScreenContainer edges={['top']}>
       <Header>
         <Title>어떤 곳이 끌리나요?</Title>
+        <FavoritesButton onPress={onOpenFavorites} activeOpacity={0.7} accessibilityLabel="찜 목록">
+          <Ionicons name="heart-outline" size={19} color={COLORS.gray900} />
+        </FavoritesButton>
       </Header>
       <SearchRow>
         <SearchBox>
@@ -234,6 +311,33 @@ export function ContentExploreScreen({
       <FlatList
         data={isLoading || isError ? [] : filtered}
         keyExtractor={(content) => content.id}
+        ListHeaderComponent={
+          recentContents.length > 0 ? (
+            <RecentSection>
+              <RecentTitle>최근 본 장소</RecentTitle>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ paddingHorizontal: 20 }}
+              >
+                {recentContents.map((item) => (
+                  <RecentCard
+                    key={item.id}
+                    onPress={() => onPressDetail(item.id)}
+                    activeOpacity={0.8}
+                  >
+                    <RecentPhoto
+                      source={item.imageUrl ? { uri: item.imageUrl } : undefined}
+                      resizeMode="cover"
+                    />
+                    <RecentName numberOfLines={1}>{item.name}</RecentName>
+                    <RecentMeta>{REGIONS.find((r) => r.id === item.regionId)?.name}</RecentMeta>
+                  </RecentCard>
+                ))}
+              </ScrollView>
+            </RecentSection>
+          ) : null
+        }
         renderItem={({ item: content }) => (
           <ContentCard
             content={content}
@@ -303,7 +407,7 @@ export function ContentExploreScreen({
             activeOpacity={selectedIds.length >= 2 ? 0.8 : 1}
           >
             <CTALabel>
-              {selectedIds.length < 2 ? '1개 더 담으면 일정 생성 가능' : '일정 만들기'}
+              {selectedIds.length < 2 ? '1개 더 담으면 일정 생성 가능' : '바구니에서 다듬기'}
             </CTALabel>
           </CTAButton>
         </BottomBar>

@@ -25,4 +25,8 @@ export const COLORS = {
   error: '#DC2626',
   info: '#2563EB',
   white: '#FFFFFF',
+  // 홈 v4 시안 값: 사진 위 글자를 읽히게 하는 아래쪽 그림자, 사진 위 유리 알약, 담이 아바타 배경.
+  photoShade: 'rgba(0, 0, 0, 0.55)',
+  glass: 'rgba(255, 255, 255, 0.78)',
+  damiAvatarBg: '#F7F0E6',
 };
