@@ -79,6 +79,41 @@ describe('sendDamiMessage', () => {
     expect(body.history[0].dami).toBe('d5');
     expect(body.history[0].user).toHaveLength(1000);
   });
+
+  it('truncatesHistoryPlacesAndBasket', async () => {
+    const place = { contentId: 'c'.repeat(50), title: 't'.repeat(150), region: 'r'.repeat(30) };
+    const basketItem = {
+      contentId: 'x'.repeat(50),
+      title: 'y'.repeat(150),
+      priority: 'must' as const,
+      desiredStayMinutes: null,
+    };
+    const bigTrip = buildDamiTrip({
+      selectedRegions: [],
+      tripDate: null,
+      companion: null,
+      stylePrefs: [],
+      travelModes: [],
+      dayStartTimesByDay: {},
+      basketItems: Array.from({ length: 35 }, () => basketItem),
+    });
+    await sendDamiMessage({
+      message: 'a',
+      history: [{ user: 'u', dami: null, places: Array.from({ length: 15 }, () => place) }],
+      trip: bigTrip,
+      today: '2026-12-12',
+    });
+    const body = post.mock.calls[0][1];
+    expect(body.history[0].places).toHaveLength(12);
+    expect(body.history[0].places[0]).toEqual({
+      contentId: 'c'.repeat(40),
+      title: 't'.repeat(100),
+      region: 'r'.repeat(20),
+    });
+    expect(body.trip.basket).toHaveLength(30);
+    expect(body.trip.basket[0].contentId).toHaveLength(40);
+    expect(body.trip.basket[0].title).toHaveLength(100);
+  });
 });
 
 describe('buildDamiTrip', () => {

@@ -1,4 +1,6 @@
 // biome-ignore-all lint/style/useNamingConvention: 역매핑 키가 서버 enum 이름(대문자)을 그대로 따른다
+
+import { REGIONS } from '../constants/regions';
 import type { CompanionType, StylePreference } from '../types/companion';
 import type { DamiAction, DamiStep } from '../types/dami';
 import { fromDateString } from '../utils/tripDate';
@@ -25,7 +27,7 @@ export function planDamiActions(
     switch (action.type) {
       case 'SET_REGION': {
         const regionId = action.region?.toLowerCase();
-        if (!regionId || regionId === current.regionId) {
+        if (!regionId || !REGIONS.some((r) => r.id === regionId) || regionId === current.regionId) {
           break;
         }
         steps.push({ kind: 'region', regionId });
@@ -41,21 +43,27 @@ export function planDamiActions(
           });
         }
         break;
-      case 'SET_COMPANION':
-        steps.push({
-          kind: 'companion',
-          companion: (action.companion && COMPANION_FROM_API[action.companion]) || null,
-        });
+      case 'SET_COMPANION': {
+        // 서버의 명시적 null은 해제, 모르는 값은 건너뛴다.
+        const companion = action.companion === null ? null : COMPANION_FROM_API[action.companion];
+        if (companion !== undefined) {
+          steps.push({ kind: 'companion', companion });
+        }
         break;
+      }
       case 'SET_STYLES':
         steps.push({
           kind: 'styles',
           styles: (action.styles ?? []).flatMap((s) => STYLE_FROM_API[s] ?? []),
         });
         break;
-      case 'SET_TRAVEL_MODES':
-        steps.push({ kind: 'travelModes', modes: action.travelModes ?? [] });
+      case 'SET_TRAVEL_MODES': {
+        const modes = (action.travelModes ?? []).filter((m) => m === 'CAR' || m === 'TRANSIT');
+        if (modes.length) {
+          steps.push({ kind: 'travelModes', modes });
+        }
         break;
+      }
       case 'ADD_PLACES':
         if (action.contentIds?.length) {
           steps.push({ kind: 'addPlaces', contentIds: action.contentIds });

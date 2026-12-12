@@ -49,6 +49,19 @@ describe('planDamiActions', () => {
     ]);
   });
 
+  it('dropsUnknownValues_keepsExplicitNullCompanion', () => {
+    const { steps } = planDamiActions(
+      [
+        act({ type: 'SET_REGION', region: 'SEOUL' }),
+        act({ type: 'SET_COMPANION', companion: 'ALONE' }),
+        act({ type: 'SET_COMPANION', companion: null }),
+        act({ type: 'SET_TRAVEL_MODES', travelModes: ['BIKE' as never] }),
+      ],
+      none,
+    );
+    expect(steps).toEqual([{ kind: 'companion', companion: null }]);
+  });
+
   const setRegion = [act({ type: 'SET_REGION', region: 'YEONGJU' })];
 
   it('regionChangeWithBasket_needsConfirm', () => {

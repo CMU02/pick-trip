@@ -21,6 +21,9 @@ const MAX_HISTORY = 20;
 const MAX_MESSAGE = 500;
 const MAX_TURN_TEXT = 1000;
 const MAX_TITLE = 100;
+const MAX_CONTENT_ID = 40;
+const MAX_REGION = 20;
+const MAX_HISTORY_PLACES = 12;
 
 interface DamiReplyResponse {
   text: string;
@@ -46,7 +49,11 @@ export async function sendDamiMessage(input: DamiSendInput): Promise<DamiReply> 
     history: input.history.slice(-MAX_HISTORY).map((turn) => ({
       user: turn.user.slice(0, MAX_TURN_TEXT),
       dami: turn.dami?.slice(0, MAX_TURN_TEXT) ?? null,
-      places: turn.places.slice(0, 12),
+      places: turn.places.slice(0, MAX_HISTORY_PLACES).map((place) => ({
+        contentId: place.contentId.slice(0, MAX_CONTENT_ID),
+        title: place.title.slice(0, MAX_TITLE),
+        region: place.region.slice(0, MAX_REGION),
+      })),
     })),
   };
   const { data } = await apiClient.post<DamiReplyResponse>('/dami/messages', body, {
@@ -82,7 +89,7 @@ export function buildDamiTrip(state: DamiTripState): DamiTripPayload {
     travelModes: state.travelModes,
     departTime: state.dayStartTimesByDay[1] ?? null,
     basket: state.basketItems.slice(0, 30).map((item) => ({
-      contentId: item.contentId,
+      contentId: item.contentId.slice(0, MAX_CONTENT_ID),
       title: item.title.slice(0, MAX_TITLE),
       priority: PRIORITY_TO_API[item.priority],
       stayMinutes: item.desiredStayMinutes,

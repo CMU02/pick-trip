@@ -12,10 +12,13 @@ export function getDeviceId(): Promise<string> {
       return stored;
     }
     const id = Crypto.randomUUID();
-    await AsyncStorage.setItem(KEY, id);
+    // 저장에 실패해도 이번 실행 동안은 같은 id를 쓴다.
+    await AsyncStorage.setItem(KEY, id).catch((error) => {
+      console.warn('[dami] 기기 id 저장 실패', error);
+    });
     return id;
   })().catch((error) => {
-    cached = null; // 저장소 실패가 영구 캐시되지 않게 한다.
+    cached = null; // 읽기 실패가 영구 캐시되지 않게 한다.
     throw error;
   });
   return cached;
