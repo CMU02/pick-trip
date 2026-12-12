@@ -45,4 +45,12 @@ class ContentSummaryServiceTest {
 
         assertThat(service.findSummaries(ids)).extracting(ContentSummaryResponse::contentId).containsExactly("b");
     }
+
+    @Test
+    void findSummaries_dedupesRepeatedIds() {
+        List<String> ids = List.of("a", "a");
+        given(travelContentRepository.findAllById(ids)).willReturn(List.of(row("a", 35.1)));
+
+        assertThat(service.findSummaries(ids)).extracting(ContentSummaryResponse::contentId).containsExactly("a");
+    }
 }

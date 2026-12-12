@@ -59,7 +59,9 @@ describe('fetchContentSummaries', () => {
     visitorStats: null,
   };
 
-  beforeEach(() => post.mockReset());
+  beforeEach(() => {
+    post.mockReset();
+  });
 
   it('일괄 조회 API를 한 번 부르고 Content 배열로 바꾼다', async () => {
     post.mockResolvedValue({ data: { items: [row] } });
@@ -71,5 +73,29 @@ describe('fetchContentSummaries', () => {
   it('빈 배열이면 호출하지 않는다', async () => {
     expect(await fetchContentSummaries([])).toEqual([]);
     expect(post).not.toHaveBeenCalled();
+  });
+});
+
+describe('fetchContentSummaries 분할', () => {
+  beforeEach(() => {
+    post.mockReset();
+  });
+
+  it('31개면 30개 + 1개로 나눠 부르고 입력 순서대로 이어 붙인다', async () => {
+    const ids = Array.from({ length: 31 }, (_, i) => `id${i}`);
+    post.mockImplementation(async (_url: string, body: { contentIds: string[] }) => ({
+      data: {
+        items: body.contentIds.map((contentId) => ({
+          contentId, title: contentId, contentTypeId: 12, address: '', firstImage: '',
+          latitude: 1, longitude: 1, category: 'FOOD', summary: null, indoor: false,
+          region: 'HADONG', visitorStats: null,
+        })),
+      },
+    }));
+    const result = await fetchContentSummaries(ids);
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(post.mock.calls[0][1].contentIds).toHaveLength(30);
+    expect(post.mock.calls[1][1].contentIds).toEqual(['id30']);
+    expect(result.map((c) => c.id)).toEqual(ids);
   });
 });

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { fetchContentSummaries } from '../services/contentService';
 
 export function useContentSummaries(ids: string[]) {
@@ -6,6 +6,8 @@ export function useContentSummaries(ids: string[]) {
     queryKey: ['content-summaries', [...ids].sort().join(',')],
     queryFn: () => fetchContentSummaries(ids),
     enabled: ids.length > 0,
+    // 항목을 빼면 키가 바뀌어 data가 비는데, 이전 데이터를 유지해 목록이 스켈레톤으로 깜빡이지 않게 한다.
+    placeholderData: keepPreviousData,
   });
 
   // 같은 id 묶음은 쿼리 키가 같아 캐시를 공유하므로, 요청 순서가 아니라 호출한 ids 순서로 다시 맞춘다.

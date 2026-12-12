@@ -60,7 +60,7 @@
 
 폴백 순서는 `지역 통계 → 자체 프록시(바구니에 담긴 횟수) → null` 이다. 지표 조회가 실패해도 콘텐츠 응답 자체는 정상 반환하며 `visitorStats` 만 `null` 이 된다.
 
-`POST /api/v1/contents/summaries` 는 요청 `{ "contentIds": ["..."] }`(1~30개, 빈 값·null 원소 불가, 아니면 400)를 받아 `{ "items": [<콘텐츠 카드>] }` 를 돌려준다. 요청 순서를 지키고, DB에 없거나 좌표·카테고리·유형 ID가 없어 카드를 못 만드는 id는 건너뛴다. `dataStatus` 는 거르지 않는다.
+`POST /api/v1/contents/summaries` 는 요청 `{ "contentIds": ["..."] }`(1~30개, 빈 값·null 원소 불가, 아니면 400)를 받아 `{ "items": [<콘텐츠 카드>] }` 를 돌려준다. 요청 순서를 지키고 중복 id는 한 번만 돌려주며, DB에 없거나 좌표·카테고리·유형 ID가 없어 카드를 못 만드는 id는 건너뛴다. `dataStatus` 는 거르지 않는다.
 
 `GET /api/v1/contents/{id}/nearby` 는 쿼리 파라미터 `radiusKm`(기본 5, 최대 20)과 `size`(기본 10, 최대 30)를 받는다.
 

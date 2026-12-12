@@ -212,10 +212,16 @@ export async function fetchNearbyContents(
 }
 
 // 바구니·담이 카드용 — 상세 조회(건당 TourAPI 최대 3콜) 대신 DB에서 한 번에 받는다. 서버가 요청 순서를 지킨다.
+// 서버가 한 번에 30개까지만 받는다 — 바구니는 상한이 없어 나눠서 병렬로 부른다.
+const SUMMARY_CHUNK = 30;
+
 export async function fetchContentSummaries(ids: string[]): Promise<Content[]> {
-  if (ids.length === 0) return [];
-  const { data } = await apiClient.post<{ items: ContentSummaryResponse[] }>('/contents/summaries', {
-    contentIds: ids,
-  });
-  return data.items.map(toContent);
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += SUMMARY_CHUNK) chunks.push(ids.slice(i, i + SUMMARY_CHUNK));
+  const pages = await Promise.all(
+    chunks.map((contentIds) =>
+      apiClient.post<{ items: ContentSummaryResponse[] }>('/contents/summaries', { contentIds }),
+    ),
+  );
+  return pages.flatMap(({ data }) => data.items.map(toContent));
 }
