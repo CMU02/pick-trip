@@ -1,0 +1,144 @@
+package travel_agency.pick_trip.domain.dami.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import travel_agency.pick_trip.domain.basket.entity.Priority;
+import travel_agency.pick_trip.domain.basket.entity.TravelCondition;
+import travel_agency.pick_trip.domain.content.dto.response.ContentSummaryResponse;
+import travel_agency.pick_trip.domain.content.entity.ContentCategory;
+import travel_agency.pick_trip.domain.content.entity.ContentDetail;
+import travel_agency.pick_trip.domain.content.entity.TravelContent;
+import travel_agency.pick_trip.domain.content.repository.ContentDetailRepository;
+import travel_agency.pick_trip.domain.content.repository.TravelContentRepository;
+import travel_agency.pick_trip.domain.content.service.ContentTraitService;
+import travel_agency.pick_trip.domain.dami.service.DamiTools.PlaceDetail;
+import travel_agency.pick_trip.domain.dami.service.DamiTools.PlaceHit;
+import travel_agency.pick_trip.domain.dami.service.DamiTools.RegionInfo;
+import travel_agency.pick_trip.domain.dami.service.DamiTools.ToolNotice;
+import travel_agency.pick_trip.domain.recommendation.dto.response.RecommendedItem;
+import travel_agency.pick_trip.domain.recommendation.service.RecommendationCriteria;
+import travel_agency.pick_trip.domain.recommendation.service.RecommendationService;
+import travel_agency.pick_trip.domain.region.Region;
+
+class DamiToolsTest {
+
+    private final RecommendationService recommendation = mock(RecommendationService.class);
+    private final ContentDetailRepository details = mock(ContentDetailRepository.class);
+    private final TravelContentRepository contents = mock(TravelContentRepository.class);
+    private final ContentTraitService traits = mock(ContentTraitService.class);
+    private DamiTools tools;
+
+    @BeforeEach
+    void setUp() {
+        tools = new DamiTools(recommendation, details, contents, traits, 6);
+    }
+
+    private static RecommendedItem item(String id) {
+        var c = new ContentSummaryResponse(id, "녹차" + id, 12, "하동군", null, 35.0, 127.0,
+                ContentCategory.NATURE, null, false, "HADONG", null);
+        return new RecommendedItem(c, Priority.PREFERRED, "이유" + id);
+    }
+
+    @Test
+    void listRegions_returnsAllWithProvince() {
+        @SuppressWarnings("unchecked") List<RegionInfo> res = (List<RegionInfo>) tools.listRegions();
+
+        assertThat(res).hasSize(Region.values().length);
+        assertThat(res).anySatisfy(r -> {
+            assertThat(r.id()).isEqualTo("HADONG");
+            assertThat(r.name()).isEqualTo("하동");
+            assertThat(r.provinceName()).isEqualTo("경상남도");
+        });
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void findPlaces_keywordFilters() {
+        given(recommendation.recommend(any(), any(), any())).willReturn(List.of(item("1")));
+
+        Object res = tools.findPlaces("HADONG", "녹차", "nature", List.of("WITH_CHILD", "bogus"), List.of("9"), 3);
+
+        assertThat((List<PlaceHit>) res).singleElement().satisfies(h -> {
+            assertThat(h.contentId()).isEqualTo("1");
+            assertThat(h.category()).isEqualTo("NATURE");
+            assertThat(h.reason()).isEqualTo("이유1");
+        });
+        var crit = ArgumentCaptor.forClass(RecommendationCriteria.class);
+        verify(recommendation).recommend(org.mockito.ArgumentMatchers.eq(Region.HADONG), crit.capture(),
+                org.mockito.ArgumentMatchers.eq("녹차"));
+        assertThat(crit.getValue().duration()).isEqualTo(1);
+        assertThat(crit.getValue().size()).isEqualTo(3);
+        assertThat(crit.getValue().category()).isEqualTo(ContentCategory.NATURE);
+        assertThat(crit.getValue().conditions()).containsExactly(TravelCondition.WITH_CHILD);
+        assertThat(crit.getValue().excludeContentIds()).containsExactly("9");
+    }
+
+    @Test
+    void findPlaces_unknownRegion_notice() {
+        assertThat(tools.findPlaces("서울", null, null, null, null, null))
+                .isEqualTo(new ToolNotice("지원하지 않는 지역이에요. listRegions로 지원 지역을 확인하세요."));
+        verify(recommendation, times(0)).recommend(any(), any(), any());
+    }
+
+    @Test
+    void findPlaces_sizeCappedAt12() {
+        given(recommendation.recommend(any(), any(), any())).willReturn(List.of());
+
+        tools.findPlaces("HADONG", null, null, null, null, 99);
+        tools.findPlaces("HADONG", null, null, null, null, null);
+
+        var crit = ArgumentCaptor.forClass(RecommendationCriteria.class);
+        verify(recommendation, times(2)).recommend(any(), crit.capture(), any());
+        assertThat(crit.getAllValues()).extracting(RecommendationCriteria::size).containsExactly(12, 5);
+    }
+
+    @Test
+    void getPlaceDetail_missing_notice() {
+        given(details.findById("x")).willReturn(Optional.empty());
+
+        assertThat(tools.getPlaceDetail("x"))
+                .isEqualTo(new ToolNotice("자세한 정보는 상세 화면에서 확인해 주세요."));
+        assertThat(tools.getPlaceDetail(" ")).isInstanceOf(ToolNotice.class);
+    }
+
+    @Test
+    void getPlaceDetail_found() {
+        var d = ContentDetail.builder().useTime("09-18").restDate("월").parking("가능")
+                .chkBabyCarriage("가능").useFee("무료").build();
+        var c = TravelContent.builder().sourceContentId("1").contentTypeId("12").title("차밭")
+                .region(Region.HADONG).category(ContentCategory.NATURE).address("하동군").build();
+        given(details.findById("1")).willReturn(Optional.of(d));
+        given(contents.findById("1")).willReturn(Optional.of(c));
+        given(traits.findTraits(Set.of("1"))).willReturn(java.util.Map.of());
+
+        PlaceDetail res = (PlaceDetail) tools.getPlaceDetail("1");
+
+        assertThat(res.title()).isEqualTo("차밭");
+        assertThat(res.useTime()).isEqualTo("09-18");
+        assertThat(res.familyTags()).isEmpty();
+    }
+
+    @Test
+    void seventhCall_returnsLimitNotice_withoutQuerying() {
+        for (int i = 0; i < 6; i++) {
+            tools.getPlaceDetail("x");
+        }
+        verify(details, times(6)).findById("x");
+
+        assertThat(tools.getPlaceDetail("x"))
+                .isEqualTo(new ToolNotice("도구 호출 한도에 닿았어요. 지금까지의 정보로 답하세요."));
+        assertThat(tools.listRegions()).isInstanceOf(ToolNotice.class);
+        verify(details, times(6)).findById("x");
+    }
+}

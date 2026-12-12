@@ -74,4 +74,19 @@ class RecommendationServiceTest {
         assertThat(service.recommend(
                 new RecommendationRequest(Region.HADONG, 1, null, null, null, null, null)).items()).isEmpty();
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void recommend_keyword_filtersByTitle() {
+        given(travelContentRepository.findByRegionAndDataStatus(Region.HADONG, DataStatus.ACTIVE))
+                .willReturn(List.of(row("1", 35.1), row("2", 35.2)));
+        given(contentTraitService.findTraits(anyCollection())).willReturn(Map.of());
+        given(planner.plan(any(), anyMap(), any())).willReturn(List.of());
+
+        service.recommend(Region.HADONG, new RecommendationCriteria(1, null, null, 5, null), "T2");
+
+        ArgumentCaptor<List<ContentSummaryResponse>> cands = ArgumentCaptor.forClass(List.class);
+        verify(planner).plan(cands.capture(), anyMap(), any());
+        assertThat(cands.getValue()).extracting(ContentSummaryResponse::contentId).containsExactly("2");
+    }
 }
