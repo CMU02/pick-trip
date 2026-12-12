@@ -46,27 +46,39 @@ export interface DamiChatState {
   turns: DamiHistoryTurn[];
   pending: boolean;
   lastReply: DamiReply | null;
+  // 로그아웃·새 일정으로 대화를 비울 때마다 1씩 오른다. 그 전에 보낸 요청의 답은 버린다.
+  epoch: number;
 }
 
 export type DamiChatEvent =
   | { type: 'send'; text: string }
-  | { type: 'reply'; text: string; reply: DamiReply }
-  | { type: 'local'; message: DamiLocalMessage }
+  | { type: 'reply'; epoch: number; text: string; reply: DamiReply }
+  | { type: 'local'; epoch: number; message: DamiLocalMessage }
   | { type: 'retry'; message: DamiLocalMessage }
-  | { type: 'settle' };
+  | { type: 'settle'; epoch: number }
+  | { type: 'reset'; epoch: number };
 
 export const createDamiChatState = (): DamiChatState => ({
   messages: [],
   turns: [],
   pending: false,
   lastReply: null,
+  epoch: 0,
 });
 
 export const retryTextOf = (message: DamiLocalMessage) =>
   message.actions.find((a) => a.kind === 'retry')?.text;
 
+// "다시 보내기"는 가장 최근 실패 말풍선에서만 누를 수 있다. 오래된 문장을 대화 중간에 다시 보내지 않게 한다.
+export const lastRetryBubble = (messages: DamiChatMessage[]) =>
+  messages.findLast(
+    (m): m is DamiLocalMessage => m.role === 'dami-local' && retryTextOf(m) !== undefined,
+  );
+
 // 'send'·'retry'가 상태를 바꾸지 않으면(같은 객체) 보내지 않는다. 답을 기다리는 중의 두 번째 전송을 막는다.
+// 'reply'·'local'·'settle'은 보낸 때의 epoch를 싣는다. 그사이 대화가 리셋됐으면 버린다.
 export function reduceDamiChat(state: DamiChatState, event: DamiChatEvent): DamiChatState {
+  if ('epoch' in event && event.type !== 'reset' && event.epoch !== state.epoch) return state;
   switch (event.type) {
     case 'send':
       if (state.pending || !event.text.trim()) return state;
@@ -104,6 +116,8 @@ export function reduceDamiChat(state: DamiChatState, event: DamiChatEvent): Dami
       return { ...state, messages: [...state.messages, event.message] };
     case 'settle':
       return { ...state, pending: false };
+    case 'reset':
+      return { ...createDamiChatState(), epoch: event.epoch };
   }
 }
 
@@ -211,7 +225,8 @@ export async function applyDamiReply(
   return null;
 }
 
-const confirmRegionChange = () =>
+// 채팅 카드의 ＋도 같은 확인을 쓴다.
+export const confirmRegionChange = () =>
   new Promise<boolean>((resolve) => {
     Alert.alert(
       '지역을 바꿀까요?',
@@ -243,10 +258,19 @@ export function useDamiChat() {
     return next;
   };
 
+  // 컨텍스트가 대화를 리셋하면(로그아웃·새 일정) 말풍선을 비우고 새 epoch로 시작한다.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: damiEpoch가 바뀔 때만 리셋한다
+  useEffect(() => {
+    if (stateRef.current.epoch !== app.damiEpoch) dispatch({ type: 'reset', epoch: app.damiEpoch });
+  }, [app.damiEpoch]);
+
   // send·retry 공통. 리듀서가 상태를 바꾸지 않으면(pending 등) 아무것도 보내지 않는다.
   const run = async (event: DamiChatEvent, text: string) => {
     const before = stateRef.current;
     if (dispatch(event) === before) return;
+    const { epoch } = before;
+    // 화면이 내려가 appRef가 멈춰도 ref로 최신 epoch를 읽는다. 리셋됐으면 action을 적용하지 않는다.
+    const isLive = () => appRef.current.getDamiEpoch() === epoch;
     try {
       const a = appRef.current;
       const reply = await sendDamiMessage({
@@ -263,7 +287,8 @@ export function useDamiChat() {
         }),
         today: toDateString(new Date()),
       });
-      dispatch({ type: 'reply', text, reply });
+      if (!isLive()) return;
+      dispatch({ type: 'reply', epoch, text, reply });
       const latest = appRef.current;
       const bubble = await applyDamiReply(reply, {
         ...latest,
@@ -274,11 +299,15 @@ export function useDamiChat() {
         confirmRegionChange,
         resolveContents: (ids) => resolveContents(ids, stateRef.current.messages),
       });
-      if (bubble) dispatch({ type: 'local', message: bubble });
+      if (bubble) dispatch({ type: 'local', epoch, message: bubble });
     } catch (error) {
-      dispatch({ type: 'local', message: damiErrorBubble(error, text, appRef.current.isGuest) });
+      dispatch({
+        type: 'local',
+        epoch,
+        message: damiErrorBubble(error, text, appRef.current.isGuest),
+      });
     } finally {
-      dispatch({ type: 'settle' });
+      dispatch({ type: 'settle', epoch });
     }
   };
 
@@ -292,6 +321,7 @@ export function useDamiChat() {
     if (missing.length) {
       dispatch({
         type: 'local',
+        epoch: stateRef.current.epoch,
         message: {
           role: 'dami-local',
           mood: 'thinking',

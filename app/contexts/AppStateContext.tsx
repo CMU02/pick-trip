@@ -108,6 +108,11 @@ interface AppStateValue {
   removePlaces: (contentIds: string[]) => Promise<void>;
   // 담이 요청(buildDamiTrip)에 이름·우선순위·머무는 시간을 싣기 위해 노출한다.
   basketItems: BasketItem[];
+  // 담이 대화 세대. 로그아웃·새 일정에서 올려 대화를 비우고, 그 전에 보낸 요청의 답을 버리게 한다.
+  // getDamiEpoch는 ref를 읽어서, 멈춘 렌더 값을 들고 있는 비동기 코드도 최신 값을 본다.
+  damiEpoch: number;
+  getDamiEpoch: () => number;
+  resetDamiChat: () => void;
   updateConditions: (input: {
     regionId: string | null;
     travelDate: string | null;
@@ -141,6 +146,13 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [initialStops, setInitialStops] = useState<ItineraryStop[] | undefined>(undefined);
   const [initialItineraryId, setInitialItineraryId] = useState<string | undefined>(undefined);
   const [initialItineraryTitle, setInitialItineraryTitle] = useState<string | undefined>(undefined);
+  const damiEpochRef = useRef(0);
+  const [damiEpoch, setDamiEpoch] = useState(0);
+  const getDamiEpoch = () => damiEpochRef.current;
+  const resetDamiChat = () => {
+    damiEpochRef.current += 1;
+    setDamiEpoch(damiEpochRef.current);
+  };
 
   // 앱을 다시 켰을 때 저장된 토큰으로 로그인 상태를 복원한다.
   // 이 확인이 끝나기 전에 화면을 그리면 게스트 UI가 잠깐 보였다 바뀌므로,
@@ -467,6 +479,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setInitialStops(undefined);
     setInitialItineraryId(undefined);
     setInitialItineraryTitle(undefined);
+    // 다음 사용자에게 앞 사용자의 대화가 보이지 않게 하고, 응답 대기 중이던 답도 버린다.
+    resetDamiChat();
   };
 
   const handleLogout = () =>
@@ -549,6 +563,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     addPlaces,
     removePlaces,
     basketItems,
+    damiEpoch,
+    getDamiEpoch,
+    resetDamiChat,
     updateConditions,
     resetSessionState,
     handleLogout,

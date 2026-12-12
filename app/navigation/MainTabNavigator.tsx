@@ -10,6 +10,7 @@ import { ConfirmModal } from '../components/molecules/ConfirmModal';
 import { TabBar } from '../components/molecules/TabBar';
 import { COLORS } from '../constants/colors';
 import { useAppState } from '../contexts/AppStateContext';
+import { useDamiChat } from '../hooks/useDamiChat';
 import { useOpenSavedItinerary } from '../hooks/useOpenSavedItinerary';
 import { BasketRefineContent } from '../screens/BasketRefineContent';
 import { ContentExploreScreen } from '../screens/ContentExploreScreen';
@@ -43,8 +44,19 @@ function CustomTabBar({ state, navigation }: BottomTabBarProps) {
 }
 
 function HomeTabScreen() {
-  const { isGuest, selectedRegions, selectedIds, handleSelectRegion } = useAppState();
+  const {
+    isGuest,
+    selectedRegions,
+    selectedIds,
+    handleSelectRegion,
+    setInitialStops,
+    setInitialItineraryId,
+    setInitialItineraryTitle,
+    resetDamiChat,
+  } = useAppState();
   const navigation = useNavigation<StackNavigationProp<RootStackParamList & MainTabParamList>>();
+  // 홈 탭 수준에서 한 번만 만든다. 채팅에서 홈 본문으로 돌아가거나 다른 탭에 다녀와도 대화가 남는다.
+  const chat = useDamiChat();
 
   return (
     <HomeContent
@@ -54,6 +66,16 @@ function HomeTabScreen() {
       onBrowse={() => navigation.navigate('Explore')}
       onPressDetail={(contentId) => navigation.navigate('ContentDetail', { contentId })}
       onSelectRegion={handleSelectRegion}
+      chat={chat}
+      onPlan={() =>
+        startNewItinerary({
+          setInitialStops,
+          setInitialItineraryId,
+          setInitialItineraryTitle,
+          resetDamiChat,
+          navigate: () => navigation.navigate('Itinerary'),
+        })
+      }
     />
   );
 }
@@ -113,6 +135,7 @@ function BasketTabScreen() {
     setInitialStops,
     setInitialItineraryId,
     setInitialItineraryTitle,
+    resetDamiChat,
   } = useAppState();
   const navigation = useNavigation<StackNavigationProp<RootStackParamList & MainTabParamList>>();
   // 이번에 바구니에서 뺀 장소. 바꾸기(↻) 추천에 다시 나오지 않게 한다(기기에 저장하지 않음).
@@ -193,6 +216,7 @@ function BasketTabScreen() {
           setInitialStops,
           setInitialItineraryId,
           setInitialItineraryTitle,
+          resetDamiChat,
           navigate: () => navigation.navigate('Itinerary'),
         })
       }

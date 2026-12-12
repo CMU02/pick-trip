@@ -1,16 +1,29 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Image, ScrollView, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BackHandler,
+  Image,
+  KeyboardAvoidingView,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import styled from 'styled-components';
+import { DamiChat } from '../components/dami/DamiChat';
+import { HomeDock } from '../components/dami/HomeDock';
 import { CATEGORIES } from '../constants/categories';
 import { COLORS } from '../constants/colors';
-import { TAB_BAR_CLEARANCE } from '../constants/layout';
+import { TAB_BAR_TOTAL } from '../constants/layout';
 import { REGIONS } from '../constants/regions';
 import { FONT } from '../constants/typography';
 import { useContents } from '../hooks/useContents';
 import { useCurrentUser } from '../hooks/useCurrentUser';
+import type { useDamiChat } from '../hooks/useDamiChat';
 import { shuffle } from '../utils/shuffle';
 
 interface HomeContentProps {
@@ -21,6 +34,9 @@ interface HomeContentProps {
   onPressDetail: (contentId: string) => void;
   // 지역 바로가기를 누르면 그 지역 하나로 선택을 바꾼다(단일 선택).
   onSelectRegion: (regionId: string) => void;
+  // 홈 화면 수준에서 한 번만 만든 대화 상태. 홈 본문으로 돌아가도 대화가 남는다.
+  chat: ReturnType<typeof useDamiChat>;
+  onPlan: () => void;
 }
 
 const SIDE_PADDING = 20;
@@ -29,7 +45,7 @@ const SLIDE_COUNT = 6;
 // 선호 지역이 없는 새 사용자도 캐러셀이 비지 않게 지원 지역 전체로 조회한다.
 const ALL_REGION_IDS = REGIONS.map((r) => r.id);
 
-const Screen = styled(View)`
+const Screen = styled(KeyboardAvoidingView)`
   flex: 1;
   background-color: ${COLORS.white};
 `;
@@ -50,6 +66,19 @@ const Wordmark = styled(Text)`
 
 const WordmarkAccent = styled(Text)`
   color: ${COLORS.coral500};
+`;
+
+const ChatHead = styled(View)`
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+  margin-left: -8px;
+`;
+
+const ChatTitle = styled(Text)`
+  font-family: ${FONT.bold};
+  font-size: 17px;
+  color: ${COLORS.gray900};
 `;
 
 const RoundButton = styled(TouchableOpacity)`
@@ -227,10 +256,32 @@ export function HomeContent({
   onBrowse,
   onPressDetail,
   onSelectRegion,
+  chat,
+  onPlan,
 }: HomeContentProps) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [slideIndex, setSlideIndex] = useState(0);
+  // 보내거나 칩을 누르면 같은 화면 안에서 채팅으로 바뀐다. 대화가 리셋되면(로그아웃·새 일정) 홈 본문으로 돌아온다.
+  const [chatOpen, setChatOpen] = useState(false);
+  const showChat = chatOpen && (chat.messages.length > 0 || chat.pending);
+
+  // 안드로이드 뒤로 가기도 ‹와 같이 홈 본문으로 돌아간다. 홈 탭이 보일 때만 가로챈다.
+  useFocusEffect(
+    useCallback(() => {
+      if (!showChat) return;
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        setChatOpen(false);
+        return true;
+      });
+      return () => subscription.remove();
+    }, [showChat]),
+  );
+
+  const send = (text: string) => {
+    setChatOpen(true);
+    chat.send(text).catch((error) => console.warn('[dami] 전송 실패', error));
+  };
 
   const { contents } = useContents(selectedRegions.length > 0 ? selectedRegions : ALL_REGION_IDS);
 
@@ -262,107 +313,131 @@ export function HomeContent({
       : '안녕하세요';
 
   return (
-    <Screen>
+    // 입력창이 키보드에 가리지 않게 올린다. 키보드가 탭 바를 덮으므로 그 높이만큼은 덜 올린다.
+    <Screen behavior="padding" keyboardVerticalOffset={-TAB_BAR_TOTAL}>
       <AppBar $topInset={insets.top}>
-        <Wordmark accessibilityRole="header" accessibilityLabel="PickTrip">
-          Pick<WordmarkAccent>Trip</WordmarkAccent>
-        </Wordmark>
-        <RoundButton onPress={onBrowse} activeOpacity={0.7} accessibilityLabel="장소 검색">
-          <Ionicons name="search-outline" size={19} color={COLORS.gray900} />
-        </RoundButton>
+        {showChat ? (
+          <ChatHead>
+            <TouchableOpacity
+              onPress={() => setChatOpen(false)}
+              accessibilityLabel="홈으로 돌아가기"
+              style={{ padding: 8 }}
+            >
+              <Ionicons name="chevron-back" size={22} color={COLORS.gray900} />
+            </TouchableOpacity>
+            <ChatTitle accessibilityRole="header">담이</ChatTitle>
+          </ChatHead>
+        ) : (
+          <>
+            <Wordmark accessibilityRole="header" accessibilityLabel="PickTrip">
+              Pick<WordmarkAccent>Trip</WordmarkAccent>
+            </Wordmark>
+            <RoundButton onPress={onBrowse} activeOpacity={0.7} accessibilityLabel="장소 검색">
+              <Ionicons name="search-outline" size={19} color={COLORS.gray900} />
+            </RoundButton>
+          </>
+        )}
       </AppBar>
 
-      <Body
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingTop: 6, paddingBottom: TAB_BAR_CLEARANCE }}
-      >
-        <View style={{ paddingHorizontal: SIDE_PADDING }}>
-          <Greeting>{greeting}</Greeting>
-          <Headline>어떤 여행을 떠날까요?</Headline>
-        </View>
+      {showChat ? (
+        <DamiChat chat={chat} onPlan={onPlan} onExplore={onBrowse} onPressDetail={onPressDetail} />
+      ) : (
+        <Body
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingTop: 6, paddingBottom: 16 }}
+        >
+          <View style={{ paddingHorizontal: SIDE_PADDING }}>
+            <Greeting>{greeting}</Greeting>
+            <Headline>어떤 여행을 떠날까요?</Headline>
+          </View>
 
-        {slides.length > 0 && (
+          {slides.length > 0 && (
+            <Section>
+              <SectionHead>
+                <SectionTitle>이번 주 가볼 만한 곳</SectionTitle>
+                <SectionMeta>
+                  {currentSlide + 1} / {slides.length}
+                </SectionMeta>
+              </SectionHead>
+              <ScrollView
+                horizontal
+                pagingEnabled
+                showsHorizontalScrollIndicator={false}
+                onMomentumScrollEnd={(event) =>
+                  setSlideIndex(Math.round(event.nativeEvent.contentOffset.x / width))
+                }
+              >
+                {slides.map((item) => {
+                  const category = CATEGORIES.find((c) => c.id === item.category);
+                  const region = REGIONS.find((r) => r.id === item.regionId);
+                  return (
+                    <Slide
+                      key={item.id}
+                      $width={width}
+                      onPress={() => onPressDetail(item.id)}
+                      activeOpacity={0.9}
+                      accessibilityLabel={item.name}
+                    >
+                      {item.imageUrl ? (
+                        <PhotoFill source={{ uri: item.imageUrl }} resizeMode="cover" />
+                      ) : null}
+                      <PhotoShade
+                        colors={['transparent', COLORS.photoShade]}
+                        locations={[0.38, 1]}
+                      />
+                      {category && (
+                        <SlideTag>
+                          <GlassTagLabel>{category.label}</GlassTagLabel>
+                        </SlideTag>
+                      )}
+                      <SlideText>
+                        {region && <SlideRegion>{region.name}</SlideRegion>}
+                        <SlideName numberOfLines={1}>{item.name}</SlideName>
+                        {item.summary ? (
+                          <SlideIntro numberOfLines={2}>{item.summary}</SlideIntro>
+                        ) : null}
+                      </SlideText>
+                    </Slide>
+                  );
+                })}
+              </ScrollView>
+              <Dots>
+                {slides.map((item, index) => (
+                  <Dot key={item.id} $active={index === currentSlide} />
+                ))}
+              </Dots>
+            </Section>
+          )}
+
           <Section>
             <SectionHead>
-              <SectionTitle>이번 주 가볼 만한 곳</SectionTitle>
-              <SectionMeta>
-                {currentSlide + 1} / {slides.length}
-              </SectionMeta>
+              <SectionTitle>지역 바로가기</SectionTitle>
+              <SectionMeta>경상도 소도시</SectionMeta>
             </SectionHead>
-            <ScrollView
-              horizontal
-              pagingEnabled
-              showsHorizontalScrollIndicator={false}
-              onMomentumScrollEnd={(event) =>
-                setSlideIndex(Math.round(event.nativeEvent.contentOffset.x / width))
-              }
-            >
-              {slides.map((item) => {
-                const category = CATEGORIES.find((c) => c.id === item.category);
-                const region = REGIONS.find((r) => r.id === item.regionId);
-                return (
-                  <Slide
-                    key={item.id}
-                    $width={width}
-                    onPress={() => onPressDetail(item.id)}
-                    activeOpacity={0.9}
-                    accessibilityLabel={item.name}
-                  >
-                    {item.imageUrl ? (
-                      <PhotoFill source={{ uri: item.imageUrl }} resizeMode="cover" />
-                    ) : null}
-                    <PhotoShade colors={['transparent', COLORS.photoShade]} locations={[0.38, 1]} />
-                    {category && (
-                      <SlideTag>
-                        <GlassTagLabel>{category.label}</GlassTagLabel>
-                      </SlideTag>
-                    )}
-                    <SlideText>
-                      {region && <SlideRegion>{region.name}</SlideRegion>}
-                      <SlideName numberOfLines={1}>{item.name}</SlideName>
-                      {item.summary ? (
-                        <SlideIntro numberOfLines={2}>{item.summary}</SlideIntro>
-                      ) : null}
-                    </SlideText>
-                  </Slide>
-                );
-              })}
-            </ScrollView>
-            <Dots>
-              {slides.map((item, index) => (
-                <Dot key={item.id} $active={index === currentSlide} />
+            <RegionGrid>
+              {REGIONS.map((region) => (
+                <RegionCard
+                  key={region.id}
+                  onPress={() => {
+                    onSelectRegion(region.id);
+                    onBrowse();
+                  }}
+                  activeOpacity={0.85}
+                  accessibilityLabel={`${region.name} 둘러보기`}
+                >
+                  <PhotoFill source={{ uri: region.imageUrl }} resizeMode="cover" />
+                  <PhotoShade colors={['transparent', COLORS.photoShade]} locations={[0.45, 1]} />
+                  <GlassTag>
+                    <GlassTagLabel numberOfLines={1}>{region.tags.join('·')}</GlassTagLabel>
+                  </GlassTag>
+                  <RegionName>{region.name}</RegionName>
+                </RegionCard>
               ))}
-            </Dots>
+            </RegionGrid>
           </Section>
-        )}
-
-        <Section>
-          <SectionHead>
-            <SectionTitle>지역 바로가기</SectionTitle>
-            <SectionMeta>경상도 소도시</SectionMeta>
-          </SectionHead>
-          <RegionGrid>
-            {REGIONS.map((region) => (
-              <RegionCard
-                key={region.id}
-                onPress={() => {
-                  onSelectRegion(region.id);
-                  onBrowse();
-                }}
-                activeOpacity={0.85}
-                accessibilityLabel={`${region.name} 둘러보기`}
-              >
-                <PhotoFill source={{ uri: region.imageUrl }} resizeMode="cover" />
-                <PhotoShade colors={['transparent', COLORS.photoShade]} locations={[0.45, 1]} />
-                <GlassTag>
-                  <GlassTagLabel numberOfLines={1}>{region.tags.join('·')}</GlassTagLabel>
-                </GlassTag>
-                <RegionName>{region.name}</RegionName>
-              </RegionCard>
-            ))}
-          </RegionGrid>
-        </Section>
-      </Body>
+        </Body>
+      )}
+      <HomeDock pending={chat.pending} onSend={send} />
     </Screen>
   );
 }

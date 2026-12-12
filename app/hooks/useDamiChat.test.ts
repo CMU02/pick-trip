@@ -6,6 +6,7 @@ import {
   createDamiChatState,
   type DamiApplyDeps,
   damiErrorBubble,
+  lastRetryBubble,
   missingSentence,
   reduceDamiChat,
   resolveContents,
@@ -71,10 +72,11 @@ describe('reduceDamiChat', () => {
       state = reduceDamiChat(state, { type: 'send', text: `질문${i}` });
       state = reduceDamiChat(state, {
         type: 'reply',
+        epoch: 0,
         text: `질문${i}`,
         reply: reply({ text: `답${i}`, places: [{ content: content(`c${i}`), reason: '' }] }),
       });
-      state = reduceDamiChat(state, { type: 'settle' });
+      state = reduceDamiChat(state, { type: 'settle', epoch: 0 });
     }
 
     expect(state.turns).toHaveLength(20);
@@ -94,9 +96,9 @@ describe('reduceDamiChat', () => {
       '하동 추천',
       false,
     );
-    state = reduceDamiChat(state, { type: 'local', message: failed });
+    state = reduceDamiChat(state, { type: 'local', epoch: 0, message: failed });
     expect(reduceDamiChat(state, { type: 'retry', message: failed })).toBe(state); // 아직 pending
-    state = reduceDamiChat(state, { type: 'settle' });
+    state = reduceDamiChat(state, { type: 'settle', epoch: 0 });
 
     state = reduceDamiChat(state, { type: 'retry', message: failed });
 
@@ -107,9 +109,60 @@ describe('reduceDamiChat', () => {
 
   it('retry_bubbleWithoutRetryAction_ignored', () => {
     const bubble = { role: 'dami-local' as const, mood: 'sad' as const, text: 'x', actions: [] };
-    const state = reduceDamiChat(createDamiChatState(), { type: 'local', message: bubble });
+    const state = reduceDamiChat(createDamiChatState(), {
+      type: 'local',
+      epoch: 0,
+      message: bubble,
+    });
 
     expect(reduceDamiChat(state, { type: 'retry', message: bubble })).toBe(state);
+  });
+
+  it('reset_clearsConversationAndUnlocks', () => {
+    const sent = reduceDamiChat(createDamiChatState(), { type: 'send', text: '하동' });
+
+    const state = reduceDamiChat(sent, { type: 'reset', epoch: 1 });
+
+    expect(state).toEqual({ ...createDamiChatState(), epoch: 1 });
+  });
+
+  it('staleEpochEvents_dropped', () => {
+    const sent = reduceDamiChat(createDamiChatState(), { type: 'send', text: '하동' });
+    const reset = reduceDamiChat(sent, { type: 'reset', epoch: 1 });
+    const next = reduceDamiChat(reset, { type: 'send', text: '영주' });
+
+    // 리셋 전에 보낸 '하동'의 답·실패·settle이 늦게 와도 새 대화를 바꾸지 않는다.
+    expect(reduceDamiChat(next, { type: 'reply', epoch: 0, text: '하동', reply: reply() })).toBe(
+      next,
+    );
+    expect(
+      reduceDamiChat(next, {
+        type: 'local',
+        epoch: 0,
+        message: damiErrorBubble(new Error('x'), '하동', false),
+      }),
+    ).toBe(next);
+    expect(reduceDamiChat(next, { type: 'settle', epoch: 0 })).toBe(next);
+    expect(reduceDamiChat(next, { type: 'settle', epoch: 1 }).pending).toBe(false);
+  });
+});
+
+describe('lastRetryBubble', () => {
+  it('returnsOnlyMostRecentFailedBubble', () => {
+    const older = damiErrorBubble(new Error('x'), '첫 질문', false);
+    const newer = damiErrorBubble(new Error('y'), '둘째 질문', false);
+    const noRetry = { role: 'dami-local' as const, mood: 'sad' as const, text: 'z', actions: [] };
+
+    expect(
+      lastRetryBubble([
+        { role: 'user', text: '첫 질문' },
+        older,
+        { role: 'user', text: '둘째 질문' },
+        newer,
+        noRetry,
+      ]),
+    ).toBe(newer);
+    expect(lastRetryBubble([noRetry])).toBeUndefined();
   });
 });
 
@@ -220,6 +273,7 @@ describe('resolveContents', () => {
       reduceDamiChat(createDamiChatState(), { type: 'send', text: 'q' }),
       {
         type: 'reply',
+        epoch: 0,
         text: 'q',
         reply: reply({ places: [{ content: content('a'), reason: '' }] }),
       },
