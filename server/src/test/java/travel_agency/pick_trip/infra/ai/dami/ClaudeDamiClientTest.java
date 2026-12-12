@@ -40,7 +40,7 @@ class ClaudeDamiClientTest {
 
         assertThat(prompt).contains("[오늘] 2026-12-12", "[지금 여행 상태]", "하동", "2026-12-20", "2박",
                 "화개장터 (126, 하동)", "[이전 대화]", "사용자: 하동 어때요?", "담이: 하동은 녹차밭이 좋아요.",
-                "- 쌍계사 (777, HADONG)", "[이번 메시지]", "아이랑 갈 만한 곳 더 알려 줘");
+                "- 쌍계사 (777, 하동)", "[이번 메시지]", "아이랑 갈 만한 곳 더 알려 줘");
         assertThat(prompt.indexOf("[오늘]")).isLessThan(prompt.indexOf("[지금 여행 상태]"));
         assertThat(prompt.indexOf("[지금 여행 상태]")).isLessThan(prompt.indexOf("[이전 대화]"));
         assertThat(prompt.indexOf("[이전 대화]")).isLessThan(prompt.indexOf("[이번 메시지]"));

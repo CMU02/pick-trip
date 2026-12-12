@@ -10,7 +10,7 @@ import travel_agency.pick_trip.domain.itinerary.scheduling.TravelMode;
 
 /** region은 Region 이름(null 가능), tripDate·companion도 null 가능. */
 public record DamiTrip(
-        String region,
+        @Size(max = 20) String region,
         @Valid DamiTripDate tripDate,
         TravelCondition companion,
         List<TravelCondition> styles,

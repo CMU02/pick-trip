@@ -24,7 +24,7 @@ public class DamiAiConfig {
                 .apiKey(properties.apiKey())
                 .baseUrl(properties.baseUrl())
                 .timeout(properties.timeout())
-                // SDK 기본 재시도가 타임아웃을 곱해 앱의 60초 대기를 넘기지 않게 끈다.
+                // timeout 은 HTTP 요청마다라 도구 왕복이 쌓이면 길어진다. SDK 재시도로 그 시간이 더 늘지 않게 끈다.
                 .maxRetries(0)
                 .model(properties.model())
                 .maxTokens(properties.maxTokens())

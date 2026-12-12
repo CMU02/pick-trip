@@ -173,7 +173,7 @@ public class ClaudeDamiClient implements DamiAiClient {
             if (turn.places() != null) {
                 for (DamiHistoryPlace p : turn.places()) {
                     sb.append("- ").append(nameOr(p.title(), p.contentId())).append(" (").append(p.contentId()).append(", ")
-                            .append(p.region()).append(")\n");
+                            .append(regionName(p.region())).append(")\n");
                 }
             }
         }

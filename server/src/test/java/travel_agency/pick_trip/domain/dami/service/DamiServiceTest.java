@@ -89,7 +89,32 @@ class DamiServiceTest {
     }
 
     @Test
+    void reply_cardsDeduplicatedAndCappedAtTwelve() {
+        List<ModelPlace> places = new java.util.ArrayList<>();
+        places.add(new ModelPlace("1", "처음"));
+        places.add(new ModelPlace("1", "중복"));
+        List<TravelContent> found = new java.util.ArrayList<>();
+        for (int i = 1; i <= 15; i++) {
+            if (i > 1) {
+                places.add(new ModelPlace(String.valueOf(i), "이유" + i));
+            }
+            found.add(content(String.valueOf(i), DataStatus.ACTIVE));
+        }
+        given(aiClient.reply(any(), any())).willReturn(reply(places, List.of(), List.of()));
+        given(contents.findAllById(anyList())).willReturn(found);
+
+        DamiMessageResponse res = service.reply(request(TODAY), 7L, null);
+
+        assertThat(res.places()).hasSize(12);
+        assertThat(res.places()).extracting(p -> p.content().contentId())
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
+        assertThat(res.places().get(0).reason()).isEqualTo("처음");
+    }
+
+    @Test
     void reply_guestWithoutDeviceId_throwsBeforeCallingModel() {
+        assertThatThrownBy(() -> service.reply(request(TODAY), null, null))
+                .extracting("errorCode").isEqualTo(ErrorCode.DAMI_DEVICE_ID_REQUIRED);
         assertThatThrownBy(() -> service.reply(request(TODAY), null, " "))
                 .isInstanceOf(DamiException.class)
                 .extracting("errorCode").isEqualTo(ErrorCode.DAMI_DEVICE_ID_REQUIRED);
