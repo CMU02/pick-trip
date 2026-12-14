@@ -89,6 +89,14 @@ export function useBasket() {
     await persist((current) => ({ ...current, items: [] }));
   }, [persist]);
 
+  // 담이 되돌리기가 바구니 항목을 통째로 이전 상태로 돌린다.
+  const replaceItems = useCallback(
+    async (items: BasketItem[]) => {
+      await persist((current) => ({ ...current, items: items.map((item) => ({ ...item })) }));
+    },
+    [persist],
+  );
+
   const updateItemPriority = useCallback(
     async (itemId: string, priority: Priority) => {
       await persist((current) => ({
@@ -142,6 +150,7 @@ export function useBasket() {
     addItem,
     removeItem,
     clearItems,
+    replaceItems,
     updateItemPriority,
     updateItemStayMinutes,
     updateConditions,

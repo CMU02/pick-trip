@@ -1,15 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { BasketItem } from '../types/basket';
 import type { Content } from '../types/content';
 import type { DamiAction, DamiReply } from '../types/dami';
+import type { DamiSnapshot } from '../utils/damiChanges';
 import {
   applyDamiReply,
   createDamiChatState,
   type DamiApplyDeps,
+  type DamiChange,
+  type DamiChatEvent,
+  type DamiChatState,
   damiErrorBubble,
   lastRetryBubble,
+  latestChange,
   missingSentence,
   reduceDamiChat,
   resolveContents,
+  undoDamiChange,
 } from './useDamiChat';
 
 const { fetchContentSummaries } = vi.hoisted(() => ({ fetchContentSummaries: vi.fn() }));
@@ -48,6 +55,28 @@ const act = (a: Partial<DamiAction> & Pick<DamiAction, 'type'>): DamiAction => (
   ...a,
 });
 
+const item = (id: string, over: Partial<BasketItem> = {}): BasketItem => ({
+  itemId: id,
+  contentId: id,
+  title: `장소${id}`,
+  thumbnailUrl: null,
+  priority: 'good',
+  desiredStayMinutes: null,
+  ...over,
+});
+
+const snap = (over: Partial<DamiSnapshot> = {}): DamiSnapshot => ({
+  selectedRegions: ['hadong'],
+  tripDate: null,
+  dayStartTimesByDay: {},
+  companion: null,
+  stylePrefs: [],
+  travelModes: ['CAR'],
+  startContentId: null,
+  basketItems: [item('x')],
+  ...over,
+});
+
 const deps = (over: Partial<DamiApplyDeps> = {}): DamiApplyDeps => ({
   current: { regionId: 'hadong', hasBasketItems: true, tripDate: null },
   confirmRegionChange: vi.fn(async () => true),
@@ -60,6 +89,11 @@ const deps = (over: Partial<DamiApplyDeps> = {}): DamiApplyDeps => ({
   addPlaces: vi.fn(async () => {}),
   removePlaces: vi.fn(async () => {}),
   isLive: () => true,
+  getSnapshot: vi.fn(() => snap()),
+  setDayStartTimesByDay: vi.fn(),
+  updateItemPriority: vi.fn(async () => {}),
+  updateItemStayMinutes: vi.fn(async () => {}),
+  getItemIdByContentId: () => ({ x: 'x' }),
   ...over,
 });
 
@@ -168,6 +202,187 @@ describe('reduceDamiChat', () => {
   });
 });
 
+const change = (over: Partial<DamiChange> = {}): DamiChange => ({
+  rows: [{ label: '동행', before: '정하지 않음', after: '가족' }],
+  before: snap(),
+  after: snap({ companion: 'whole_family' }),
+  undo: 'available',
+  ...over,
+});
+
+// 답을 받고 변경 카드가 붙은 대화. pending은 풀려 있다.
+const withChange = (r: DamiReply, c: DamiChange = change()) => {
+  let state = reduceDamiChat(createDamiChatState(), { type: 'send', text: 'q' });
+  state = reduceDamiChat(state, { type: 'reply', epoch: 0, text: 'q', reply: r });
+  state = reduceDamiChat(state, { type: 'change', epoch: 0, reply: r, change: c });
+  return reduceDamiChat(state, { type: 'settle', epoch: 0 });
+};
+
+describe('change events', () => {
+  it('reduce_change_attachesToReply', () => {
+    const r = reply();
+    const state = withChange(r);
+
+    expect(state.messages[1]).toEqual({ role: 'dami', reply: r, change: change() });
+    const undone = reduceDamiChat(state, {
+      type: 'undo-state',
+      epoch: 0,
+      reply: r,
+      undo: 'undone',
+    });
+    expect(undone.messages[1]).toEqual({
+      role: 'dami',
+      reply: r,
+      change: change({ undo: 'undone' }),
+    });
+  });
+
+  it('reduce_changeWithStaleEpoch_ignored', () => {
+    const r = reply();
+    let state = reduceDamiChat(createDamiChatState(), { type: 'send', text: 'q' });
+    state = reduceDamiChat(state, { type: 'reply', epoch: 0, text: 'q', reply: r });
+
+    expect(reduceDamiChat(state, { type: 'change', epoch: 1, reply: r, change: change() })).toBe(
+      state,
+    );
+    expect(reduceDamiChat(state, { type: 'undo-state', epoch: 1, reply: r, undo: 'undone' })).toBe(
+      state,
+    );
+  });
+
+  it('latestChange_hiddenAfterUserMessage', () => {
+    const r = reply();
+    const state = withChange(r);
+
+    expect(latestChange(state.messages)?.reply).toBe(r);
+    const next = reduceDamiChat(state, { type: 'send', text: '또' });
+    expect(latestChange(next.messages)).toBeUndefined();
+  });
+
+  it('send_whileUndoing_ignored', () => {
+    const undoing = reduceDamiChat(withChange(reply()), { type: 'undo-start' });
+    expect(undoing.pending).toBe(true);
+
+    expect(reduceDamiChat(undoing, { type: 'send', text: '하동' })).toBe(undoing);
+    expect(reduceDamiChat(undoing, { type: 'undo-start' })).toBe(undoing);
+  });
+});
+
+describe('undoDamiChange', () => {
+  const harness = (
+    state: DamiChatState,
+    current: DamiSnapshot,
+    restore = vi.fn(async () => {}),
+  ) => {
+    let s = state;
+    const dispatch = vi.fn((e: DamiChatEvent) => {
+      s = reduceDamiChat(s, e);
+      return s;
+    });
+    return {
+      deps: { getState: () => s, dispatch, getSnapshot: () => current, restore },
+      restore,
+      dispatch,
+      state: () => s,
+    };
+  };
+  const undoOf = (s: DamiChatState) => (s.messages[1] as { change?: DamiChange }).change?.undo;
+
+  it('undo_restoresBefore', async () => {
+    const r = reply();
+    const h = harness(withChange(r), snap({ companion: 'whole_family' }));
+
+    await undoDamiChange(r, h.deps);
+
+    expect(h.restore).toHaveBeenCalledWith(change().before);
+    expect(undoOf(h.state())).toBe('undone');
+    expect(h.state().pending).toBe(false);
+  });
+
+  it('undo_whenStateChangedAfterCard_refuses', async () => {
+    const r = reply();
+    // 카드를 본 뒤 바구니 탭에서 손으로 바꿈
+    const h = harness(withChange(r), snap({ companion: 'whole_family', basketItems: [] }));
+
+    await undoDamiChange(r, h.deps);
+
+    expect(h.restore).not.toHaveBeenCalled();
+    expect(undoOf(h.state())).toBe('changed');
+    expect(h.state().pending).toBe(false);
+  });
+
+  it('undo_restoreThrows_failed', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const r = reply();
+    const h = harness(
+      withChange(r),
+      snap({ companion: 'whole_family' }),
+      vi.fn(async () => {
+        throw new Error('disk');
+      }),
+    );
+
+    await undoDamiChange(r, h.deps);
+
+    expect(undoOf(h.state())).toBe('failed');
+    expect(h.state().pending).toBe(false);
+  });
+
+  it('undo_whilePending_ignored', async () => {
+    const r = reply();
+    // 답을 기다리는 중
+    const waiting = reduceDamiChat(withChange(r), { type: 'send', text: '또' });
+    const h1 = harness(waiting, snap({ companion: 'whole_family' }));
+    await undoDamiChange(r, h1.deps);
+    expect(h1.dispatch).not.toHaveBeenCalled();
+    expect(h1.restore).not.toHaveBeenCalled();
+
+    // 되돌리는 중에 또 누름
+    let release!: () => void;
+    const h2 = harness(
+      withChange(r),
+      snap({ companion: 'whole_family' }),
+      vi.fn(() => new Promise<void>((res) => (release = res))),
+    );
+    const first = undoDamiChange(r, h2.deps);
+    await undoDamiChange(r, h2.deps);
+    expect(h2.restore).toHaveBeenCalledTimes(1);
+    release();
+    await first;
+    expect(undoOf(h2.state())).toBe('undone');
+  });
+
+  it('undo_notAvailableOrNotLatest_ignored', async () => {
+    const r = reply();
+    const done = harness(
+      withChange(r, change({ undo: 'undone' })),
+      snap({ companion: 'whole_family' }),
+    );
+    await undoDamiChange(r, done.deps);
+    expect(done.dispatch).not.toHaveBeenCalled();
+
+    const other = harness(withChange(r), snap({ companion: 'whole_family' }));
+    await undoDamiChange(reply(), other.deps);
+    expect(other.dispatch).not.toHaveBeenCalled();
+  });
+
+  it('undo_afterReset_ignored', async () => {
+    const r = reply();
+    let h!: ReturnType<typeof harness>;
+    h = harness(
+      withChange(r),
+      snap({ companion: 'whole_family' }),
+      vi.fn(async () => {
+        h.dispatch({ type: 'reset', epoch: 1 }); // 복원 중 로그아웃·새 일정
+      }),
+    );
+
+    await undoDamiChange(r, h.deps);
+
+    expect(h.state()).toEqual({ ...createDamiChatState(), epoch: 1 });
+  });
+});
+
 describe('lastRetryBubble', () => {
   it('returnsOnlyMostRecentFailedBubble', () => {
     const older = damiErrorBubble(new Error('x'), '첫 질문', false);
@@ -263,7 +478,7 @@ describe('applyDamiReply', () => {
   it('regionConfirmCancelled_appliesNothing', async () => {
     const d = deps({ confirmRegionChange: vi.fn(async () => false) });
 
-    const bubble = await applyDamiReply(regionChange, d);
+    const { bubble } = await applyDamiReply(regionChange, d);
 
     expect(bubble?.text).toBe('바꾸지 않았어요. 지금 바구니를 그대로 둘게요.');
     expect(d.setTripRegion).not.toHaveBeenCalled();
@@ -275,7 +490,7 @@ describe('applyDamiReply', () => {
       resolveContents: vi.fn(async (ids: string[]) => ids.map((id) => content(id, 'yeongju'))),
     });
 
-    expect(await applyDamiReply(regionChange, d)).toBeNull();
+    expect((await applyDamiReply(regionChange, d)).bubble).toBeNull();
     expect(d.setTripRegion).toHaveBeenCalledWith('yeongju');
     expect(d.addPlaces).toHaveBeenCalledWith([content('a', 'yeongju')]);
   });
@@ -285,7 +500,7 @@ describe('applyDamiReply', () => {
       resolveContents: vi.fn(async () => [content('a'), content('b', 'yeongju')]),
     });
 
-    const bubble = await applyDamiReply(
+    const { bubble } = await applyDamiReply(
       reply({ actions: [act({ type: 'ADD_PLACES', contentIds: ['a', 'b'] })] }),
       d,
     );
@@ -304,7 +519,7 @@ describe('applyDamiReply', () => {
       resolveContents: vi.fn(async () => [content('a'), content('b', 'yeongju')]),
     });
 
-    const bubble = await applyDamiReply(
+    const { bubble } = await applyDamiReply(
       reply({
         actions: [
           act({ type: 'SET_REGION', region: 'YEONGJU' }),
@@ -321,7 +536,7 @@ describe('applyDamiReply', () => {
   it('addPlaces_allOtherRegion_skipsAdd', async () => {
     const d = deps({ resolveContents: vi.fn(async () => [content('b', 'yeongju')]) });
 
-    const bubble = await applyDamiReply(
+    const { bubble } = await applyDamiReply(
       reply({ actions: [act({ type: 'ADD_PLACES', contentIds: ['b'] })] }),
       d,
     );
@@ -336,10 +551,13 @@ describe('applyDamiReply', () => {
     const broken = reply({ actions: null as unknown as DamiAction[] });
 
     await expect(applyDamiReply(broken, deps())).resolves.toEqual({
-      role: 'dami-local',
-      mood: 'sad',
-      text: '바꾸는 중에 문제가 생겼어요. 바구니에서 확인해 주세요.',
-      actions: [],
+      bubble: {
+        role: 'dami-local',
+        mood: 'sad',
+        text: '바꾸는 중에 문제가 생겼어요. 바구니에서 확인해 주세요.',
+        actions: [],
+      },
+      change: null,
     });
   });
 
@@ -352,9 +570,10 @@ describe('applyDamiReply', () => {
       }),
     });
 
-    const bubble = await applyDamiReply(regionChange, d);
+    const { bubble, change } = await applyDamiReply(regionChange, d);
 
     expect(d.confirmRegionChange).not.toHaveBeenCalled();
+    expect(change).toBeNull();
     expect(bubble).toEqual({
       role: 'dami-local',
       mood: 'sad',
@@ -384,9 +603,159 @@ describe('applyDamiReply', () => {
   it('resetBeforeApplying_appliesNothing', async () => {
     const d = deps({ isLive: () => false });
 
-    expect(await applyDamiReply(regionChange, d)).toBeNull();
+    expect(await applyDamiReply(regionChange, d)).toEqual({ bubble: null, change: null });
     expect(d.setTripRegion).not.toHaveBeenCalled();
     expect(d.addPlaces).not.toHaveBeenCalled();
+  });
+});
+
+describe('applyDamiReply changes', () => {
+  const toYeongju = reply({ actions: [act({ type: 'SET_REGION', region: 'YEONGJU' })] });
+
+  it('apply_tripDateThenDepartTime_keepsOnlyNewTime', async () => {
+    const d = deps({
+      getSnapshot: vi.fn(() => snap({ dayStartTimesByDay: { 1: '09:00', 2: '08:00' } })),
+    });
+
+    await applyDamiReply(
+      reply({
+        actions: [
+          act({ type: 'SET_TRIP_DATE', startDate: '2026-12-20', nights: 2 }),
+          act({ type: 'SET_DEPART_TIME', departTime: '10:00' }),
+        ],
+      }),
+      d,
+    );
+
+    expect(d.setDayStartTimesByDay).toHaveBeenLastCalledWith({ 1: '10:00' });
+  });
+
+  it('apply_departTimeOnly_keepsOtherDays', async () => {
+    let times: Record<number, string> = { 1: '09:00' };
+    const d = deps({
+      getSnapshot: vi.fn(() => snap({ dayStartTimesByDay: times })),
+      // 턴 시작 뒤, 출발 시각 step 전에 컨텍스트 값이 바뀜. 턴 시작 때 읽은 값을 쓰면 안 된다.
+      setCompanion: vi.fn(() => {
+        times = { 2: '08:00' };
+      }),
+    });
+
+    await applyDamiReply(
+      reply({
+        actions: [
+          act({ type: 'SET_COMPANION', companion: 'WHOLE_FAMILY' }),
+          act({ type: 'SET_DEPART_TIME', departTime: '10:00' }),
+        ],
+      }),
+      d,
+    );
+
+    expect(d.setDayStartTimesByDay).toHaveBeenLastCalledWith({ 1: '10:00', 2: '08:00' });
+  });
+
+  it('apply_priorityAndStay_useItemIds', async () => {
+    const d = deps({
+      getSnapshot: vi.fn(() => snap({ basketItems: [item('a', { itemId: 'itemA' })] })),
+      getItemIdByContentId: () => ({ a: 'itemA' }),
+    });
+
+    const { change } = await applyDamiReply(
+      reply({
+        actions: [
+          act({ type: 'SET_PRIORITY', contentIds: ['a', 'z'], priority: 'MUST_VISIT' }),
+          act({ type: 'SET_STAY_MINUTES', contentIds: ['a', 'z'], stayMinutes: 120 }),
+        ],
+      }),
+      d,
+    );
+
+    expect(d.updateItemPriority).toHaveBeenCalledTimes(1);
+    expect(d.updateItemPriority).toHaveBeenCalledWith('itemA', 'must');
+    expect(d.updateItemStayMinutes).toHaveBeenCalledTimes(1);
+    expect(d.updateItemStayMinutes).toHaveBeenCalledWith('itemA', 120);
+    expect(change?.after.basketItems).toEqual([
+      item('a', { itemId: 'itemA', priority: 'must', desiredStayMinutes: 120 }),
+    ]);
+  });
+
+  it('apply_beforeSnapshotTakenAfterRegionConfirm', async () => {
+    let current = snap({ companion: 'whole_family' });
+    const d = deps({
+      getSnapshot: vi.fn(() => current),
+      confirmRegionChange: vi.fn(async () => {
+        current = snap({ companion: 'with_kids' }); // 확인 알림 동안 바뀜
+        return true;
+      }),
+      resolveContents: vi.fn(async (ids: string[]) => ids.map((id) => content(id, 'yeongju'))),
+    });
+
+    const { change } = await applyDamiReply(toYeongju, d);
+
+    expect(change?.before.companion).toBe('with_kids');
+  });
+
+  it('apply_addPlacesFiltered_afterHasOnlyAdded', async () => {
+    const d = deps({
+      resolveContents: vi.fn(async () => [content('a'), content('b', 'yeongju')]),
+    });
+
+    const { change } = await applyDamiReply(
+      reply({ actions: [act({ type: 'ADD_PLACES', contentIds: ['a', 'b'] })] }),
+      d,
+    );
+
+    expect(change?.after.basketItems.map((i) => i.contentId)).toEqual(['x', 'a']);
+  });
+
+  it('apply_returnsChange_whenStateChanged', async () => {
+    const d = deps();
+
+    const { bubble, change } = await applyDamiReply(
+      reply({ actions: [act({ type: 'SET_COMPANION', companion: 'WHOLE_FAMILY' })] }),
+      d,
+    );
+
+    expect(bubble).toBeNull();
+    expect(change).toEqual({ before: snap(), after: snap({ companion: 'whole_family' }) });
+  });
+
+  it('apply_noEffectiveChange_returnsNullChange', async () => {
+    const d = deps({ getSnapshot: vi.fn(() => snap({ companion: 'whole_family' })) });
+
+    const { change } = await applyDamiReply(
+      reply({ actions: [act({ type: 'SET_COMPANION', companion: 'WHOLE_FAMILY' })] }),
+      d,
+    );
+
+    expect(change).toBeNull();
+  });
+
+  it('apply_regionCancelled_noChange', async () => {
+    const d = deps({ confirmRegionChange: vi.fn(async () => false) });
+
+    expect((await applyDamiReply(toYeongju, d)).change).toBeNull();
+  });
+
+  it('apply_failure_noChange', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const d = deps({
+      setCompanion: vi.fn(() => {
+        throw new Error('x');
+      }),
+    });
+
+    const { bubble, change } = await applyDamiReply(
+      reply({
+        actions: [
+          act({ type: 'SET_TRIP_DATE', startDate: '2026-12-20', nights: 1 }),
+          act({ type: 'SET_COMPANION', companion: 'WHOLE_FAMILY' }),
+        ],
+      }),
+      d,
+    );
+
+    expect(bubble?.text).toBe('바꾸는 중에 문제가 생겼어요. 바구니에서 확인해 주세요.');
+    expect(change).toBeNull();
   });
 });
 

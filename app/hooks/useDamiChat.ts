@@ -11,7 +11,16 @@ import type { CompanionType, StylePreference } from '../types/companion';
 import type { Content } from '../types/content';
 import type { DamiHistoryTurn, DamiMissing, DamiMood, DamiReply, DamiStep } from '../types/dami';
 import type { TravelMode } from '../types/itinerary';
+import type { Priority } from '../types/priority';
 import type { TripDate } from '../types/trip';
+import {
+  canUndo,
+  type DamiChangeRow,
+  type DamiSnapshot,
+  diffSnapshots,
+  nextSnapshot,
+  sameSnapshot,
+} from '../utils/damiChanges';
 import { toDateString, toDurationType } from '../utils/tripDate';
 
 const MAX_TURNS = 20;
@@ -36,9 +45,18 @@ export interface DamiLocalMessage {
   actions: DamiLocalAction[];
 }
 
+// 한 턴의 action이 바꾼 여행 상태. undo: available 되돌릴 수 있음, stayLimit 머무는 시간 제약으로 불가,
+// undone 되돌림, changed 그 뒤로 상태가 바뀌어 거절, failed 복원 실패.
+export interface DamiChange {
+  rows: DamiChangeRow[];
+  before: DamiSnapshot;
+  after: DamiSnapshot;
+  undo: 'available' | 'stayLimit' | 'undone' | 'changed' | 'failed';
+}
+
 export type DamiChatMessage =
   | { role: 'user'; text: string }
-  | { role: 'dami'; reply: DamiReply }
+  | { role: 'dami'; reply: DamiReply; change?: DamiChange }
   | DamiLocalMessage;
 
 export interface DamiChatState {
@@ -56,6 +74,9 @@ export type DamiChatEvent =
   | { type: 'reply'; epoch: number; text: string; reply: DamiReply }
   | { type: 'local'; epoch: number; message: DamiLocalMessage }
   | { type: 'retry'; message: DamiLocalMessage }
+  | { type: 'change'; epoch: number; reply: DamiReply; change: DamiChange }
+  | { type: 'undo-state'; epoch: number; reply: DamiReply; undo: DamiChange['undo'] }
+  | { type: 'undo-start' }
   | { type: 'settle'; epoch: number }
   | { type: 'reset'; epoch: number };
 
@@ -77,6 +98,18 @@ export function lastRetryBubble(messages: DamiChatMessage[]): DamiLocalMessage |
     const m = messages[i];
     if (m.role === 'user') return undefined;
     if (m.role === 'dami-local' && retryTextOf(m) !== undefined) return m;
+  }
+  return undefined;
+}
+
+// 변경 카드도 "다시 보내기"처럼 가장 최근 것만, 그 뒤로 사용자가 말하지 않았을 때만 되돌릴 수 있다.
+export function latestChange(
+  messages: DamiChatMessage[],
+): { role: 'dami'; reply: DamiReply; change: DamiChange } | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.role === 'user') return undefined;
+    if (m.role === 'dami' && m.change) return { ...m, change: m.change };
   }
   return undefined;
 }
@@ -124,6 +157,25 @@ export function reduceDamiChat(state: DamiChatState, event: DamiChatEvent): Dami
       if (last?.role === 'dami-local' && last.text === event.message.text) return state;
       return { ...state, messages: [...state.messages, event.message] };
     }
+    case 'change':
+      return {
+        ...state,
+        messages: state.messages.map((m) =>
+          m.role === 'dami' && m.reply === event.reply ? { ...m, change: event.change } : m,
+        ),
+      };
+    case 'undo-state':
+      return {
+        ...state,
+        messages: state.messages.map((m) =>
+          m.role === 'dami' && m.reply === event.reply && m.change
+            ? { ...m, change: { ...m.change, undo: event.undo } }
+            : m,
+        ),
+      };
+    // 되돌리는 동안 pending을 잡아 send·retry와 두 번째 되돌리기를 막는다. 끝은 'settle'.
+    case 'undo-start':
+      return state.pending ? state : { ...state, pending: true };
     case 'settle':
       return { ...state, pending: false };
     case 'reset':
@@ -191,24 +243,50 @@ export interface DamiApplyDeps {
   removePlaces: (contentIds: string[]) => Promise<void>;
   // 적용 도중 대화가 리셋되면(로그아웃·새 일정) 남은 step을 적용하지 않는다.
   isLive: () => boolean;
+  // 부를 때마다 최신 컨텍스트를 읽는다.
+  getSnapshot: () => DamiSnapshot;
+  setDayStartTimesByDay: (value: Record<number, string>) => void;
+  updateItemPriority: (itemId: string, priority: Priority) => Promise<void>;
+  updateItemStayMinutes: (itemId: string, minutes: number) => Promise<void>;
+  getItemIdByContentId: () => Record<string, string>;
+}
+
+export interface DamiApplyResult {
+  bubble: DamiLocalMessage | null;
+  change: { before: DamiSnapshot; after: DamiSnapshot } | null;
 }
 
 // 바구니는 한 지역만 담는다. regionId(이 턴의 지역 step까지 반영한 지금 지역)와 다른 장소는 거른다.
-// 거른 장소가 있으면 true.
+// 담은 장소(added)와 거른 장소가 있는지(dropped)를 돌려준다.
 async function addPlacesInRegion(
   contentIds: string[],
   regionId: string | null,
   deps: DamiApplyDeps,
-): Promise<boolean> {
+): Promise<{ added: Content[]; dropped: boolean }> {
   const contents = await deps.resolveContents(contentIds);
   // 상세를 받는 사이에 리셋됐으면 새 사용자·새 일정의 바구니에 담지 않는다.
-  if (!deps.isLive()) return false;
+  if (!deps.isLive()) return { added: [], dropped: false };
   const inRegion = contents.filter((c) => c.regionId === regionId);
   if (inRegion.length) await deps.addPlaces(inRegion);
-  return inRegion.length < contents.length;
+  return { added: inRegion, dropped: inRegion.length < contents.length };
 }
 
-async function applyStep(step: Exclude<DamiStep, { kind: 'addPlaces' }>, deps: DamiApplyDeps) {
+async function updateItems(
+  contentIds: string[],
+  deps: DamiApplyDeps,
+  update: (itemId: string) => Promise<void>,
+) {
+  const itemIds = deps.getItemIdByContentId();
+  for (const contentId of contentIds) {
+    const itemId = itemIds[contentId];
+    if (itemId) await update(itemId);
+  }
+}
+
+async function applyStep(
+  step: Exclude<DamiStep, { kind: 'addPlaces' | 'departTime' }>,
+  deps: DamiApplyDeps,
+) {
   switch (step.kind) {
     case 'region':
       return deps.setTripRegion(step.regionId);
@@ -226,41 +304,109 @@ async function applyStep(step: Exclude<DamiStep, { kind: 'addPlaces' }>, deps: D
       return deps.setTravelModes(step.modes);
     case 'removePlaces':
       return deps.removePlaces(step.contentIds);
-    case 'departTime':
     case 'priority':
+      return updateItems(step.contentIds, deps, (id) => deps.updateItemPriority(id, step.priority));
     case 'stayMinutes':
-      return; // Task 5에서 적용한다.
+      return updateItems(step.contentIds, deps, (id) =>
+        deps.updateItemStayMinutes(id, step.minutes),
+      );
   }
 }
 
 // 지역 변경 확인은 그 턴 전체에 걸린다. 취소하면 어떤 step도 적용하지 않는다.
 // 돌려주는 말풍선이 있으면 화면에 띄운다(취소·실패·다른 지역 장소 거름).
+// change는 적용 직전·직후 여행 상태다. 취소·실패·리셋이거나 바뀐 것이 없으면 null이다.
 export async function applyDamiReply(
   reply: DamiReply,
   deps: DamiApplyDeps,
-): Promise<DamiLocalMessage | null> {
+): Promise<DamiApplyResult> {
   let regionId = deps.current.regionId;
   let dropped = false;
+  let before: DamiSnapshot;
+  let after: DamiSnapshot;
   try {
     // 계획 단계 오류(깨진 actions)도 적용 실패로 보여 준다. 대화 실패로 번지면 다시 보내기로 같은 턴이 또 쌓인다.
     const { needsRegionConfirm, steps } = planDamiActions(reply.actions, deps.current);
     if (needsRegionConfirm && !(await deps.confirmRegionChange())) {
-      return { role: 'dami-local', mood: 'neutral', text: KEEP_BASKET, actions: [] };
+      return {
+        bubble: { role: 'dami-local', mood: 'neutral', text: KEEP_BASKET, actions: [] },
+        change: null,
+      };
     }
+    // 확인 알림 동안 사용자가 바꾼 것까지 "이전"에 담는다.
+    before = deps.getSnapshot();
+    after = before;
+    // 지역·날짜 step은 일차별 시작 시각을 비운다. 그 비운 값은 아직 컨텍스트에 안 보일 수 있어 굴린 값을 쓴다.
+    let clearedTimes = false;
     for (const step of steps) {
-      if (!deps.isLive()) return null;
+      if (!deps.isLive()) return { bubble: null, change: null };
       if (step.kind === 'addPlaces') {
-        dropped = (await addPlacesInRegion(step.contentIds, regionId, deps)) || dropped;
+        const result = await addPlacesInRegion(step.contentIds, regionId, deps);
+        dropped = result.dropped || dropped;
+        after = nextSnapshot(after, step, result.added);
+        continue;
+      }
+      const next = nextSnapshot(after, step);
+      if (step.kind === 'departTime') {
+        deps.setDayStartTimesByDay(
+          clearedTimes
+            ? next.dayStartTimesByDay
+            : { ...deps.getSnapshot().dayStartTimesByDay, 1: step.time },
+        );
       } else {
         await applyStep(step, deps);
-        if (step.kind === 'region') regionId = step.regionId;
       }
+      after = next;
+      if (step.kind === 'region') regionId = step.regionId;
+      if (step.kind === 'region' || step.kind === 'tripDate') clearedTimes = true;
     }
   } catch (error) {
     console.warn('[dami] action 적용 실패', error);
-    return { role: 'dami-local', mood: 'sad', text: APPLY_FAILED, actions: [] };
+    return {
+      bubble: { role: 'dami-local', mood: 'sad', text: APPLY_FAILED, actions: [] },
+      change: null,
+    };
   }
-  return dropped ? { role: 'dami-local', mood: 'neutral', text: OTHER_REGION, actions: [] } : null;
+  return {
+    bubble: dropped
+      ? { role: 'dami-local', mood: 'neutral', text: OTHER_REGION, actions: [] }
+      : null,
+    change: diffSnapshots(before, after).length ? { before, after } : null,
+  };
+}
+
+export interface DamiUndoDeps {
+  getState: () => DamiChatState;
+  dispatch: (event: DamiChatEvent) => DamiChatState;
+  // 누른 순간의 최신 여행 상태
+  getSnapshot: () => DamiSnapshot;
+  restore: (s: DamiSnapshot) => Promise<void>;
+}
+
+// 지금 상태가 카드의 "이후"와 같을 때만 "이전"을 통째로 복원한다. 사용자가 그 뒤에 손으로 바꾼 것을 덮지 않는다.
+export async function undoDamiChange(reply: DamiReply, deps: DamiUndoDeps) {
+  const state = deps.getState();
+  const latest = latestChange(state.messages);
+  if (state.pending || latest?.reply !== reply || latest.change.undo !== 'available') return;
+  const { epoch } = state;
+  if (deps.dispatch({ type: 'undo-start' }) === state) return;
+  const { before, after } = latest.change;
+  try {
+    if (!sameSnapshot(deps.getSnapshot(), after)) {
+      deps.dispatch({ type: 'undo-state', epoch, reply, undo: 'changed' });
+      return;
+    }
+    try {
+      await deps.restore(before);
+    } catch (error) {
+      console.warn('[dami] 되돌리기 실패', error);
+      deps.dispatch({ type: 'undo-state', epoch, reply, undo: 'failed' });
+      return;
+    }
+    deps.dispatch({ type: 'undo-state', epoch, reply, undo: 'undone' });
+  } finally {
+    deps.dispatch({ type: 'settle', epoch });
+  }
 }
 
 // 채팅 카드의 ＋도 같은 확인을 쓴다.
@@ -328,7 +474,7 @@ export function useDamiChat() {
       if (!isLive()) return;
       dispatch({ type: 'reply', epoch, text, reply });
       const latest = appRef.current;
-      const bubble = await applyDamiReply(reply, {
+      const { bubble, change } = await applyDamiReply(reply, {
         ...latest,
         current: {
           regionId: latest.selectedRegions[0] ?? null,
@@ -338,7 +484,21 @@ export function useDamiChat() {
         confirmRegionChange,
         isLive,
         resolveContents: (ids) => resolveContents(ids, stateRef.current.messages),
+        getSnapshot: () => appRef.current.damiSnapshot,
+        getItemIdByContentId: () => appRef.current.itemIdByContentId,
       });
+      if (change) {
+        dispatch({
+          type: 'change',
+          epoch,
+          reply,
+          change: {
+            ...change,
+            rows: diffSnapshots(change.before, change.after),
+            undo: canUndo(change.before, change.after) ? 'available' : 'stayLimit',
+          },
+        });
+      }
       if (bubble) dispatch({ type: 'local', epoch, message: bubble });
     } catch (error) {
       dispatch({
@@ -356,6 +516,15 @@ export function useDamiChat() {
   // 실패 말풍선의 "다시 보내기". 사용자 말풍선을 새로 붙이지 않는다.
   const retry = (message: DamiLocalMessage) =>
     run({ type: 'retry', message }, retryTextOf(message) ?? '');
+
+  // 변경 카드의 "되돌리기". 가장 최근 카드에서만, 답을 기다리거나 되돌리는 중이 아닐 때만 돈다.
+  const undo = (reply: DamiReply) =>
+    undoDamiChange(reply, {
+      getState: () => stateRef.current,
+      dispatch,
+      getSnapshot: () => appRef.current.damiSnapshot,
+      restore: (s) => appRef.current.restoreDamiSnapshot(s),
+    });
 
   const showMissing = (missing: DamiMissing[]) => {
     if (missing.length) {
@@ -377,6 +546,7 @@ export function useDamiChat() {
     pending: state.pending,
     send,
     retry,
+    undo,
     showMissing,
     lastReply: state.lastReply,
   };

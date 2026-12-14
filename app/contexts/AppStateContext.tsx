@@ -30,6 +30,7 @@ import type { Content } from '../types/content';
 import type { GenerateMode, ItineraryStop, TravelMode } from '../types/itinerary';
 import type { Priority } from '../types/priority';
 import type { TripDate } from '../types/trip';
+import { type DamiSnapshot, snapshotOf } from '../utils/damiChanges';
 import { restoreStartDate, toDateString, toDurationType } from '../utils/tripDate';
 
 export type { TripDate };
@@ -114,6 +115,9 @@ interface AppStateValue {
   damiEpoch: number;
   getDamiEpoch: () => number;
   resetDamiChat: () => void;
+  // 담이 변경 카드의 "이전·이후" 비교와 되돌리기용. 렌더마다 지금 여행 상태로 만든다.
+  damiSnapshot: DamiSnapshot;
+  restoreDamiSnapshot: (s: DamiSnapshot) => Promise<void>;
   updateConditions: (input: {
     regionId: string | null;
     travelDate: string | null;
@@ -316,6 +320,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     addItem,
     removeItem,
     clearItems,
+    replaceItems,
     updateItemPriority,
     updateItemStayMinutes,
     updateConditions,
@@ -460,6 +465,34 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const damiSnapshot = snapshotOf({
+    selectedRegions,
+    tripDate,
+    dayStartTimesByDay,
+    companion,
+    stylePrefs,
+    travelModes,
+    startContentId,
+    // 옛 로컬 바구니엔 desiredStayMinutes가 없을 수 있다. null로 맞춰야 canUndo가 "지정 안 함"으로 본다.
+    basketItems: basketItems.map((item) => ({
+      ...item,
+      desiredStayMinutes: item.desiredStayMinutes ?? null,
+    })),
+  });
+
+  // 날짜는 원시 setTripDate로 돌린다 — handleChangeTripDate는 일차별 시작 시각을 비운다.
+  // 시작 장소는 바구니를 돌린 뒤에 둔다. 먼저 두면 "바구니에 없는 시작 장소" effect가 지운다.
+  const restoreDamiSnapshot = async (s: DamiSnapshot) => {
+    setSelectedRegions(s.selectedRegions);
+    setTripDate(s.tripDate);
+    setDayStartTimesByDay(s.dayStartTimesByDay);
+    setCompanion(s.companion);
+    setStylePrefs(s.stylePrefs);
+    setTravelModes(s.travelModes);
+    await replaceItems(s.basketItems);
+    setStartContentId(s.startContentId);
+  };
+
   const handleToggleStylePref = (pref: StylePreference) => {
     setStylePrefs((prev) =>
       prev.includes(pref) ? prev.filter((p) => p !== pref) : [...prev, pref],
@@ -569,6 +602,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     damiEpoch,
     getDamiEpoch,
     resetDamiChat,
+    damiSnapshot,
+    restoreDamiSnapshot,
     updateConditions,
     resetSessionState,
     handleLogout,
