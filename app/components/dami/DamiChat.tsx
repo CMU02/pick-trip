@@ -6,8 +6,10 @@ import { FONT } from '../../constants/typography';
 import { useAppState } from '../../contexts/AppStateContext';
 import {
   confirmRegionChange,
+  type DamiChange,
   type DamiChatMessage,
   lastRetryBubble,
+  latestChange,
   retryTextOf,
   type useDamiChat,
 } from '../../hooks/useDamiChat';
@@ -15,6 +17,7 @@ import type { Content } from '../../types/content';
 import type { DamiReply } from '../../types/dami';
 import { withEulReul } from '../../utils/josa';
 import { DamiBubble } from './DamiBubble';
+import { DamiChangeCard } from './DamiChangeCard';
 import { DamiPlaceCard } from './DamiPlaceCard';
 import { cardActionState, isMixedRegionGroup, missingForPlan } from './damiCardRules';
 
@@ -24,6 +27,8 @@ interface DamiChatProps {
   onPlan: () => void;
   onExplore: () => void;
   onPressDetail: (contentId: string) => void;
+  // 변경 카드의 '바구니에서 보기'.
+  onOpenBasket: () => void;
 }
 
 const NOTICE_MS = 2200;
@@ -95,7 +100,7 @@ const NoticeText = styled(Text)`
   color: ${COLORS.white};
 `;
 
-export function DamiChat({ chat, onPlan, onExplore, onPressDetail }: DamiChatProps) {
+export function DamiChat({ chat, onPlan, onExplore, onPressDetail, onOpenBasket }: DamiChatProps) {
   const {
     selectedIds,
     selectedRegions,
@@ -110,6 +115,7 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail }: DamiChatPro
   // 앱에 공용 토스트가 없어 채팅 위에 잠깐 띄우는 안내로 대신한다.
   const [notice, setNotice] = useState<string | null>(null);
   const retryBubble = lastRetryBubble(chat.messages);
+  const latestChangeReply = latestChange(chat.messages)?.reply;
   // 담는 중에 ＋·모두 담기를 또 누르면 지역 확인·담기가 겹친다. 끝날 때까지 다음 탭은 무시한다.
   const addingRef = useRef(false);
 
@@ -186,7 +192,7 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail }: DamiChatPro
     chat.send(text).catch((error) => console.warn('[dami] 전송 실패', error));
   };
 
-  const renderReply = (reply: DamiReply) => (
+  const renderReply = (reply: DamiReply, change?: DamiChange) => (
     <DamiBubble mood={reply.mood} text={reply.text}>
       {reply.places.length > 0 && (
         <>
@@ -226,6 +232,17 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail }: DamiChatPro
           </ActionRow>
         </>
       )}
+      {change && (
+        <DamiChangeCard
+          change={change}
+          isLatest={reply === latestChangeReply}
+          pending={chat.pending}
+          onOpenBasket={onOpenBasket}
+          onUndo={() => {
+            chat.undo(reply).catch((error) => console.warn('[dami] 되돌리기 실패', error));
+          }}
+        />
+      )}
       {reply === chat.lastReply && reply.suggestions.length > 0 && (
         <ActionRow>
           {reply.suggestions.map((suggestion) => (
@@ -252,7 +269,7 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail }: DamiChatPro
           </UserBubble>
         );
       case 'dami':
-        return renderReply(message.reply);
+        return renderReply(message.reply, message.change);
       case 'dami-local': {
         // 다시 보내기는 가장 최근 실패 말풍선에만 둔다.
         const canRetry = message === retryBubble && retryTextOf(message) !== undefined;

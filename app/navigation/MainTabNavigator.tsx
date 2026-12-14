@@ -65,6 +65,7 @@ function HomeTabScreen() {
       selectedIds={selectedIds}
       onBrowse={() => navigation.navigate('Explore')}
       onPressDetail={(contentId) => navigation.navigate('ContentDetail', { contentId })}
+      onOpenBasket={() => navigation.navigate('Basket')}
       onSelectRegion={handleSelectRegion}
       chat={chat}
       onPlan={() =>

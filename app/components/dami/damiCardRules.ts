@@ -1,4 +1,5 @@
 import { REGIONS } from '../../constants/regions';
+import type { DamiChange } from '../../hooks/useDamiChat';
 import type { Content } from '../../types/content';
 import type { DamiMissing } from '../../types/dami';
 
@@ -37,3 +38,15 @@ export function missingForPlan(s: {
 // 지역을 좁히는 단계에서는 여러 지역 카드가 함께 온다. 이때 "모두 담기"는 숨긴다.
 export const isMixedRegionGroup = (places: { content: Pick<Content, 'regionId'> }[]) =>
   new Set(places.map((p) => p.content.regionId)).size > 1;
+
+// 변경 카드의 되돌리기 자리. 되돌린 카드는 대화가 이어져도 '되돌렸어요'를 유지하고,
+// 나머지는 최신 카드(그 뒤로 사용자가 말하지 않은 것)에서만 보인다.
+export function changeCardUndoArea(
+  change: Pick<DamiChange, 'undo'>,
+  { isLatest, pending }: { isLatest: boolean; pending: boolean },
+): 'button' | 'button-disabled' | 'undone' | 'stayLimit' | 'changed' | 'failed' | 'none' {
+  if (change.undo === 'undone') return 'undone';
+  if (!isLatest) return 'none';
+  if (change.undo === 'available') return pending ? 'button-disabled' : 'button';
+  return change.undo;
+}
