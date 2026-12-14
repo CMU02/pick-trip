@@ -1,6 +1,7 @@
 import type { CompanionType, StylePreference } from './companion';
 import type { Content } from './content';
 import type { TravelMode } from './itinerary';
+import type { Priority } from './priority';
 
 export type DamiMood = 'neutral' | 'happy' | 'thinking' | 'surprised' | 'sad' | 'cheer';
 export type DamiMissing = 'REGION' | 'TRIP_DATE' | 'PLACES';
@@ -10,8 +11,11 @@ export type DamiActionType =
   | 'SET_COMPANION'
   | 'SET_STYLES'
   | 'SET_TRAVEL_MODES'
+  | 'SET_DEPART_TIME'
   | 'ADD_PLACES'
-  | 'REMOVE_PLACE';
+  | 'REMOVE_PLACE'
+  | 'SET_PRIORITY'
+  | 'SET_STAY_MINUTES';
 
 // 서버 JSON 그대로다. 타입별로 쓰는 필드만 채워지고 나머지는 null이다.
 export interface DamiAction {
@@ -23,6 +27,9 @@ export interface DamiAction {
   styles: string[] | null;
   travelModes: TravelMode[] | null;
   contentIds: string[] | null;
+  priority: string | null;
+  stayMinutes: number | null;
+  departTime: string | null;
 }
 
 export interface DamiTripPayload {
@@ -58,4 +65,7 @@ export type DamiStep =
   | { kind: 'styles'; styles: StylePreference[] }
   | { kind: 'travelModes'; modes: TravelMode[] }
   | { kind: 'addPlaces'; contentIds: string[] }
-  | { kind: 'removePlaces'; contentIds: string[] };
+  | { kind: 'removePlaces'; contentIds: string[] }
+  | { kind: 'departTime'; time: string }
+  | { kind: 'priority'; contentIds: string[]; priority: Priority }
+  | { kind: 'stayMinutes'; contentIds: string[]; minutes: number };

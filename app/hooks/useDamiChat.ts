@@ -179,7 +179,7 @@ export async function resolveContents(
 }
 
 export interface DamiApplyDeps {
-  current: { regionId: string | null; hasBasketItems: boolean };
+  current: { regionId: string | null; hasBasketItems: boolean; tripDate: TripDate | null };
   confirmRegionChange: () => Promise<boolean>;
   setTripRegion: (regionId: string) => Promise<void>;
   handleChangeTripDate: (value: TripDate) => void;
@@ -226,6 +226,10 @@ async function applyStep(step: Exclude<DamiStep, { kind: 'addPlaces' }>, deps: D
       return deps.setTravelModes(step.modes);
     case 'removePlaces':
       return deps.removePlaces(step.contentIds);
+    case 'departTime':
+    case 'priority':
+    case 'stayMinutes':
+      return; // Task 5에서 적용한다.
   }
 }
 
@@ -329,6 +333,7 @@ export function useDamiChat() {
         current: {
           regionId: latest.selectedRegions[0] ?? null,
           hasBasketItems: latest.hasBasketItems,
+          tripDate: latest.tripDate,
         },
         confirmRegionChange,
         isLive,

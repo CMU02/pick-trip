@@ -12,9 +12,12 @@ const act = (a: Partial<DamiAction> & Pick<DamiAction, 'type'>): DamiAction => (
   styles: null,
   travelModes: null,
   contentIds: null,
+  priority: null,
+  stayMinutes: null,
+  departTime: null,
   ...a,
 });
-const none = { regionId: null, hasBasketItems: false };
+const none = { regionId: null, hasBasketItems: false, tripDate: null };
 
 describe('planDamiActions', () => {
   it('keepsServerOrder', () => {
@@ -65,23 +68,90 @@ describe('planDamiActions', () => {
   const setRegion = [act({ type: 'SET_REGION', region: 'YEONGJU' })];
 
   it('regionChangeWithBasket_needsConfirm', () => {
-    expect(planDamiActions(setRegion, { regionId: 'hadong', hasBasketItems: true })).toMatchObject({
+    expect(
+      planDamiActions(setRegion, { regionId: 'hadong', hasBasketItems: true, tripDate: null }),
+    ).toMatchObject({
       needsRegionConfirm: true,
     });
   });
 
   it('sameRegion_noConfirm', () => {
-    expect(planDamiActions(setRegion, { regionId: 'yeongju', hasBasketItems: true })).toMatchObject(
-      {
-        needsRegionConfirm: false,
-        steps: [],
-      },
-    );
+    expect(
+      planDamiActions(setRegion, { regionId: 'yeongju', hasBasketItems: true, tripDate: null }),
+    ).toMatchObject({
+      needsRegionConfirm: false,
+      steps: [],
+    });
   });
 
   it('regionChangeEmptyBasket_noConfirm', () => {
-    const plan = planDamiActions(setRegion, { regionId: 'hadong', hasBasketItems: false });
+    const plan = planDamiActions(setRegion, {
+      regionId: 'hadong',
+      hasBasketItems: false,
+      tripDate: null,
+    });
     expect(plan.needsRegionConfirm).toBe(false);
     expect(plan.steps).toEqual([{ kind: 'region', regionId: 'yeongju' }]);
+  });
+
+  it('plan_departTime', () => {
+    const plan = (t: string) =>
+      planDamiActions([act({ type: 'SET_DEPART_TIME', departTime: t })], none).steps;
+    expect(plan('10:00')).toEqual([{ kind: 'departTime', time: '10:00' }]);
+    expect(plan('10:00:00')).toEqual([{ kind: 'departTime', time: '10:00' }]);
+  });
+
+  it('plan_departTime_outOfRangeSkipped', () => {
+    const plan = (t: string | null) =>
+      planDamiActions([act({ type: 'SET_DEPART_TIME', departTime: t })], none).steps;
+    for (const t of [null, '10시', '25:99', '04:59', '18:01']) expect(plan(t)).toEqual([]);
+    expect(plan('05:00')).toHaveLength(1);
+    expect(plan('18:00')).toHaveLength(1);
+  });
+
+  it('plan_priority_mapsApiValue', () => {
+    const plan = (p: string) =>
+      planDamiActions([act({ type: 'SET_PRIORITY', contentIds: ['a'], priority: p })], none).steps;
+    expect(plan('MUST_VISIT')).toEqual([{ kind: 'priority', contentIds: ['a'], priority: 'must' }]);
+    expect(plan('PREFERRED')).toEqual([{ kind: 'priority', contentIds: ['a'], priority: 'good' }]);
+    expect(plan('OPTIONAL')).toEqual([
+      { kind: 'priority', contentIds: ['a'], priority: 'optional' },
+    ]);
+    expect(plan('WHATEVER')).toEqual([]);
+  });
+
+  it('plan_stayMinutes_range', () => {
+    const plan = (m: number) =>
+      planDamiActions([act({ type: 'SET_STAY_MINUTES', contentIds: ['a'], stayMinutes: m })], none)
+        .steps;
+    expect(plan(120)).toEqual([{ kind: 'stayMinutes', contentIds: ['a'], minutes: 120 }]);
+    for (const m of [9, 481, 1.5]) expect(plan(m)).toEqual([]);
+  });
+
+  it('plan_sameTripDate_skipped', () => {
+    const tripDate = {
+      startDate: new Date(2026, 11, 20),
+      durationType: '1night' as const,
+      nights: 1,
+    };
+    const date = (nights: number) =>
+      planDamiActions([act({ type: 'SET_TRIP_DATE', startDate: '2026-12-20', nights })], {
+        ...none,
+        tripDate,
+      }).steps;
+    expect(date(1)).toEqual([]);
+    expect(date(2)).toHaveLength(1);
+  });
+
+  it('plan_keepsServerOrder_detailEdits', () => {
+    const { steps } = planDamiActions(
+      [
+        act({ type: 'SET_TRIP_DATE', startDate: '2026-12-20', nights: 2 }),
+        act({ type: 'SET_DEPART_TIME', departTime: '10:00' }),
+        act({ type: 'SET_PRIORITY', contentIds: ['a'], priority: 'MUST_VISIT' }),
+      ],
+      none,
+    );
+    expect(steps.map((s) => s.kind)).toEqual(['tripDate', 'departTime', 'priority']);
   });
 });

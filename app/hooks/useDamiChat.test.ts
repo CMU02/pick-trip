@@ -42,11 +42,14 @@ const act = (a: Partial<DamiAction> & Pick<DamiAction, 'type'>): DamiAction => (
   styles: null,
   travelModes: null,
   contentIds: null,
+  priority: null,
+  stayMinutes: null,
+  departTime: null,
   ...a,
 });
 
 const deps = (over: Partial<DamiApplyDeps> = {}): DamiApplyDeps => ({
-  current: { regionId: 'hadong', hasBasketItems: true },
+  current: { regionId: 'hadong', hasBasketItems: true, tripDate: null },
   confirmRegionChange: vi.fn(async () => true),
   setTripRegion: vi.fn(async () => {}),
   handleChangeTripDate: vi.fn(),
@@ -343,7 +346,7 @@ describe('applyDamiReply', () => {
   it('stepFails_stopsRemaining', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const d = deps({
-      current: { regionId: null, hasBasketItems: false },
+      current: { regionId: null, hasBasketItems: false, tripDate: null },
       setTripRegion: vi.fn(async () => {
         throw new Error('disk');
       }),
@@ -364,7 +367,7 @@ describe('applyDamiReply', () => {
   it('resetWhileResolvingContents_skipsAddPlaces', async () => {
     let live = true;
     const d = deps({
-      current: { regionId: 'yeongju', hasBasketItems: false },
+      current: { regionId: 'yeongju', hasBasketItems: false, tripDate: null },
       resolveContents: vi.fn(async (ids: string[]) => {
         live = false; // 상세를 받는 동안 로그아웃·새 일정으로 대화가 리셋됨
         return ids.map((id) => content(id));

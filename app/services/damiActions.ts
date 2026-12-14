@@ -3,13 +3,24 @@
 import { REGIONS } from '../constants/regions';
 import type { CompanionType, StylePreference } from '../types/companion';
 import type { DamiAction, DamiStep } from '../types/dami';
-import { fromDateString } from '../utils/tripDate';
-import { COMPANION_TO_API, STYLE_TO_API } from './basketService';
+import type { Priority } from '../types/priority';
+import type { TripDate } from '../types/trip';
+import { STAY_MAX_MINUTES, STAY_MIN_MINUTES } from '../utils/stayDuration';
+import { fromDateString, parseTimeToMinutes, toDateString } from '../utils/tripDate';
+import { COMPANION_TO_API, PRIORITY_TO_API, STYLE_TO_API } from './basketService';
 
 const invert = <T extends string>(map: Record<T, string>) =>
   Object.fromEntries(Object.entries(map).map(([app, api]) => [api, app])) as Record<string, T>;
 const COMPANION_FROM_API = invert<CompanionType>(COMPANION_TO_API);
 const STYLE_FROM_API = invert<StylePreference>(STYLE_TO_API);
+const PRIORITY_FROM_API = invert<Priority>(PRIORITY_TO_API);
+
+// 일정 생성 API의 첫날 출발 시각 범위(05:00~18:00)와 같다.
+function toDepartTime(value: string | null): string | null {
+  if (!value || !/^\d{2}:\d{2}(:\d{2})?$/.test(value)) return null;
+  const minutes = parseTimeToMinutes(value);
+  return minutes !== null && minutes >= 300 && minutes <= 1080 ? value.slice(0, 5) : null;
+}
 
 export interface DamiPlan {
   needsRegionConfirm: boolean;
@@ -19,7 +30,7 @@ export interface DamiPlan {
 // 서버가 정렬한 순서를 그대로 유지한다. 서버가 거른 뒤에도 앱은 멱등하게 한 번 더 거른다.
 export function planDamiActions(
   actions: DamiAction[],
-  current: { regionId: string | null; hasBasketItems: boolean },
+  current: { regionId: string | null; hasBasketItems: boolean; tripDate: TripDate | null },
 ): DamiPlan {
   const steps: DamiStep[] = [];
   let needsRegionConfirm = false;
@@ -35,7 +46,16 @@ export function planDamiActions(
         break;
       }
       case 'SET_TRIP_DATE':
-        if (action.startDate && action.nights !== null) {
+        // 지금과 같은 날짜·박 수면 건너뛴다. 날짜 변경은 일차별 시작 시각을 비우기 때문이다.
+        if (
+          action.startDate &&
+          action.nights !== null &&
+          !(
+            current.tripDate &&
+            current.tripDate.nights === action.nights &&
+            toDateString(current.tripDate.startDate) === action.startDate
+          )
+        ) {
           steps.push({
             kind: 'tripDate',
             startDate: fromDateString(action.startDate),
@@ -74,6 +94,31 @@ export function planDamiActions(
           steps.push({ kind: 'removePlaces', contentIds: action.contentIds });
         }
         break;
+      case 'SET_DEPART_TIME': {
+        const time = toDepartTime(action.departTime);
+        if (time) steps.push({ kind: 'departTime', time });
+        break;
+      }
+      case 'SET_PRIORITY': {
+        const priority = action.priority ? PRIORITY_FROM_API[action.priority] : undefined;
+        if (priority && action.contentIds?.length) {
+          steps.push({ kind: 'priority', contentIds: action.contentIds, priority });
+        }
+        break;
+      }
+      case 'SET_STAY_MINUTES': {
+        const minutes = action.stayMinutes;
+        if (
+          action.contentIds?.length &&
+          minutes !== null &&
+          Number.isInteger(minutes) &&
+          minutes >= STAY_MIN_MINUTES &&
+          minutes <= STAY_MAX_MINUTES
+        ) {
+          steps.push({ kind: 'stayMinutes', contentIds: action.contentIds, minutes });
+        }
+        break;
+      }
     }
   }
   return { needsRegionConfirm, steps };
