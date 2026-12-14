@@ -262,6 +262,36 @@ class ClaudeDamiClientTest {
         assertThat(actions).hasSize(3);
         assertThat(actions.get(0).priority()).isNull();
         assertThat(actions.get(2).priority()).isNull();
-        assertThat(actions.get(2).stayMinutes()).isEqualTo(90);
+        assertThat(actions.get(2).toAction().stayMinutes()).isEqualTo(90);
+    }
+
+    @Test
+    void modelAction_unparsableStayMinutes_dropsOnlyThatAction() {
+        String json = """
+                {"text":"네","actions":[
+                  {"type":"SET_STAY_MINUTES","contentIds":["126"],"stayMinutes":"2시간"},
+                  {"type":"SET_STAY_MINUTES","contentIds":["126"],"stayMinutes":"기본"},
+                  {"type":"SET_STAY_MINUTES","contentIds":["126"],"stayMinutes":90.5},
+                  {"type":"SET_STAY_MINUTES","contentIds":["126"],"stayMinutes":null},
+                  {"type":"SET_STAY_MINUTES","contentIds":["126"],"stayMinutes":"120"},
+                  {"type":"SET_COMPANION","companion":"WITH_CHILD","stayMinutes":"2시간"}]}
+                """;
+
+        List<DamiModelReply.ModelAction> actions = client.parse(json).actions();
+
+        for (int i = 0; i < 4; i++) {
+            assertThat(actions.get(i).toAction()).isNull();
+        }
+        assertThat(actions.get(4).toAction().stayMinutes()).isEqualTo(120);
+        assertThat(actions.get(5).toAction().companion()).isEqualTo(TravelCondition.WITH_CHILD);
+        assertThat(actions.get(5).toAction().stayMinutes()).isNull();
+    }
+
+    @Test
+    void modelAction_singleDigitHour_parsed() {
+        List<DamiModelReply.ModelAction> actions = client.parse(
+                "{\"text\":\"네\",\"actions\":[{\"type\":\"SET_DEPART_TIME\",\"departTime\":\"9:00\"}]}").actions();
+
+        assertThat(actions.get(0).toAction().departTime()).isEqualTo(java.time.LocalTime.of(9, 0));
     }
 }

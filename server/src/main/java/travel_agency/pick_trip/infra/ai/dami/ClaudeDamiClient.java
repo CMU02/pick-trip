@@ -41,6 +41,8 @@ import travel_agency.pick_trip.gloal.error.exception.DamiException;
 @Component
 public class ClaudeDamiClient implements DamiAiClient {
 
+    private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
+
     private static final String SYSTEM_PROMPT = """
             당신은 PickTrip의 AI 여행 길잡이 "담이"입니다. 짧고 다정한 존댓말로 2~4문장으로 답합니다.
 
@@ -192,7 +194,7 @@ public class ClaudeDamiClient implements DamiAiClient {
         sb.append("- 이동수단: ").append(joinOrDash(trip.travelModes() == null ? null
                 : trip.travelModes().stream().filter(m -> m != null).distinct().map(Enum::name).toList())).append('\n');
         sb.append("- 첫째 날 출발: ").append(trip.departTime() == null ? "-"
-                : trip.departTime().format(DateTimeFormatter.ofPattern("HH:mm"))).append('\n');
+                : trip.departTime().format(HH_MM)).append('\n');
         List<DamiBasketItem> basket = trip.basket() == null ? List.of() : trip.basket();
         sb.append("- 바구니:").append(basket.isEmpty() ? " -" : "").append('\n');
         for (DamiBasketItem item : basket) {

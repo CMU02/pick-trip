@@ -185,7 +185,7 @@ public class DamiActionValidator {
         // 지역이 바뀌면 바구니가 비므로 항목 편집은 모두 버린다. 같은 턴에 빠지는 id는 그 id만 뺀다.
         if (kept.containsKey(DamiActionType.SET_REGION)) {
             if (!priorityEdits.isEmpty() || !stayEdits.isEmpty()) {
-                drop(null, "지역 변경과 함께 온 항목 편집");
+                drop(DamiActionType.SET_REGION, "지역 변경과 함께 온 항목 편집을 버림");
             }
         } else {
             groupByValue(priorityEdits, removeIds, (value, ids) -> new DamiAction(DamiActionType.SET_PRIORITY,
