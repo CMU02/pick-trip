@@ -23,7 +23,7 @@ class DamiReadinessTest {
     }
 
     private static DamiAction action(DamiActionType type, String region, String... ids) {
-        return new DamiAction(type, region, null, null, null, null, null, List.of(ids));
+        return new DamiAction(type, region, null, null, null, null, null, List.of(ids), null, null, null);
     }
 
     private static final DamiTripDate DATE = new DamiTripDate(LocalDate.of(2026, 12, 20), 1);
@@ -72,5 +72,20 @@ class DamiReadinessTest {
         var r = DamiReadiness.compute(t, List.of(action(DamiActionType.REMOVE_PLACE, null, "b")));
 
         assertThat(r.missing()).containsExactly(DamiMissing.PLACES);
+    }
+
+    @Test
+    void compute_itemEditsDoNotChangeMissing() {
+        var t = trip("HADONG", DATE, item("a"), item("b"));
+        var edits = List.of(
+                new DamiAction(DamiActionType.SET_PRIORITY, null, null, null, null, null, null, List.of("a"),
+                        travel_agency.pick_trip.domain.basket.entity.Priority.MUST_VISIT, null, null),
+                new DamiAction(DamiActionType.SET_STAY_MINUTES, null, null, null, null, null, null, List.of("a"),
+                        null, 120, null),
+                new DamiAction(DamiActionType.SET_DEPART_TIME, null, null, null, null, null, null, null,
+                        null, null, java.time.LocalTime.of(10, 0)));
+
+        assertThat(DamiReadiness.compute(t, edits).missing()).isEmpty();
+        assertThat(DamiReadiness.compute(t, edits).readyToPlan()).isTrue();
     }
 }

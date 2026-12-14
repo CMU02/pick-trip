@@ -115,7 +115,7 @@ class ClaudeDamiClientTest {
     void parse_unknownActionTypeAndUppercaseMood_tolerated() {
         String json = """
                 {"text":"좋아요!","mood":"HAPPY","places":[{"contentId":"126","reason":"가까워요"}],
-                 "actions":[{"type":"SET_PRIORITY","contentIds":["126"]},{"type":"set_companion","companion":"with_child"}],
+                 "actions":[{"type":"UNKNOWN_ACTION","contentIds":["126"]},{"type":"set_companion","companion":"with_child"}],
                  "suggestions":["더 보여 줘"]}
                 """;
 
@@ -196,5 +196,53 @@ class ClaudeDamiClientTest {
         assertThatThrownBy(() -> client.parse("이건 JSON이 아니에요"))
                 .isInstanceOf(DamiException.class)
                 .extracting("errorCode").isEqualTo(ErrorCode.DAMI_PROVIDER_FAILED);
+    }
+
+    @Test
+    void modelAction_unparsableDepartTime_dropsOnlyThatAction() {
+        String json = """
+                {"text":"네","actions":[
+                  {"type":"SET_DEPART_TIME","departTime":"10시"},
+                  {"type":"SET_DEPART_TIME","departTime":"25:00"},
+                  {"type":"SET_DEPART_TIME","departTime":"9:5"},
+                  {"type":"SET_DEPART_TIME","departTime":""},
+                  {"type":"SET_DEPART_TIME","departTime":null},
+                  {"type":"SET_COMPANION","companion":"WITH_CHILD","departTime":"10시"}]}
+                """;
+
+        List<DamiModelReply.ModelAction> actions = client.parse(json).actions();
+
+        for (int i = 0; i < 5; i++) {
+            assertThat(actions.get(i).toAction()).isNull();
+        }
+        assertThat(actions.get(5).toAction().companion()).isEqualTo(TravelCondition.WITH_CHILD);
+        assertThat(actions.get(5).toAction().departTime()).isNull();
+    }
+
+    @Test
+    void modelAction_departTimeWithSeconds_parsed() {
+        List<DamiModelReply.ModelAction> actions = client.parse(
+                "{\"text\":\"네\",\"actions\":[{\"type\":\"SET_DEPART_TIME\",\"departTime\":\"10:00:00\"},"
+                        + "{\"type\":\"SET_DEPART_TIME\",\"departTime\":\"10:00\"}]}").actions();
+
+        assertThat(actions.get(0).toAction().departTime()).isEqualTo(java.time.LocalTime.of(10, 0));
+        assertThat(actions.get(1).toAction().departTime()).isEqualTo(java.time.LocalTime.of(10, 0));
+    }
+
+    @Test
+    void parse_newItemFieldsWithFillersAndUnknownPriority_tolerated() {
+        String json = """
+                {"text":"네","actions":[
+                  {"type":"SET_PRIORITY","contentIds":["126"],"priority":"HIGH","stayMinutes":"","departTime":""},
+                  {"type":"SET_PRIORITY","contentIds":["126"],"priority":"must_visit","stayMinutes":null,"departTime":null},
+                  {"type":"SET_STAY_MINUTES","contentIds":["126"],"priority":"","stayMinutes":90}]}
+                """;
+
+        List<DamiModelReply.ModelAction> actions = client.parse(json).actions();
+
+        assertThat(actions).hasSize(3);
+        assertThat(actions.get(0).priority()).isNull();
+        assertThat(actions.get(2).priority()).isNull();
+        assertThat(actions.get(2).stayMinutes()).isEqualTo(90);
     }
 }

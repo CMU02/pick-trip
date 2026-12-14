@@ -2,8 +2,11 @@ package travel_agency.pick_trip.infra.ai.dami;
 
 import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Locale;
+import travel_agency.pick_trip.domain.basket.entity.Priority;
 import travel_agency.pick_trip.domain.basket.entity.TravelCondition;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiAction;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiActionType;
@@ -33,15 +36,38 @@ public record DamiModelReply(
             String companion,
             List<TravelCondition> styles,
             List<TravelMode> travelModes,
-            List<String> contentIds) {
+            List<String> contentIds,
+            @JsonPropertyDescription("SET_PRIORITY일 때 MUST_VISIT, PREFERRED, OPTIONAL 중 하나. 다른 action은 null")
+            Priority priority,
+            @JsonPropertyDescription("SET_STAY_MINUTES일 때 머무는 시간(분, 10~480 정수). 다른 action은 null")
+            Integer stayMinutes,
+            @JsonPropertyDescription("SET_DEPART_TIME일 때 첫째 날 출발 시각 HH:mm(05:00~18:00). 다른 action은 null")
+            String departTime) {
 
-        /** JSON null 은 해제, 아는 값은 설정이다. SET_COMPANION 의 모르는 값·빈 문자열은 action 을 버린다(null). */
+        /** JSON null 은 해제, 아는 값은 설정이다. SET_COMPANION 의 모르는 값·빈 문자열은 action 을 버린다(null). departTime 은 SET_DEPART_TIME 만 필수다. */
         public DamiAction toAction() {
             TravelCondition parsed = parseCompanion(companion);
             if (type == DamiActionType.SET_COMPANION && companion != null && parsed == null) {
                 return null;
             }
-            return new DamiAction(type, region, startDate, nights, parsed, styles, travelModes, contentIds);
+            LocalTime time = parseTime(departTime);
+            if (type == DamiActionType.SET_DEPART_TIME && time == null) {
+                return null;
+            }
+            return new DamiAction(type, region, startDate, nights, parsed, styles, travelModes, contentIds,
+                    priority, stayMinutes, time);
+        }
+
+        /** HH:mm, HH:mm:ss 만 받는다. 해석 못 하면 null. */
+        private static LocalTime parseTime(String value) {
+            if (value == null || value.isBlank()) {
+                return null;
+            }
+            try {
+                return LocalTime.parse(value.strip());
+            } catch (DateTimeParseException e) {
+                return null;
+            }
         }
 
         private static TravelCondition parseCompanion(String value) {

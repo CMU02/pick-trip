@@ -151,11 +151,11 @@ class DamiServiceTest {
     @Test
     void reply_computesMissingFromValidatedActions() {
         var proposed = List.of(new DamiAction(DamiActionType.ADD_PLACES, null, null, null, null, null, null,
-                List.of("2", "fake")));
+                List.of("2", "fake"), null, null, null));
         var validated = List.of(new DamiAction(DamiActionType.ADD_PLACES, null, null, null, null, null, null,
-                List.of("2")));
+                List.of("2"), null, null, null));
         var modelActions = List.of(new ModelAction(DamiActionType.ADD_PLACES, null, null, null, null, null, null,
-                List.of("2", "fake")));
+                List.of("2", "fake"), null, null, null));
         given(aiClient.reply(any(), any())).willReturn(reply(List.of(), modelActions, List.of()));
         given(validator.validate(eq(proposed), any(), eq(TODAY))).willReturn(validated);
 
@@ -177,14 +177,14 @@ class DamiServiceTest {
     @Test
     void reply_unknownCompanion_actionDroppedBeforeValidation() {
         var modelActions = List.of(
-                new ModelAction(DamiActionType.SET_COMPANION, null, null, null, "FRIENDS", null, null, null),
-                new ModelAction(DamiActionType.SET_TRIP_DATE, null, TODAY, 1, null, null, null, null));
+                new ModelAction(DamiActionType.SET_COMPANION, null, null, null, "FRIENDS", null, null, null, null, null, null),
+                new ModelAction(DamiActionType.SET_TRIP_DATE, null, TODAY, 1, null, null, null, null, null, null, null));
         given(aiClient.reply(any(), any())).willReturn(reply(List.of(), modelActions, List.of()));
 
         service.reply(request(TODAY), USER_ID, null);
 
         verify(validator).validate(eq(List.of(
-                new DamiAction(DamiActionType.SET_TRIP_DATE, null, TODAY, 1, null, null, null, null))), any(), any());
+                new DamiAction(DamiActionType.SET_TRIP_DATE, null, TODAY, 1, null, null, null, null, null, null, null))), any(), any());
     }
 
     @Test
