@@ -189,7 +189,8 @@ export function diffSnapshots(
   const rows: DamiChangeRow[] = [];
   const push = (label: string, b: string, a: string) => rows.push({ label, before: b, after: a });
 
-  if (sortedKey(before.selectedRegions) !== sortedKey(after.selectedRegions)) {
+  // sameSnapshot과 같이 순서를 본다. 첫 지역이 여행 지역이다.
+  if (before.selectedRegions.join('\u0000') !== after.selectedRegions.join('\u0000')) {
     push(
       '지역',
       labelsOf(before.selectedRegions, REGION_NAMES),
@@ -233,16 +234,19 @@ export function diffSnapshots(
     const a = after.dayStartTimesByDay[day];
     if (b !== a) push(day === 1 ? '첫째 날 출발' : `${day}일째 출발`, b ?? NONE, a ?? NONE);
   }
-  if (
-    sortedKey(before.basketItems.map((i) => i.contentId)) !==
-    sortedKey(after.basketItems.map((i) => i.contentId))
-  ) {
-    push('바구니', `${before.basketItems.length}곳`, `${after.basketItems.length}곳`);
+  const beforeIds = new Set(before.basketItems.map((i) => i.contentId));
+  const afterIds = new Set(after.basketItems.map((i) => i.contentId));
+  const added = [...afterIds].filter((id) => !beforeIds.has(id)).length;
+  const removed = [...beforeIds].filter((id) => !afterIds.has(id)).length;
+  if (added > 0 || removed > 0) {
+    // 개수가 같으면 "2곳 → 2곳"만으로는 무엇이 바뀌었는지 모른다.
+    const detail = beforeIds.size === afterIds.size ? ` (${removed}곳 빼고 ${added}곳 담음)` : '';
+    push('바구니', `${before.basketItems.length}곳`, `${after.basketItems.length}곳${detail}`);
   }
   for (const a of after.basketItems) {
     const b = before.basketItems.find((i) => i.contentId === a.contentId);
     if (!b) continue;
-    const name = a.title ?? a.contentId;
+    const name = a.title?.trim() || a.contentId;
     if (b.priority !== a.priority) {
       push(`${name} 우선순위`, PRIORITY_LABELS[b.priority], PRIORITY_LABELS[a.priority]);
     }

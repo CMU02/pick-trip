@@ -17,7 +17,7 @@ const PRIORITY_FROM_API = invert<Priority>(PRIORITY_TO_API);
 
 // 일정 생성 API의 첫날 출발 시각 범위(05:00~18:00)와 같다.
 function toDepartTime(value: string | null): string | null {
-  if (!value || !/^\d{2}:\d{2}(:\d{2})?$/.test(value)) return null;
+  if (!value || !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(value)) return null;
   const minutes = parseTimeToMinutes(value);
   return minutes !== null && minutes >= 300 && minutes <= 1080 ? value.slice(0, 5) : null;
 }

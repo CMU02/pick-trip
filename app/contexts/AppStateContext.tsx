@@ -482,6 +482,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   // 날짜는 원시 setTripDate로 돌린다 — handleChangeTripDate는 일차별 시작 시각을 비운다.
   // 시작 장소는 바구니를 돌린 뒤에 둔다. 먼저 두면 "바구니에 없는 시작 장소" effect가 지운다.
+  // 저장이 실패해도 화면의 바구니는 이미 돌아갔으므로 시작 장소도 함께 돌린다(finally).
   const restoreDamiSnapshot = async (s: DamiSnapshot) => {
     setSelectedRegions(s.selectedRegions);
     setTripDate(s.tripDate);
@@ -489,8 +490,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setCompanion(s.companion);
     setStylePrefs(s.stylePrefs);
     setTravelModes(s.travelModes);
-    await replaceItems(s.basketItems);
-    setStartContentId(s.startContentId);
+    try {
+      await replaceItems(s.basketItems);
+    } finally {
+      setStartContentId(s.startContentId);
+    }
   };
 
   const handleToggleStylePref = (pref: StylePreference) => {

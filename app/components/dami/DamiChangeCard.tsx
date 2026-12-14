@@ -100,8 +100,9 @@ export function DamiChangeCard({
   return (
     <Card>
       <Title>이렇게 바꿨어요</Title>
-      {change.rows.map((row) => (
-        <Row key={row.label}>
+      {change.rows.map((row, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: 행은 렌더 뒤 바뀌거나 재정렬되지 않고, 같은 이름의 장소 두 곳이면 label이 겹친다
+        <Row key={`${i}-${row.label}`}>
           <RowLabel>{row.label}</RowLabel>
           <RowValue>
             <Before>{row.before}</Before>

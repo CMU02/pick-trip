@@ -104,7 +104,8 @@ describe('planDamiActions', () => {
   it('plan_departTime_outOfRangeSkipped', () => {
     const plan = (t: string | null) =>
       planDamiActions([act({ type: 'SET_DEPART_TIME', departTime: t })], none).steps;
-    for (const t of [null, '10시', '25:99', '04:59', '18:01']) expect(plan(t)).toEqual([]);
+    for (const t of [null, '10시', '25:99', '04:59', '18:01', '10:75', '04:60', '17:60'])
+      expect(plan(t)).toEqual([]);
     expect(plan('05:00')).toHaveLength(1);
     expect(plan('18:00')).toHaveLength(1);
   });

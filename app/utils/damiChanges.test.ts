@@ -140,6 +140,22 @@ describe('diffSnapshots', () => {
     expect(rows).toEqual([{ label: '바구니', before: '2곳', after: '3곳' }]);
   });
 
+  it('diff_basketSwapSameCount_showsDetail', () => {
+    const rows = diffSnapshots(
+      base({ basketItems: [item('a'), item('b')] }),
+      base({ basketItems: [item('a'), item('c')] }),
+    );
+    expect(rows).toEqual([{ label: '바구니', before: '2곳', after: '2곳 (1곳 빼고 1곳 담음)' }]);
+  });
+
+  it('diff_blankTitleFallsBackToContentId', () => {
+    const rows = diffSnapshots(
+      base({ basketItems: [item('x', { title: '  ' })] }),
+      base({ basketItems: [item('x', { title: '  ', priority: 'must' })] }),
+    );
+    expect(rows[0].label).toBe('x 우선순위');
+  });
+
   it('diff_regionCompanionStylesModes', () => {
     const rows = diffSnapshots(
       base(),
