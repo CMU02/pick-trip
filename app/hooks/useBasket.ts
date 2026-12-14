@@ -5,6 +5,17 @@ import type { CompanionType, StylePreference } from '../types/companion';
 import type { Content } from '../types/content';
 import type { Priority } from '../types/priority';
 
+export function toBasketItem(content: Content, priority: Priority): BasketItem {
+  return {
+    itemId: content.id,
+    contentId: content.id,
+    title: content.name,
+    thumbnailUrl: content.imageUrl,
+    priority,
+    desiredStayMinutes: null,
+  };
+}
+
 // 바구니는 로그인 여부와 무관하게 기기에 로컬로 저장한다.
 // 로그인은 일정 저장·공유·수정 시점에만 필요하다.
 export function useBasket() {
@@ -41,14 +52,7 @@ export function useBasket() {
     async (content: Content, priority: Priority) => {
       await persist((current) => {
         if (current.items.some((item) => item.contentId === content.id)) return current;
-        const item: BasketItem = {
-          itemId: content.id,
-          contentId: content.id,
-          title: content.name,
-          thumbnailUrl: content.imageUrl,
-          priority,
-          desiredStayMinutes: null,
-        };
+        const item = toBasketItem(content, priority);
         return { ...current, items: [...current.items, item] };
       });
     },
