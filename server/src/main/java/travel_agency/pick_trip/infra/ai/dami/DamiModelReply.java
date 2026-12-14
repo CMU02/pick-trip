@@ -25,13 +25,15 @@ public record DamiModelReply(
     public record ModelPlace(String contentId, String reason) {}
 
     /**
-     * 모델이 낸 action. companion 만 문자열로 받는다. enum 으로 받으면 모르는 값도 null(=동행 해제)로 읽혀
+     * 모델이 낸 action. 모델이 형식을 어겨도 답 전체가 502로 실패하지 않게 날짜·숫자·시각·companion 은 문자열로 받는다.
+     * companion 을 enum 으로 받으면 모르는 값도 null(=동행 해제)로 읽혀
      * 사용자가 말하지 않은 해제가 일어나기 때문이다.
      */
     public record ModelAction(
             DamiActionType type,
             String region,
-            LocalDate startDate,
+            @JsonPropertyDescription("SET_TRIP_DATE일 때 시작일 yyyy-MM-dd. 다른 action은 null")
+            String startDate,
             @JsonPropertyDescription("SET_TRIP_DATE일 때 박 수(0~30 정수). 다른 action은 null")
             String nights,
             @JsonPropertyDescription("SET_COMPANION일 때 WITH_CHILD, WITH_PARENTS, WHOLE_FAMILY 중 하나. 동행을 지우려면 null")
@@ -50,7 +52,8 @@ public record DamiModelReply(
 
         /**
          * JSON null 은 해제, 아는 값은 설정이다. SET_COMPANION 의 모르는 값·빈 문자열은 action 을 버린다(null).
-         * nights·stayMinutes·departTime 은 문자열로 받아 "2박"·"2시간"·"10시" 같은 값이면 그 action 만 버린다(답 전체가 502로 실패하지 않게).
+         * nights·stayMinutes·departTime 이 "2박"·"2시간"·"10시" 같은 값이면 그 action 만 버린다.
+         * startDate 를 해석 못 하면 null 로 두어 검증기가 SET_TRIP_DATE 를 버린다.
          */
         public DamiAction toAction() {
             TravelCondition parsed = parseCompanion(companion);
@@ -69,8 +72,20 @@ public record DamiModelReply(
             if (type == DamiActionType.SET_STAY_MINUTES && minutes == null) {
                 return null;
             }
-            return new DamiAction(type, region, startDate, nightCount, parsed, styles, travelModes, contentIds,
-                    priority, minutes, time);
+            return new DamiAction(type, region, parseDate(startDate), nightCount, parsed, styles, travelModes,
+                    contentIds, priority, minutes, time);
+        }
+
+        /** yyyy-MM-dd 만 받는다. "내일"·"2026.12.20" 은 null. */
+        private static LocalDate parseDate(String value) {
+            if (value == null || value.isBlank()) {
+                return null;
+            }
+            try {
+                return LocalDate.parse(value.strip());
+            } catch (DateTimeParseException e) {
+                return null;
+            }
         }
 
         /** H:mm, HH:mm, HH:mm:ss 를 받는다. 해석 못 하면 null. */

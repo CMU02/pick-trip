@@ -61,7 +61,7 @@ public class ClaudeDamiClient implements DamiAiClient {
             - ADD_PLACES는 사용자가 담아 달라고 분명히 말한 경우에만 냅니다. 추천만 하고 자동으로 담지 않습니다.
             - SET_REGION의 region에는 listRegions 결과의 id(예: HADONG)를 씁니다.
             - action마다 그 타입이 쓰는 필드만 채우고 나머지는 null로 둡니다. SET_REGION은 region, SET_TRIP_DATE는
-              startDate(yyyy-MM-dd)와 nights, SET_COMPANION은 companion, SET_STYLES는 styles, SET_TRAVEL_MODES는
+              startDate(yyyy-MM-dd)와 nights(0~30 정수), SET_COMPANION은 companion, SET_STYLES는 styles, SET_TRAVEL_MODES는
               travelModes, ADD_PLACES와 REMOVE_PLACE는 contentIds를 씁니다. REMOVE_PLACE의 id는 바구니에 있는 id만 씁니다.
             - SET_DEPART_TIME은 departTime(HH:mm, 05:00~18:00)을 씁니다. 첫째 날 출발 시각입니다.
               둘째 날 이후 출발 시각은 action을 내지 말고 바구니에서 바꾸라고 안내합니다.
