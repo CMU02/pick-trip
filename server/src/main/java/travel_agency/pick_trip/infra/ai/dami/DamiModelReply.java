@@ -32,7 +32,8 @@ public record DamiModelReply(
             DamiActionType type,
             String region,
             LocalDate startDate,
-            Integer nights,
+            @JsonPropertyDescription("SET_TRIP_DATE일 때 박 수(0~30 정수). 다른 action은 null")
+            String nights,
             @JsonPropertyDescription("SET_COMPANION일 때 WITH_CHILD, WITH_PARENTS, WHOLE_FAMILY 중 하나. 동행을 지우려면 null")
             String companion,
             List<TravelCondition> styles,
@@ -49,7 +50,7 @@ public record DamiModelReply(
 
         /**
          * JSON null 은 해제, 아는 값은 설정이다. SET_COMPANION 의 모르는 값·빈 문자열은 action 을 버린다(null).
-         * stayMinutes·departTime 은 문자열로 받아 "2시간"·"10시" 같은 값이면 그 action 만 버린다(답 전체가 502로 실패하지 않게).
+         * nights·stayMinutes·departTime 은 문자열로 받아 "2박"·"2시간"·"10시" 같은 값이면 그 action 만 버린다(답 전체가 502로 실패하지 않게).
          */
         public DamiAction toAction() {
             TravelCondition parsed = parseCompanion(companion);
@@ -60,11 +61,15 @@ public record DamiModelReply(
             if (type == DamiActionType.SET_DEPART_TIME && time == null) {
                 return null;
             }
-            Integer minutes = parseMinutes(stayMinutes);
+            Integer nightCount = parseInteger(nights);
+            if (type == DamiActionType.SET_TRIP_DATE && nightCount == null) {
+                return null;
+            }
+            Integer minutes = parseInteger(stayMinutes);
             if (type == DamiActionType.SET_STAY_MINUTES && minutes == null) {
                 return null;
             }
-            return new DamiAction(type, region, startDate, nights, parsed, styles, travelModes, contentIds,
+            return new DamiAction(type, region, startDate, nightCount, parsed, styles, travelModes, contentIds,
                     priority, minutes, time);
         }
 
@@ -80,8 +85,8 @@ public record DamiModelReply(
             }
         }
 
-        /** 정수만 받는다. "2시간"·"기본"·"90.5" 는 null. */
-        private static Integer parseMinutes(String value) {
+        /** 정수만 받는다. "2박"·"2시간"·"기본"·"90.5" 는 null. */
+        private static Integer parseInteger(String value) {
             if (value == null || value.isBlank()) {
                 return null;
             }
