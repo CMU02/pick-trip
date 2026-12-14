@@ -178,7 +178,7 @@ class DamiServiceTest {
     void reply_unknownCompanion_actionDroppedBeforeValidation() {
         var modelActions = List.of(
                 new ModelAction(DamiActionType.SET_COMPANION, null, null, null, "FRIENDS", null, null, null, null, null, null),
-                new ModelAction(DamiActionType.SET_TRIP_DATE, null, TODAY, 1, null, null, null, null, null, null, null));
+                new ModelAction(DamiActionType.SET_TRIP_DATE, null, TODAY.toString(), "1", null, null, null, null, null, null, null));
         given(aiClient.reply(any(), any())).willReturn(reply(List.of(), modelActions, List.of()));
 
         service.reply(request(TODAY), USER_ID, null);

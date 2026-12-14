@@ -168,11 +168,11 @@ class ClaudeDamiClientTest {
 
         assertThat(reply.mood()).isNull();
         assertThat(reply.actions()).hasSize(2);
-        assertThat(reply.actions().get(0).startDate()).isEqualTo(LocalDate.of(2026, 12, 20));
-        assertThat(reply.actions().get(0).nights()).isEqualTo(2);
+        assertThat(reply.actions().get(0).toAction().startDate()).isEqualTo(LocalDate.of(2026, 12, 20));
+        assertThat(reply.actions().get(0).toAction().nights()).isEqualTo(2);
         assertThat(reply.actions().get(1).type()).isEqualTo(DamiActionType.ADD_PLACES);
-        assertThat(reply.actions().get(1).startDate()).isNull();
-        assertThat(reply.actions().get(1).nights()).isNull();
+        assertThat(reply.actions().get(1).toAction().startDate()).isNull();
+        assertThat(reply.actions().get(1).toAction().nights()).isNull();
         assertThat(reply.actions().get(1).toAction().companion()).isNull();
         assertThat(reply.actions().get(1).contentIds()).containsExactly("126");
     }
@@ -285,6 +285,62 @@ class ClaudeDamiClientTest {
         assertThat(actions.get(4).toAction().stayMinutes()).isEqualTo(120);
         assertThat(actions.get(5).toAction().companion()).isEqualTo(TravelCondition.WITH_CHILD);
         assertThat(actions.get(5).toAction().stayMinutes()).isNull();
+    }
+
+    @Test
+    void modelAction_unparsableNights_dropsOnlyThatAction() {
+        String json = """
+                {"text":"네","actions":[
+                  {"type":"SET_TRIP_DATE","startDate":"2026-12-20","nights":"2박"},
+                  {"type":"SET_TRIP_DATE","startDate":"2026-12-20","nights":1.5},
+                  {"type":"SET_TRIP_DATE","startDate":"2026-12-20","nights":null},
+                  {"type":"SET_COMPANION","companion":"WITH_CHILD","nights":"2박"}]}
+                """;
+
+        List<DamiModelReply.ModelAction> actions = client.parse(json).actions();
+
+        for (int i = 0; i < 3; i++) {
+            assertThat(actions.get(i).toAction()).isNull();
+        }
+        assertThat(actions.get(3).toAction().companion()).isEqualTo(TravelCondition.WITH_CHILD);
+        assertThat(actions.get(3).toAction().nights()).isNull();
+    }
+
+    @Test
+    void modelAction_numericStringNights_parsed() {
+        List<DamiModelReply.ModelAction> actions = client.parse(
+                "{\"text\":\"네\",\"actions\":[{\"type\":\"SET_TRIP_DATE\",\"startDate\":\"2026-12-20\",\"nights\":\"2\"}]}")
+                .actions();
+
+        assertThat(actions.get(0).toAction().nights()).isEqualTo(2);
+    }
+
+    @Test
+    void modelAction_dayTripAndBlankNights() {
+        String json = """
+                {"text":"네","actions":[
+                  {"type":"SET_TRIP_DATE","startDate":"2026-12-20","nights":"0"},
+                  {"type":"SET_TRIP_DATE","startDate":"2026-12-20","nights":""}]}
+                """;
+
+        List<DamiModelReply.ModelAction> actions = client.parse(json).actions();
+
+        assertThat(actions.get(0).toAction().nights()).isZero();
+        assertThat(actions.get(1).toAction()).isNull();
+    }
+
+    @Test
+    void modelAction_unparsableStartDate_parsesWithNullDate() {
+        String json = """
+                {"text":"네","actions":[
+                  {"type":"SET_TRIP_DATE","startDate":"내일","nights":2},
+                  {"type":"ADD_PLACES","startDate":"미정","contentIds":["126"]}]}
+                """;
+
+        List<DamiModelReply.ModelAction> actions = client.parse(json).actions();
+
+        assertThat(actions.get(0).toAction().startDate()).isNull();
+        assertThat(actions.get(1).toAction().contentIds()).containsExactly("126");
     }
 
     @Test
