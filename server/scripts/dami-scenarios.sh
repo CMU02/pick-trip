@@ -85,12 +85,15 @@ if [[ "$HAS_JQ" = 1 ]]; then
   NAME="$(jq -r '.basket[0].title // empty' <<<"$TRIP5")"
 fi
 if [[ -n "${NAME:-}" ]]; then
+  HISTORY='[]'
   turn "5b. 머무는 시간 (SET_STAY_MINUTES 120)" "${NAME}에서 2시간 있을래" "$TRIP5"
 else
   echo "== 5b. 건너뜀 (jq가 없거나 바구니가 비어 항목 이름을 알 수 없음)"
 fi
-turn "5c. 장소 빼기 (REMOVE_PLACE)" "쌍계사 빼 줘" "$TRIP5"
+HISTORY='[]'
+turn "5c. 장소 빼기 (REMOVE_PLACE)" "${NAME:-쌍계사} 빼 줘" "$TRIP5"
 if [[ -n "${NAME:-}" ]]; then
+  HISTORY='[]'
   turn "5d. 우선순위 (SET_PRIORITY MUST_VISIT)" "${NAME}은 꼭 가고 싶어" "$TRIP5"
 else
   echo "== 5d. 건너뜀 (jq가 없거나 바구니가 비어 항목 이름을 알 수 없음)"
