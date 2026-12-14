@@ -39,7 +39,7 @@ class ClaudeDamiClientTest {
         String prompt = client.buildUserPrompt(request());
 
         assertThat(prompt).contains("[오늘] 2026-12-12", "[지금 여행 상태]", "하동", "2026-12-20", "2박",
-                "화개장터 (126, 하동)", "[이전 대화]", "사용자: 하동 어때요?", "담이: 하동은 녹차밭이 좋아요.",
+                "화개장터 (126, 하동, 머무는 시간 기본)", "[이전 대화]", "사용자: 하동 어때요?", "담이: 하동은 녹차밭이 좋아요.",
                 "- 쌍계사 (777, 하동)", "[이번 메시지]", "아이랑 갈 만한 곳 더 알려 줘");
         assertThat(prompt.indexOf("[오늘]")).isLessThan(prompt.indexOf("[지금 여행 상태]"));
         assertThat(prompt.indexOf("[지금 여행 상태]")).isLessThan(prompt.indexOf("[이전 대화]"));
@@ -94,11 +94,30 @@ class ClaudeDamiClientTest {
     }
 
     @Test
+    void buildUserPrompt_includesDepartTimeAndItemEdits() {
+        var trip = new DamiTrip("HADONG", null, null, null, null, java.time.LocalTime.of(10, 0),
+                List.of(new DamiBasketItem("A", "최참판댁", "MUST_VISIT", 120),
+                        new DamiBasketItem("B", "쌍계사", null, null),
+                        new DamiBasketItem("C", "화개장터", " ", 30),
+                        new DamiBasketItem("D", "녹차밭", "WEIRD", null)));
+        String prompt = client.buildUserPrompt(new DamiMessageRequest("안녕", List.of(), trip, LocalDate.of(2026, 12, 12)));
+
+        assertThat(prompt).contains("- 첫째 날 출발: 10:00", "최참판댁 (A, 하동, 꼭 가기, 머무는 시간 120분)",
+                "쌍계사 (B, 하동, 머무는 시간 기본)", "화개장터 (C, 하동, 머무는 시간 30분)",
+                "녹차밭 (D, 하동, WEIRD, 머무는 시간 기본)");
+        assertThat(prompt).doesNotContain("null");
+
+        var noTime = new DamiTrip(null, null, null, null, null, null, null);
+        assertThat(client.buildUserPrompt(new DamiMessageRequest("안녕", List.of(), noTime, LocalDate.of(2026, 12, 12))))
+                .contains("- 첫째 날 출발: -");
+    }
+
+    @Test
     void userPrompt_nullTitle_usesContentId() {
         var trip = new DamiTrip("HADONG", null, null, null, null, null, List.of(new DamiBasketItem("126", null, null, null)));
         String prompt = client.buildUserPrompt(new DamiMessageRequest("안녕", List.of(), trip, LocalDate.of(2026, 12, 12)));
 
-        assertThat(prompt).contains("  - 126 (126, 하동)").doesNotContain("null");
+        assertThat(prompt).contains("  - 126 (126, 하동, 머무는 시간 기본)").doesNotContain("null");
     }
 
     @Test
@@ -115,7 +134,7 @@ class ClaudeDamiClientTest {
     void parse_unknownActionTypeAndUppercaseMood_tolerated() {
         String json = """
                 {"text":"좋아요!","mood":"HAPPY","places":[{"contentId":"126","reason":"가까워요"}],
-                 "actions":[{"type":"SET_PRIORITY","contentIds":["126"]},{"type":"set_companion","companion":"with_child"}],
+                 "actions":[{"type":"UNKNOWN_ACTION","contentIds":["126"]},{"type":"set_companion","companion":"with_child"}],
                  "suggestions":["더 보여 줘"]}
                 """;
 
@@ -196,5 +215,83 @@ class ClaudeDamiClientTest {
         assertThatThrownBy(() -> client.parse("이건 JSON이 아니에요"))
                 .isInstanceOf(DamiException.class)
                 .extracting("errorCode").isEqualTo(ErrorCode.DAMI_PROVIDER_FAILED);
+    }
+
+    @Test
+    void modelAction_unparsableDepartTime_dropsOnlyThatAction() {
+        String json = """
+                {"text":"네","actions":[
+                  {"type":"SET_DEPART_TIME","departTime":"10시"},
+                  {"type":"SET_DEPART_TIME","departTime":"25:00"},
+                  {"type":"SET_DEPART_TIME","departTime":"9:5"},
+                  {"type":"SET_DEPART_TIME","departTime":""},
+                  {"type":"SET_DEPART_TIME","departTime":null},
+                  {"type":"SET_COMPANION","companion":"WITH_CHILD","departTime":"10시"}]}
+                """;
+
+        List<DamiModelReply.ModelAction> actions = client.parse(json).actions();
+
+        for (int i = 0; i < 5; i++) {
+            assertThat(actions.get(i).toAction()).isNull();
+        }
+        assertThat(actions.get(5).toAction().companion()).isEqualTo(TravelCondition.WITH_CHILD);
+        assertThat(actions.get(5).toAction().departTime()).isNull();
+    }
+
+    @Test
+    void modelAction_departTimeWithSeconds_parsed() {
+        List<DamiModelReply.ModelAction> actions = client.parse(
+                "{\"text\":\"네\",\"actions\":[{\"type\":\"SET_DEPART_TIME\",\"departTime\":\"10:00:00\"},"
+                        + "{\"type\":\"SET_DEPART_TIME\",\"departTime\":\"10:00\"}]}").actions();
+
+        assertThat(actions.get(0).toAction().departTime()).isEqualTo(java.time.LocalTime.of(10, 0));
+        assertThat(actions.get(1).toAction().departTime()).isEqualTo(java.time.LocalTime.of(10, 0));
+    }
+
+    @Test
+    void parse_newItemFieldsWithFillersAndUnknownPriority_tolerated() {
+        String json = """
+                {"text":"네","actions":[
+                  {"type":"SET_PRIORITY","contentIds":["126"],"priority":"HIGH","stayMinutes":"","departTime":""},
+                  {"type":"SET_PRIORITY","contentIds":["126"],"priority":"must_visit","stayMinutes":null,"departTime":null},
+                  {"type":"SET_STAY_MINUTES","contentIds":["126"],"priority":"","stayMinutes":90}]}
+                """;
+
+        List<DamiModelReply.ModelAction> actions = client.parse(json).actions();
+
+        assertThat(actions).hasSize(3);
+        assertThat(actions.get(0).priority()).isNull();
+        assertThat(actions.get(2).priority()).isNull();
+        assertThat(actions.get(2).toAction().stayMinutes()).isEqualTo(90);
+    }
+
+    @Test
+    void modelAction_unparsableStayMinutes_dropsOnlyThatAction() {
+        String json = """
+                {"text":"네","actions":[
+                  {"type":"SET_STAY_MINUTES","contentIds":["126"],"stayMinutes":"2시간"},
+                  {"type":"SET_STAY_MINUTES","contentIds":["126"],"stayMinutes":"기본"},
+                  {"type":"SET_STAY_MINUTES","contentIds":["126"],"stayMinutes":90.5},
+                  {"type":"SET_STAY_MINUTES","contentIds":["126"],"stayMinutes":null},
+                  {"type":"SET_STAY_MINUTES","contentIds":["126"],"stayMinutes":"120"},
+                  {"type":"SET_COMPANION","companion":"WITH_CHILD","stayMinutes":"2시간"}]}
+                """;
+
+        List<DamiModelReply.ModelAction> actions = client.parse(json).actions();
+
+        for (int i = 0; i < 4; i++) {
+            assertThat(actions.get(i).toAction()).isNull();
+        }
+        assertThat(actions.get(4).toAction().stayMinutes()).isEqualTo(120);
+        assertThat(actions.get(5).toAction().companion()).isEqualTo(TravelCondition.WITH_CHILD);
+        assertThat(actions.get(5).toAction().stayMinutes()).isNull();
+    }
+
+    @Test
+    void modelAction_singleDigitHour_parsed() {
+        List<DamiModelReply.ModelAction> actions = client.parse(
+                "{\"text\":\"네\",\"actions\":[{\"type\":\"SET_DEPART_TIME\",\"departTime\":\"9:00\"}]}").actions();
+
+        assertThat(actions.get(0).toAction().departTime()).isEqualTo(java.time.LocalTime.of(9, 0));
     }
 }

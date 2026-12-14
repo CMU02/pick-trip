@@ -76,13 +76,28 @@ BASKET="${BASKET:-[]}"; REGION="${REGION:-null}"
 TRIP4="$(  [[ "$HAS_JQ" = 1 ]] && jq -c --argjson b "$BASKET" --argjson r "$REGION" '.basket=($b[0:1]) | .region=$r' <<<"$EMPTY_TRIP" || echo "$EMPTY_TRIP")"
 turn "4. 날짜 없이 일정 만들기 (readyToPlan=false, 날짜·한 곳 더)" "일정 만들어 줘" "$TRIP4"
 
-# 5: 날짜가 있는 상태에서 세 가지 말 -> 올바른 actions (이 단계 서버는 SET_TRAVEL_MODES 등만 내고, 체류시간·출발시각은 아직 action이 없다)
+# 5: 날짜가 있는 상태에서 세 가지 말 -> 올바른 actions. 5b·5d는 바구니 첫 항목 이름이 필요해 jq가 있을 때만 보낸다.
 TRIP5="$(  [[ "$HAS_JQ" = 1 ]] && jq -c --argjson b "$BASKET" --argjson r "$REGION" --arg d "$TODAY" \
   '.basket=$b | .region=$r | .tripDate={startDate:$d,nights:1}' <<<"$EMPTY_TRIP" || echo "$EMPTY_TRIP")"
 HISTORY='[]'
-turn "5a. 박수 변경 (SET_TRIP_DATE nights=2; 출발 시각은 아직 action 없음)" "2박 3일로 바꾸고 10시에 출발할래" "$TRIP5"
-turn "5b. 체류시간 (이 단계는 action 없이 안내만)" "최참판댁에서 2시간 있을래" "$TRIP5"
-turn "5c. 장소 빼기 (REMOVE_PLACE)" "쌍계사 빼 줘" "$TRIP5"
+turn "5a. 박수와 출발 시각 (SET_TRIP_DATE nights=2 + SET_DEPART_TIME 10:00)" "2박 3일로 바꾸고 10시에 출발할래" "$TRIP5"
+if [[ "$HAS_JQ" = 1 ]]; then
+  NAME="$(jq -r '.basket[0].title // empty' <<<"$TRIP5")"
+fi
+if [[ -n "${NAME:-}" ]]; then
+  HISTORY='[]'
+  turn "5b. 머무는 시간 (SET_STAY_MINUTES 120)" "${NAME}에서 2시간 있을래" "$TRIP5"
+else
+  echo "== 5b. 건너뜀 (jq가 없거나 바구니가 비어 항목 이름을 알 수 없음)"
+fi
+HISTORY='[]'
+turn "5c. 장소 빼기 (REMOVE_PLACE)" "${NAME:-쌍계사} 빼 줘" "$TRIP5"
+if [[ -n "${NAME:-}" ]]; then
+  HISTORY='[]'
+  turn "5d. 우선순위 (SET_PRIORITY MUST_VISIT)" "${NAME}은 꼭 가고 싶어" "$TRIP5"
+else
+  echo "== 5d. 건너뜀 (jq가 없거나 바구니가 비어 항목 이름을 알 수 없음)"
+fi
 
 HISTORY='[]'
 turn "6. 비 온다 (실내 장소 제안)" "둘째 날 비 온대" "$TRIP5"

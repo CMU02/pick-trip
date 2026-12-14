@@ -1,5 +1,7 @@
 package travel_agency.pick_trip.domain.dami.service;
 
+import travel_agency.pick_trip.domain.basket.entity.Priority;
+import java.time.LocalTime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -34,15 +36,15 @@ class DamiActionValidatorTest {
     }
 
     private static DamiAction of(DamiActionType type) {
-        return new DamiAction(type, null, null, null, null, null, null, null);
+        return new DamiAction(type, null, null, null, null, null, null, null, null, null, null);
     }
 
     private static DamiAction tripDate(LocalDate start, int nights) {
-        return new DamiAction(DamiActionType.SET_TRIP_DATE, null, start, nights, null, null, null, null);
+        return new DamiAction(DamiActionType.SET_TRIP_DATE, null, start, nights, null, null, null, null, null, null, null);
     }
 
     private static DamiAction ids(DamiActionType type, String... ids) {
-        return new DamiAction(type, null, null, null, null, null, null, List.of(ids));
+        return new DamiAction(type, null, null, null, null, null, null, List.of(ids), null, null, null);
     }
 
     private static TravelContent content(String id, Region region, DataStatus status) {
@@ -88,7 +90,7 @@ class DamiActionValidatorTest {
     @Test
     void setCompanion_styleValue_dropped() {
         DamiAction a = new DamiAction(DamiActionType.SET_COMPANION, null, null, null,
-                TravelCondition.LESS_WALKING, null, null, null);
+                TravelCondition.LESS_WALKING, null, null, null, null, null, null);
         assertThat(validator.validate(List.of(a), trip(null), TODAY)).isEmpty();
     }
 
@@ -100,25 +102,25 @@ class DamiActionValidatorTest {
     @Test
     void setStyles_companionValue_dropped_emptyKept() {
         DamiAction bad = new DamiAction(DamiActionType.SET_STYLES, null, null, null, null,
-                List.of(TravelCondition.WITH_CHILD), null, null);
-        DamiAction empty = new DamiAction(DamiActionType.SET_STYLES, null, null, null, null, List.of(), null, null);
+                List.of(TravelCondition.WITH_CHILD), null, null, null, null, null);
+        DamiAction empty = new DamiAction(DamiActionType.SET_STYLES, null, null, null, null, List.of(), null, null, null, null, null);
         assertThat(validator.validate(List.of(bad), trip(null), TODAY)).isEmpty();
         assertThat(validator.validate(List.of(empty), trip(null), TODAY)).hasSize(1);
     }
 
     @Test
     void setTravelModes_empty_dropped() {
-        DamiAction a = new DamiAction(DamiActionType.SET_TRAVEL_MODES, null, null, null, null, null, List.of(), null);
+        DamiAction a = new DamiAction(DamiActionType.SET_TRAVEL_MODES, null, null, null, null, null, List.of(), null, null, null, null);
         DamiAction ok = new DamiAction(DamiActionType.SET_TRAVEL_MODES, null, null, null, null, null,
-                List.of(TravelMode.CAR), null);
+                List.of(TravelMode.CAR), null, null, null, null);
         assertThat(validator.validate(List.of(a), trip(null), TODAY)).isEmpty();
         assertThat(validator.validate(List.of(ok), trip(null), TODAY)).hasSize(1);
     }
 
     @Test
     void setRegion_unknown_dropped_andLowercaseNormalized() {
-        DamiAction bad = new DamiAction(DamiActionType.SET_REGION, "BUSAN", null, null, null, null, null, null);
-        DamiAction lower = new DamiAction(DamiActionType.SET_REGION, "hadong", null, null, null, null, null, null);
+        DamiAction bad = new DamiAction(DamiActionType.SET_REGION, "BUSAN", null, null, null, null, null, null, null, null, null);
+        DamiAction lower = new DamiAction(DamiActionType.SET_REGION, "hadong", null, null, null, null, null, null, null, null, null);
         assertThat(validator.validate(List.of(bad), trip(null), TODAY)).isEmpty();
         assertThat(validator.validate(List.of(lower), trip(null), TODAY)).extracting(DamiAction::region)
                 .containsExactly("HADONG");
@@ -181,7 +183,7 @@ class DamiActionValidatorTest {
     void addPlaces_sameTurnSetRegionReplacedByCurrentRegion_setRegionRemoved() {
         // 모델이 다른 지역으로 바꾸자 했지만 담는 장소가 지금 지역이면 지역 변경은 없다.
         stubContents(content("h", Region.HADONG, DataStatus.ACTIVE));
-        DamiAction setYeongju = new DamiAction(DamiActionType.SET_REGION, "YEONGJU", null, null, null, null, null, null);
+        DamiAction setYeongju = new DamiAction(DamiActionType.SET_REGION, "YEONGJU", null, null, null, null, null, null, null, null, null);
         assertThat(validator.validate(List.of(setYeongju, ids(DamiActionType.ADD_PLACES, "h")), trip("HADONG", "a"), TODAY))
                 .extracting(DamiAction::type).containsExactly(DamiActionType.ADD_PLACES);
     }
@@ -195,7 +197,7 @@ class DamiActionValidatorTest {
     @Test
     void addPlaces_withSameTurnSetRegion_usesItAsBaseAndReplacesOnMismatch() {
         stubContents(content("y", Region.YEONGJU, DataStatus.ACTIVE));
-        DamiAction setHadong = new DamiAction(DamiActionType.SET_REGION, "HADONG", null, null, null, null, null, null);
+        DamiAction setHadong = new DamiAction(DamiActionType.SET_REGION, "HADONG", null, null, null, null, null, null, null, null, null);
         List<DamiAction> result = validator.validate(
                 List.of(setHadong, ids(DamiActionType.ADD_PLACES, "y")), trip(null, "a"), TODAY);
         assertThat(result).extracting(DamiAction::region).containsExactly("YEONGJU", null);
@@ -206,7 +208,7 @@ class DamiActionValidatorTest {
         stubContents(content("h", Region.HADONG, DataStatus.ACTIVE));
         List<DamiAction> in = List.of(ids(DamiActionType.ADD_PLACES, "h"), of(DamiActionType.SET_COMPANION),
                 tripDate(TODAY, 1),
-                new DamiAction(DamiActionType.SET_REGION, "HADONG", null, null, null, null, null, null));
+                new DamiAction(DamiActionType.SET_REGION, "HADONG", null, null, null, null, null, null, null, null, null));
         assertThat(validator.validate(in, trip(null), TODAY)).extracting(DamiAction::type).containsExactly(
                 DamiActionType.SET_REGION, DamiActionType.SET_TRIP_DATE, DamiActionType.SET_COMPANION,
                 DamiActionType.ADD_PLACES);
@@ -230,7 +232,7 @@ class DamiActionValidatorTest {
     void removePlace_nullElementWithNullBasket_dropped() {
         List<String> withNull = new java.util.ArrayList<>();
         withNull.add(null);
-        DamiAction a = new DamiAction(DamiActionType.REMOVE_PLACE, null, null, null, null, null, null, withNull);
+        DamiAction a = new DamiAction(DamiActionType.REMOVE_PLACE, null, null, null, null, null, null, withNull, null, null, null);
         DamiTrip nullBasket = new DamiTrip(null, null, null, null, null, null, null);
         assertThat(validator.validate(List.of(a), nullBasket, TODAY)).isEmpty();
     }
@@ -247,10 +249,10 @@ class DamiActionValidatorTest {
     @Test
     void passThroughActions_stripForeignFields() {
         DamiAction a = new DamiAction(DamiActionType.SET_COMPANION, "HADONG", TODAY, 3,
-                TravelCondition.WITH_CHILD, List.of(TravelCondition.FOOD_FOCUSED), List.of(TravelMode.CAR), List.of("x"));
+                TravelCondition.WITH_CHILD, List.of(TravelCondition.FOOD_FOCUSED), List.of(TravelMode.CAR), List.of("x"), null, null, null);
         assertThat(validator.validate(List.of(a), trip(null), TODAY)).containsExactly(
                 new DamiAction(DamiActionType.SET_COMPANION, null, null, null, TravelCondition.WITH_CHILD,
-                        null, null, null));
+                        null, null, null, null, null, null));
     }
 
     @Test
@@ -262,9 +264,9 @@ class DamiActionValidatorTest {
 
         List<TravelMode> withNull = new java.util.ArrayList<>(List.of(TravelMode.CAR));
         withNull.add(null);
-        DamiAction bad = new DamiAction(DamiActionType.SET_TRAVEL_MODES, null, null, null, null, null, withNull, null);
+        DamiAction bad = new DamiAction(DamiActionType.SET_TRAVEL_MODES, null, null, null, null, null, withNull, null, null, null, null);
         DamiAction dup = new DamiAction(DamiActionType.SET_TRAVEL_MODES, null, null, null, null, null,
-                List.of(TravelMode.CAR, TravelMode.CAR), null);
+                List.of(TravelMode.CAR, TravelMode.CAR), null, null, null, null);
         assertThat(validator.validate(List.of(bad), trip(null), TODAY)).isEmpty();
         assertThat(validator.validate(List.of(dup), trip(null), TODAY).get(0).travelModes())
                 .containsExactly(TravelMode.CAR);
@@ -273,7 +275,7 @@ class DamiActionValidatorTest {
     @Test
     void setRegion_sameAsTripRegion_droppedAndBasketFilledRuleApplies() {
         stubContents(content("y", Region.YEONGJU, DataStatus.ACTIVE));
-        DamiAction same = new DamiAction(DamiActionType.SET_REGION, "hadong", null, null, null, null, null, null);
+        DamiAction same = new DamiAction(DamiActionType.SET_REGION, "hadong", null, null, null, null, null, null, null, null, null);
         assertThat(validator.validate(List.of(same, ids(DamiActionType.ADD_PLACES, "y")),
                 trip("HADONG", "a"), TODAY)).isEmpty();
         assertThat(validator.validate(List.of(same), trip("HADONG"), TODAY)).isEmpty();
@@ -284,7 +286,7 @@ class DamiActionValidatorTest {
         stubContents(content("ok", Region.HADONG, DataStatus.ACTIVE));
         List<String> withNull = new java.util.ArrayList<>(List.of("ok"));
         withNull.add(null);
-        DamiAction a = new DamiAction(DamiActionType.ADD_PLACES, null, null, null, null, null, null, withNull);
+        DamiAction a = new DamiAction(DamiActionType.ADD_PLACES, null, null, null, null, null, null, withNull, null, null, null);
         assertThat(validator.validate(List.of(a), trip("HADONG"), TODAY).get(0).contentIds()).containsExactly("ok");
         org.mockito.Mockito.verify(repository).findAllById(List.of("ok"));
     }
@@ -313,7 +315,7 @@ class DamiActionValidatorTest {
     @Test
     void addPlaces_fullBasketWithSetRegion_basketCountsAsEmpty() {
         stubContents(content("y1", Region.YEONGJU, DataStatus.ACTIVE), content("y2", Region.YEONGJU, DataStatus.ACTIVE));
-        DamiAction setYeongju = new DamiAction(DamiActionType.SET_REGION, "YEONGJU", null, null, null, null, null, null);
+        DamiAction setYeongju = new DamiAction(DamiActionType.SET_REGION, "YEONGJU", null, null, null, null, null, null, null, null, null);
         List<DamiAction> result = validator.validate(List.of(setYeongju, ids(DamiActionType.ADD_PLACES, "y1", "y2")),
                 trip("HADONG", basketOf(30)), TODAY);
         assertThat(result).extracting(DamiAction::type)
@@ -345,7 +347,7 @@ class DamiActionValidatorTest {
         // 담는 곳이 지금 지역(하동)이면 지역 변경이 사라져 바구니가 그대로다. 자리가 없어 담기는 버리고,
         // 버려진 담기가 모델의 지역 변경을 바꿔 놓지 않는다.
         stubContents(content("h", Region.HADONG, DataStatus.ACTIVE));
-        DamiAction setYeongju = new DamiAction(DamiActionType.SET_REGION, "YEONGJU", null, null, null, null, null, null);
+        DamiAction setYeongju = new DamiAction(DamiActionType.SET_REGION, "YEONGJU", null, null, null, null, null, null, null, null, null);
         assertThat(validator.validate(List.of(setYeongju, ids(DamiActionType.ADD_PLACES, "h")),
                 trip("HADONG", basketOf(30)), TODAY)).containsExactly(setYeongju);
     }
@@ -356,5 +358,137 @@ class DamiActionValidatorTest {
         List<DamiAction> result = validator.validate(List.of(ids(DamiActionType.ADD_PLACES, "nocard", "ok")),
                 trip("HADONG"), TODAY);
         assertThat(result.get(0).contentIds()).containsExactly("ok");
+    }
+
+    private static DamiAction priority(Priority priority, String... ids) {
+        return new DamiAction(DamiActionType.SET_PRIORITY, null, null, null, null, null, null, List.of(ids),
+                priority, null, null);
+    }
+
+    private static DamiAction stay(Integer minutes, String... ids) {
+        return new DamiAction(DamiActionType.SET_STAY_MINUTES, null, null, null, null, null, null, List.of(ids),
+                null, minutes, null);
+    }
+
+    private static DamiAction depart(LocalTime time) {
+        return new DamiAction(DamiActionType.SET_DEPART_TIME, null, null, null, null, null, null, null,
+                null, null, time);
+    }
+
+    @Test
+    void departTime_inRange_kept() {
+        for (LocalTime t : List.of(LocalTime.of(10, 0), LocalTime.of(5, 0), LocalTime.of(18, 0))) {
+            assertThat(validator.validate(List.of(depart(t)), trip(null), TODAY))
+                    .extracting(DamiAction::type, DamiAction::departTime)
+                    .containsExactly(org.assertj.core.groups.Tuple.tuple(DamiActionType.SET_DEPART_TIME, t));
+        }
+        for (LocalTime t : java.util.Arrays.asList(LocalTime.of(4, 59), LocalTime.of(18, 1), null)) {
+            assertThat(validator.validate(List.of(depart(t)), trip(null), TODAY)).isEmpty();
+        }
+    }
+
+    @Test
+    void actions_departTimeSortedAfterTripDate() {
+        List<DamiAction> in = List.of(depart(LocalTime.of(10, 0)), priority(Priority.OPTIONAL, "a"),
+                tripDate(TODAY, 2));
+
+        assertThat(validator.validate(in, trip("HADONG", "a"), TODAY)).extracting(DamiAction::type)
+                .containsExactly(DamiActionType.SET_TRIP_DATE, DamiActionType.SET_DEPART_TIME,
+                        DamiActionType.SET_PRIORITY);
+    }
+
+    @Test
+    void priority_basketIds_kept() {
+        List<DamiAction> result = validator.validate(List.of(priority(Priority.MUST_VISIT, "a", "b")),
+                trip("HADONG", "a", "b", "c"), TODAY);
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).priority()).isEqualTo(Priority.MUST_VISIT);
+        assertThat(result.get(0).contentIds()).containsExactly("a", "b");
+    }
+
+    @Test
+    void priority_idNotInBasket_dropsWholeAction() {
+        assertThat(validator.validate(List.of(priority(Priority.MUST_VISIT, "a", "x")), trip("HADONG", "a"), TODAY))
+                .isEmpty();
+    }
+
+    @Test
+    void priority_nullOrEmpty_dropped() {
+        java.util.List<String> withNull = java.util.Arrays.asList("a", null);
+        List<DamiAction> in = List.of(priority(null, "a"), priority(Priority.OPTIONAL),
+                new DamiAction(DamiActionType.SET_PRIORITY, null, null, null, null, null, null, withNull,
+                        Priority.OPTIONAL, null, null));
+
+        assertThat(validator.validate(in, trip("HADONG", "a"), TODAY)).isEmpty();
+    }
+
+    @Test
+    void stayMinutes_range() {
+        for (Integer m : java.util.Arrays.asList(9, 481, null)) {
+            assertThat(validator.validate(List.of(stay(m, "a")), trip("HADONG", "a"), TODAY)).isEmpty();
+        }
+        for (int m : new int[] {10, 480}) {
+            assertThat(validator.validate(List.of(stay(m, "a")), trip("HADONG", "a"), TODAY))
+                    .extracting(DamiAction::stayMinutes).containsExactly(m);
+        }
+    }
+
+    @Test
+    void itemEdits_onRemovedId_dropped() {
+        List<DamiAction> result = validator.validate(
+                List.of(ids(DamiActionType.REMOVE_PLACE, "a"), priority(Priority.OPTIONAL, "a", "b")),
+                trip("HADONG", "a", "b"), TODAY);
+
+        assertThat(result).extracting(DamiAction::type)
+                .containsExactly(DamiActionType.REMOVE_PLACE, DamiActionType.SET_PRIORITY);
+        assertThat(result.get(1).contentIds()).containsExactly("b");
+    }
+
+    @Test
+    void itemEdits_withRegionChange_dropped() {
+        DamiAction setYeongju = new DamiAction(DamiActionType.SET_REGION, "YEONGJU", null, null, null, null, null,
+                null, null, null, null);
+
+        assertThat(validator.validate(List.of(setYeongju, stay(120, "a")), trip("HADONG", "a"), TODAY))
+                .extracting(DamiAction::type).containsExactly(DamiActionType.SET_REGION);
+    }
+
+    @Test
+    void itemEdits_regionCancelledToCurrent_kept() {
+        DamiAction setHadong = new DamiAction(DamiActionType.SET_REGION, "HADONG", null, null, null, null, null,
+                null, null, null, null);
+
+        assertThat(validator.validate(List.of(setHadong, priority(Priority.MUST_VISIT, "a")), trip("HADONG", "a"),
+                TODAY)).extracting(DamiAction::type).containsExactly(DamiActionType.SET_PRIORITY);
+    }
+
+    @Test
+    void itemEdits_sameIdTwice_lastWins_groupedByValue() {
+        List<DamiAction> result = validator.validate(
+                List.of(priority(Priority.MUST_VISIT, "a"), priority(Priority.MUST_VISIT, "b"),
+                        priority(Priority.OPTIONAL, "a")),
+                trip("HADONG", "a", "b"), TODAY);
+
+        assertThat(result).extracting(DamiAction::priority, DamiAction::contentIds).containsExactly(
+                org.assertj.core.groups.Tuple.tuple(Priority.MUST_VISIT, List.of("b")),
+                org.assertj.core.groups.Tuple.tuple(Priority.OPTIONAL, List.of("a")));
+    }
+
+    @Test
+    void itemEdits_foreignFieldsStripped() {
+        DamiAction a = new DamiAction(DamiActionType.SET_PRIORITY, "HADONG", TODAY, 3, null, null, null,
+                List.of("a"), Priority.OPTIONAL, 120, LocalTime.of(9, 0));
+
+        assertThat(validator.validate(List.of(a), trip("HADONG", "a"), TODAY)).containsExactly(
+                new DamiAction(DamiActionType.SET_PRIORITY, null, null, null, null, null, null, List.of("a"),
+                        Priority.OPTIONAL, null, null));
+    }
+
+    @Test
+    void departTime_serializedAsHourMinute() {
+        String json = tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(depart(LocalTime.of(10, 0)));
+
+        assertThat(json).contains("\"departTime\":\"10:00\"");
     }
 }

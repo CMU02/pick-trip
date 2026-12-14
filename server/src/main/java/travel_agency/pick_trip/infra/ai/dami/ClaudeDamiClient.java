@@ -2,6 +2,7 @@ package travel_agency.pick_trip.infra.ai.dami;
 
 import com.anthropic.errors.AnthropicIoException;
 import java.io.InterruptedIOException;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Deque;
@@ -18,6 +19,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.cfg.EnumFeature;
 import tools.jackson.databind.json.JsonMapper;
+import travel_agency.pick_trip.domain.basket.entity.Priority;
 import travel_agency.pick_trip.domain.basket.entity.TravelCondition;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiBasketItem;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiHistoryPlace;
@@ -39,6 +41,8 @@ import travel_agency.pick_trip.gloal.error.exception.DamiException;
 @Component
 public class ClaudeDamiClient implements DamiAiClient {
 
+    private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
+
     private static final String SYSTEM_PROMPT = """
             당신은 PickTrip의 AI 여행 길잡이 "담이"입니다. 짧고 다정한 존댓말로 2~4문장으로 답합니다.
 
@@ -59,6 +63,13 @@ public class ClaudeDamiClient implements DamiAiClient {
             - action마다 그 타입이 쓰는 필드만 채우고 나머지는 null로 둡니다. SET_REGION은 region, SET_TRIP_DATE는
               startDate(yyyy-MM-dd)와 nights, SET_COMPANION은 companion, SET_STYLES는 styles, SET_TRAVEL_MODES는
               travelModes, ADD_PLACES와 REMOVE_PLACE는 contentIds를 씁니다. REMOVE_PLACE의 id는 바구니에 있는 id만 씁니다.
+            - SET_DEPART_TIME은 departTime(HH:mm, 05:00~18:00)을 씁니다. 첫째 날 출발 시각입니다.
+              둘째 날 이후 출발 시각은 action을 내지 말고 바구니에서 바꾸라고 안내합니다.
+            - SET_PRIORITY는 contentIds와 priority를 씁니다. priority는 MUST_VISIT(꼭 가기), PREFERRED(가면 좋음),
+              OPTIONAL(시간 남으면)입니다.
+            - SET_STAY_MINUTES는 contentIds와 stayMinutes(10~480분)를 씁니다.
+            - SET_PRIORITY와 SET_STAY_MINUTES의 id는 [지금 여행 상태] 바구니에 있는 id만 씁니다. 바구니에 없는 장소는
+              action을 내지 말고 먼저 담을지 묻습니다.
             - 박 수만 바꾸는 말은 지금 시작일과 새 박 수로 SET_TRIP_DATE를 냅니다. 시작일을 모르면 날짜를 묻습니다.
             - 동행·스타일 값: WITH_CHILD(아이와 함께), WITH_PARENTS(부모님과 함께), WHOLE_FAMILY(가족 전체),
               LESS_WALKING(걷기 적게), NATURE_FOCUSED(자연 위주), EXPERIENCE_FOCUSED(체험 위주),
@@ -182,11 +193,18 @@ public class ClaudeDamiClient implements DamiAiClient {
                 : trip.styles().stream().filter(s -> s != null).distinct().map(TravelCondition::getLabel).toList())).append('\n');
         sb.append("- 이동수단: ").append(joinOrDash(trip.travelModes() == null ? null
                 : trip.travelModes().stream().filter(m -> m != null).distinct().map(Enum::name).toList())).append('\n');
+        sb.append("- 첫째 날 출발: ").append(trip.departTime() == null ? "-"
+                : trip.departTime().format(HH_MM)).append('\n');
         List<DamiBasketItem> basket = trip.basket() == null ? List.of() : trip.basket();
         sb.append("- 바구니:").append(basket.isEmpty() ? " -" : "").append('\n');
         for (DamiBasketItem item : basket) {
             sb.append("  - ").append(nameOr(item.title(), item.contentId())).append(" (").append(item.contentId()).append(", ")
-                    .append(regionName).append(")\n");
+                    .append(regionName);
+            String priority = priorityLabel(item.priority());
+            if (priority != null) {
+                sb.append(", ").append(priority);
+            }
+            sb.append(", 머무는 시간 ").append(item.stayMinutes() == null ? "기본" : item.stayMinutes() + "분").append(")\n");
         }
 
         sb.append("\n[이전 대화]\n");
@@ -239,6 +257,15 @@ public class ClaudeDamiClient implements DamiAiClient {
         }
         return Arrays.stream(Region.values()).filter(r -> r.name().equalsIgnoreCase(code))
                 .map(Region::getName).findFirst().orElse(code);
+    }
+
+    /** 모르는 값은 원문, null·blank 는 null(라벨 생략). */
+    private static String priorityLabel(String priority) {
+        if (priority == null || priority.isBlank()) {
+            return null;
+        }
+        return Arrays.stream(Priority.values()).filter(p -> p.name().equals(priority))
+                .map(Priority::getLabel).findFirst().orElse(priority);
     }
 
     private static String nameOr(String title, String contentId) {

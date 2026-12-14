@@ -1,7 +1,10 @@
 package travel_agency.pick_trip.domain.dami.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
+import travel_agency.pick_trip.domain.basket.entity.Priority;
 import travel_agency.pick_trip.domain.basket.entity.TravelCondition;
 import travel_agency.pick_trip.domain.itinerary.scheduling.TravelMode;
 
@@ -14,4 +17,7 @@ public record DamiAction(
         TravelCondition companion,
         List<TravelCondition> styles,
         List<TravelMode> travelModes,
-        List<String> contentIds) {}
+        List<String> contentIds,
+        Priority priority,
+        Integer stayMinutes,
+        @JsonFormat(pattern = "HH:mm") LocalTime departTime) {}

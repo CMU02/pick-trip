@@ -305,11 +305,13 @@ Naismith 규칙 근사(상승 600m 당 +60분)로 이동시간에 더한다. 자
 - `places` — `{ content: <콘텐츠 카드>, reason }`
 - `suggestions` — 다음 말 제안, 최대 3개
 - `missing` — 아직 없는 것 `REGION` `TRIP_DATE` `PLACES`
-- `actions` — 서버가 검증한 것만 오며, 앱은 배열 순서대로 적용한다. `type`은 7종이다.
-  - `SET_REGION`(`region`), `SET_TRIP_DATE`(`startDate`, `nights`), `SET_COMPANION`(`companion`), `SET_STYLES`(`styles`), `SET_TRAVEL_MODES`(`travelModes`), `ADD_PLACES`(`contentIds`), `REMOVE_PLACE`(`contentIds`)
+- `actions` — 서버가 검증한 것만 오며, 앱은 배열 순서대로 적용한다. `type`은 10종이며 아래 순서가 적용 순서다.
+  - `SET_REGION`(`region`), `SET_TRIP_DATE`(`startDate`, `nights`), `SET_COMPANION`(`companion`), `SET_STYLES`(`styles`), `SET_TRAVEL_MODES`(`travelModes`), `SET_DEPART_TIME`(`departTime`), `ADD_PLACES`(`contentIds`), `REMOVE_PLACE`(`contentIds`), `SET_PRIORITY`(`contentIds`, `priority`), `SET_STAY_MINUTES`(`contentIds`, `stayMinutes`)
   - `ADD_PLACES`는 한 지역 장소만 담는다. 바구니가 비어 있고 지역이 다르면 장소 지역으로 `SET_REGION`을 함께 낸다. 바구니가 차 있으면 바구니에 실제로 담긴 장소의 지역(섞였거나 못 찾으면 `trip.region`)과 다른 장소는 버린다. 지금 지역과 같은 `SET_REGION`은 내지 않는다.
   - `ADD_PLACES`는 활성이고 콘텐츠 카드로 만들 수 있는 장소만, 바구니 30곳을 넘지 않게 요청 순서대로 담는다. 같은 응답의 `SET_REGION`으로 바구니가 비면 30곳이 다 비고, 아니면 같은 응답의 `REMOVE_PLACE` 수만큼 자리가 난다.
   - `SET_COMPANION`의 `companion`이 `null`이면 동행 해제다. 모델이 목록 밖 값을 내면 action을 버린다.
+  - `SET_DEPART_TIME`의 `departTime`은 `"HH:mm"` 문자열이며 05:00~18:00(포함)만 허용하고, 1일차 시작 시각이다. 해석할 수 없거나 범위 밖이면 그 action만 버린다. `SET_TRIP_DATE`가 같은 응답에 있으면 일차별 시작 시각을 비운 뒤 적용된다.
+  - `SET_PRIORITY`는 `contentIds`와 `priority`(`MUST_VISIT` `PREFERRED` `OPTIONAL`), `SET_STAY_MINUTES`는 `contentIds`와 `stayMinutes`(10~480)를 쓴다. `contentIds`가 비었거나 요청 `trip.basket`에 없는 id가 하나라도 있으면 action 전체를 버린다. 같은 응답에서 `REMOVE_PLACE`로 빠지는 id는 뺀다. `SET_REGION`이 남으면 항목 편집은 모두 버린다. 같은 id가 여러 번 오면 마지막 값을 쓰며, 값마다 action 하나로 묶는다.
 - `places[].reason`은 없으면 `""`다. `suggestions`는 공백을 지우고 중복을 뺀다.
 - `trip.region`이 지원하지 않는 값이거나 비어 있으면 `missing`에 `REGION`이 들어간다.
 

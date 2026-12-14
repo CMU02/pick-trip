@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Content } from '../../types/content';
-import { cardActionState, isMixedRegionGroup, missingForPlan } from './damiCardRules';
+import {
+  cardActionState,
+  changeCardUndoArea,
+  isMixedRegionGroup,
+  missingForPlan,
+} from './damiCardRules';
 
 const card = (id: string, regionId: string) => ({ id, regionId }) as Content;
 const place = (id: string, regionId: string) => ({ content: card(id, regionId), reason: '' });
@@ -86,5 +91,34 @@ describe('isMixedRegionGroup', () => {
   it('isMixedRegionGroup_singleRegion_false', () => {
     expect(isMixedRegionGroup([place('a', 'hadong'), place('b', 'hadong')])).toBe(false);
     expect(isMixedRegionGroup([])).toBe(false);
+  });
+});
+
+describe('changeCardUndoArea', () => {
+  const live = { isLatest: true, pending: false };
+
+  it('changeCardUndoArea_undone_keptEvenWhenNotLatest', () => {
+    expect(changeCardUndoArea({ undo: 'undone' }, { isLatest: false, pending: false })).toBe(
+      'undone',
+    );
+  });
+
+  it('changeCardUndoArea_notLatest_none', () => {
+    for (const undo of ['available', 'stayLimit', 'changed', 'failed'] as const) {
+      expect(changeCardUndoArea({ undo }, { isLatest: false, pending: false })).toBe('none');
+    }
+  });
+
+  it('changeCardUndoArea_latestAvailable_buttonOrDisabledWhilePending', () => {
+    expect(changeCardUndoArea({ undo: 'available' }, live)).toBe('button');
+    expect(changeCardUndoArea({ undo: 'available' }, { isLatest: true, pending: true })).toBe(
+      'button-disabled',
+    );
+  });
+
+  it('changeCardUndoArea_latestOtherStates_passThrough', () => {
+    for (const undo of ['stayLimit', 'changed', 'failed'] as const) {
+      expect(changeCardUndoArea({ undo }, live)).toBe(undo);
+    }
   });
 });

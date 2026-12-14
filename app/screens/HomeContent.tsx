@@ -32,6 +32,7 @@ interface HomeContentProps {
   selectedIds: string[];
   onBrowse: () => void;
   onPressDetail: (contentId: string) => void;
+  onOpenBasket: () => void;
   // 지역 바로가기를 누르면 그 지역 하나로 선택을 바꾼다(단일 선택).
   onSelectRegion: (regionId: string) => void;
   // 홈 화면 수준에서 한 번만 만든 대화 상태. 홈 본문으로 돌아가도 대화가 남는다.
@@ -255,6 +256,7 @@ export function HomeContent({
   selectedIds,
   onBrowse,
   onPressDetail,
+  onOpenBasket,
   onSelectRegion,
   chat,
   onPlan,
@@ -340,7 +342,13 @@ export function HomeContent({
       </AppBar>
 
       {showChat ? (
-        <DamiChat chat={chat} onPlan={onPlan} onExplore={onBrowse} onPressDetail={onPressDetail} />
+        <DamiChat
+          chat={chat}
+          onPlan={onPlan}
+          onExplore={onBrowse}
+          onPressDetail={onPressDetail}
+          onOpenBasket={onOpenBasket}
+        />
       ) : (
         <Body
           showsVerticalScrollIndicator={false}

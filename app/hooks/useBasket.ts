@@ -5,6 +5,28 @@ import type { CompanionType, StylePreference } from '../types/companion';
 import type { Content } from '../types/content';
 import type { Priority } from '../types/priority';
 
+export function toBasketItem(content: Content, priority: Priority): BasketItem {
+  return {
+    itemId: content.id,
+    contentId: content.id,
+    title: content.name,
+    thumbnailUrl: content.imageUrl,
+    priority,
+    desiredStayMinutes: null,
+  };
+}
+
+// 저장이 호출 순서대로 끝나게 한다. 늦게 끝난 옛 저장이 새 값을 덮어쓰지 않게 하려는 것이다.
+// 실패한 저장은 그 호출자에게만 reject하고, 다음 저장은 이어서 돈다.
+export function serializeSaves<T>(save: (value: T) => Promise<void>) {
+  let tail: Promise<void> = Promise.resolve();
+  return (value: T) => {
+    const run = tail.then(() => save(value));
+    tail = run.catch(() => {});
+    return run;
+  };
+}
+
 // 바구니는 로그인 여부와 무관하게 기기에 로컬로 저장한다.
 // 로그인은 일정 저장·공유·수정 시점에만 필요하다.
 export function useBasket() {
@@ -14,6 +36,7 @@ export function useBasket() {
   // 클로저들이 모두 같은 옛 바구니를 보게 되어, 병렬로 호출됐을 때(예: 우선순위 일괄 저장)
   // 마지막 호출이 앞선 변경을 덮어쓴다.
   const latest = useRef<Basket>(EMPTY_BASKET);
+  const [save] = useState(() => serializeSaves(saveBasket));
 
   useEffect(() => {
     // 불러오기에 실패해도 빈 바구니로 로딩을 끝내야 한다. basket이 undefined로 남으면
@@ -30,25 +53,21 @@ export function useBasket() {
       .finally(() => setIsLoading(false));
   }, []);
 
-  const persist = useCallback(async (update: (current: Basket) => Basket) => {
-    const next = update(latest.current);
-    latest.current = next;
-    setBasket(next);
-    await saveBasket(next);
-  }, []);
+  const persist = useCallback(
+    async (update: (current: Basket) => Basket) => {
+      const next = update(latest.current);
+      latest.current = next;
+      setBasket(next);
+      await save(next);
+    },
+    [save],
+  );
 
   const addItem = useCallback(
     async (content: Content, priority: Priority) => {
       await persist((current) => {
         if (current.items.some((item) => item.contentId === content.id)) return current;
-        const item: BasketItem = {
-          itemId: content.id,
-          contentId: content.id,
-          title: content.name,
-          thumbnailUrl: content.imageUrl,
-          priority,
-          desiredStayMinutes: null,
-        };
+        const item = toBasketItem(content, priority);
         return { ...current, items: [...current.items, item] };
       });
     },
@@ -69,6 +88,14 @@ export function useBasket() {
   const clearItems = useCallback(async () => {
     await persist((current) => ({ ...current, items: [] }));
   }, [persist]);
+
+  // 담이 되돌리기가 바구니 항목을 통째로 이전 상태로 돌린다.
+  const replaceItems = useCallback(
+    async (items: BasketItem[]) => {
+      await persist((current) => ({ ...current, items: items.map((item) => ({ ...item })) }));
+    },
+    [persist],
+  );
 
   const updateItemPriority = useCallback(
     async (itemId: string, priority: Priority) => {
@@ -123,6 +150,7 @@ export function useBasket() {
     addItem,
     removeItem,
     clearItems,
+    replaceItems,
     updateItemPriority,
     updateItemStayMinutes,
     updateConditions,

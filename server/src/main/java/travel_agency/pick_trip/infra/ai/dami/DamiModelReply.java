@@ -2,8 +2,12 @@ package travel_agency.pick_trip.infra.ai.dami;
 
 import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Locale;
+import travel_agency.pick_trip.domain.basket.entity.Priority;
 import travel_agency.pick_trip.domain.basket.entity.TravelCondition;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiAction;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiActionType;
@@ -33,15 +37,59 @@ public record DamiModelReply(
             String companion,
             List<TravelCondition> styles,
             List<TravelMode> travelModes,
-            List<String> contentIds) {
+            List<String> contentIds,
+            @JsonPropertyDescription("SET_PRIORITY일 때 MUST_VISIT, PREFERRED, OPTIONAL 중 하나. 다른 action은 null")
+            Priority priority,
+            @JsonPropertyDescription("SET_STAY_MINUTES일 때 머무는 시간(분, 10~480 정수). 다른 action은 null")
+            String stayMinutes,
+            @JsonPropertyDescription("SET_DEPART_TIME일 때 첫째 날 출발 시각 HH:mm(05:00~18:00). 다른 action은 null")
+            String departTime) {
 
-        /** JSON null 은 해제, 아는 값은 설정이다. SET_COMPANION 의 모르는 값·빈 문자열은 action 을 버린다(null). */
+        private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("H:mm[:ss]");
+
+        /**
+         * JSON null 은 해제, 아는 값은 설정이다. SET_COMPANION 의 모르는 값·빈 문자열은 action 을 버린다(null).
+         * stayMinutes·departTime 은 문자열로 받아 "2시간"·"10시" 같은 값이면 그 action 만 버린다(답 전체가 502로 실패하지 않게).
+         */
         public DamiAction toAction() {
             TravelCondition parsed = parseCompanion(companion);
             if (type == DamiActionType.SET_COMPANION && companion != null && parsed == null) {
                 return null;
             }
-            return new DamiAction(type, region, startDate, nights, parsed, styles, travelModes, contentIds);
+            LocalTime time = parseTime(departTime);
+            if (type == DamiActionType.SET_DEPART_TIME && time == null) {
+                return null;
+            }
+            Integer minutes = parseMinutes(stayMinutes);
+            if (type == DamiActionType.SET_STAY_MINUTES && minutes == null) {
+                return null;
+            }
+            return new DamiAction(type, region, startDate, nights, parsed, styles, travelModes, contentIds,
+                    priority, minutes, time);
+        }
+
+        /** H:mm, HH:mm, HH:mm:ss 를 받는다. 해석 못 하면 null. */
+        private static LocalTime parseTime(String value) {
+            if (value == null || value.isBlank()) {
+                return null;
+            }
+            try {
+                return LocalTime.parse(value.strip(), TIME);
+            } catch (DateTimeParseException e) {
+                return null;
+            }
+        }
+
+        /** 정수만 받는다. "2시간"·"기본"·"90.5" 는 null. */
+        private static Integer parseMinutes(String value) {
+            if (value == null || value.isBlank()) {
+                return null;
+            }
+            try {
+                return Integer.valueOf(value.strip());
+            } catch (NumberFormatException e) {
+                return null;
+            }
         }
 
         private static TravelCondition parseCompanion(String value) {
