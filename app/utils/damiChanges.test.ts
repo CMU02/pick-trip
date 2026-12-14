@@ -196,6 +196,17 @@ describe('canUndo / sameSnapshot', () => {
     ).toBe(false);
   });
 
+  it('sameSnapshot_regionOrderMatters', () => {
+    const a = base({ selectedRegions: ['hadong', 'yeongju'] });
+    expect(sameSnapshot(a, base({ selectedRegions: ['yeongju', 'hadong'] }))).toBe(false);
+  });
+
+  it('next_addPlaces_dedupesWithinAdded', () => {
+    const c = { id: 'c', name: 'C', imageUrl: null } as unknown as Content;
+    const n = nextSnapshot(base(), { kind: 'addPlaces', contentIds: ['c'] }, [c, c]);
+    expect(n.basketItems).toHaveLength(1);
+  });
+
   it('snapshotOf_copiesItems', () => {
     const a = base({ basketItems: [item('a')] });
     const c = snapshotOf(a);

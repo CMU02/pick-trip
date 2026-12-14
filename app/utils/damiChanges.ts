@@ -79,7 +79,12 @@ export function nextSnapshot(s: DamiSnapshot, step: DamiStep, added: Content[] =
       return { ...next, travelModes: [...step.modes] };
     case 'addPlaces': {
       const have = new Set(next.basketItems.map((i) => i.contentId));
-      const fresh = added.filter((c) => !have.has(c.id)).map((c) => toBasketItem(c, 'good'));
+      const fresh: BasketItem[] = [];
+      for (const c of added) {
+        if (have.has(c.id)) continue;
+        have.add(c.id);
+        fresh.push(toBasketItem(c, 'good'));
+      }
       return { ...next, basketItems: [...next.basketItems, ...fresh] };
     }
     case 'removePlaces': {
@@ -135,7 +140,8 @@ function sameItem(a: BasketItem, b: BasketItem): boolean {
 
 export function sameSnapshot(a: DamiSnapshot, b: DamiSnapshot): boolean {
   return (
-    sortedKey(a.selectedRegions) === sortedKey(b.selectedRegions) &&
+    // 첫 지역이 여행 지역이라 순서도 상태의 일부다.
+    a.selectedRegions.join('\u0000') === b.selectedRegions.join('\u0000') &&
     sameTripDate(a.tripDate, b.tripDate) &&
     sameDayTimes(a.dayStartTimesByDay, b.dayStartTimesByDay) &&
     a.companion === b.companion &&
