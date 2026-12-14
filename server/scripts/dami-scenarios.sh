@@ -25,8 +25,9 @@ send() {
   else
     payload="{\"message\":\"$2\",\"history\":[],\"trip\":$3,\"today\":\"$TODAY\"}"
   fi
+  # 본문은 stdin으로 보낸다. Windows에서는 명령줄 인자로 넘긴 한글이 깨져 400이 난다.
   out="$(curl -sS --connect-timeout 5 -m 90 -w $'\n%{http_code}' -X POST "$URL" \
-    -H 'Content-Type: application/json' -H "X-Device-Id: $1" -d "$payload")" || { LAST_CODE=000; LAST_BODY=''; return; }
+    -H 'Content-Type: application/json' -H "X-Device-Id: $1" --data-binary @- <<<"$payload")" || { LAST_CODE=000; LAST_BODY=''; return; }
   LAST_CODE="${out##*$'\n'}"
   LAST_BODY="${out%$'\n'*}"
 }
