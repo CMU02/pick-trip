@@ -223,11 +223,28 @@ jobs:
           # 새 코드 판정과 blame 에 전체 이력이 필요하다.
           fetch-depth: 0
 
-      - name: 커버리지 리포트 받기
+      # pattern 으로 한꺼번에 받으면 맞는 artifact 가 하나일 때 하위 폴더 없이 path 에 바로 풀린다.
+      # 스택마다 이름으로 받아 경로를 고정한다. 건너뛴 스택은 artifact 가 없으므로 받지 않는다.
+      - name: server 커버리지 받기
+        if: needs.server.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: coverage-*
-          path: sonar-reports
+          name: coverage-server
+          path: sonar-reports/coverage-server
+
+      - name: app 커버리지 받기
+        if: needs.app.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-app
+          path: sonar-reports/coverage-app
+
+      - name: client 커버리지 받기
+        if: needs.client.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-client
+          path: sonar-reports/coverage-client
 
       # 스택별 리포트를 sonar-project.properties 가 가리키는 위치로 옮긴다.
       # vitest lcov 는 패키지 기준 경로(utils/x.ts)라 저장소 기준(app/utils/x.ts)으로 바꿔야 Sonar 가 파일을 찾는다.
