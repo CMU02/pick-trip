@@ -39,7 +39,7 @@ class ClaudeDamiClientTest {
         String prompt = client.buildUserPrompt(request());
 
         assertThat(prompt).contains("[오늘] 2026-12-12", "[지금 여행 상태]", "하동", "2026-12-20", "2박",
-                "화개장터 (126, 하동)", "[이전 대화]", "사용자: 하동 어때요?", "담이: 하동은 녹차밭이 좋아요.",
+                "화개장터 (126, 하동, 머무는 시간 기본)", "[이전 대화]", "사용자: 하동 어때요?", "담이: 하동은 녹차밭이 좋아요.",
                 "- 쌍계사 (777, 하동)", "[이번 메시지]", "아이랑 갈 만한 곳 더 알려 줘");
         assertThat(prompt.indexOf("[오늘]")).isLessThan(prompt.indexOf("[지금 여행 상태]"));
         assertThat(prompt.indexOf("[지금 여행 상태]")).isLessThan(prompt.indexOf("[이전 대화]"));
@@ -94,11 +94,30 @@ class ClaudeDamiClientTest {
     }
 
     @Test
+    void buildUserPrompt_includesDepartTimeAndItemEdits() {
+        var trip = new DamiTrip("HADONG", null, null, null, null, java.time.LocalTime.of(10, 0),
+                List.of(new DamiBasketItem("A", "최참판댁", "MUST_VISIT", 120),
+                        new DamiBasketItem("B", "쌍계사", null, null),
+                        new DamiBasketItem("C", "화개장터", " ", 30),
+                        new DamiBasketItem("D", "녹차밭", "WEIRD", null)));
+        String prompt = client.buildUserPrompt(new DamiMessageRequest("안녕", List.of(), trip, LocalDate.of(2026, 12, 12)));
+
+        assertThat(prompt).contains("- 첫째 날 출발: 10:00", "최참판댁 (A, 하동, 꼭 가기, 머무는 시간 120분)",
+                "쌍계사 (B, 하동, 머무는 시간 기본)", "화개장터 (C, 하동, 머무는 시간 30분)",
+                "녹차밭 (D, 하동, WEIRD, 머무는 시간 기본)");
+        assertThat(prompt).doesNotContain("null");
+
+        var noTime = new DamiTrip(null, null, null, null, null, null, null);
+        assertThat(client.buildUserPrompt(new DamiMessageRequest("안녕", List.of(), noTime, LocalDate.of(2026, 12, 12))))
+                .contains("- 첫째 날 출발: -");
+    }
+
+    @Test
     void userPrompt_nullTitle_usesContentId() {
         var trip = new DamiTrip("HADONG", null, null, null, null, null, List.of(new DamiBasketItem("126", null, null, null)));
         String prompt = client.buildUserPrompt(new DamiMessageRequest("안녕", List.of(), trip, LocalDate.of(2026, 12, 12)));
 
-        assertThat(prompt).contains("  - 126 (126, 하동)").doesNotContain("null");
+        assertThat(prompt).contains("  - 126 (126, 하동, 머무는 시간 기본)").doesNotContain("null");
     }
 
     @Test
