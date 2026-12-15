@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatItinerarySourceLabel,
   formatKoreanDay,
   formatKoreanTripRange,
   formatNightsLabel,
@@ -46,5 +47,25 @@ describe('formatSegmentDay', () => {
   it('일차에 맞는 날짜와 요일을 준다', () => {
     expect(formatSegmentDay('2026-12-20', 1)).toBe('12.20 일');
     expect(formatSegmentDay('2026-12-20', 2)).toBe('12.21 월');
+  });
+});
+
+describe('formatItinerarySourceLabel', () => {
+  it('AI가 만든 일정만 AI 문구를 쓴다', () => {
+    expect(formatItinerarySourceLabel('ai', 5)).toBe('5곳을 AI가 일정으로 이었어요');
+  });
+
+  it('예시 일정은 로그인 여부와 상관없이 예시라고 밝힌다', () => {
+    expect(formatItinerarySourceLabel('preview', 5)).toBe('담은 곳으로 만든 예시 일정이에요');
+  });
+
+  it('출처를 모르면 AI·예시 어느 쪽이라고도 말하지 않는다', () => {
+    expect(formatItinerarySourceLabel(null, 3)).toBe('3곳으로 만든 일정이에요');
+  });
+
+  it('장소를 다 지웠으면 "0곳" 대신 비었다고 알린다', () => {
+    expect(formatItinerarySourceLabel('ai', 0)).toBe('일정에 남은 장소가 없어요');
+    expect(formatItinerarySourceLabel('preview', 0)).toBe('일정에 남은 장소가 없어요');
+    expect(formatItinerarySourceLabel(null, 0)).toBe('일정에 남은 장소가 없어요');
   });
 });

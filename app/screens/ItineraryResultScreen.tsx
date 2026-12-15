@@ -64,7 +64,12 @@ import { computeDayHops } from '../utils/geoDistance';
 import { formatDayDistance, hasDayWithRoute } from '../utils/itineraryLegLabel';
 import { buildKakaoRouteLink } from '../utils/kakaoDirectionsLink';
 import { formatDateRange, formatMinutesDuration } from '../utils/tripDate';
-import { formatNightsLabel, formatShortTripRange } from '../utils/tripLabels';
+import {
+  formatItinerarySourceLabel,
+  formatNightsLabel,
+  formatShortTripRange,
+  type ItinerarySource,
+} from '../utils/tripLabels';
 
 interface ItineraryResultScreenProps {
   selectedRegions: string[];
@@ -492,6 +497,10 @@ export function ItineraryResultScreen({
   );
   const [errorMessage, setErrorMessage] = useState('');
   const [stops, setStops] = useState<ItineraryStop[]>(initialStops ?? []);
+  // stops를 실제로 만든 쪽. 게스트가 만든 예시 일정은 로그인하고 돌아와도(이 화면은 그대로 남는다)
+  // 다시 만들기 전까지 예시 그대로라, 머리글 문구는 isGuest가 아니라 이 값으로 고른다.
+  // 생성을 거치지 않고 initialStops로 들어오면 출처를 모르므로 null로 둔다.
+  const [stopsSource, setStopsSource] = useState<ItinerarySource | null>(null);
   // 로그인 사용자가 이동수단을 2개 이상 골랐을 때만 여러 안이 들어온다(게스트는 항상 빈 배열).
   // stops는 그중 선택된 하나를 그대로 담고 있으므로, 지도·일차별 목록·저장 등 나머지 로직은
   // variants를 몰라도 stops만 보고 그대로 동작한다.
@@ -540,6 +549,7 @@ export function ItineraryResultScreen({
         setSelectedVariantIndex(0);
         setSuggestions([]);
         setStops(result.stops);
+        setStopsSource('preview');
         setPlan({
           itineraryId: null,
           title: '나만의 여행 일정',
@@ -592,6 +602,7 @@ export function ItineraryResultScreen({
         // 안으로 바꾸면 handleSelectVariant가 stops를 그 안의 것으로 갈아끼운다.
         const primary = preview.variants[0];
         setStops(primary?.stops ?? []);
+        setStopsSource('ai');
         setPlan({
           itineraryId: null,
           title: primary?.title ?? '나만의 여행 일정',
@@ -972,15 +983,11 @@ export function ItineraryResultScreen({
               {showMap && <SheetHandle />}
               <Eyebrow>
                 <Ionicons
-                  name={isGuest ? 'sparkles-outline' : 'git-branch-outline'}
+                  name={stopsSource === 'preview' ? 'sparkles-outline' : 'git-branch-outline'}
                   size={14}
                   color={COLORS.ink500}
                 />
-                <EyebrowText>
-                  {isGuest
-                    ? '담은 곳으로 만든 예시 일정이에요'
-                    : `${stops.length}곳을 AI가 일정으로 이었어요`}
-                </EyebrowText>
+                <EyebrowText>{formatItinerarySourceLabel(stopsSource, stops.length)}</EyebrowText>
               </Eyebrow>
               <TripTitle accessibilityRole="header">{tripTitle}</TripTitle>
               {tripMeta !== '' && <TripMeta>{tripMeta}</TripMeta>}
