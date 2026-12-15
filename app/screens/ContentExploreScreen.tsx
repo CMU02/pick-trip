@@ -315,7 +315,10 @@ export function ContentExploreScreen({
             // 계속 불러오는 중이다(하단 스피너) — 그때 "없어요"를 띄우면 틀린 안내가 된다.
             <CenterBox>
               <EmptyText>
-                {isSearching ? '검색어에 맞는 콘텐츠가 없어요' : '조건에 맞는 콘텐츠가 없어요'}
+                {/* 검색은 지금 지역 안에서만 하므로, 홈 검색으로 다른 지역 장소를 찾았을 때 왜 없는지 알 수 있게 지역을 밝힌다. */}
+                {isSearching
+                  ? `${regionName}에는 검색어에 맞는 콘텐츠가 없어요`
+                  : '조건에 맞는 콘텐츠가 없어요'}
               </EmptyText>
             </CenterBox>
           )
