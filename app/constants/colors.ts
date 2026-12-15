@@ -41,6 +41,7 @@ export const COLORS = {
   // 원형 헤더 버튼: 진한 테두리와 사진·지도 위에서도 읽히는 반투명 흰 바탕.
   roundButtonBorder: '#666666',
   roundButtonBg: 'rgba(255, 255, 255, 0.72)',
+  searchOpenBg: 'rgba(255, 255, 255, 0.94)',
   // 하단 탭: 흐림 효과 없이 거의 불투명한 흰색(시안 Android 안), 활성 탭 알약.
   tabBarBg: 'rgba(255, 255, 255, 0.95)',
   tabActiveBg: 'rgba(0, 0, 0, 0.08)',

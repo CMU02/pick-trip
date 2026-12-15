@@ -340,7 +340,7 @@ const FadeStrip = styled(LinearGradient)`
 const BottomBar = styled(View)`
   padding-horizontal: 20px;
   padding-bottom: ${16 + TAB_BAR_TOTAL}px;
-  background-color: ${COLORS.gray50};
+  background-color: ${COLORS.white};
 `;
 
 const LegendRow = styled(View)`
@@ -631,7 +631,7 @@ export function BasketRefineContent({
   const appBar = (
     <ScreenHeader
       title="바구니"
-      count={selectedIds.length > 0 ? selectedIds.length : undefined}
+      count={selectedIds.length}
       actions={
         <RoundIconButton
           icon="add"
@@ -987,7 +987,7 @@ export function BasketRefineContent({
       />
 
       <BottomBarWrap>
-        <FadeStrip colors={['transparent', COLORS.gray50]} />
+        <FadeStrip colors={['rgba(255, 255, 255, 0)', COLORS.white]} />
         <BottomBar>
           <LegendRow>
             {PRIORITY_ORDER.map((priority) => (

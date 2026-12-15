@@ -10,8 +10,9 @@ export const TAB_BAR_BOTTOM = Platform.OS === 'android' ? 8 : 0;
 // 탭바 위로 올리는 입력창·CTA 버튼과 탭바 사이 간격
 export const TAB_BAR_GAP = 14;
 
-// 하단에 고정된 CTA 바·입력창을 탭바 위로 올릴 때 쓰는 높이(위 간격 포함)
-export const TAB_BAR_TOTAL = TAB_BAR_HEIGHT + TAB_BAR_BOTTOM + TAB_BAR_GAP;
+// 탭바 윗변까지의 높이. 하단에 고정된 CTA 바·입력창을 탭바 위로 올릴 때 쓴다.
+// 탭바와 띄워야 하는 요소는 여기에 TAB_BAR_GAP을 더한다.
+export const TAB_BAR_TOTAL = TAB_BAR_HEIGHT + TAB_BAR_BOTTOM;
 
 // 스크롤 콘텐츠가 확보할 여백. 마지막 항목이 캡슐에 딱 붙지 않도록 조금 더 준다.
 export const TAB_BAR_CLEARANCE = TAB_BAR_TOTAL + 12;

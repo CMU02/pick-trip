@@ -131,15 +131,16 @@ const RetryLabel = styled(Text)`
   font-family: ${FONT.medium};
 `;
 
-// 플로팅 탭바 위로 올려 겹치지 않게 한다.
+// 버튼은 플로팅 탭바 위에 두고, 흰 배경은 탭바 뒤까지 채운다. 탭바가 가운데 캡슐이라
+// 배경이 탭바 윗변에서 끝나면 양옆으로 스크롤되는 카드가 비쳐 보인다.
 const BottomBar = styled(View)`
   position: absolute;
-  bottom: ${TAB_BAR_TOTAL}px;
+  bottom: 0;
   left: 0;
   right: 0;
   padding-top: 12px;
   padding-horizontal: 20px;
-  padding-bottom: 12px;
+  padding-bottom: ${12 + TAB_BAR_TOTAL}px;
   background-color: ${COLORS.white};
 `;
 

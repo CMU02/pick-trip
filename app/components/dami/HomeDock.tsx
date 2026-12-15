@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
-import { TAB_BAR_TOTAL } from '../../constants/layout';
+import { TAB_BAR_GAP, TAB_BAR_TOTAL } from '../../constants/layout';
 import { FONT } from '../../constants/typography';
 
 interface HomeDockProps {
@@ -50,7 +50,7 @@ const Composer = styled(View)`
   align-items: center;
   gap: 8px;
   height: 52px;
-  margin: 10px 14px 8px;
+  margin: 10px 14px ${TAB_BAR_GAP}px;
   padding: 0 6px 0 18px;
   border-radius: 26px;
   border-width: 1px;

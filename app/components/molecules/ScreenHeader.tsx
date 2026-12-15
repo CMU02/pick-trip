@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { APP_BAR_HEIGHT, SCREEN_SIDE_PADDING } from '../../constants/layout';
 import { FONT } from '../../constants/typography';
+import { useHideWhileSearching } from '../../hooks/useHideWhileSearching';
 
 interface ScreenHeaderProps {
   title: string;
@@ -24,7 +26,7 @@ const Bar = styled(View)`
   background-color: ${COLORS.white};
 `;
 
-const TitleRow = styled(View)`
+const TitleRow = styled(Animated.View)`
   flex: 1;
   flex-direction: row;
   align-items: baseline;
@@ -50,17 +52,20 @@ const Actions = styled(View)`
 `;
 
 export function ScreenHeader({ title, count, actions, hideTitle = false }: ScreenHeaderProps) {
+  const { style: titleStyle, a11yProps } = useHideWhileSearching(hideTitle);
   return (
     <Bar>
-      <TitleRow style={hideTitle ? { opacity: 0 } : undefined} pointerEvents="none">
-        <Title
-          accessibilityRole="header"
-          accessibilityLabel={count !== undefined ? `${title} ${count}곳` : title}
-          numberOfLines={1}
-        >
-          {title}
-        </Title>
-        {count !== undefined && <Count importantForAccessibility="no">{count}</Count>}
+      {/* 제목과 개수를 한 요소로 묶어 스크린리더가 "바구니 5곳"으로 한 번만 읽게 한다. */}
+      <TitleRow
+        style={titleStyle}
+        pointerEvents="none"
+        accessible={!hideTitle}
+        accessibilityRole="header"
+        accessibilityLabel={count !== undefined ? `${title} ${count}곳` : title}
+        {...a11yProps}
+      >
+        <Title numberOfLines={1}>{title}</Title>
+        {count !== undefined && <Count>{count}</Count>}
       </TitleRow>
       {actions && <Actions>{actions}</Actions>}
     </Bar>

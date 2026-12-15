@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Text } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, withTiming } from 'react-native-reanimated';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import styled from 'styled-components';
 import { COLORS } from '../constants/colors';
 import { FONT } from '../constants/typography';
 
-const VISIBLE_MS = 1800;
+// 시안 토스트의 표시 시간
+const VISIBLE_MS = 2200;
 
 // 앱 바 바로 아래 가운데에 잠깐 떴다 사라지는 검은 알약 안내.
 const Pill = styled(Animated.View)`
@@ -42,21 +48,29 @@ function Toast({ message, top }: ToastProps) {
   }, [message]);
 
   const visible = message !== null;
+  // 0(숨김)에서 시작해야 처음 뜰 때도 내려오며 나타난다.
+  const progress = useSharedValue(0);
+  useEffect(() => {
+    progress.value = withTiming(visible ? 1 : 0, {
+      duration: 220,
+      easing: Easing.bezier(0.22, 1, 0.36, 1),
+    });
+  }, [visible, progress]);
+
   const style = useAnimatedStyle(() => ({
-    opacity: withTiming(visible ? 1 : 0, { duration: 200 }),
-    transform: [
-      {
-        translateY: withTiming(visible ? 0 : -10, {
-          duration: 220,
-          easing: Easing.bezier(0.22, 1, 0.36, 1),
-        }),
-      },
-    ],
+    opacity: progress.value,
+    transform: [{ translateY: (progress.value - 1) * 10 }],
   }));
 
   if (!lastMessage) return null;
   return (
-    <Pill style={[{ top }, style]} pointerEvents="none" accessibilityLiveRegion="polite">
+    <Pill
+      style={[{ top }, style]}
+      pointerEvents="none"
+      accessibilityLiveRegion="polite"
+      accessibilityElementsHidden={!visible}
+      importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}
+    >
       <Message>{lastMessage}</Message>
     </Pill>
   );

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef } from 'react';
 import { TextInput, TouchableOpacity, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, withDelay, withTiming } from 'react-native-reanimated';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { FONT } from '../../constants/typography';
@@ -30,7 +30,6 @@ const Box = styled(Animated.View)`
   border-radius: ${ROUND_ICON_BUTTON_SIZE / 2}px;
   border-width: 1px;
   border-color: ${COLORS.roundButtonBorder};
-  background-color: ${COLORS.roundButtonBg};
 `;
 
 const IconButton = styled(TouchableOpacity)`
@@ -72,6 +71,9 @@ export function HeaderSearch({
   onSubmit,
 }: HeaderSearchProps) {
   const inputRef = useRef<TextInput>(null);
+  // 사용자가 버튼으로 펼쳤을 때만 키보드를 올린다. 다른 화면에서 검색어를 들고 펼친 채로
+  // 들어온 경우에는 결과 목록을 가리지 않도록 포커스하지 않는다.
+  const focusOnOpen = useRef(false);
 
   const boxStyle = useAnimatedStyle(() => ({
     width: withTiming(open ? expandedWidth : ROUND_ICON_BUTTON_SIZE, {
@@ -80,8 +82,11 @@ export function HeaderSearch({
     }),
   }));
 
+  // 시안처럼 폭이 어느 정도 펼쳐진 뒤(120ms) 입력창이 나타난다.
   const inputStyle = useAnimatedStyle(() => ({
-    opacity: withTiming(open ? 1 : 0, { duration: open ? 280 : 160 }),
+    opacity: open
+      ? withDelay(120, withTiming(1, { duration: 160 }))
+      : withTiming(0, { duration: 160 }),
   }));
 
   useEffect(() => {
@@ -89,6 +94,8 @@ export function HeaderSearch({
       inputRef.current?.blur();
       return;
     }
+    if (!focusOnOpen.current) return;
+    focusOnOpen.current = false;
     // 폭이 어느 정도 펼쳐진 뒤 포커스해야 키보드가 올라오며 입력창이 튀지 않는다.
     const timer = setTimeout(() => inputRef.current?.focus(), 200);
     return () => clearTimeout(timer);
@@ -101,6 +108,7 @@ export function HeaderSearch({
 
   const handlePressSearch = () => {
     if (!open) {
+      focusOnOpen.current = true;
       onOpenChange(true);
       return;
     }
@@ -114,7 +122,7 @@ export function HeaderSearch({
   };
 
   return (
-    <Box style={boxStyle}>
+    <Box style={[boxStyle, { backgroundColor: open ? COLORS.searchOpenBg : COLORS.roundButtonBg }]}>
       <IconButton
         onPress={handlePressSearch}
         activeOpacity={0.7}
@@ -124,10 +132,16 @@ export function HeaderSearch({
       >
         <Ionicons name="search-outline" size={19} color={COLORS.black} />
       </IconButton>
-      <InputSlot pointerEvents={open ? 'auto' : 'none'}>
+      <InputSlot
+        pointerEvents={open ? 'auto' : 'none'}
+        // 접힌 입력창은 스크린리더·외부 키보드가 잡지 못하게 한다(시안의 tabindex="-1").
+        accessibilityElementsHidden={!open}
+        importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
+      >
         <Animated.View style={inputStyle}>
           <SearchInput
             ref={inputRef}
+            editable={open}
             value={value}
             onChangeText={onChangeText}
             placeholder={placeholder}

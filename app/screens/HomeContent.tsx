@@ -12,6 +12,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import styled from 'styled-components';
 import { ROUND_ICON_BUTTON_SIZE, RoundIconButton } from '../components/atoms/RoundIconButton';
@@ -26,6 +27,7 @@ import { FONT } from '../constants/typography';
 import { useContents } from '../hooks/useContents';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import type { useDamiChat } from '../hooks/useDamiChat';
+import { useHideWhileSearching } from '../hooks/useHideWhileSearching';
 import { useToast } from '../hooks/useToast';
 import { shuffle } from '../utils/shuffle';
 
@@ -67,7 +69,7 @@ const AppBar = styled(View)<{ $topInset: number }>`
 `;
 
 // 시안 로고(심볼 + 워드마크)를 그대로 쓴 그림. 앱에 SVG 렌더러가 없어 PNG로 넣었다.
-const Wordmark = styled(Image)`
+const Wordmark = styled(Animated.Image)`
   position: absolute;
   left: ${SCREEN_SIDE_PADDING}px;
   width: 117px;
@@ -270,6 +272,7 @@ export function HomeContent({
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const { showToast, toast } = useToast(insets.top + APP_BAR_HEIGHT + 8);
+  const { style: wordmarkStyle, a11yProps: wordmarkA11y } = useHideWhileSearching(searchOpen);
   // 펼친 검색창은 오른쪽 알림 버튼(40 + 간격 8)을 가리지 않는 만큼만 늘어난다.
   const searchExpandedWidth = width - SCREEN_SIDE_PADDING * 2 - (ROUND_ICON_BUTTON_SIZE + 8);
 
@@ -295,6 +298,9 @@ export function HomeContent({
   );
 
   const send = (text: string) => {
+    // 펼친 검색창이 채팅에서 돌아왔을 때 다시 열리지 않도록 접는다.
+    setSearchOpen(false);
+    setSearchQuery('');
     setChatOpen(true);
     chat.send(text).catch((error) => console.warn('[dami] 전송 실패', error));
   };
@@ -348,10 +354,11 @@ export function HomeContent({
             <Wordmark
               source={WORDMARK}
               resizeMode="contain"
-              accessible
+              accessible={!searchOpen}
               accessibilityRole="header"
               accessibilityLabel="PickTrip"
-              style={{ top: insets.top + (APP_BAR_HEIGHT - 34) / 2, opacity: searchOpen ? 0 : 1 }}
+              style={[{ top: insets.top + (APP_BAR_HEIGHT - 34) / 2 }, wordmarkStyle]}
+              {...wordmarkA11y}
             />
             <BarActions>
               <HeaderSearch
