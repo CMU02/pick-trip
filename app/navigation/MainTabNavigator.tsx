@@ -45,7 +45,6 @@ function CustomTabBar({ state, navigation }: BottomTabBarProps) {
 
 function HomeTabScreen() {
   const {
-    isGuest,
     selectedRegions,
     selectedIds,
     handleSelectRegion,
@@ -60,11 +59,11 @@ function HomeTabScreen() {
 
   return (
     <HomeContent
-      isGuest={isGuest}
       selectedRegions={selectedRegions}
       selectedIds={selectedIds}
       onBrowse={() => navigation.navigate('Explore')}
       onSearch={(query) => navigation.navigate('Explore', { query })}
+      onOpenMap={() => navigation.navigate('MapHome')}
       onPressDetail={(contentId) => navigation.navigate('ContentDetail', { contentId })}
       onOpenBasket={() => navigation.navigate('Basket')}
       onSelectRegion={handleSelectRegion}

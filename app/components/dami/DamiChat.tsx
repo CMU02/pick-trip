@@ -44,7 +44,7 @@ const UserBubble = styled(View)`
   padding: 11px 16px;
   border-radius: 20px;
   border-bottom-right-radius: 6px;
-  background-color: ${COLORS.gray900};
+  background-color: ${COLORS.black};
 `;
 
 const UserText = styled(Text)`
@@ -56,7 +56,7 @@ const UserText = styled(Text)`
 
 const PlaceList = styled(View)`
   border-width: 1px;
-  border-color: ${COLORS.gray100};
+  border-color: ${COLORS.lineCard};
   border-radius: 18px;
   background-color: ${COLORS.white};
   overflow: hidden;
@@ -68,21 +68,44 @@ const ActionRow = styled(View)`
   gap: 8px;
 `;
 
+// 담기·일정 만들기 같은 주요 버튼. 주 버튼(모두 담기·다시 보내기)만 브랜드 색으로 강조한다.
 const ActionButton = styled(TouchableOpacity)<{ $primary?: boolean }>`
   height: 40px;
   padding-horizontal: 16px;
   border-radius: 20px;
   justify-content: center;
   border-width: 1px;
-  border-color: ${({ $primary }) => ($primary ? COLORS.gray900 : COLORS.gray300)};
-  background-color: ${({ $primary }) => ($primary ? COLORS.gray900 : COLORS.white)};
+  border-color: ${({ $primary }) => ($primary ? COLORS.coral500 : COLORS.lineStrong)};
+  background-color: ${({ $primary }) => ($primary ? COLORS.coral500 : COLORS.white)};
   opacity: ${({ disabled }) => (disabled ? 0.4 : 1)};
 `;
 
 const ActionLabel = styled(Text)<{ $primary?: boolean }>`
   font-family: ${FONT.semibold};
   font-size: 13px;
-  color: ${({ $primary }) => ($primary ? COLORS.white : COLORS.gray900)};
+  color: ${({ $primary }) => ($primary ? COLORS.white : COLORS.ink900)};
+`;
+
+// 담이가 이어서 말해 보라고 건네는 문장. 주요 버튼보다 작은 연회색 알약이다.
+const SuggestionRow = styled(View)`
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px;
+`;
+
+const SuggestionButton = styled(TouchableOpacity)`
+  height: 32px;
+  padding-horizontal: 12px;
+  border-radius: 16px;
+  justify-content: center;
+  background-color: ${COLORS.bgSoft};
+  opacity: ${({ disabled }) => (disabled ? 0.4 : 1)};
+`;
+
+const SuggestionLabel = styled(Text)`
+  font-family: ${FONT.medium};
+  font-size: 12px;
+  color: ${COLORS.ink700};
 `;
 
 const Notice = styled(View)`
@@ -91,7 +114,7 @@ const Notice = styled(View)`
   align-self: center;
   padding: 9px 16px;
   border-radius: 999px;
-  background-color: ${COLORS.gray900};
+  background-color: ${COLORS.black};
 `;
 
 const NoticeText = styled(Text)`
@@ -218,6 +241,7 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail, onOpenBasket 
             {!isMixedRegionGroup(reply.places) &&
               reply.places.some((p) => cardActionState(p.content, ctx).showAdd) && (
                 <ActionButton
+                  accessibilityRole="button"
                   $primary
                   disabled={chat.pending}
                   onPress={() => runAdd(() => addAll(reply.places.map((p) => p.content)))}
@@ -226,7 +250,12 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail, onOpenBasket 
                   <ActionLabel $primary>모두 바구니에 담기</ActionLabel>
                 </ActionButton>
               )}
-            <ActionButton disabled={chat.pending} onPress={makePlan} activeOpacity={0.8}>
+            <ActionButton
+              accessibilityRole="button"
+              disabled={chat.pending}
+              onPress={makePlan}
+              activeOpacity={0.8}
+            >
               <ActionLabel>이대로 일정 만들기</ActionLabel>
             </ActionButton>
           </ActionRow>
@@ -244,18 +273,19 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail, onOpenBasket 
         />
       )}
       {reply === chat.lastReply && reply.suggestions.length > 0 && (
-        <ActionRow>
+        <SuggestionRow accessibilityLabel="이렇게 말해 보세요">
           {reply.suggestions.map((suggestion) => (
-            <ActionButton
+            <SuggestionButton
               key={suggestion}
               disabled={chat.pending}
               onPress={() => send(suggestion)}
-              activeOpacity={0.8}
+              activeOpacity={0.7}
+              accessibilityRole="button"
             >
-              <ActionLabel>{suggestion}</ActionLabel>
-            </ActionButton>
+              <SuggestionLabel>{suggestion}</SuggestionLabel>
+            </SuggestionButton>
           ))}
-        </ActionRow>
+        </SuggestionRow>
       )}
     </DamiBubble>
   );
@@ -280,6 +310,7 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail, onOpenBasket 
               <ActionRow>
                 {canRetry && (
                   <ActionButton
+                    accessibilityRole="button"
                     $primary
                     disabled={chat.pending}
                     onPress={() => {
@@ -293,7 +324,7 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail, onOpenBasket 
                   </ActionButton>
                 )}
                 {explore && (
-                  <ActionButton onPress={onExplore} activeOpacity={0.8}>
+                  <ActionButton accessibilityRole="button" onPress={onExplore} activeOpacity={0.8}>
                     <ActionLabel>직접 담기(탐색)</ActionLabel>
                   </ActionButton>
                 )}
@@ -310,7 +341,13 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail, onOpenBasket 
       <Log
         ref={scrollRef}
         accessibilityLabel="담이와 여행 대화"
-        contentContainerStyle={{ gap: 22, paddingHorizontal: 14, paddingVertical: 14 }}
+        // 아래쪽은 입력창 위 흐려지는 띠(18px)만큼 더 띄운다.
+        contentContainerStyle={{
+          gap: 22,
+          paddingHorizontal: 14,
+          paddingTop: 14,
+          paddingBottom: 32,
+        }}
         onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
         // 키보드가 올라와 로그 높이가 줄어도 마지막 말풍선이 보이게 한다.
         onLayout={() => scrollRef.current?.scrollToEnd({ animated: false })}

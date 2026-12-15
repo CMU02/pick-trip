@@ -21,40 +21,51 @@ const UNDO_NOTES = {
   failed: '되돌리지 못했어요. 바구니에서 확인해 주세요.',
 } as const;
 
+// 말로 바꾼 결과 카드(시안 edit-card). 버튼 줄은 카드 아래 담이 답의 버튼 줄로 둔다.
 const Card = styled(View)`
-  gap: 10px;
   padding: 14px 16px;
   border-width: 1px;
-  border-color: ${COLORS.gray100};
+  border-color: ${COLORS.lineCard};
   border-radius: 18px;
   background-color: ${COLORS.white};
 `;
 
 const Title = styled(Text)`
-  font-family: ${FONT.semibold};
-  font-size: 14px;
-  color: ${COLORS.gray900};
+  margin-bottom: 8px;
+  font-family: ${FONT.regular};
+  font-size: 12px;
+  line-height: 17px;
+  color: ${COLORS.ink500};
 `;
 
-const Row = styled(View)`
-  gap: 2px;
+const Row = styled(View)<{ $first: boolean }>`
+  flex-direction: row;
+  gap: 12px;
+  padding-vertical: 6px;
+  border-top-width: ${({ $first }) => ($first ? 0 : 1)}px;
+  border-top-color: ${COLORS.lineCard};
 `;
 
 const RowLabel = styled(Text)`
-  font-family: ${FONT.medium};
-  font-size: 12px;
-  color: ${COLORS.gray500};
-`;
-
-const RowValue = styled(Text)`
+  width: 72px;
   font-family: ${FONT.regular};
   font-size: 14px;
   line-height: 20px;
-  color: ${COLORS.gray900};
+  color: ${COLORS.ink500};
+`;
+
+const RowValue = styled(Text)`
+  flex: 1;
+  font-family: ${FONT.semibold};
+  font-size: 14px;
+  line-height: 20px;
+  color: ${COLORS.ink900};
 `;
 
 const Before = styled(Text)`
-  color: ${COLORS.gray400};
+  font-family: ${FONT.regular};
+  color: ${COLORS.ink500};
+  text-decoration-line: line-through;
 `;
 
 const Actions = styled(View)`
@@ -64,21 +75,20 @@ const Actions = styled(View)`
   gap: 8px;
 `;
 
-const Button = styled(TouchableOpacity)<{ $primary?: boolean }>`
-  height: 36px;
-  padding-horizontal: 14px;
-  border-radius: 18px;
+const Button = styled(TouchableOpacity)`
+  height: 40px;
+  padding-horizontal: 16px;
+  border-radius: 20px;
   justify-content: center;
   border-width: 1px;
-  border-color: ${({ $primary }) => ($primary ? COLORS.gray900 : COLORS.gray300)};
-  background-color: ${({ $primary }) => ($primary ? COLORS.gray900 : COLORS.white)};
-  opacity: ${({ disabled }) => (disabled ? 0.4 : 1)};
+  border-color: ${COLORS.lineStrong};
+  background-color: ${COLORS.white};
 `;
 
-const ButtonLabel = styled(Text)<{ $primary?: boolean }>`
+const ButtonLabel = styled(Text)<{ $muted?: boolean }>`
   font-family: ${FONT.semibold};
   font-size: 13px;
-  color: ${({ $primary }) => ($primary ? COLORS.white : COLORS.gray900)};
+  color: ${({ $muted }) => ($muted ? COLORS.ink500 : COLORS.ink900)};
 `;
 
 const Note = styled(Text)`
@@ -86,7 +96,7 @@ const Note = styled(Text)`
   font-family: ${FONT.regular};
   font-size: 12px;
   line-height: 18px;
-  color: ${COLORS.gray500};
+  color: ${COLORS.ink500};
 `;
 
 export function DamiChangeCard({
@@ -98,19 +108,21 @@ export function DamiChangeCard({
 }: DamiChangeCardProps) {
   const area = changeCardUndoArea(change, { isLatest, pending });
   return (
-    <Card>
-      <Title>이렇게 바꿨어요</Title>
-      {change.rows.map((row, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: 행은 렌더 뒤 바뀌거나 재정렬되지 않고, 같은 이름의 장소 두 곳이면 label이 겹친다
-        <Row key={`${i}-${row.label}`}>
-          <RowLabel>{row.label}</RowLabel>
-          <RowValue>
-            <Before>{row.before}</Before>
-            {' → '}
-            {row.after}
-          </RowValue>
-        </Row>
-      ))}
+    <>
+      <Card>
+        <Title>이렇게 바꿨어요</Title>
+        {change.rows.map((row, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: 행은 렌더 뒤 바뀌거나 재정렬되지 않고, 같은 이름의 장소 두 곳이면 label이 겹친다
+          <Row key={`${i}-${row.label}`} $first={i === 0}>
+            <RowLabel>{row.label}</RowLabel>
+            <RowValue>
+              <Before>{row.before}</Before>
+              {' → '}
+              {row.after}
+            </RowValue>
+          </Row>
+        ))}
+      </Card>
       <Actions>
         <Button
           accessibilityRole="button"
@@ -122,20 +134,20 @@ export function DamiChangeCard({
         </Button>
         {(area === 'button' || area === 'button-disabled') && (
           <Button
-            $primary
             accessibilityRole="button"
             accessibilityLabel="되돌리기"
+            accessibilityState={{ disabled: area === 'button-disabled' }}
             disabled={area === 'button-disabled'}
             onPress={onUndo}
             activeOpacity={0.8}
           >
-            <ButtonLabel $primary>되돌리기</ButtonLabel>
+            <ButtonLabel $muted={area === 'button-disabled'}>되돌리기</ButtonLabel>
           </Button>
         )}
         {area !== 'none' && area !== 'button' && area !== 'button-disabled' && (
           <Note>{UNDO_NOTES[area]}</Note>
         )}
       </Actions>
-    </Card>
+    </>
   );
 }

@@ -17,20 +17,28 @@ interface DamiPlaceCardProps {
   onToggle: () => void;
 }
 
-const Row = styled(TouchableOpacity)<{ $first: boolean }>`
+// 담기 버튼이 따로 포커스·실행되도록 바깥 줄은 View로 두고, 상세 열기(사진+정보)와 담기 버튼을 형제로 둔다.
+const Row = styled(View)<{ $first: boolean }>`
   flex-direction: row;
   align-items: center;
   gap: 12px;
   padding: 10px;
   border-top-width: ${({ $first }) => ($first ? 0 : 1)}px;
-  border-top-color: ${COLORS.gray100};
+  border-top-color: ${COLORS.lineCard};
+`;
+
+const Main = styled(TouchableOpacity)`
+  flex: 1;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
 `;
 
 const Photo = styled(Image)`
   width: 56px;
   height: 56px;
   border-radius: 12px;
-  background-color: ${COLORS.gray100};
+  background-color: ${COLORS.bgSoft};
 `;
 
 const Info = styled(View)`
@@ -40,20 +48,23 @@ const Info = styled(View)`
 const Name = styled(Text)`
   font-family: ${FONT.semibold};
   font-size: 15px;
-  color: ${COLORS.gray900};
+  line-height: 21px;
+  color: ${COLORS.ink900};
 `;
 
 const Meta = styled(Text)`
   font-family: ${FONT.regular};
   font-size: 12px;
-  color: ${COLORS.gray400};
+  line-height: 17px;
+  color: ${COLORS.ink500};
 `;
 
 const Reason = styled(Text)`
   margin-top: 2px;
   font-family: ${FONT.regular};
   font-size: 13px;
-  color: ${COLORS.gray700};
+  line-height: 18px;
+  color: ${COLORS.ink700};
 `;
 
 const AddButton = styled(TouchableOpacity)<{ $added: boolean }>`
@@ -61,8 +72,8 @@ const AddButton = styled(TouchableOpacity)<{ $added: boolean }>`
   height: 36px;
   border-radius: 18px;
   border-width: 1px;
-  border-color: ${({ $added }) => ($added ? COLORS.gray900 : COLORS.gray300)};
-  background-color: ${({ $added }) => ($added ? COLORS.gray900 : COLORS.white)};
+  border-color: ${({ $added }) => ($added ? COLORS.coral500 : COLORS.lineStrong)};
+  background-color: ${({ $added }) => ($added ? COLORS.coral500 : COLORS.white)};
   align-items: center;
   justify-content: center;
 `;
@@ -80,26 +91,35 @@ export function DamiPlaceCard({
   const category = CATEGORIES.find((c) => c.id === content.category);
   const meta = [category?.label, content.address].filter(Boolean).join(' · ');
   return (
-    <Row $first={first} onPress={onPress} activeOpacity={0.8}>
-      <Photo source={content.imageUrl ? { uri: content.imageUrl } : undefined} />
-      <Info>
-        <Name numberOfLines={1}>{content.name}</Name>
-        {meta ? <Meta numberOfLines={1}>{meta}</Meta> : null}
-        {reason ? <Reason numberOfLines={2}>{reason}</Reason> : null}
-      </Info>
+    <Row $first={first}>
+      <Main
+        onPress={onPress}
+        activeOpacity={0.8}
+        accessibilityRole="button"
+        accessibilityHint="장소 상세를 열어요"
+      >
+        <Photo source={content.imageUrl ? { uri: content.imageUrl } : undefined} />
+        <Info>
+          <Name numberOfLines={1}>{content.name}</Name>
+          {meta ? <Meta numberOfLines={1}>{meta}</Meta> : null}
+          {reason ? <Reason numberOfLines={1}>{reason}</Reason> : null}
+        </Info>
+      </Main>
       {showAdd && (
         <AddButton
           $added={added}
           disabled={disabled}
           onPress={onToggle}
           activeOpacity={0.7}
+          hitSlop={4}
+          accessibilityRole="button"
           accessibilityLabel={`${content.name} ${added ? '바구니에서 빼기' : '바구니에 담기'}`}
           accessibilityState={{ selected: added, disabled }}
         >
           <Ionicons
             name={added ? 'checkmark' : 'add'}
             size={18}
-            color={added ? COLORS.white : COLORS.gray900}
+            color={added ? COLORS.white : COLORS.black}
           />
         </AddButton>
       )}
