@@ -27,11 +27,14 @@ import { FONT } from '../constants/typography';
 import { useContents } from '../hooks/useContents';
 import { useToast } from '../hooks/useToast';
 import type { Content, ContentCategory } from '../types/content';
+import { planExploreRegionChange, shouldRecordRegionOnAdd } from '../utils/exploreRegion';
 
 interface ContentExploreScreenProps {
   selectedRegions: string[];
   // 한 지역만 고르는 세그먼트. 홈의 지역 카드와 같은 단일 선택 규칙(handleSelectRegion)을 쓴다.
   onSelectRegion: (regionId: string) => void;
+  // 프로필에서 여러 지역을 고른 상태면 handleSelectRegion이 아무것도 안 해서, 그중 한 곳으로 좁힐 때 쓴다(setTripRegion).
+  onNarrowRegion: (regionId: string) => Promise<void>;
   selectedIds: string[];
   // 담기/빼기. 성공했을 때만 토스트를 띄우려고 결과를 받는다.
   onToggle: (content: Content) => Promise<boolean>;
@@ -136,6 +139,7 @@ const FESTIVAL_CARD_GAP = 10;
 export function ContentExploreScreen({
   selectedRegions,
   onSelectRegion,
+  onNarrowRegion,
   selectedIds,
   onToggle,
   onPressDetail,
@@ -200,17 +204,32 @@ export function ContentExploreScreen({
 
   const regionName = REGIONS.find((r) => r.id === activeRegion)?.name ?? '';
 
+  // 세그먼트를 바꾸면 전역 지역도 그 한 곳으로 맞춘다 — 다른 지역 장소가 한 바구니에 섞이거나
+  // 일정 생성 지역(selectedRegions[0])이 담은 장소와 어긋나지 않게 한다. 규칙은 utils/exploreRegion.ts.
   const handleSelectRegion = (regionId: string) => {
-    if (regionId === activeRegion) return;
-    // 전역에 없던 지역을 고르면 handleSelectRegion이 다른 지역과 섞이지 않게 바구니를 비운다.
-    const clearsBasket = selectedIds.length > 0 && !selectedRegions.includes(regionId);
+    const change = planExploreRegionChange({
+      selectedRegions,
+      activeRegion,
+      regionId,
+      hasBasketItems: selectedIds.length > 0,
+    });
     setActiveRegion(regionId);
-    onSelectRegion(regionId);
-    if (clearsBasket) showToast('지역을 바꿔서 바구니를 비웠어요');
+    if (change.kind === 'select') onSelectRegion(regionId);
+    if (change.kind === 'narrow') {
+      onNarrowRegion(regionId).catch((error) => console.warn('[explore] 지역 좁히기 실패', error));
+    }
+    if (change.kind !== 'none' && change.clearsBasket) showToast('지역을 바꿔서 바구니를 비웠어요');
   };
 
   const handleToggleBasket = async (content: Content) => {
     const wasAdded = selectedIds.includes(content.id);
+    // 첫 진입이라 전역 지역이 비어 있으면, 지금 보이는 지역을 여행 지역으로 기록하고 담는다.
+    if (
+      !wasAdded &&
+      shouldRecordRegionOnAdd({ selectedRegions, hasBasketItems: selectedIds.length > 0 })
+    ) {
+      onSelectRegion(activeRegion);
+    }
     const ok = await onToggle(content);
     if (ok) showToast(`${content.name} ${wasAdded ? '바구니에서 뺐어요' : '바구니에 담았어요'}`);
   };

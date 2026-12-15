@@ -83,7 +83,8 @@ function HomeTabScreen() {
 }
 
 function ExploreTabScreen() {
-  const { selectedRegions, handleSelectRegion, selectedIds, handleToggleContent } = useAppState();
+  const { selectedRegions, handleSelectRegion, setTripRegion, selectedIds, handleToggleContent } =
+    useAppState();
   const navigation = useNavigation<StackNavigationProp<RootStackParamList & MainTabParamList>>();
   const route = useRoute<RouteProp<MainTabParamList, 'Explore'>>();
   const initialQuery = route.params?.query;
@@ -98,6 +99,7 @@ function ExploreTabScreen() {
     <ContentExploreScreen
       selectedRegions={selectedRegions}
       onSelectRegion={handleSelectRegion}
+      onNarrowRegion={setTripRegion}
       selectedIds={selectedIds}
       onToggle={handleToggleContent}
       onPressDetail={(contentId) => navigation.navigate('ContentDetail', { contentId })}
