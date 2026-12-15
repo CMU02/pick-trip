@@ -22,6 +22,7 @@ import type { IoniconName } from '../../types/icon';
 import type { ItineraryStop, TravelMode } from '../../types/itinerary';
 import type { DayRoute } from '../../types/route';
 import { computeDayHops } from '../../utils/geoDistance';
+import { formatLegLabel } from '../../utils/itineraryLegLabel';
 import { withEulReul } from '../../utils/josa';
 import { formatStayDuration } from '../../utils/tripDate';
 import { TimelineNumber, TimelineRow } from '../molecules/TimelineRow';
@@ -349,11 +350,13 @@ export function ItineraryTimeline({
       : Math.max(40, menu.anchorY - MENU_GAP - MENU_HEIGHT)
     : 0;
 
-  const legLabel = (km: number, minutes: number | null) => {
-    if (!isRoad) return `직선 약 ${km.toFixed(1)}km`;
-    const distance = `${isCar ? '차로 ' : ''}${km.toFixed(1)}km`;
-    return minutes != null ? `${distance} · ${minutes}분` : distance;
-  };
+  const legLabel = (distanceKm: number, durationMinutes: number | null) =>
+    formatLegLabel({
+      distanceKm,
+      durationMinutes,
+      basis: isRoad ? 'ROAD' : 'STRAIGHT',
+      travelMode,
+    });
 
   return (
     <>

@@ -3,10 +3,19 @@ import { useNavigation } from '@react-navigation/native';
 import type { StackNavigationProp } from '@react-navigation/stack';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Linking, Platform, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Linking,
+  Platform,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import styled from 'styled-components';
-import { RoundIconButton } from '../components/atoms/RoundIconButton';
+import { ROUND_ICON_BUTTON_SIZE, RoundIconButton } from '../components/atoms/RoundIconButton';
 import { TRAVEL_MODE_OPTIONS } from '../components/molecules/BasketStartCard';
 import { ConfirmModal } from '../components/molecules/ConfirmModal';
 import {
@@ -52,6 +61,7 @@ import type {
 import type { RootStackParamList } from '../types/navigation';
 import type { Priority } from '../types/priority';
 import { computeDayHops, sumDistanceKm } from '../utils/geoDistance';
+import { hasDayWithRoute } from '../utils/itineraryLegLabel';
 import { buildKakaoRouteLink } from '../utils/kakaoDirectionsLink';
 import { formatDateRange, formatMinutesDuration } from '../utils/tripDate';
 import { formatNightsLabel, formatShortTripRange } from '../utils/tripLabels';
@@ -104,14 +114,6 @@ const MAP_HEIGHT_BELOW_STATUS_BAR = 246;
 const SHEET_OVERLAP = 28;
 // 하단 고정 바(페이드 18 + 버튼 52 + 아래 여백 8) 위로 마지막 줄이 올라오게 한다.
 const SCROLL_BOTTOM_PADDING = 18 + 52 + 8 + 32;
-
-// 하루라도 장소가 2곳 이상 있어야 동선 지도를 그린다. 장소 정보가 오기 전에도 자리를 미리 잡아
-// 지도가 뒤늦게 끼어들며 화면이 밀리지 않게 한다.
-function hasDayWithRoute(stops: ItineraryStop[]): boolean {
-  const countByDay = new Map<number, number>();
-  for (const stop of stops) countByDay.set(stop.day, (countByDay.get(stop.day) ?? 0) + 1);
-  return [...countByDay.values()].some((count) => count >= 2);
-}
 
 // 상태바 아래 영역은 지도(또는 앱 바)가 직접 채우므로 top은 비워 둔다.
 const ScreenContainer = styled(SafeAreaView)`
@@ -431,6 +433,18 @@ const RetryLabel = styled(Text)`
   font-family: ${FONT.semibold};
   font-size: 14px;
   color: ${COLORS.ink900};
+`;
+
+// 공유 링크를 만드는 동안 공유 버튼 자리에 띄운다(RoundIconButton과 같은 크기·모양).
+const SharingIndicator = styled(View)`
+  width: ${ROUND_ICON_BUTTON_SIZE}px;
+  height: ${ROUND_ICON_BUTTON_SIZE}px;
+  border-radius: ${ROUND_ICON_BUTTON_SIZE / 2}px;
+  border-width: 1px;
+  border-color: ${COLORS.roundButtonBorder};
+  background-color: ${COLORS.roundButtonBg};
+  align-items: center;
+  justify-content: center;
 `;
 
 const BACK_ICON = Platform.OS === 'android' ? 'arrow-back' : 'chevron-back';
@@ -880,11 +894,17 @@ export function ItineraryResultScreen({
   const topButtons = (
     <>
       <RoundIconButton icon={BACK_ICON} accessibilityLabel="뒤로 가기" onPress={handleBack} />
-      <RoundIconButton
-        icon={SHARE_ICON}
-        accessibilityLabel={isGuest ? '로그인하고 공유하기' : '일정 공유하기'}
-        onPress={handleShare}
-      />
+      {isSharing ? (
+        <SharingIndicator accessibilityLabel="공유 링크 만드는 중">
+          <ActivityIndicator size="small" color={COLORS.ink900} />
+        </SharingIndicator>
+      ) : (
+        <RoundIconButton
+          icon={SHARE_ICON}
+          accessibilityLabel={isGuest ? '로그인하고 공유하기' : '일정 공유하기'}
+          onPress={handleShare}
+        />
+      )}
     </>
   );
 
