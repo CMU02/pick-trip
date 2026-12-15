@@ -378,10 +378,11 @@ const ActionRow = styled(View)`
 // 두 버튼 모두 높이·너비를 시안 값(52, 다시 만들기 132)에 고정하지 않고 최소값으로 둔다 — 360dp 화면이나
 // 큰 글씨에서 글자가 잘리거나 버튼 밖으로 넘치지 않게 한다. 기본 글씨에서는 시안과 같은 크기다.
 // 다시 만들기는 커져도 줄의 절반까지만 차지해 저장 버튼 자리를 남기고, 넘치는 글자는 말줄임한다.
+// 저장 버튼 좌우 여백은 360dp에서도 "로그인하고 일정 저장"이 기본 글씨로 다 들어가도록 10px만 준다.
 const SaveButton = styled(TouchableOpacity)<{ $disabled: boolean }>`
   flex: 1;
   min-height: 52px;
-  padding-horizontal: 16px;
+  padding-horizontal: 10px;
   border-radius: 26px;
   flex-direction: row;
   align-items: center;
