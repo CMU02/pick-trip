@@ -4,6 +4,7 @@ import { ActivityIndicator, Image, ScrollView, Text, TouchableOpacity, View } fr
 import { SafeAreaView } from 'react-native-safe-area-context';
 import styled from 'styled-components';
 import { FavoriteButton } from '../components/atoms/FavoriteButton';
+import { ScreenHeader } from '../components/molecules/ScreenHeader';
 import { COLORS } from '../constants/colors';
 import { COMPANIONS, STYLE_OPTIONS } from '../constants/companions';
 import { TAB_BAR_CLEARANCE } from '../constants/layout';
@@ -68,7 +69,7 @@ interface ProfileContentProps {
 // 상태바 뒤까지 닿도록 top을 비워두기 때문.
 const ScreenContainer = styled(SafeAreaView)`
   flex: 1;
-  background-color: ${COLORS.gray50};
+  background-color: ${COLORS.white};
 `;
 
 const Scroll = styled(ScrollView)`
@@ -462,6 +463,7 @@ export function ProfileContent({
 
   return (
     <ScreenContainer edges={['top']}>
+      <ScreenHeader title="내 정보" />
       <Scroll showsVerticalScrollIndicator={false}>
         <Content>
           <IdentityCard

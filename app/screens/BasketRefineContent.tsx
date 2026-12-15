@@ -4,9 +4,11 @@ import { useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import styled from 'styled-components';
+import { RoundIconButton } from '../components/atoms/RoundIconButton';
 import { ConfirmModal } from '../components/molecules/ConfirmModal';
 import { FlowStepBar } from '../components/molecules/FlowStepBar';
 import { PriorityCardSkeleton } from '../components/molecules/PriorityCardSkeleton';
+import { ScreenHeader } from '../components/molecules/ScreenHeader';
 import { TimeSelectModal } from '../components/molecules/TimeSelectModal';
 import { TripDatePickerModal } from '../components/molecules/TripDatePickerModal';
 import { CATEGORIES } from '../constants/categories';
@@ -110,18 +112,11 @@ function formatDateRange(tripDate: TripDate | null): string | null {
 // 상태바 뒤까지 닿도록 top을 비워두기 때문.
 const ScreenContainer = styled(SafeAreaView)`
   flex: 1;
-  background-color: ${COLORS.gray50};
+  background-color: ${COLORS.white};
 `;
 
 const Header = styled(View)`
-  padding: 14px 20px 0;
-  gap: 14px;
-`;
-
-const Title = styled(Text)`
-  font-size: 24px;
-  font-family: ${FONT.medium};
-  color: ${COLORS.gray900};
+  padding: 4px 20px 0;
 `;
 
 const EmptyText = styled(Text)`
@@ -632,9 +627,23 @@ export function BasketRefineContent({
     { must: 0, good: 0, optional: 0 },
   );
 
+  // 앱 바는 스크롤 밖에 고정하고, 단계 표시는 본문 맨 위에 둔다.
+  const appBar = (
+    <ScreenHeader
+      title="바구니"
+      count={selectedIds.length > 0 ? selectedIds.length : undefined}
+      actions={
+        <RoundIconButton
+          icon="add"
+          iconSize={22}
+          accessibilityLabel="장소 더 담기"
+          onPress={onAddMore}
+        />
+      }
+    />
+  );
   const header = (
     <Header>
-      <Title>내 여행 바구니</Title>
       <FlowStepBar activeIndex={1} />
     </Header>
   );
@@ -642,6 +651,7 @@ export function BasketRefineContent({
   if (selectedIds.length === 0) {
     return (
       <ScreenContainer edges={['top']}>
+        {appBar}
         {header}
         <EmptyText>아직 담은 장소가 없어요</EmptyText>
         <OutlineButton onPress={onAddMore} activeOpacity={0.8}>
@@ -653,6 +663,7 @@ export function BasketRefineContent({
 
   return (
     <ScreenContainer edges={['top']}>
+      {appBar}
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 140 + TAB_BAR_TOTAL }}

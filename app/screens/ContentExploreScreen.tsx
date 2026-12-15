@@ -1,13 +1,12 @@
-import { Ionicons } from '@expo/vector-icons';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
   Image,
   ScrollView,
   Text,
-  TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -15,9 +14,11 @@ import styled from 'styled-components';
 import { CategoryFilter } from '../components/molecules/CategoryFilter';
 import { ContentCard } from '../components/molecules/ContentCard';
 import { ContentCardSkeleton } from '../components/molecules/ContentCardSkeleton';
+import { HeaderSearch } from '../components/molecules/HeaderSearch';
 import { RegionFilter } from '../components/molecules/RegionFilter';
+import { ScreenHeader } from '../components/molecules/ScreenHeader';
 import { COLORS } from '../constants/colors';
-import { TAB_BAR_CLEARANCE, TAB_BAR_TOTAL } from '../constants/layout';
+import { SCREEN_SIDE_PADDING, TAB_BAR_CLEARANCE, TAB_BAR_TOTAL } from '../constants/layout';
 import { REGIONS } from '../constants/regions';
 import { FONT } from '../constants/typography';
 import { useContents } from '../hooks/useContents';
@@ -33,35 +34,17 @@ interface ContentExploreScreenProps {
   favoriteIds: string[];
   onToggleFavorite: (content: Content) => void;
   onPressDetail: (contentId: string) => void;
-  onOpenFavorites: () => void;
   // 이 기기에서 최근에 연 콘텐츠 id 목록(최신순). services/recentlyViewedStorage.ts 참고.
   recentlyViewedIds: string[];
+  // 홈 헤더 검색에서 넘어온 검색어
+  initialQuery?: string;
 }
 
 // top은 여기서 직접 처리한다 — MainTabNavigator의 공유 SafeAreaView는 각 탭이 top을
 // 직접 다루도록 비워두기 때문.
 const ScreenContainer = styled(SafeAreaView)`
   flex: 1;
-  background-color: ${COLORS.gray50};
-`;
-
-const Header = styled(View)`
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: 14px;
-  padding-horizontal: 20px;
-  padding-bottom: 12px;
-`;
-
-const FavoritesButton = styled(TouchableOpacity)`
-  width: 40px;
-  height: 40px;
-  border-radius: 20px;
-  border-width: 1px;
-  border-color: ${COLORS.gray300};
-  align-items: center;
-  justify-content: center;
+  background-color: ${COLORS.white};
 `;
 
 // --- 최근 본 장소 (홈에서 옮겨 옴) ---
@@ -105,42 +88,6 @@ const RecentMeta = styled(Text)`
 
 // 최근 본 장소는 상세 조회로 다시 받아 온다(건당 TourAPI 호출) — 그래서 몇 곳만 보여 준다.
 const RECENTLY_VIEWED_PREVIEW_COUNT = 3;
-
-const Title = styled(Text)`
-  font-size: 24px;
-  font-family: ${FONT.medium};
-  color: ${COLORS.gray900};
-`;
-
-const SearchRow = styled(View)`
-  padding-horizontal: 20px;
-`;
-
-const SearchBox = styled(View)`
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-  background-color: ${COLORS.white};
-  border-width: 1px;
-  border-color: ${COLORS.gray200};
-  border-radius: 12px;
-  padding-horizontal: 14px;
-  height: 46px;
-`;
-
-const SearchInput = styled(TextInput).attrs({
-  placeholderTextColor: COLORS.gray400,
-})`
-  flex: 1;
-  font-family: ${FONT.regular};
-  font-size: 14px;
-  color: ${COLORS.gray900};
-  padding: 0px;
-`;
-
-const ClearButton = styled(TouchableOpacity)`
-  padding: 4px;
-`;
 
 const FilterRow = styled(View)`
   gap: 4px;
@@ -233,8 +180,8 @@ export function ContentExploreScreen({
   favoriteIds,
   onToggleFavorite,
   onPressDetail,
-  onOpenFavorites,
   recentlyViewedIds,
+  initialQuery,
 }: ContentExploreScreenProps) {
   const [selectedCategory, setSelectedCategory] = useState<ContentCategory | 'all'>('all');
   // useContentsByIds는 넘긴 id 순서를 그대로 유지한다.
@@ -251,7 +198,17 @@ export function ContentExploreScreen({
   //
   // 아직 아무 지역도 안 골랐으면(칩이 하나도 안 켜져 있으면) 제한이 없다는 뜻으로 보고
   // 전체를 보여준다 — 그래야 비어있는 목록으로 시작하지 않는다.
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(initialQuery ?? '');
+  // 검색어를 들고 들어왔거나 입력 중이면 앱 바 검색창이 펼쳐진 채로 있다.
+  const [searchOpen, setSearchOpen] = useState(Boolean(initialQuery));
+  const { width } = useWindowDimensions();
+
+  // 이미 열려 있는 탐색 탭으로 홈 검색이 다시 넘어와도 새 검색어로 바꾼다.
+  useEffect(() => {
+    if (!initialQuery) return;
+    setSearchQuery(initialQuery);
+    setSearchOpen(true);
+  }, [initialQuery]);
 
   // 고른 지역만 받는다 — 늘 3개 지역을 받아 화면에서 거르면 페이지 크기가 지역당 7개로 고정돼,
   // 예천만 골라도 한 페이지에 예천 카드는 7개뿐이고, 하동(가장 많음)이 끝날 때까지 안 보일
@@ -276,28 +233,20 @@ export function ContentExploreScreen({
 
   return (
     <ScreenContainer edges={['top']}>
-      <Header>
-        <Title>어떤 곳이 끌리나요?</Title>
-        <FavoritesButton onPress={onOpenFavorites} activeOpacity={0.7} accessibilityLabel="찜 목록">
-          <Ionicons name="heart-outline" size={19} color={COLORS.gray900} />
-        </FavoritesButton>
-      </Header>
-      <SearchRow>
-        <SearchBox>
-          <Ionicons name="search-outline" size={16} color={COLORS.gray400} />
-          <SearchInput
+      <ScreenHeader
+        title="탐색"
+        hideTitle={searchOpen}
+        actions={
+          <HeaderSearch
+            open={searchOpen}
+            onOpenChange={setSearchOpen}
+            expandedWidth={width - SCREEN_SIDE_PADDING * 2}
             value={searchQuery}
             onChangeText={setSearchQuery}
             placeholder="장소 이름이나 주소로 검색"
-            returnKeyType="search"
           />
-          {searchQuery.length > 0 && (
-            <ClearButton onPress={() => setSearchQuery('')} activeOpacity={0.7}>
-              <Ionicons name="close" size={14} color={COLORS.gray400} />
-            </ClearButton>
-          )}
-        </SearchBox>
-      </SearchRow>
+        }
+      />
       <FilterRow>
         <RegionFilter
           regionIds={regionIds}

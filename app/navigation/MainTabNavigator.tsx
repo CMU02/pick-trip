@@ -1,6 +1,6 @@
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { useNavigation } from '@react-navigation/native';
+import { type RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import type { StackNavigationProp } from '@react-navigation/stack';
 import { useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
@@ -25,7 +25,7 @@ import { routeNameToTabKey, tabKeyToRouteName } from './tabRoutes';
 
 const ScreenContainer = styled(SafeAreaView)`
   flex: 1;
-  background-color: ${COLORS.gray50};
+  background-color: ${COLORS.white};
 `;
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
@@ -64,6 +64,7 @@ function HomeTabScreen() {
       selectedRegions={selectedRegions}
       selectedIds={selectedIds}
       onBrowse={() => navigation.navigate('Explore')}
+      onSearch={(query) => navigation.navigate('Explore', { query })}
       onPressDetail={(contentId) => navigation.navigate('ContentDetail', { contentId })}
       onOpenBasket={() => navigation.navigate('Basket')}
       onSelectRegion={handleSelectRegion}
@@ -92,6 +93,13 @@ function ExploreTabScreen() {
     recentlyViewedIds,
   } = useAppState();
   const navigation = useNavigation<StackNavigationProp<RootStackParamList & MainTabParamList>>();
+  const route = useRoute<RouteProp<MainTabParamList, 'Explore'>>();
+  const initialQuery = route.params?.query;
+
+  // 검색어는 한 번 넘겨받으면 비운다. 그래야 홈에서 같은 검색어로 다시 들어와도 새로 적용된다.
+  useEffect(() => {
+    if (initialQuery) navigation.setParams({ query: undefined });
+  }, [initialQuery, navigation]);
 
   return (
     <ContentExploreScreen
@@ -103,8 +111,8 @@ function ExploreTabScreen() {
       favoriteIds={favoriteIds}
       onToggleFavorite={handleToggleFavorite}
       onPressDetail={(contentId) => navigation.navigate('ContentDetail', { contentId })}
-      onOpenFavorites={() => navigation.navigate('Favorites')}
       recentlyViewedIds={recentlyViewedIds}
+      initialQuery={initialQuery}
     />
   );
 }
