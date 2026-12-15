@@ -37,8 +37,8 @@ const SAVED_TRIP_RAIL_LIMIT = 10;
 const SAVED_TRIP_RAIL_GAP = 10;
 // 찜한 장소 줄에 겹쳐 보여 줄 사진 수. 이만큼만 상세를 불러온다.
 const FAVORITE_PREVIEW_COUNT = 3;
-// 시안 크기의 작은 글자 버튼은 누르는 영역만 44px 안팎으로 넓힌다(오른쪽은 화면 여백 안까지만).
-const SEE_ALL_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 8 };
+// 시안 크기의 작은 글자 버튼은 누르는 영역만 44px 안팎으로 넓힌다.
+const SEE_ALL_HIT_SLOP = { top: 12, bottom: 12, left: 12 };
 const EMPTY_BUTTON_HIT_SLOP = { top: 7, bottom: 7, left: 8, right: 8 };
 
 const PROVIDER_LABELS: Record<string, string> = {
@@ -138,15 +138,18 @@ const Meta = styled(Text)`
   color: ${COLORS.ink500};
 `;
 
+// 섹션 사이 26px와 제목 아래 12px를 여백(margin) 대신 안쪽 여백(padding)으로 둔다. 보이는 간격은
+// 같고, "전체 보기"의 넓힌 누름 영역(hitSlop)이 부모 영역 안에 들어가야 Android에서도 눌린다.
 const Section = styled(View)`
-  margin-top: 26px;
+  padding-top: 26px;
 `;
 
 const SectionHead = styled(View)`
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
+  margin-top: -12px;
+  padding: 12px 0;
 `;
 
 const SectionTitle = styled(Text)`
