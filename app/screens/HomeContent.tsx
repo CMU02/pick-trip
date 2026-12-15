@@ -328,10 +328,16 @@ export function HomeContent({
     chat.send(text).catch((error) => console.warn('[dami] 전송 실패', error));
   };
 
-  // 지도 홈에서 보낸 질문도 같은 대화·같은 채팅 모드로 받는다. 늘 최신 send를 부르도록 ref로 잇는다.
-  const sendRef = useRef(send);
-  sendRef.current = send;
-  useEffect(() => setDamiAskHandler((text) => sendRef.current(text)), []);
+  // 지도 홈에서 보낸 질문도 같은 대화·같은 채팅 모드로 받는다. 담이가 답하는 중이면 받지 않아
+  // 지도 홈이 알리고 머무르게 한다. 늘 최신 상태를 보도록 ref로 잇는다.
+  const askFromMap = (text: string) => {
+    if (chat.pending) return false;
+    send(text);
+    return true;
+  };
+  const askFromMapRef = useRef(askFromMap);
+  askFromMapRef.current = askFromMap;
+  useEffect(() => setDamiAskHandler((text) => askFromMapRef.current(text)), []);
 
   const { contents } = useContents(selectedRegions.length > 0 ? selectedRegions : ALL_REGION_IDS);
 

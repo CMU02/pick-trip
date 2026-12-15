@@ -3,7 +3,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { StackNavigationProp } from '@react-navigation/stack';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Image, KeyboardAvoidingView, Platform, Text, TouchableOpacity, View } from 'react-native';
+import { Image, KeyboardAvoidingView, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import styled from 'styled-components';
@@ -17,7 +17,7 @@ import { APP_BAR_HEIGHT, SCREEN_SIDE_PADDING } from '../constants/layout';
 import { REGIONS } from '../constants/regions';
 import { FONT } from '../constants/typography';
 import { useAppState } from '../contexts/AppStateContext';
-import { useContents } from '../hooks/useContents';
+import { useMapContents } from '../hooks/useMapContents';
 import { useToast } from '../hooks/useToast';
 import { askDami } from '../services/damiAskBridge';
 import type { RootStackParamList } from '../types/navigation';
@@ -32,6 +32,10 @@ const WORDMARK = require('../assets/brand/wordmark.png');
 
 // 지도에 올릴 장소 수 상한. 목록 API는 20곳씩 주므로 최대 세 페이지까지 이어 받는다.
 const MAX_PLACES = 60;
+// 장소를 처음 맞출 때 위·아래에 둘 여백. 위는 앱 바(64)와 지역 알약 줄, 아래는 요약 카드와
+// 추천 질문·입력창이 덮는 높이에 맞춘 대략값이다.
+const FIT_PADDING_TOP = APP_BAR_HEIGHT + 72;
+const FIT_PADDING_BOTTOM = 330;
 // 지도 위 상단 흐림 띠 높이(앱 바 아래로 조금 더). 시안 140px 중 상태바를 뺀 높이다.
 const TOP_FADE_BELOW_STATUS = 86;
 
@@ -115,7 +119,7 @@ const DistrictPill = styled(View)`
   border-radius: 24px;
   border-width: 1px;
   border-color: ${HOME_THEME.glassLine};
-  background-color: ${COLORS.glass};
+  background-color: ${HOME_THEME.glassFill};
   shadow-color: #000;
   shadow-opacity: 0.12;
   shadow-radius: 5px;
@@ -147,7 +151,7 @@ const TripPill = styled(View)`
   border-radius: 18px;
   border-width: 1px;
   border-color: ${HOME_THEME.glassLine};
-  background-color: ${COLORS.glass};
+  background-color: ${HOME_THEME.glassFill};
   shadow-color: #000;
   shadow-opacity: 0.08;
   shadow-radius: 14px;
@@ -216,7 +220,7 @@ const PanelToggle = styled(TouchableOpacity)`
   justify-content: center;
   border-width: 1px;
   border-color: ${HOME_THEME.glassLine};
-  background-color: ${COLORS.glass};
+  background-color: ${HOME_THEME.glassFill};
   shadow-color: #000;
   shadow-opacity: 0.1;
   shadow-radius: 14px;
@@ -242,7 +246,7 @@ export function MapHomeScreen() {
   const region = tripRegion ?? REGIONS[0];
 
   const { contents, isLoading, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
-    useContents([region.id]);
+    useMapContents(region.id);
   // 지도 핀은 한 번에 그린다 — 페이지를 받을 때마다 HTML을 바꾸면 지도가 다시 뜬다.
   const enoughPlaces = !hasNextPage || contents.length >= MAX_PLACES;
   useEffect(() => {
@@ -258,10 +262,20 @@ export function MapHomeScreen() {
     longitude: c.longitude,
   }));
   const placesKey = places.map((p) => p.id).join(',');
+  // 처음 맞출 때 앱 바·알약(위)과 요약 카드·입력창(아래)에 가리지 않게 여백을 둔다.
+  const fitTop = insets.top + FIT_PADDING_TOP;
+  const fitBottom = insets.bottom + FIT_PADDING_BOTTOM;
   // biome-ignore lint/correctness/useExhaustiveDependencies: places는 매 렌더 새 배열이라 id 목록이 바뀔 때만 HTML을 다시 만든다
   const html = useMemo(
-    () => (KAKAO_MAP_JS_KEY ? buildKakaoMapHomeHtml({ appKey: KAKAO_MAP_JS_KEY, places }) : null),
-    [placesKey],
+    () =>
+      KAKAO_MAP_JS_KEY
+        ? buildKakaoMapHomeHtml({
+            appKey: KAKAO_MAP_JS_KEY,
+            places,
+            fitPadding: { top: fitTop, bottom: fitBottom },
+          })
+        : null,
+    [placesKey, fitTop, fitBottom],
   );
   const showMap = html !== null && placesReady && !isError;
   const summary = summarizePlaces(places, showMap ? bounds : null);
@@ -283,11 +297,17 @@ export function MapHomeScreen() {
   };
 
   const handleSend = (text: string) => {
-    if (!askDami(text)) {
-      showToast('담이 대화를 열지 못했어요');
-      return;
+    const result = askDami(text);
+    if (result === 'sent') {
+      navigation.goBack();
+      return true;
     }
-    navigation.goBack();
+    showToast(
+      result === 'busy'
+        ? '담이가 앞 질문에 답하고 있어요. 잠시 후 보내 주세요'
+        : '담이 대화를 열지 못했어요',
+    );
+    return false;
   };
 
   const handleMessage = (data: string) => {
@@ -401,7 +421,7 @@ export function MapHomeScreen() {
         </MapControls>
       )}
 
-      <BottomArea behavior={Platform.OS === 'ios' ? 'padding' : undefined} pointerEvents="box-none">
+      <BottomArea behavior="padding" pointerEvents="box-none">
         <ChatPanel pointerEvents="box-none">
           <PanelToggle
             onPress={() => setPanelOpen((open) => !open)}

@@ -21,6 +21,17 @@ describe('buildKakaoMapHomeHtml', () => {
   });
 });
 
+describe('buildKakaoMapHomeHtml 여백', () => {
+  it('장소를 맞출 때 위·아래 여백을 지도 위에 뜬 요소 높이만큼 준다', () => {
+    const html = buildKakaoMapHomeHtml({
+      appKey: 'k',
+      places: [],
+      fitPadding: { top: 180.4, bottom: 364 },
+    });
+    expect(html).toContain('map.setBounds(bounds, 180, 48, 364, 48)');
+  });
+});
+
 describe('parseMapHomeMessage', () => {
   it('핀 선택 메시지를 읽는다', () => {
     expect(parseMapHomeMessage('{"type":"select","id":"126"}')).toEqual({

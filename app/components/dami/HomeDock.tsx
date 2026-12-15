@@ -57,7 +57,7 @@ const Chip = styled(TouchableOpacity)<{ $pressed: boolean }>`
   justify-content: center;
   border-width: 1px;
   border-color: ${({ $pressed }) => ($pressed ? COLORS.coral500 : HOME_THEME.glassLine)};
-  background-color: ${({ $pressed }) => ($pressed ? COLORS.coral500 : COLORS.glass)};
+  background-color: ${({ $pressed }) => ($pressed ? COLORS.coral500 : HOME_THEME.glassFill)};
   shadow-color: #000;
   shadow-opacity: 0.08;
   shadow-radius: 14px;

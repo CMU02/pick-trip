@@ -35,8 +35,29 @@ const CATEGORY_ICON_PATHS: Record<ContentCategory, string> = {
 // 장소가 없을 때 처음 보여 줄 위치(경상도 가운데쯤). 장소가 있으면 모두 담기게 맞춘다.
 const FALLBACK_CENTER = { latitude: 35.9, longitude: 128.3 };
 
-export function buildKakaoMapHomeHtml(params: { appKey: string; places: MapHomePlace[] }): string {
-  const { appKey, places } = params;
+// 장소를 모두 담게 맞출 때 위·아래 여백(px). 지도 위에 떠 있는 앱 바·카드·입력창에 핀이 가리지 않게 한다.
+export interface MapFitPadding {
+  top: number;
+  bottom: number;
+}
+
+const FIT_SIDE_PADDING = 48;
+
+export function buildKakaoMapHomeHtml(params: {
+  appKey: string;
+  places: MapHomePlace[];
+  fitPadding?: MapFitPadding;
+}): string {
+  const {
+    appKey,
+    places,
+    fitPadding = { top: FIT_SIDE_PADDING, bottom: FIT_SIDE_PADDING },
+  } = params;
+  // 숫자만 꽂는다. 이상한 값이면 기본 여백으로 둔다.
+  const padTop = Number.isFinite(fitPadding.top) ? Math.round(fitPadding.top) : FIT_SIDE_PADDING;
+  const padBottom = Number.isFinite(fitPadding.bottom)
+    ? Math.round(fitPadding.bottom)
+    : FIT_SIDE_PADDING;
   // 장소 이름(사용자 데이터)을 <script> 안에 꽂으므로 JSON.stringify로 이스케이프하고,
   // "</script>"로 스크립트가 끊기지 않게 꺾쇠를 유니코드 이스케이프로 한 번 더 바꾼다(kakaoMapHtml.ts와 같다).
   const safePlaces = JSON.stringify(places).replace(/</g, '\\u003c');
@@ -94,7 +115,8 @@ export function buildKakaoMapHomeHtml(params: { appKey: string; places: MapHomeP
       });
 
       function fitAll() {
-        if (!bounds.isEmpty()) map.setBounds(bounds, 48);
+        // setBounds(범위, 위, 오른쪽, 아래, 왼쪽 여백)
+        if (!bounds.isEmpty()) map.setBounds(bounds, ${padTop}, ${FIT_SIDE_PADDING}, ${padBottom}, ${FIT_SIDE_PADDING});
       }
 
       kakao.maps.event.addListener(map, 'idle', function () {

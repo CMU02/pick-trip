@@ -16,7 +16,8 @@ export interface MapQuestion {
 interface MapAskDockProps {
   // 추천 질문 칩. 누르면 입력창을 채우고, 보내기는 사용자가 한다.
   questions: MapQuestion[];
-  onSend: (text: string) => void;
+  // 받아들였으면 true. false면(담이가 답하는 중 등) 쓴 글을 지우지 않는다.
+  onSend: (text: string) => boolean;
   bottomInset: number;
 }
 
@@ -90,8 +91,7 @@ export function MapAskDock({ questions, onSend, bottomInset }: MapAskDockProps) 
 
   const submit = () => {
     if (!ready) return;
-    onSend(text.trim());
-    setText('');
+    if (onSend(text.trim())) setText('');
   };
 
   return (
