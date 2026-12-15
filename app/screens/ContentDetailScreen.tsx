@@ -864,7 +864,8 @@ export function ContentDetailScreen({
       </ScrollView>
 
       <TopBar style={{ height: topBarHeight, paddingTop: insets.top }} pointerEvents="box-none">
-        <TopBarBackground style={barBackgroundStyle} pointerEvents="none" />
+        {/* 흰 바탕이 됐을 때는 아래로 스크롤된 지도·근처 장소가 앱 바 너머로 눌리지 않게 터치를 막는다. */}
+        <TopBarBackground style={barBackgroundStyle} pointerEvents={scrolled ? 'auto' : 'none'} />
         <AppBarRow pointerEvents="box-none">
           <CircleIconButton
             icon="chevron-back"
