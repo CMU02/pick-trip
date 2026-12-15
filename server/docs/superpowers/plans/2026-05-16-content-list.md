@@ -6,7 +6,7 @@
 
 **Architecture:** ContentController → ContentService → TourApiContentAdapter → TourApiClient (OpenFeign) → TourAPI. DB 저장 없이 TourAPI 응답을 정규화하여 반환하며, 어댑터 레이어가 TourAPI 파라미터 변환 및 응답 정규화를 담당한다.
 
-**Tech Stack:** Spring Boot 4.0.6, OpenFeign (spring-cloud-starter-openfeign), JUnit 5 / Mockito, Lombok, Jackson
+**Tech Stack:** Spring Boot 4.2.0, OpenFeign (spring-cloud-starter-openfeign), JUnit 5 / Mockito, Lombok, Jackson
 
 ---
 

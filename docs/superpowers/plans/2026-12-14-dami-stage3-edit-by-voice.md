@@ -8,7 +8,7 @@
 - **서버:** action 3종(`SET_DEPART_TIME`, `SET_PRIORITY`, `SET_STAY_MINUTES`)을 계약에 더하고, 검증기가 범위·대상 id를 확인해 적용 순서로 정렬한다. 지시문과 `[지금 여행 상태]`에 출발 시각·우선순위·머무는 시간을 싣는다.
 - **앱:** 한 턴의 action을 적용하기 직전에 여행 상태 스냅숏을 뜨고, 적용한 step으로 "이후" 스냅숏을 계산한다. 두 스냅숏의 차이로 변경 카드를 그리고, 되돌리기는 지금 상태가 "이후"와 같을 때만 "이전" 스냅숏을 통째로 복원한다.
 
-**Tech Stack:** Spring Boot 4 / Java 21 / Jackson 3 / Spring AI 2.0(Anthropic) / JUnit5·Mockito, Expo(React Native) / TypeScript / styled-components / Vitest / Bun
+**Tech Stack:** Spring Boot 4.2 / Java 21 / Jackson 3 / Spring AI 2.1(Anthropic) / JUnit5·Mockito, Expo(React Native) / TypeScript / styled-components / Vitest / Bun
 
 **Spec:** `docs/superpowers/specs/2026-12-11-dami-chat-trip-flow-design.md`, "구현 단계" 3번과 "담이 대화 API"·"앱"의 변경 카드 문단. 이슈 #232.
 

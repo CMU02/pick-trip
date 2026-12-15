@@ -24,7 +24,7 @@ PickTrip Server에 기여해주셔서 감사합니다!
 | 분류       | 기술                          |
 |----------|-------------------------------|
 | 언어       | Java 21                       |
-| 프레임워크  | Spring Boot 4.0.6             |
+| 프레임워크  | Spring Boot 4.2.0             |
 | 웹        | Spring MVC                    |
 | 영속성     | Spring Data JPA / Hibernate   |
 | DB       | MySQL                         |
@@ -454,7 +454,7 @@ public record ContentDetailResponse(Long id, String name, String region) { }
 ## 환경
 - OS: (예: macOS 14, Windows 11)
 - Java: (예: Java 21.0.3)
-- Spring Boot: (예: 4.0.6)
+- Spring Boot: (예: 4.2.0)
 ```
 
 ### 기능 제안
