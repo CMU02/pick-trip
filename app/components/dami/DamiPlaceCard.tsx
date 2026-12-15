@@ -23,14 +23,14 @@ const Row = styled(TouchableOpacity)<{ $first: boolean }>`
   gap: 12px;
   padding: 10px;
   border-top-width: ${({ $first }) => ($first ? 0 : 1)}px;
-  border-top-color: ${COLORS.gray100};
+  border-top-color: ${COLORS.lineCard};
 `;
 
 const Photo = styled(Image)`
   width: 56px;
   height: 56px;
   border-radius: 12px;
-  background-color: ${COLORS.gray100};
+  background-color: ${COLORS.bgSoft};
 `;
 
 const Info = styled(View)`
@@ -40,20 +40,23 @@ const Info = styled(View)`
 const Name = styled(Text)`
   font-family: ${FONT.semibold};
   font-size: 15px;
-  color: ${COLORS.gray900};
+  line-height: 21px;
+  color: ${COLORS.ink900};
 `;
 
 const Meta = styled(Text)`
   font-family: ${FONT.regular};
   font-size: 12px;
-  color: ${COLORS.gray400};
+  line-height: 17px;
+  color: ${COLORS.ink500};
 `;
 
 const Reason = styled(Text)`
   margin-top: 2px;
   font-family: ${FONT.regular};
   font-size: 13px;
-  color: ${COLORS.gray700};
+  line-height: 18px;
+  color: ${COLORS.ink700};
 `;
 
 const AddButton = styled(TouchableOpacity)<{ $added: boolean }>`
@@ -61,8 +64,8 @@ const AddButton = styled(TouchableOpacity)<{ $added: boolean }>`
   height: 36px;
   border-radius: 18px;
   border-width: 1px;
-  border-color: ${({ $added }) => ($added ? COLORS.gray900 : COLORS.gray300)};
-  background-color: ${({ $added }) => ($added ? COLORS.gray900 : COLORS.white)};
+  border-color: ${({ $added }) => ($added ? COLORS.coral500 : COLORS.lineStrong)};
+  background-color: ${({ $added }) => ($added ? COLORS.coral500 : COLORS.white)};
   align-items: center;
   justify-content: center;
 `;
@@ -85,7 +88,7 @@ export function DamiPlaceCard({
       <Info>
         <Name numberOfLines={1}>{content.name}</Name>
         {meta ? <Meta numberOfLines={1}>{meta}</Meta> : null}
-        {reason ? <Reason numberOfLines={2}>{reason}</Reason> : null}
+        {reason ? <Reason numberOfLines={1}>{reason}</Reason> : null}
       </Info>
       {showAdd && (
         <AddButton
@@ -99,7 +102,7 @@ export function DamiPlaceCard({
           <Ionicons
             name={added ? 'checkmark' : 'add'}
             size={18}
-            color={added ? COLORS.white : COLORS.gray900}
+            color={added ? COLORS.white : COLORS.black}
           />
         </AddButton>
       )}

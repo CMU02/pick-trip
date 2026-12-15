@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
+import { HOME_THEME } from '../../constants/homeTheme';
 import { FONT } from '../../constants/typography';
 import { DamiAvatar } from './DamiAvatar';
 
@@ -25,32 +26,43 @@ const Head = styled(View)`
 const Name = styled(Text)`
   font-family: ${FONT.semibold};
   font-size: 13px;
-  color: ${COLORS.gray900};
+  line-height: 18px;
+  color: ${COLORS.ink900};
 `;
 
 const Role = styled(Text)`
   font-family: ${FONT.regular};
-  color: ${COLORS.gray400};
+  color: ${COLORS.ink500};
+`;
+
+// 사용자 말풍선과 짝: 왼쪽 정렬, 연회색, 머리(아바타) 쪽 모서리만 뾰족하다.
+const Bubble = styled(View)`
+  align-self: flex-start;
+  max-width: 85%;
+  padding: 11px 16px;
+  border-radius: 20px;
+  border-top-left-radius: 6px;
+  background-color: ${HOME_THEME.damiBubbleBg};
 `;
 
 const Body = styled(Text)`
   font-family: ${FONT.regular};
   font-size: 15px;
-  line-height: 24px;
-  color: ${COLORS.gray900};
+  line-height: 22px;
+  color: ${COLORS.ink900};
 `;
 
-const Typing = styled(View)`
+const Typing = styled(Bubble)`
   flex-direction: row;
   gap: 5px;
-  padding: 8px 2px;
+  padding: 15px 18px;
 `;
 
 const TypingDot = styled(View)`
   width: 7px;
   height: 7px;
   border-radius: 4px;
-  background-color: ${COLORS.gray300};
+  background-color: ${HOME_THEME.typingDot};
 `;
 
 export function DamiBubble({ mood, text, children }: DamiBubbleProps) {
@@ -69,7 +81,9 @@ export function DamiBubble({ mood, text, children }: DamiBubbleProps) {
           <TypingDot />
         </Typing>
       ) : (
-        <Body>{text}</Body>
+        <Bubble>
+          <Body>{text}</Body>
+        </Bubble>
       )}
       {children}
     </Wrap>
