@@ -6,7 +6,7 @@
 
 **Architecture:** 탈퇴는 `User.deleted`/`deletedAt` 플래그로 표현하고 리프레시 토큰만 즉시 폐기한다. 재로그인은 `CustomOAuth2UserService` 에서 복구한다. 하드 삭제는 `userPurgeJob`(chunk step) 이 만료 uid 목록을 읽어 `UserPurgeService.purge` 로 소유 데이터를 순서대로 지운다.
 
-**Tech Stack:** Spring Boot 4.0.6, Spring Batch 6.0.3 (JDBC JobRepository), Flyway, Testcontainers MySQL
+**Tech Stack:** Spring Boot 4.2.0, Spring Batch 6.1.0 (JDBC JobRepository), Flyway, Testcontainers MySQL
 
 **Spec:** `docs/superpowers/specs/2026-09-02-user-withdrawal-design.md`
 

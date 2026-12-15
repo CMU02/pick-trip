@@ -8,7 +8,7 @@
 - **서버:** 상태 없는 `POST /api/v1/dami/messages`가 매 턴 앱이 보낸 여행 상태와 대화 기록을 받는다. Haiku는 콘텐츠 DB만 읽는 도구 3종으로 답을 만들고, 서버 코드가 그 답의 action 검증·정렬, `missing`·`readyToPlan` 계산, 장소 카드 채우기를 맡는다.
 - **앱:** 홈을 v4 시안으로 바꾸고, 같은 화면 안에서 채팅 모드로 전환한다. 담이가 제안한 action을 한 턴 단위로 적용한다. 바구니·채팅 카드는 TourAPI 대신 DB 일괄 조회로 그린다.
 
-**Tech Stack:** Spring Boot 3 / Java 21 / Spring AI 2.0(Anthropic, 공식 SDK 기반) / JUnit5·Mockito, Expo(React Native) / TypeScript / styled-components / TanStack Query / Vitest / Bun
+**Tech Stack:** Spring Boot 4.2 / Java 21 / Spring AI 2.1(Anthropic, 공식 SDK 기반) / JUnit5·Mockito, Expo(React Native) / TypeScript / styled-components / TanStack Query / Vitest / Bun
 
 **Spec:** `docs/superpowers/specs/2026-12-11-dami-chat-trip-flow-design.md`, "구현 단계" 2번. 이슈 #230.
 
@@ -380,7 +380,7 @@
   - `gatewayToken`이 있으면 `customHeaders(Map.of("cf-aig-authorization", "Bearer " + token))`를 넣는다.
   - `defaultOptions(AnthropicChatOptions.builder().model(...).maxTokens(...).cacheOptions(AnthropicCacheOptions.builder().strategy(AnthropicCacheStrategy.SYSTEM_AND_TOOLS).build()).build())`
 - 반환값은 `ChatClient.builder(model).build()`다.
-- 이 API 이름들은 Spring AI 2.0.1 문서(anthropic-chat, anthropic-migration) 기준이다. 실제 2.0.0 클래스에서 이름이 다르면 같은 역할의 메서드를 쓰고 보고서에 적는다.
+- 이 API 이름들은 작성 당시 Spring AI 2.0.1 문서(anthropic-chat, anthropic-migration) 기준이다. 지금은 Spring AI 2.1.0을 쓰므로, 실제 클래스에서 이름이 다르면 같은 역할의 메서드를 쓰고 보고서에 적는다.
 
 **클라이언트 (`ClaudeDamiClient`)**
 - `chatClient.prompt().system(SYSTEM_PROMPT).user(사용자 프롬프트 + outputConverter.getFormat()).tools(tools).call().chatResponse()`로 부른다.

@@ -19,7 +19,7 @@ PickTrip 서버는 경상도 소도시(하동, 영주, 예천) 여행 일정 생
 | 분류       | 기술                          |
 |----------|-------------------------------|
 | 언어       | Java 21                       |
-| 프레임워크  | Spring Boot 4.0.6             |
+| 프레임워크  | Spring Boot 4.2.0             |
 | 웹        | Spring MVC                    |
 | 영속성     | Spring Data JPA / Hibernate   |
 | DB       | MySQL                         |
