@@ -1,0 +1,434 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
+import type { StackNavigationProp } from '@react-navigation/stack';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Image, KeyboardAvoidingView, Platform, Text, TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { WebView } from 'react-native-webview';
+import styled from 'styled-components';
+import { RoundIconButton } from '../components/atoms/RoundIconButton';
+import { MapAskDock, type MapQuestion } from '../components/molecules/MapAskDock';
+import { MapSummaryCard } from '../components/molecules/MapSummaryCard';
+import { COLORS } from '../constants/colors';
+import { HOME_THEME } from '../constants/homeTheme';
+import { KAKAO_MAP_JS_KEY } from '../constants/kakao';
+import { APP_BAR_HEIGHT, SCREEN_SIDE_PADDING } from '../constants/layout';
+import { REGIONS } from '../constants/regions';
+import { FONT } from '../constants/typography';
+import { useAppState } from '../contexts/AppStateContext';
+import { useContents } from '../hooks/useContents';
+import { useToast } from '../hooks/useToast';
+import { askDami } from '../services/damiAskBridge';
+import type { RootStackParamList } from '../types/navigation';
+import {
+  buildKakaoMapHomeHtml,
+  type MapHomePlace,
+  parseMapHomeMessage,
+} from '../utils/kakaoMapHomeHtml';
+import { dDayLabel, type MapBounds, summarizePlaces, tripSpanLabel } from '../utils/mapHome';
+
+const WORDMARK = require('../assets/brand/wordmark.png');
+
+// 지도에 올릴 장소 수 상한. 목록 API는 20곳씩 주므로 최대 세 페이지까지 이어 받는다.
+const MAX_PLACES = 60;
+// 지도 위 상단 흐림 띠 높이(앱 바 아래로 조금 더). 시안 140px 중 상태바를 뺀 높이다.
+const TOP_FADE_BELOW_STATUS = 86;
+
+const Screen = styled(View)`
+  flex: 1;
+  background-color: ${HOME_THEME.mapBg};
+`;
+
+const MapLayer = styled(View)`
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+`;
+
+// 카카오맵 JS 키가 없을 때(EXPO_PUBLIC_KAKAO_MAP_JS_KEY 미설정) 지도 자리 안내.
+// 상세·일정 지도와 같은 문구를 쓰고, 나머지 요소(지역·요약·입력창)는 그대로 둔다.
+const MapPlaceholder = styled(View)`
+  position: absolute;
+  top: 34%;
+  left: 24px;
+  right: 24px;
+  align-items: center;
+  gap: 8px;
+`;
+
+const MapPlaceholderText = styled(Text)`
+  font-family: ${FONT.regular};
+  font-size: 12px;
+  line-height: 18px;
+  color: ${COLORS.gray500};
+  text-align: center;
+`;
+
+const TopFade = styled(LinearGradient)`
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+`;
+
+const AppBar = styled(View)`
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: ${APP_BAR_HEIGHT}px;
+  padding: 0 ${SCREEN_SIDE_PADDING}px;
+  flex-direction: row;
+  align-items: center;
+`;
+
+const Wordmark = styled(Image)`
+  width: 117px;
+  height: 34px;
+`;
+
+const BarActions = styled(View)`
+  margin-left: auto;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+`;
+
+const PillRow = styled(View)`
+  position: absolute;
+  left: ${SCREEN_SIDE_PADDING}px;
+  right: ${SCREEN_SIDE_PADDING}px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+`;
+
+const DistrictPill = styled(View)`
+  flex-shrink: 1;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border-radius: 24px;
+  border-width: 1px;
+  border-color: ${HOME_THEME.glassLine};
+  background-color: ${COLORS.glass};
+  shadow-color: #000;
+  shadow-opacity: 0.12;
+  shadow-radius: 5px;
+  shadow-offset: 0px 2px;
+  elevation: 2;
+`;
+
+const DistrictDot = styled(View)`
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background-color: ${COLORS.black};
+`;
+
+const DistrictLabel = styled(Text)`
+  flex-shrink: 1;
+  font-family: ${FONT.semibold};
+  font-size: 13px;
+  line-height: 16px;
+  color: ${COLORS.black};
+`;
+
+const TripPill = styled(View)`
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 6px 0 14px;
+  border-radius: 18px;
+  border-width: 1px;
+  border-color: ${HOME_THEME.glassLine};
+  background-color: ${COLORS.glass};
+  shadow-color: #000;
+  shadow-opacity: 0.08;
+  shadow-radius: 14px;
+  shadow-offset: 0px 4px;
+  elevation: 2;
+`;
+
+const TripLabel = styled(Text)`
+  font-family: ${FONT.medium};
+  font-size: 12.5px;
+  color: ${COLORS.ink900};
+`;
+
+const DdayBadge = styled(View)`
+  padding: 5px 9px;
+  border-radius: 999px;
+  background-color: ${COLORS.black};
+`;
+
+const DdayLabel = styled(Text)`
+  font-family: ${FONT.bold};
+  font-size: 12px;
+  color: ${COLORS.white};
+`;
+
+const MapControls = styled(View)`
+  position: absolute;
+  right: ${SCREEN_SIDE_PADDING}px;
+  gap: 12px;
+`;
+
+const MapControlButton = styled(TouchableOpacity)`
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
+  align-items: center;
+  justify-content: center;
+  border-width: 1px;
+  border-color: ${HOME_THEME.glassLine};
+  background-color: ${HOME_THEME.mapControlBg};
+  shadow-color: #000;
+  shadow-opacity: 0.08;
+  shadow-radius: 6px;
+  shadow-offset: 0px 2px;
+  elevation: 2;
+`;
+
+const BottomArea = styled(KeyboardAvoidingView)`
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+`;
+
+const ChatPanel = styled(View)`
+  padding: 0 ${SCREEN_SIDE_PADDING}px 8px;
+`;
+
+const PanelToggle = styled(TouchableOpacity)`
+  align-self: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
+  margin-bottom: 8px;
+  align-items: center;
+  justify-content: center;
+  border-width: 1px;
+  border-color: ${HOME_THEME.glassLine};
+  background-color: ${COLORS.glass};
+  shadow-color: #000;
+  shadow-opacity: 0.1;
+  shadow-radius: 14px;
+  shadow-offset: 0px 4px;
+  elevation: 2;
+`;
+
+type Nav = StackNavigationProp<RootStackParamList>;
+
+// 홈의 지도 버튼으로 여는 "지도 홈". 여행 지역의 장소를 지도에 올리고, 지도 기준으로 담이에게 묻는다.
+// 보낸 질문은 홈 탭의 담이 대화(useDamiChat)로 넘기고 홈으로 돌아가 채팅으로 이어 간다.
+export function MapHomeScreen() {
+  const navigation = useNavigation<Nav>();
+  const insets = useSafeAreaInsets();
+  const { selectedRegions, tripDate } = useAppState();
+  const { showToast, toast } = useToast(insets.top + APP_BAR_HEIGHT + 8);
+  const webViewRef = useRef<WebView>(null);
+  const [bounds, setBounds] = useState<MapBounds | null>(null);
+  const [panelOpen, setPanelOpen] = useState(true);
+
+  // 지원 지역끼리는 200km 넘게 떨어져 있어 한 지역만 본다. 여행 지역이 없으면 첫 지역을 보여 준다.
+  const tripRegion = REGIONS.find((r) => r.id === selectedRegions[0]);
+  const region = tripRegion ?? REGIONS[0];
+
+  const { contents, isLoading, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
+    useContents([region.id]);
+  // 지도 핀은 한 번에 그린다 — 페이지를 받을 때마다 HTML을 바꾸면 지도가 다시 뜬다.
+  const enoughPlaces = !hasNextPage || contents.length >= MAX_PLACES;
+  useEffect(() => {
+    if (!isLoading && !isError && !isFetchingNextPage && !enoughPlaces) fetchNextPage();
+  }, [isLoading, isError, isFetchingNextPage, enoughPlaces, fetchNextPage]);
+  const placesReady = !isLoading && !isFetchingNextPage && enoughPlaces;
+
+  const places: MapHomePlace[] = contents.slice(0, MAX_PLACES).map((c) => ({
+    id: c.id,
+    name: c.name,
+    category: c.category,
+    latitude: c.latitude,
+    longitude: c.longitude,
+  }));
+  const placesKey = places.map((p) => p.id).join(',');
+  // biome-ignore lint/correctness/useExhaustiveDependencies: places는 매 렌더 새 배열이라 id 목록이 바뀔 때만 HTML을 다시 만든다
+  const html = useMemo(
+    () => (KAKAO_MAP_JS_KEY ? buildKakaoMapHomeHtml({ appKey: KAKAO_MAP_JS_KEY, places }) : null),
+    [placesKey],
+  );
+  const showMap = html !== null && placesReady && !isError;
+  const summary = summarizePlaces(places, showMap ? bounds : null);
+
+  const tripDday = tripDate ? dDayLabel(tripDate.startDate, new Date()) : null;
+  const tripLabel = tripDate
+    ? [tripRegion?.name, tripSpanLabel(tripDate.nights)].filter(Boolean).join(' ')
+    : null;
+
+  // 추천 질문은 지금 보는 지역 이름을 넣어 담이가 지도 기준으로 답하게 한다.
+  const questions: MapQuestion[] = [
+    { label: '이 근처 맛집', prompt: `${region.name} 맛집 추천해 줘` },
+    { label: '이번 달 축제', prompt: `${region.name} 이번 달 축제 알려 줘` },
+    { label: '아이랑 갈 만한 곳', prompt: `${region.name}에서 아이랑 갈 만한 곳 알려 줘` },
+  ];
+
+  const runOnMap = (call: 'zoomIn' | 'zoomOut' | 'fitAll') => {
+    webViewRef.current?.injectJavaScript(`window.mapHome && window.mapHome.${call}();true;`);
+  };
+
+  const handleSend = (text: string) => {
+    if (!askDami(text)) {
+      showToast('담이 대화를 열지 못했어요');
+      return;
+    }
+    navigation.goBack();
+  };
+
+  const handleMessage = (data: string) => {
+    const message = parseMapHomeMessage(data);
+    if (!message) return;
+    if (message.type === 'bounds') setBounds(message);
+    else navigation.navigate('ContentDetail', { contentId: message.id });
+  };
+
+  const barTop = insets.top;
+  const overlayTop = insets.top + APP_BAR_HEIGHT;
+
+  return (
+    <Screen>
+      <MapLayer>
+        {showMap ? (
+          <WebView
+            ref={webViewRef}
+            originWhitelist={['*']}
+            // baseUrl은 일부러 안 준다 — utils/kakaoMapHtml.ts 상단 주석 참고.
+            source={{ html }}
+            onMessage={(event) => handleMessage(event.nativeEvent.data)}
+            style={{ backgroundColor: HOME_THEME.mapBg }}
+            accessibilityLabel={`${region.name} 지도`}
+          />
+        ) : !KAKAO_MAP_JS_KEY ? (
+          <MapPlaceholder>
+            <Ionicons name="map-outline" size={22} color={COLORS.gray400} />
+            <MapPlaceholderText>
+              카카오맵 키가 아직 설정되지 않았어요.{'\n'}
+              EXPO_PUBLIC_KAKAO_MAP_JS_KEY를 .env에 추가해주세요.
+            </MapPlaceholderText>
+          </MapPlaceholder>
+        ) : null}
+      </MapLayer>
+      <TopFade
+        colors={[HOME_THEME.mapTopFade, 'rgba(255, 255, 255, 0)']}
+        style={{ height: insets.top + TOP_FADE_BELOW_STATUS }}
+        pointerEvents="none"
+      />
+
+      <AppBar style={{ top: barTop }}>
+        <Wordmark
+          source={WORDMARK}
+          resizeMode="contain"
+          accessible
+          accessibilityRole="header"
+          accessibilityLabel="PickTrip 지도"
+        />
+        <BarActions>
+          <RoundIconButton
+            icon="notifications-outline"
+            accessibilityLabel="알림"
+            onPress={() => showToast('새 알림이 없어요')}
+          />
+          <RoundIconButton
+            icon="grid-outline"
+            accessibilityLabel="대시보드로 보기"
+            onPress={() => navigation.goBack()}
+          />
+        </BarActions>
+      </AppBar>
+      {toast}
+
+      <PillRow style={{ top: overlayTop + 12 }} pointerEvents="none">
+        <DistrictPill accessible accessibilityLabel={`${region.name} 지도를 보는 중`}>
+          <DistrictDot />
+          <DistrictLabel numberOfLines={1}>{region.name} 보는 중</DistrictLabel>
+        </DistrictPill>
+        {tripLabel && (
+          <TripPill
+            accessible
+            accessibilityLabel={`이번 여행 ${tripLabel}${tripDday ? `, ${tripDday}` : ''}`}
+          >
+            <TripLabel>{tripLabel}</TripLabel>
+            {tripDday && (
+              <DdayBadge>
+                <DdayLabel>{tripDday}</DdayLabel>
+              </DdayBadge>
+            )}
+          </TripPill>
+        )}
+      </PillRow>
+
+      {showMap && (
+        <MapControls style={{ top: overlayTop + 70 }}>
+          <MapControlButton
+            onPress={() => runOnMap('fitAll')}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="모든 장소 보기"
+          >
+            <Ionicons name="scan-outline" size={17} color={HOME_THEME.mapControlIcon} />
+          </MapControlButton>
+          <MapControlButton
+            onPress={() => runOnMap('zoomIn')}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="지도 확대"
+          >
+            <Ionicons name="add" size={19} color={HOME_THEME.mapControlIcon} />
+          </MapControlButton>
+          <MapControlButton
+            onPress={() => runOnMap('zoomOut')}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="지도 축소"
+          >
+            <Ionicons name="remove" size={19} color={HOME_THEME.mapControlIcon} />
+          </MapControlButton>
+        </MapControls>
+      )}
+
+      <BottomArea behavior={Platform.OS === 'ios' ? 'padding' : undefined} pointerEvents="box-none">
+        <ChatPanel pointerEvents="box-none">
+          <PanelToggle
+            onPress={() => setPanelOpen((open) => !open)}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel={panelOpen ? '담이 요약 접기' : '담이 요약 펼치기'}
+            accessibilityState={{ expanded: panelOpen }}
+          >
+            <Ionicons
+              name={panelOpen ? 'chevron-down' : 'chevron-up'}
+              size={18}
+              color={COLORS.ink900}
+            />
+          </PanelToggle>
+          {panelOpen && (
+            <MapSummaryCard
+              summary={summary}
+              hasBounds={showMap && bounds !== null}
+              regionName={region.name}
+              isLoading={!placesReady && !isError}
+              isError={isError}
+              onRetry={() => refetch()}
+            />
+          )}
+        </ChatPanel>
+        <MapAskDock questions={questions} onSend={handleSend} bottomInset={insets.bottom} />
+      </BottomArea>
+    </Screen>
+  );
+}

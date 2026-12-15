@@ -1,0 +1,145 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useState } from 'react';
+import { ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import styled from 'styled-components';
+import { COLORS } from '../../constants/colors';
+import { HOME_THEME } from '../../constants/homeTheme';
+import { SCREEN_SIDE_PADDING } from '../../constants/layout';
+import { FONT } from '../../constants/typography';
+import { useRotatingPlaceholder } from '../../hooks/useRotatingPlaceholder';
+
+export interface MapQuestion {
+  label: string;
+  prompt: string;
+}
+
+interface MapAskDockProps {
+  // 추천 질문 칩. 누르면 입력창을 채우고, 보내기는 사용자가 한다.
+  questions: MapQuestion[];
+  onSend: (text: string) => void;
+  bottomInset: number;
+}
+
+const PLACEHOLDER = '지도에 보이는 곳에 대해 물어보세요';
+const HINTS = [
+  PLACEHOLDER,
+  '이 근처 아이랑 갈 만한 곳 있어?',
+  '비 오는 날 갈 만한 실내 장소는?',
+  '이번 주말에 열리는 축제 있어?',
+];
+const BOTTOM_GAP = 14;
+
+// 지도 홈 하단: 추천 질문 칩 → 지도 기준 입력창. 지도가 비쳐 보이도록 바탕은 투명하다.
+const Dock = styled(View)<{ $bottom: number }>`
+  padding: 0 ${SCREEN_SIDE_PADDING}px ${({ $bottom }) => $bottom}px;
+`;
+
+const Chip = styled(TouchableOpacity)`
+  margin-right: 8px;
+  padding: 7px 12px;
+  border-radius: 30px;
+  border-width: 1px;
+  border-color: ${COLORS.line};
+  background-color: ${COLORS.white};
+`;
+
+const ChipLabel = styled(Text)`
+  font-family: ${FONT.regular};
+  font-size: 12px;
+  line-height: 16px;
+  color: ${COLORS.ink500};
+`;
+
+const Composer = styled(View)`
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 30px;
+  border-width: 1px;
+  border-color: ${COLORS.line};
+  background-color: ${COLORS.white};
+  shadow-color: #000;
+  shadow-opacity: 0.03;
+  shadow-radius: 8px;
+  shadow-offset: 0px 2px;
+  elevation: 1;
+`;
+
+const Input = styled(TextInput).attrs({ placeholderTextColor: COLORS.ink500 })`
+  flex: 1;
+  min-height: 20px;
+  font-family: ${FONT.regular};
+  font-size: 14px;
+  color: ${COLORS.ink900};
+  padding: 0px;
+`;
+
+const SendButton = styled(TouchableOpacity)`
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+`;
+
+export function MapAskDock({ questions, onSend, bottomInset }: MapAskDockProps) {
+  const [text, setText] = useState('');
+  const [focused, setFocused] = useState(false);
+  const placeholder = useRotatingPlaceholder(HINTS, focused || text.length > 0);
+  const ready = text.trim().length > 0;
+
+  const submit = () => {
+    if (!ready) return;
+    onSend(text.trim());
+    setText('');
+  };
+
+  return (
+    <Dock $bottom={bottomInset + BOTTOM_GAP}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        accessibilityLabel="추천 질문"
+        style={{ marginBottom: 10, marginHorizontal: -SCREEN_SIDE_PADDING }}
+        contentContainerStyle={{ paddingHorizontal: SCREEN_SIDE_PADDING }}
+      >
+        {questions.map((question) => (
+          <Chip
+            key={question.label}
+            onPress={() => setText(question.prompt)}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityHint="입력창에 이 질문을 채워요"
+          >
+            <ChipLabel>{question.label}</ChipLabel>
+          </Chip>
+        ))}
+      </ScrollView>
+      <Composer>
+        <Input
+          value={text}
+          onChangeText={setText}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          placeholder={placeholder}
+          accessibilityLabel="지도에 보이는 곳에 대해 질문"
+          // 서버 검증(message 500자)과 맞춘다(HomeDock과 같다).
+          maxLength={500}
+          returnKeyType="send"
+          onSubmitEditing={submit}
+        />
+        <SendButton
+          disabled={!ready}
+          onPress={submit}
+          activeOpacity={0.6}
+          accessibilityRole="button"
+          accessibilityLabel="질문 보내기"
+          accessibilityState={{ disabled: !ready }}
+        >
+          <Ionicons name="arrow-up" size={18} color={ready ? COLORS.ink900 : HOME_THEME.sendIdle} />
+        </SendButton>
+      </Composer>
+    </Dock>
+  );
+}

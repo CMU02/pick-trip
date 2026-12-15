@@ -4,6 +4,7 @@ export type RootStackParamList = {
   Auth: undefined;
   Login: undefined;
   Main: undefined;
+  MapHome: undefined;
   Itinerary: undefined;
   SavedItinerary: { itineraryId: string };
   SavedTrips: undefined;
