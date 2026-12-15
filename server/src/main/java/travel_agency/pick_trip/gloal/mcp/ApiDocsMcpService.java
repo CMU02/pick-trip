@@ -148,12 +148,10 @@ public class ApiDocsMcpService {
         return out;
     }
 
+    // Spring MVC 기본값인 PathPatternParser 만 쓴다. AntPathMatcher 용 getPatternsCondition() 은 삭제 예정이라 읽지 않는다.
     private Set<String> patternsOf(RequestMappingInfo info) {
         if (info.getPathPatternsCondition() != null) {
             return info.getPathPatternsCondition().getPatternValues();
-        }
-        if (info.getPatternsCondition() != null) {
-            return info.getPatternsCondition().getPatterns();
         }
         return Set.of();
     }
