@@ -348,8 +348,14 @@ const MapPlaceholderText = styled(Text)`
   text-align: center;
 `;
 
+// '주소 복사'(30pt) 위아래 터치 여유. Android는 자식 hitSlop이 부모 경계를 넘지 못해서, 줄을 위아래로
+// 같은 만큼 넓히고 음수 여백으로 되돌려 보이는 배치는 그대로 둔다(ExploreCategoryChips와 같은 방식).
+const ADDRESS_TOUCH_EXTRA = 7;
+
 const AddressRow = styled(View)`
-  margin-top: 10px;
+  margin-top: ${10 - ADDRESS_TOUCH_EXTRA}px;
+  margin-bottom: -${ADDRESS_TOUCH_EXTRA}px;
+  padding-vertical: ${ADDRESS_TOUCH_EXTRA}px;
   flex-direction: row;
   align-items: center;
   gap: 8px;
@@ -876,7 +882,7 @@ export function ContentDetailScreen({
                   <SmallButton
                     onPress={handleCopyAddress}
                     activeOpacity={0.7}
-                    hitSlop={{ top: 7, bottom: 7 }}
+                    hitSlop={{ top: ADDRESS_TOUCH_EXTRA, bottom: ADDRESS_TOUCH_EXTRA }}
                     accessibilityRole="button"
                   >
                     <Ionicons name="copy-outline" size={13} color={COLORS.ink900} />
