@@ -1,56 +1,61 @@
 import { View } from 'react-native';
 import styled from 'styled-components';
-import { COLORS } from '../../constants/colors';
+import {
+  TIMELINE_COLUMN_GAP,
+  TIMELINE_RAIL_WIDTH,
+  TIMELINE_TIME_WIDTH,
+} from '../../constants/timelineTheme';
 import { SkeletonBox } from '../atoms/SkeletonBox';
 
-// BasketRefineContent의 Card(좌측 4px 색 바 + 정보 + 세그먼트 컨트롤) 치수를 맞춘 로딩 자리표시자.
-const Card = styled(View)`
+// 바구니 예상 시간표의 장소 줄(시각 | 번호 | 사진·이름 | 빼기) 치수를 맞춘 로딩 자리표시자.
+const Row = styled(View)`
   flex-direction: row;
-  background-color: ${COLORS.white};
-  border-radius: 16px;
-  border-width: 1px;
-  border-color: ${COLORS.gray200};
-  margin-horizontal: 20px;
-  overflow: hidden;
+  align-items: center;
+  gap: ${TIMELINE_COLUMN_GAP}px;
+  min-height: 62px;
+  margin-bottom: 32px;
+`;
+
+const TimeColumn = styled(View)`
+  width: ${TIMELINE_TIME_WIDTH}px;
+  align-items: flex-end;
+`;
+
+const RailColumn = styled(View)`
+  width: ${TIMELINE_RAIL_WIDTH}px;
+  align-items: center;
 `;
 
 const Body = styled(View)`
   flex: 1;
-  padding: 14px 15px;
-  gap: 10px;
-`;
-
-const TopRow = styled(View)`
   flex-direction: row;
-  align-items: flex-start;
-  gap: 10px;
+  align-items: center;
+  gap: 12px;
+  padding-left: 6px;
 `;
 
-const NameColumn = styled(View)`
+const Lines = styled(View)`
   flex: 1;
-`;
-
-// 카드 높이가 본문 내용에 따라 정해지므로, 좌측 색 바는 고정 높이 대신
-// row 컨테이너의 기본 stretch로 본문과 같은 높이를 맞춘다.
-const ColorBar = styled(View)`
-  width: 4px;
-  background-color: ${COLORS.gray200};
+  gap: 6px;
 `;
 
 export function PriorityCardSkeleton() {
   return (
-    <Card>
-      <ColorBar />
+    <Row>
+      <TimeColumn>
+        <SkeletonBox width={36} height={13} radius={6} />
+      </TimeColumn>
+      <RailColumn>
+        <SkeletonBox width={22} height={22} radius={11} />
+      </RailColumn>
       <Body>
-        <TopRow>
-          <NameColumn>
-            <SkeletonBox width="55%" height={15} radius={4} style={{ marginBottom: 6 }} />
-            <SkeletonBox width="40%" height={12} radius={4} />
-          </NameColumn>
-          <SkeletonBox width={44} height={26} radius={8} />
-        </TopRow>
-        <SkeletonBox height={38} radius={11} />
+        <SkeletonBox width={50} height={50} radius={12} />
+        <Lines>
+          <SkeletonBox width="60%" height={15} radius={6} />
+          <SkeletonBox width="40%" height={12} radius={6} />
+        </Lines>
+        <SkeletonBox width={34} height={34} radius={17} />
       </Body>
-    </Card>
+    </Row>
   );
 }

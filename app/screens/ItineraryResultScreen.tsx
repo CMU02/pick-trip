@@ -1,19 +1,38 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
+import type { StackNavigationProp } from '@react-navigation/stack';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  ActivityIndicator,
+  Alert,
+  Linking,
+  Platform,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import styled from 'styled-components';
-import { FlowStepBar } from '../components/molecules/FlowStepBar';
+import { ROUND_ICON_BUTTON_SIZE, RoundIconButton } from '../components/atoms/RoundIconButton';
+import { TRAVEL_MODE_OPTIONS } from '../components/molecules/BasketStartCard';
+import { ConfirmModal } from '../components/molecules/ConfirmModal';
 import {
   DEFAULT_STEP_INTERVAL_MS,
   GeneratingProgress,
 } from '../components/molecules/GeneratingProgress';
 import { ItineraryBottomBar } from '../components/molecules/ItineraryBottomBar';
 import { ItineraryDayTabs } from '../components/molecules/ItineraryDayTabs';
+import { ItineraryRouteMap } from '../components/molecules/ItineraryRouteMap';
 import { ItineraryTitleModal } from '../components/molecules/ItineraryTitleModal';
-import { ItineraryDaySchedule } from '../components/organisms/ItineraryDaySchedule';
+import { ItineraryTimeline } from '../components/organisms/ItineraryTimeline';
 import { COLORS } from '../constants/colors';
+import { COMPANIONS } from '../constants/companions';
+import { KAKAO_MAP_JS_KEY } from '../constants/kakao';
+import { APP_BAR_HEIGHT, SCREEN_SIDE_PADDING } from '../constants/layout';
 import { REGIONS } from '../constants/regions';
+import { TIMELINE_COLORS } from '../constants/timelineTheme';
 import { FONT } from '../constants/typography';
 import { useContents } from '../hooks/useContents';
 import { useContentsByIds } from '../hooks/useContentsByIds';
@@ -31,6 +50,7 @@ import { swapStops } from '../services/scheduleActions';
 import { shareItinerary } from '../services/shareItinerary';
 import { createShareLink } from '../services/shareService';
 import type { CompanionType, StylePreference } from '../types/companion';
+import type { Content } from '../types/content';
 import type {
   GenerateMode,
   ItineraryStop,
@@ -38,8 +58,18 @@ import type {
   ItineraryVariant,
   TravelMode,
 } from '../types/itinerary';
+import type { RootStackParamList } from '../types/navigation';
 import type { Priority } from '../types/priority';
-import { formatDateRange } from '../utils/tripDate';
+import { computeDayHops } from '../utils/geoDistance';
+import { formatDayDistance, hasDayWithRoute } from '../utils/itineraryLegLabel';
+import { buildKakaoRouteLink } from '../utils/kakaoDirectionsLink';
+import { formatDateRange, formatMinutesDuration } from '../utils/tripDate';
+import {
+  formatItinerarySourceLabel,
+  formatNightsLabel,
+  formatShortTripRange,
+  type ItinerarySource,
+} from '../utils/tripLabels';
 
 interface ItineraryResultScreenProps {
   selectedRegions: string[];
@@ -62,7 +92,7 @@ interface ItineraryResultScreenProps {
   onRequireLogin: () => void;
   onSaved?: (summary: SavedItinerarySummary) => void;
   onGoHome: () => void;
-  // "+ 장소 추가"를 누르면 별도 화면(AddPlaceScreen)으로 이동한다. 고른 장소는 addPlaceBridge로 돌아온다.
+  // "이 날에 장소 더하기"를 누르면 별도 화면(AddPlaceScreen)으로 이동한다. 고른 장소는 addPlaceBridge로 돌아온다.
   onOpenAddPlace: (params: { regionIds: string[]; excludeIds: string[] }) => void;
 }
 
@@ -84,250 +114,367 @@ const MIN_LOADING_MS = GENERATING_STEPS.length * DEFAULT_STEP_INTERVAL_MS + 500;
 // 불필요한 대기가 생긴다. 애니메이션이 어색하게 뚝 끊기지 않을 정도로만 짧게 잡는다.
 const GUEST_MIN_LOADING_MS = DEFAULT_STEP_INTERVAL_MS;
 
-// 이 화면은 네이티브 스택 헤더(RootNavigator의 headerScreenOptions)가 이미 위에 떠 있어서
-// top 세이프에어리어를 또 적용하면 헤더와 본문 사이가 붕 떠 보인다.
+// 시안: 지도는 화면 맨 위(상태바 뒤 포함) 300px, 흰 시트가 그 아래 28px을 덮는다.
+const MAP_HEIGHT_BELOW_STATUS_BAR = 246;
+const SHEET_OVERLAP = 28;
+const SHEET_RADIUS = 30;
+// 시안 칩 높이(30~32px)는 그대로 두고 누르는 영역만 위아래로 넓힌다.
+const CHIP_HIT_SLOP = { top: 7, bottom: 7 };
+// 하단 고정 바(페이드 18 + 버튼 52 + 아래 여백. 아래 여백은 SafeAreaView가 이미 비운 만큼 겹치지 않는다) 위로 마지막 줄이 올라오게 한다.
+const SCROLL_BOTTOM_PADDING = 18 + 52 + 8 + 32;
+
+// 상태바 아래 영역은 지도(또는 앱 바)가 직접 채우므로 top은 비워 둔다.
 const ScreenContainer = styled(SafeAreaView)`
   flex: 1;
-  background-color: ${COLORS.gray50};
+  background-color: ${COLORS.white};
 `;
 
-const LoadingContainer = styled(View)`
+const TopBar = styled(View)`
+  height: ${APP_BAR_HEIGHT}px;
+  padding-horizontal: ${SCREEN_SIDE_PADDING}px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+`;
+
+const FloatingTopBar = styled(TopBar)`
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 15;
+`;
+
+const Hero = styled(View)`
+  overflow: hidden;
+`;
+
+const HeroFade = styled(LinearGradient)`
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 130px;
+`;
+
+// 시안 .sheet: 지도 위로 올라오는 흰 시트. 지도가 없으면 앱 바 아래에 그냥 붙는다.
+// Android elevation은 쓰지 않는다 — 그림자가 아래로만 떨어져 시안의 위쪽 그림자가 안 나오고,
+// elevation이 높은 시트가 뒤에 오는 하단 고정 바(형제)를 덮어 버튼을 가린다.
+const Sheet = styled(View)<{ $overMap: boolean }>`
+  flex: 1;
+  background-color: ${COLORS.white};
+  margin-top: ${({ $overMap }) => ($overMap ? -SHEET_OVERLAP : 0)}px;
+  border-top-left-radius: ${({ $overMap }) => ($overMap ? SHEET_RADIUS : 0)}px;
+  border-top-right-radius: ${({ $overMap }) => ($overMap ? SHEET_RADIUS : 0)}px;
+  shadow-color: #000;
+  shadow-opacity: ${({ $overMap }) => ($overMap ? 0.09 : 0)};
+  shadow-radius: 10px;
+  shadow-offset: 0px -2px;
+`;
+
+// 그림자는 바깥 Sheet에 두고, 스크롤 내용(고정되는 일차 세그먼트 포함)은 이 안쪽 층에서 둥근 모서리로
+// 자른다. 같은 뷰에 overflow: hidden을 주면 iOS 그림자까지 잘린다.
+const SheetClip = styled(View)<{ $overMap: boolean }>`
+  flex: 1;
+  overflow: hidden;
+  border-top-left-radius: ${({ $overMap }) => ($overMap ? SHEET_RADIUS : 0)}px;
+  border-top-right-radius: ${({ $overMap }) => ($overMap ? SHEET_RADIUS : 0)}px;
+`;
+
+const SheetHandle = styled(View)`
+  align-self: center;
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background-color: ${TIMELINE_COLORS.chipBorder};
+  margin-bottom: 14px;
+`;
+
+const Eyebrow = styled(View)`
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+`;
+
+const EyebrowText = styled(Text)`
+  font-family: ${FONT.medium};
+  font-size: 12px;
+  color: ${COLORS.ink500};
+`;
+
+const TripTitle = styled(Text)`
+  margin-top: 6px;
+  font-family: ${FONT.bold};
+  font-size: 26px;
+  line-height: 34px;
+  letter-spacing: -0.4px;
+  color: ${COLORS.black};
+`;
+
+const TripMeta = styled(Text)`
+  margin-top: 4px;
+  font-family: ${FONT.regular};
+  font-size: 12px;
+  line-height: 18px;
+  color: ${COLORS.ink500};
+`;
+
+const ChipRow = styled(View)`
+  margin-top: 14px;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px;
+`;
+
+const Chip = styled(TouchableOpacity)<{ $active: boolean }>`
+  height: 32px;
+  padding-horizontal: 14px;
+  border-radius: 16px;
+  justify-content: center;
+  border-width: 1px;
+  border-color: ${({ $active }) => ($active ? COLORS.coral500 : TIMELINE_COLORS.chipBorder)};
+  background-color: ${({ $active }) => ($active ? COLORS.coral500 : COLORS.white)};
+`;
+
+const ChipLabel = styled(Text)<{ $active: boolean }>`
+  font-family: ${FONT.medium};
+  font-size: 13px;
+  color: ${({ $active }) => ($active ? COLORS.white : TIMELINE_COLORS.chipText)};
+`;
+
+const NoteBox = styled(View)`
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background-color: ${COLORS.bgSoft};
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 6px;
+`;
+
+const NoteText = styled(Text)`
+  flex: 1;
+  font-family: ${FONT.regular};
+  font-size: 12px;
+  line-height: 17px;
+  color: ${COLORS.ink700};
+`;
+
+// 시안 .seg-wrap: 스크롤해도 일차 세그먼트가 시트 위에 붙어 있게 한다.
+const SegmentWrap = styled(View)`
+  padding: 16px 0 10px;
+  background-color: ${COLORS.white};
+`;
+
+const DaySummaryRow = styled(View)`
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 0 12px;
+`;
+
+const DaySummaryText = styled(Text)`
+  flex-shrink: 1;
+  font-family: ${FONT.regular};
+  font-size: 12px;
+  color: ${COLORS.ink500};
+`;
+
+const DaySummaryStrong = styled(Text)`
+  font-family: ${FONT.semibold};
+  color: ${COLORS.ink700};
+`;
+
+const DirectionsLink = styled(TouchableOpacity)`
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+`;
+
+const DirectionsLabel = styled(Text)`
+  font-family: ${FONT.semibold};
+  font-size: 12px;
+  color: ${COLORS.ink900};
+`;
+
+// 시안 .memo: AI가 남긴 안내(보정 내역·순서 바꾸기 제안)를 모은다.
+const Memo = styled(View)`
+  margin-top: 24px;
+  padding: 12px 14px 14px;
+  border-radius: 14px;
+  background-color: ${COLORS.bgSoft};
+`;
+
+const MemoHead = styled(View)`
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+`;
+
+const MemoTitle = styled(Text)`
+  font-family: ${FONT.bold};
+  font-size: 13px;
+  color: ${COLORS.black};
+`;
+
+const MemoList = styled(View)`
+  margin-top: 8px;
+  gap: 10px;
+`;
+
+const MemoItem = styled(View)`
+  flex-direction: row;
+  gap: 8px;
+`;
+
+const MemoBullet = styled(View)`
+  margin-top: 9px;
+  width: 4px;
+  height: 4px;
+  border-radius: 2px;
+  background-color: ${COLORS.ink500};
+`;
+
+const MemoBody = styled(View)`
+  flex: 1;
+`;
+
+const MemoText = styled(Text)`
+  font-family: ${FONT.regular};
+  font-size: 14px;
+  line-height: 21px;
+  color: ${COLORS.ink700};
+`;
+
+const MemoActions = styled(View)`
+  margin-top: 8px;
+  flex-direction: row;
+  gap: 6px;
+`;
+
+const MemoAction = styled(TouchableOpacity)`
+  height: 30px;
+  padding-horizontal: 12px;
+  border-radius: 15px;
+  border-width: 1px;
+  border-color: ${COLORS.lineStrong};
+  background-color: ${COLORS.white};
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+`;
+
+const MemoActionLabel = styled(Text)`
+  font-family: ${FONT.medium};
+  font-size: 12px;
+  color: ${COLORS.ink900};
+`;
+
+const ActionRow = styled(View)`
+  flex-direction: row;
+  gap: 8px;
+`;
+
+// 두 버튼 모두 높이·너비를 시안 값(52, 다시 만들기 132)에 고정하지 않고 최소값으로 둔다 — 360dp 화면이나
+// 큰 글씨에서 글자가 잘리거나 버튼 밖으로 넘치지 않게 한다. 기본 글씨에서는 시안과 같은 크기다.
+// 다시 만들기는 커져도 줄의 절반까지만 차지해 저장 버튼 자리를 남기고, 넘치는 글자는 말줄임한다.
+// 저장 버튼 좌우 여백은 360dp에서도 "로그인하고 일정 저장"이 기본 글씨로 다 들어가도록 10px만 준다.
+const SaveButton = styled(TouchableOpacity)<{ $disabled: boolean }>`
+  flex: 1;
+  min-height: 52px;
+  padding-horizontal: 10px;
+  border-radius: 26px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background-color: ${({ $disabled }) => ($disabled ? COLORS.lineStrong : COLORS.coral500)};
+`;
+
+const SaveLabel = styled(Text)`
+  flex-shrink: 1;
+  font-family: ${FONT.semibold};
+  font-size: 16px;
+  color: ${COLORS.white};
+`;
+
+const RegenerateButton = styled(TouchableOpacity)`
+  min-width: 132px;
+  max-width: 50%;
+  min-height: 52px;
+  padding-horizontal: 12px;
+  border-radius: 26px;
+  border-width: 1px;
+  border-color: ${COLORS.lineStrong};
+  background-color: ${COLORS.white};
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+`;
+
+const RegenerateLabel = styled(Text)`
+  flex-shrink: 1;
+  font-family: ${FONT.semibold};
+  font-size: 15px;
+  color: ${COLORS.ink900};
+`;
+
+const LoadingFooterNote = styled(Text)`
+  padding: 0 28px 12px;
+  font-family: ${FONT.regular};
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+  color: ${COLORS.ink500};
+`;
+
+const ErrorBody = styled(View)`
   flex: 1;
   align-items: center;
   justify-content: center;
   padding: 24px;
+  gap: 16px;
 `;
 
-const LoadingFooterNote = styled(Text)`
-  font-size: 11.5px;
+const ErrorText = styled(Text)`
   font-family: ${FONT.regular};
-  line-height: 18px;
-  color: ${COLORS.gray500};
+  font-size: 15px;
+  line-height: 22px;
   text-align: center;
-  padding: 0 28px 46px;
+  color: ${COLORS.ink500};
 `;
 
 const RetryButton = styled(TouchableOpacity)`
-  margin-top: 16px;
+  height: 44px;
+  padding-horizontal: 22px;
+  border-radius: 22px;
   border-width: 1px;
-  border-color: ${COLORS.coral500};
-  border-radius: 8px;
-  padding-vertical: 8px;
-  padding-horizontal: 16px;
+  border-color: ${COLORS.lineStrong};
+  align-items: center;
+  justify-content: center;
 `;
 
 const RetryLabel = styled(Text)`
-  color: ${COLORS.coral500};
-  font-size: 14px;
-  font-family: ${FONT.medium};
-`;
-
-const Header = styled(View)`
-  padding: 16px 20px 0;
-  border-bottom-width: 1px;
-  border-bottom-color: ${COLORS.gray100};
-`;
-
-const Subtitle = styled(Text)`
-  font-family: ${FONT.regular};
-  font-size: 15px;
-  color: ${COLORS.gray500};
-  margin-top: 14px;
-`;
-
-// 지역·기간·총 곳 수 + 이동시간/도보/교통비를 코랄 톤 블록 하나로 묶는다.
-const SummaryCard = styled(View)`
-  background-color: ${COLORS.coral50};
-  border-radius: 14px;
-  margin: 18px 20px 4px;
-  padding: 14px 16px;
-`;
-
-const SummaryTopRow = styled(View)`
-  flex-direction: row;
-  align-items: center;
-  gap: 10px;
-`;
-
-const SummaryRegionText = styled(Text)`
-  font-size: 13.5px;
-  font-family: ${FONT.bold};
-  color: ${COLORS.coral700};
-`;
-
-const SummarySeparator = styled(View)`
-  width: 1px;
-  height: 12px;
-  background-color: ${COLORS.coral100};
-`;
-
-const SummaryDateText = styled(Text)`
-  font-size: 13px;
-  font-family: ${FONT.regular};
-  color: ${COLORS.coral600};
-`;
-
-const SummaryTotalText = styled(Text)`
-  margin-left: auto;
-  font-size: 13px;
-  font-family: ${FONT.bold};
-  color: ${COLORS.coral700};
-`;
-
-const SummaryMetricsRow = styled(View)`
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 16px;
-  margin-top: 11px;
-  padding-top: 11px;
-  border-top-width: 1px;
-  border-top-color: ${COLORS.coral100};
-`;
-
-const SummaryMetricText = styled(Text)`
-  font-size: 11.5px;
-  font-family: ${FONT.regular};
-  color: ${COLORS.coral600};
-`;
-
-const GuestBanner = styled(View)`
-  flex-direction: row;
-  gap: 8px;
-  background-color: ${COLORS.coral50};
-  border-radius: 12px;
-  margin: 12px 20px 4px;
-  padding: 12px 14px;
-`;
-
-const GuestBannerText = styled(Text)`
-  flex: 1;
-  font-family: ${FONT.regular};
-  font-size: 12px;
-  line-height: 18px;
-  color: ${COLORS.coral700};
-`;
-
-// 이동수단별 여러 안(variant)을 오가는 탭. 2개 이상 안이 있을 때만 보여준다(선택지가
-// 하나뿐이면 비교할 대상이 없으므로).
-const VariantTabRow = styled(View)`
-  flex-direction: row;
-  gap: 8px;
-  margin: 14px 20px 4px;
-`;
-
-const VariantTab = styled(TouchableOpacity)<{ $active: boolean }>`
-  flex: 1;
-  align-items: center;
-  padding-vertical: 10px;
-  border-radius: 100px;
-  background-color: ${({ $active }) => ($active ? COLORS.coral500 : COLORS.white)};
-  border-width: 1px;
-  border-color: ${({ $active }) => ($active ? COLORS.coral500 : COLORS.gray200)};
-`;
-
-const VariantTabLabel = styled(Text)<{ $active: boolean }>`
-  font-size: 13px;
-  font-family: ${FONT.bold};
-  color: ${({ $active }) => ($active ? COLORS.white : COLORS.gray700)};
-`;
-
-// 혼잡 기반 순서변경 제안. 일정 상세 상단에 모아서 보여준다 — 수락/거절해야 다음 제안으로
-// 넘어가는 게 아니라, 여러 개면 한눈에 보이도록 세로로 쌓아 보여준다.
-const SuggestionSection = styled(View)`
-  margin: 8px 20px 4px;
-  gap: 8px;
-`;
-
-const SuggestionCard = styled(View)`
-  flex-direction: row;
-  gap: 10px;
-  background-color: ${COLORS.coral50};
-  border-radius: 12px;
-  padding: 12px 14px;
-`;
-
-const SuggestionTextColumn = styled(View)`
-  flex: 1;
-  gap: 8px;
-`;
-
-const SuggestionMessage = styled(Text)`
-  font-family: ${FONT.medium};
-  font-size: 13px;
-  line-height: 18px;
-  color: ${COLORS.coral700};
-`;
-
-const SuggestionActionRow = styled(View)`
-  flex-direction: row;
-  gap: 8px;
-`;
-
-const SuggestionAcceptButton = styled(TouchableOpacity)`
-  padding-vertical: 6px;
-  padding-horizontal: 12px;
-  border-radius: 8px;
-  background-color: ${COLORS.coral500};
-`;
-
-const SuggestionAcceptLabel = styled(Text)`
-  font-size: 12px;
   font-family: ${FONT.semibold};
-  color: ${COLORS.white};
+  font-size: 14px;
+  color: ${COLORS.ink900};
 `;
 
-const SuggestionRejectButton = styled(TouchableOpacity)`
-  padding-vertical: 6px;
-  padding-horizontal: 12px;
-  border-radius: 8px;
+// 공유 링크를 만드는 동안 공유 버튼 자리에 띄운다(RoundIconButton과 같은 크기·모양).
+const SharingIndicator = styled(View)`
+  width: ${ROUND_ICON_BUTTON_SIZE}px;
+  height: ${ROUND_ICON_BUTTON_SIZE}px;
+  border-radius: ${ROUND_ICON_BUTTON_SIZE / 2}px;
   border-width: 1px;
-  border-color: ${COLORS.coral300};
-`;
-
-const SuggestionRejectLabel = styled(Text)`
-  font-size: 12px;
-  font-family: ${FONT.medium};
-  color: ${COLORS.coral700};
-`;
-
-const BottomActionRow = styled(View)`
-  flex-direction: row;
-  align-items: stretch;
-  gap: 9px;
-`;
-
-const SaveButton = styled(TouchableOpacity)<{ $disabled: boolean }>`
-  flex: 1;
-  height: 54px;
-  border-radius: 15px;
+  border-color: ${COLORS.roundButtonBorder};
+  background-color: ${COLORS.roundButtonBg};
   align-items: center;
   justify-content: center;
-  background-color: ${({ $disabled }) => ($disabled ? COLORS.gray200 : COLORS.coral500)};
-  shadow-color: ${COLORS.coral500};
-  shadow-opacity: ${({ $disabled }) => ($disabled ? 0 : 0.24)};
-  shadow-radius: 20px;
-  shadow-offset: 0px 8px;
-  elevation: ${({ $disabled }) => ($disabled ? 0 : 6)};
 `;
 
-const SaveButtonLabel = styled(Text)`
-  color: ${COLORS.white};
-  font-size: 15px;
-  font-family: ${FONT.bold};
-  text-align: center;
-`;
-
-// "공유하기"는 텍스트 없이 아이콘만 있는 작은 정사각형 버튼으로 일정 저장 옆에 붙인다.
-const ShareIconButton = styled(TouchableOpacity)`
-  width: 54px;
-  height: 54px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 15px;
-  background-color: ${COLORS.gray50};
-  border-width: 1px;
-  border-color: ${COLORS.gray200};
-`;
+const BACK_ICON = Platform.OS === 'android' ? 'arrow-back' : 'chevron-back';
+const SHARE_ICON = Platform.OS === 'android' ? 'share-social-outline' : 'share-outline';
 
 export function ItineraryResultScreen({
   selectedRegions,
@@ -351,11 +498,17 @@ export function ItineraryResultScreen({
   onGoHome,
   onOpenAddPlace,
 }: ItineraryResultScreenProps) {
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>();
+  const insets = useSafeAreaInsets();
   const [status, setStatus] = useState<'loading' | 'done' | 'error'>(
     initialStops ? 'done' : 'loading',
   );
   const [errorMessage, setErrorMessage] = useState('');
   const [stops, setStops] = useState<ItineraryStop[]>(initialStops ?? []);
+  // stops를 실제로 만든 쪽. 게스트가 만든 예시 일정은 로그인하고 돌아와도(이 화면은 그대로 남는다)
+  // 다시 만들기 전까지 예시 그대로라, 머리글 문구는 isGuest가 아니라 이 값으로 고른다.
+  // 생성을 거치지 않고 initialStops로 들어오면 출처를 모르므로 null로 둔다.
+  const [stopsSource, setStopsSource] = useState<ItinerarySource | null>(null);
   // 로그인 사용자가 이동수단을 2개 이상 골랐을 때만 여러 안이 들어온다(게스트는 항상 빈 배열).
   // stops는 그중 선택된 하나를 그대로 담고 있으므로, 지도·일차별 목록·저장 등 나머지 로직은
   // variants를 몰라도 stops만 보고 그대로 동작한다.
@@ -370,10 +523,17 @@ export function ItineraryResultScreen({
     travelDate: string | null;
     duration: number | null;
   } | null>(null);
-  // 일차 탭 하나로 장소 리스트와 동선 섹션(지도·구간 거리)이 함께 갱신된다.
+  // 일차 세그먼트 하나로 지도·타임라인이 함께 갱신된다.
   const [selectedDay, setSelectedDay] = useState(1);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [showSaveModal, setShowSaveModal] = useState(false);
+  // 다시 만들기는 지금 일정(바꾼 순서 포함)을 버리고 1~2분 걸리는 생성을 다시 하므로 한 번 묻는다.
+  const [showRegenerateModal, setShowRegenerateModal] = useState(false);
+
+  const handleBack = () => {
+    if (navigation.canGoBack()) navigation.goBack();
+    else navigation.reset({ index: 0, routes: [{ name: 'Main' }] });
+  };
 
   const runGenerate = async () => {
     setStatus('loading');
@@ -397,6 +557,7 @@ export function ItineraryResultScreen({
         setSelectedVariantIndex(0);
         setSuggestions([]);
         setStops(result.stops);
+        setStopsSource('preview');
         setPlan({
           itineraryId: null,
           title: '나만의 여행 일정',
@@ -449,6 +610,7 @@ export function ItineraryResultScreen({
         // 안으로 바꾸면 handleSelectVariant가 stops를 그 안의 것으로 갈아끼운다.
         const primary = preview.variants[0];
         setStops(primary?.stops ?? []);
+        setStopsSource('ai');
         setPlan({
           itineraryId: null,
           title: primary?.title ?? '나만의 여행 일정',
@@ -471,6 +633,13 @@ export function ItineraryResultScreen({
     if (initialStops) return;
     void runGenerate();
   }, []);
+
+  const handleRegenerate = () => {
+    setShowRegenerateModal(false);
+    setSelectedDay(1);
+    setSaveState('idle');
+    void runGenerate();
+  };
 
   // 안 탭을 누르면 stops를 그 안의 것으로 통째로 갈아끼운다 — 지도·일차별 목록은 stops만
   // 보고 그리므로 이 한 줄이면 화면 전체가 그 안 기준으로 바뀐다. 다른 안으로 넘어가면
@@ -595,6 +764,7 @@ export function ItineraryResultScreen({
       onRequireLogin();
       return;
     }
+    if (isSharing) return;
     const itineraryId = plan?.itineraryId ?? initialItineraryId;
     if (!itineraryId) {
       Alert.alert('저장이 필요해요', '공유하려면 먼저 일정을 저장해주세요.');
@@ -620,7 +790,9 @@ export function ItineraryResultScreen({
   // contentId 전부를 별도로 조회해 채운다.
   const { contents: stopContents } = useContentsByIds(stops.map((s) => s.contentId));
   const contentById = useMemo(() => {
-    const map = Object.fromEntries(regionContents.map((c) => [c.id, c]));
+    const map: Record<string, Content | undefined> = Object.fromEntries(
+      regionContents.map((c) => [c.id, c]),
+    );
     for (const content of selectedContents) map[content.id] = content;
     for (const content of stopContents) map[content.id] = content;
     return map;
@@ -648,10 +820,25 @@ export function ItineraryResultScreen({
     const loadingMetaText = [loadingRegionName, `${selectedIds.length}곳`, loadingDateRange]
       .filter(Boolean)
       .join(' · ');
+    const thumbnails = selectedContents
+      .map((content) => content.imageUrl)
+      .filter((uri): uri is string => !!uri);
 
     return (
-      <ScreenContainer edges={['bottom', 'left', 'right']}>
-        <GeneratingProgress steps={GENERATING_STEPS} metaText={loadingMetaText} />
+      <ScreenContainer edges={['bottom', 'left', 'right']} style={{ paddingTop: insets.top }}>
+        <TopBar>
+          <RoundIconButton
+            icon="close"
+            accessibilityLabel="일정 만들기 그만하기"
+            onPress={handleBack}
+          />
+        </TopBar>
+        <GeneratingProgress
+          steps={GENERATING_STEPS}
+          metaText={loadingMetaText}
+          title={isGuest ? '담은 곳으로\n일정을 짜고 있어요' : 'AI가 일정을\n조립하고 있어요'}
+          thumbnails={thumbnails}
+        />
         <LoadingFooterNote>보통 30초 정도 걸려요.</LoadingFooterNote>
       </ScreenContainer>
     );
@@ -659,13 +846,16 @@ export function ItineraryResultScreen({
 
   if (status === 'error') {
     return (
-      <ScreenContainer edges={['bottom', 'left', 'right']}>
-        <LoadingContainer>
-          <Subtitle style={{ textAlign: 'center', marginBottom: 4 }}>{errorMessage}</Subtitle>
-          <RetryButton onPress={runGenerate} activeOpacity={0.8}>
+      <ScreenContainer edges={['bottom', 'left', 'right']} style={{ paddingTop: insets.top }}>
+        <TopBar>
+          <RoundIconButton icon={BACK_ICON} accessibilityLabel="뒤로 가기" onPress={handleBack} />
+        </TopBar>
+        <ErrorBody>
+          <ErrorText>{errorMessage}</ErrorText>
+          <RetryButton onPress={runGenerate} activeOpacity={0.8} accessibilityRole="button">
             <RetryLabel>다시 시도</RetryLabel>
           </RetryButton>
-        </LoadingContainer>
+        </ErrorBody>
       </ScreenContainer>
     );
   }
@@ -675,147 +865,297 @@ export function ItineraryResultScreen({
   const planTravelDate = plan?.travelDate ?? travelDate;
   const planDuration = planDurationForDays;
   const regionName = REGIONS.find((r) => r.id === planRegion)?.name ?? null;
-  const dateRange = formatDateRange(planTravelDate, planDuration);
+  const companionLabel = COMPANIONS.find((c) => c.id === companion)?.label ?? null;
+
+  // 시안 제목("하동 1박 2일 · 아이와 함께")은 고른 조건으로 만든다. 지역을 모르면 일정 이름을 쓴다.
+  const tripTitle = regionName
+    ? [
+        planDuration != null ? `${regionName} ${formatNightsLabel(planDuration)}` : regionName,
+        companionLabel,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : (plan?.title ?? initialItineraryTitle ?? '나만의 여행 일정');
+  const tripMeta = [
+    planTravelDate ? formatShortTripRange(planTravelDate, planDuration) : null,
+    `${stops.length}곳`,
+    TRAVEL_MODE_OPTIONS.find((option) => option.id === selectedVariant?.travelMode)?.label ?? null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  // 서버가 못 구한 지표(null)는 빼고 보여 준다.
+  const metrics = selectedVariant
+    ? [
+        selectedVariant.metrics.totalTravelMinutes != null
+          ? `이동 ${formatMinutesDuration(selectedVariant.metrics.totalTravelMinutes)}`
+          : null,
+        selectedVariant.metrics.totalWalkingMinutes != null
+          ? `도보 ${formatMinutesDuration(selectedVariant.metrics.totalWalkingMinutes)}`
+          : null,
+        selectedVariant.metrics.totalTransitCost != null
+          ? `교통비 ${selectedVariant.metrics.totalTransitCost.toLocaleString('ko-KR')}원`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : '';
+  const adjustments = selectedVariant?.adjustments ?? [];
+
+  const activeDayStops = stops.filter((stop) => stop.day === activeDay);
+  const activeRoute = routeByDay[activeDay] ?? null;
+  // route(카카오 실도로 거리)가 아직 없으면 좌표로 즉석 계산한 직선거리로 채운다. 잴 수 없는 구간이
+  // 있으면(장소 정보를 아직 못 불러옴) 거리를 숨긴다.
+  const activeDayDistance = formatDayDistance({
+    routeKm: activeRoute?.totalDistanceKm ?? null,
+    isRoad: activeRoute?.distanceBasis === 'ROAD',
+    straightHopKms: activeRoute
+      ? []
+      : computeDayHops(activeDayStops, contentById).map((hop) => hop.distanceKm),
+    stopCount: activeDayStops.length,
+  });
+  const directionsLink = buildKakaoRouteLink(
+    activeDayStops
+      .map((stop) => contentById[stop.contentId])
+      .filter((content): content is Content => content != null)
+      .map((content) => ({
+        name: content.name,
+        latitude: content.latitude,
+        longitude: content.longitude,
+      })),
+  );
+
+  const showMap = !!KAKAO_MAP_JS_KEY && hasDayWithRoute(stops);
+  const heroHeight = insets.top + MAP_HEIGHT_BELOW_STATUS_BAR;
+  const hasSegment = totalDays > 1;
+
+  const topButtons = (
+    <>
+      <RoundIconButton icon={BACK_ICON} accessibilityLabel="뒤로 가기" onPress={handleBack} />
+      {isSharing ? (
+        <SharingIndicator accessible accessibilityLabel="공유 링크 만드는 중">
+          <ActivityIndicator size="small" color={COLORS.ink900} />
+        </SharingIndicator>
+      ) : (
+        <RoundIconButton
+          icon={SHARE_ICON}
+          accessibilityLabel={isGuest ? '로그인하고 공유하기' : '일정 공유하기'}
+          onPress={handleShare}
+        />
+      )}
+    </>
+  );
 
   return (
     <ScreenContainer edges={['bottom', 'left', 'right']}>
-      {/* ScrollView 밖에 둬서 스크롤해도 일차 탭이 계속 눌리는 위치에 남아있게 한다
-          (레퍼런스 디자인의 sticky 헤더와 같은 의도). */}
-      <Header>
-        <FlowStepBar activeIndex={2} />
-        <ItineraryDayTabs
-          totalDays={totalDays}
-          activeDay={activeDay}
-          stops={stops}
-          onSelectDay={setSelectedDay}
-          marginTop={16}
-        />
-      </Header>
-      <ScrollView
-        style={{ flex: 1 }}
-        showsVerticalScrollIndicator={false}
-        // 아래 고정 바(FadeStrip 18 + BottomBar 82 = 100px)를 딱 가릴 만큼만 확보한다.
-        // BasketRefineContent의 140px(+탭바)는 그 화면의 범례 행까지 포함한 값이라 이 화면엔 과했다.
-        contentContainerStyle={{ paddingBottom: 100 }}
-      >
-        {(regionName || dateRange || selectedVariant) && (
-          <SummaryCard>
-            {(regionName || dateRange) && (
-              <SummaryTopRow>
-                {regionName && <SummaryRegionText>{regionName}</SummaryRegionText>}
-                {regionName && dateRange && <SummarySeparator />}
-                {dateRange && <SummaryDateText>{dateRange}</SummaryDateText>}
-                <SummaryTotalText>총 {stops.length}곳</SummaryTotalText>
-              </SummaryTopRow>
-            )}
+      {showMap ? (
+        <Hero style={{ height: heroHeight }}>
+          <ItineraryRouteMap
+            variant="hero"
+            heroHeight={heroHeight}
+            heroCoveredTop={insets.top + APP_BAR_HEIGHT}
+            heroCoveredBottom={SHEET_OVERLAP}
+            stops={stops}
+            contentById={contentById}
+            routeByDay={routeByDay}
+            totalDays={totalDays}
+            selectedDay={activeDay}
+            dayLabel={`${activeDay}일차`}
+            dayDistanceText={null}
+          />
+          <HeroFade
+            pointerEvents="none"
+            colors={[TIMELINE_COLORS.mapFadeTop, TIMELINE_COLORS.mapFadeBottom]}
+          />
+        </Hero>
+      ) : (
+        <TopBar style={{ marginTop: insets.top }}>{topButtons}</TopBar>
+      )}
+      {showMap && (
+        <FloatingTopBar style={{ top: insets.top }} pointerEvents="box-none">
+          {topButtons}
+        </FloatingTopBar>
+      )}
 
-            {selectedVariant && (
-              <SummaryMetricsRow>
-                {(
-                  [
-                    { key: 'totalTravelMinutes', label: '이동시간', unit: '분' },
-                    { key: 'totalWalkingMinutes', label: '도보', unit: '분' },
-                    { key: 'totalTransitCost', label: '교통비', unit: '원' },
-                  ] as const
-                ).map((metric) => {
-                  const value = selectedVariant.metrics[metric.key];
-                  return (
-                    <SummaryMetricText key={metric.key}>
-                      {metric.label}{' '}
-                      {value == null
-                        ? '산출 불가'
-                        : `${value.toLocaleString('ko-KR')}${metric.unit}`}
-                    </SummaryMetricText>
-                  );
-                })}
-              </SummaryMetricsRow>
-            )}
-          </SummaryCard>
-        )}
+      <Sheet $overMap={showMap}>
+        <SheetClip $overMap={showMap}>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            stickyHeaderIndices={hasSegment ? [1] : undefined}
+            contentContainerStyle={{
+              paddingTop: showMap ? 10 : 4,
+              paddingHorizontal: SCREEN_SIDE_PADDING,
+              paddingBottom: SCROLL_BOTTOM_PADDING,
+            }}
+          >
+            <View>
+              {showMap && <SheetHandle />}
+              <Eyebrow>
+                <Ionicons
+                  name={stopsSource === 'preview' ? 'sparkles-outline' : 'git-branch-outline'}
+                  size={14}
+                  color={COLORS.ink500}
+                />
+                <EyebrowText>{formatItinerarySourceLabel(stopsSource, stops.length)}</EyebrowText>
+              </Eyebrow>
+              <TripTitle accessibilityRole="header">{tripTitle}</TripTitle>
+              {tripMeta !== '' && <TripMeta>{tripMeta}</TripMeta>}
+              {metrics !== '' && <TripMeta>{metrics}</TripMeta>}
 
-        {variants.length > 1 && (
-          <VariantTabRow>
-            {variants.map((variant, index) => (
-              <VariantTab
-                key={variant.travelMode}
-                $active={index === selectedVariantIndex}
-                onPress={() => handleSelectVariant(index)}
-                activeOpacity={0.8}
-              >
-                <VariantTabLabel $active={index === selectedVariantIndex}>
-                  {variant.label}
-                </VariantTabLabel>
-              </VariantTab>
-            ))}
-          </VariantTabRow>
-        )}
-
-        {visibleSuggestions.length > 0 && (
-          <SuggestionSection>
-            {visibleSuggestions.map((suggestion) => (
-              <SuggestionCard key={`${suggestion.dayIndex}-${suggestion.contentId}`}>
-                <Ionicons name="alert-circle-outline" size={16} color={COLORS.coral700} />
-                <SuggestionTextColumn>
-                  <SuggestionMessage>{suggestion.message}</SuggestionMessage>
-                  <SuggestionActionRow>
-                    {suggestion.swapWithContentId && (
-                      <SuggestionAcceptButton
-                        onPress={() => handleAcceptSuggestion(suggestion)}
+              {variants.length > 1 && (
+                <ChipRow>
+                  {variants.map((variant, index) => {
+                    const active = index === selectedVariantIndex;
+                    return (
+                      <Chip
+                        key={variant.travelMode}
+                        $active={active}
+                        onPress={() => handleSelectVariant(index)}
                         activeOpacity={0.8}
+                        hitSlop={CHIP_HIT_SLOP}
+                        accessibilityRole="button"
+                        // 묶음(ChipRow)은 접근성 요소가 아니라 거기 단 라벨은 읽히지 않는다 — 맥락은 버튼마다 넣는다.
+                        accessibilityLabel={`이동 수단별 일정안, ${variant.label}`}
+                        accessibilityState={{ selected: active }}
                       >
-                        <SuggestionAcceptLabel>순서 바꾸기</SuggestionAcceptLabel>
-                      </SuggestionAcceptButton>
-                    )}
-                    <SuggestionRejectButton
-                      onPress={() => handleRejectSuggestion(suggestion)}
-                      activeOpacity={0.8}
-                    >
-                      <SuggestionRejectLabel>괜찮아요</SuggestionRejectLabel>
-                    </SuggestionRejectButton>
-                  </SuggestionActionRow>
-                </SuggestionTextColumn>
-              </SuggestionCard>
-            ))}
-          </SuggestionSection>
-        )}
+                        <ChipLabel $active={active}>{variant.label}</ChipLabel>
+                      </Chip>
+                    );
+                  })}
+                </ChipRow>
+              )}
 
-        {isGuest && (
-          <GuestBanner>
-            <Ionicons name="sparkles" size={14} color={COLORS.coral700} />
-            <GuestBannerText>
-              지금 보시는 일정은 담아주신 콘텐츠를 기반으로 만든 예시입니다. 로그인하면 실제 AI 일정
-              생성/저장 기능을 이용할 수 있어요.
-            </GuestBannerText>
-          </GuestBanner>
-        )}
+              {isGuest && (
+                <NoteBox>
+                  <Ionicons name="information-circle-outline" size={14} color={COLORS.ink700} />
+                  <NoteText>
+                    지금 보시는 일정은 담아주신 콘텐츠를 기반으로 만든 예시입니다. 로그인하면 실제
+                    AI 일정 생성/저장 기능을 이용할 수 있어요.
+                  </NoteText>
+                </NoteBox>
+              )}
+            </View>
 
-        <ItineraryDaySchedule
-          stops={stops}
-          onChangeStops={setStops}
-          contentById={contentById}
-          routeByDay={routeByDay}
-          totalDays={totalDays}
-          activeDay={activeDay}
-          travelDate={planTravelDate}
-          editable
-          showStayDuration
-          // 구간 거리는 이동수단과 무관하게 항상 카카오 자동차 경로 조회 결과다(TRANSIT용 실제
-          // 경로 데이터는 아직 없다) — "차로"라고 단정하면 대중교통 안을 보는 중엔 틀린 정보가
-          // 된다. 자동차 안일 때만 "차로"를 붙이고, 그 외엔 이동수단을 특정하지 않는다.
-          showCarLegPrefix={selectedVariant?.travelMode === 'CAR'}
-          addPlaceRegionIds={selectedRegions}
-          onOpenAddPlace={onOpenAddPlace}
-        />
-      </ScrollView>
-      <ItineraryBottomBar>
-        <BottomActionRow>
+            {hasSegment ? (
+              <SegmentWrap>
+                <ItineraryDayTabs
+                  variant="segment"
+                  totalDays={totalDays}
+                  activeDay={activeDay}
+                  stops={stops}
+                  travelDate={planTravelDate}
+                  onSelectDay={setSelectedDay}
+                  marginTop={0}
+                />
+              </SegmentWrap>
+            ) : (
+              <View style={{ height: 16 }} />
+            )}
+
+            <DaySummaryRow>
+              <DaySummaryText numberOfLines={1}>
+                <DaySummaryStrong>{activeDay}일차</DaySummaryStrong>
+                {` · ${activeDayStops.length}곳`}
+                {activeDayDistance ? ` · ${activeDayDistance}` : ''}
+              </DaySummaryText>
+              {directionsLink && (
+                <DirectionsLink
+                  onPress={() => Linking.openURL(directionsLink)}
+                  activeOpacity={0.7}
+                  hitSlop={8}
+                  accessibilityRole="link"
+                  accessibilityLabel={`${activeDay}일차 카카오맵 길찾기`}
+                >
+                  <DirectionsLabel>길찾기</DirectionsLabel>
+                  <Ionicons name="arrow-forward" size={12} color={COLORS.ink900} />
+                </DirectionsLink>
+              )}
+            </DaySummaryRow>
+
+            <ItineraryTimeline
+              stops={stops}
+              onChangeStops={setStops}
+              contentById={contentById}
+              route={activeRoute}
+              activeDay={activeDay}
+              // 구간 거리는 이동수단과 무관하게 항상 카카오 자동차 경로 조회 결과다(TRANSIT용 실제
+              // 경로 데이터는 아직 없다) — 자동차 안일 때만 "차로"를 붙인다.
+              travelMode={selectedVariant?.travelMode ?? null}
+              addPlaceRegionIds={selectedRegions}
+              onOpenAddPlace={onOpenAddPlace}
+              onPressDetail={(contentId) => navigation.navigate('ContentDetail', { contentId })}
+            />
+
+            {(adjustments.length > 0 || visibleSuggestions.length > 0) && (
+              <Memo accessibilityLabel="AI 메모">
+                <MemoHead>
+                  <Ionicons name="sparkles-outline" size={16} color={COLORS.black} />
+                  <MemoTitle>AI 메모</MemoTitle>
+                </MemoHead>
+                <MemoList>
+                  {adjustments.map((note) => (
+                    <MemoItem key={note}>
+                      <MemoBullet />
+                      <MemoBody>
+                        <MemoText>{note}</MemoText>
+                      </MemoBody>
+                    </MemoItem>
+                  ))}
+                  {visibleSuggestions.map((suggestion) => (
+                    <MemoItem key={`${suggestion.dayIndex}-${suggestion.contentId}`}>
+                      <MemoBullet />
+                      <MemoBody>
+                        <MemoText>
+                          {totalDays > 1 ? `${suggestion.dayIndex}일차 · ` : ''}
+                          {suggestion.message}
+                        </MemoText>
+                        <MemoActions>
+                          {suggestion.swapWithContentId && (
+                            <MemoAction
+                              onPress={() => handleAcceptSuggestion(suggestion)}
+                              activeOpacity={0.8}
+                              hitSlop={CHIP_HIT_SLOP}
+                              accessibilityRole="button"
+                            >
+                              <Ionicons name="swap-vertical" size={14} color={COLORS.ink900} />
+                              <MemoActionLabel>순서 바꾸기</MemoActionLabel>
+                            </MemoAction>
+                          )}
+                          <MemoAction
+                            onPress={() => handleRejectSuggestion(suggestion)}
+                            activeOpacity={0.8}
+                            hitSlop={CHIP_HIT_SLOP}
+                            accessibilityRole="button"
+                          >
+                            <MemoActionLabel>괜찮아요</MemoActionLabel>
+                          </MemoAction>
+                        </MemoActions>
+                      </MemoBody>
+                    </MemoItem>
+                  ))}
+                </MemoList>
+              </Memo>
+            )}
+          </ScrollView>
+        </SheetClip>
+      </Sheet>
+
+      <ItineraryBottomBar tone="white">
+        <ActionRow>
           <SaveButton
             onPress={handleSaveButtonPress}
-            activeOpacity={0.8}
+            activeOpacity={0.85}
             disabled={saveState === 'saving' || stops.length === 0}
             $disabled={stops.length === 0}
+            accessibilityRole="button"
           >
-            <SaveButtonLabel>
+            {stops.length > 0 && saveState !== 'saving' && (
+              <Ionicons
+                name={saveState === 'saved' ? 'checkmark' : 'bookmark-outline'}
+                size={19}
+                color={COLORS.white}
+              />
+            )}
+            <SaveLabel numberOfLines={1}>
               {stops.length === 0
                 ? '저장할 장소가 없어요'
                 : saveState === 'saving'
@@ -823,26 +1163,24 @@ export function ItineraryResultScreen({
                   : saveState === 'saved'
                     ? '저장 완료'
                     : saveState === 'error'
-                      ? '저장 실패했습니다. 다시 시도해주세요.'
+                      ? '저장 실패 · 다시 시도'
                       : isGuest
                         ? '로그인하고 일정 저장'
                         : '일정 저장'}
-            </SaveButtonLabel>
+            </SaveLabel>
           </SaveButton>
-          <ShareIconButton
-            onPress={handleShare}
+          <RegenerateButton
+            onPress={() => setShowRegenerateModal(true)}
+            disabled={saveState === 'saving'}
             activeOpacity={0.8}
-            disabled={isSharing}
-            accessibilityLabel={isGuest ? '로그인하고 공유하기' : '공유하기'}
+            accessibilityRole="button"
           >
-            {isSharing ? (
-              <ActivityIndicator size="small" color={COLORS.gray500} />
-            ) : (
-              <Ionicons name="share-outline" size={20} color={COLORS.gray700} />
-            )}
-          </ShareIconButton>
-        </BottomActionRow>
+            <Ionicons name="refresh" size={19} color={COLORS.ink900} />
+            <RegenerateLabel numberOfLines={1}>다시 만들기</RegenerateLabel>
+          </RegenerateButton>
+        </ActionRow>
       </ItineraryBottomBar>
+
       <ItineraryTitleModal
         visible={showSaveModal}
         initialTitle={plan?.title ?? initialItineraryTitle ?? '나만의 여행 일정'}
@@ -851,6 +1189,14 @@ export function ItineraryResultScreen({
         subtitle="나중에 '저장한 여행' 목록에서 이 이름으로 보여요"
         onConfirm={handleConfirmSave}
         onClose={() => setShowSaveModal(false)}
+      />
+      <ConfirmModal
+        visible={showRegenerateModal}
+        title="일정을 다시 만들까요?"
+        message="지금 일정과 바꾼 순서는 사라지고, 담은 곳과 같은 조건으로 새로 만들어요."
+        confirmLabel="다시 만들기"
+        onConfirm={handleRegenerate}
+        onCancel={() => setShowRegenerateModal(false)}
       />
     </ScreenContainer>
   );
