@@ -375,9 +375,13 @@ const ActionRow = styled(View)`
   gap: 8px;
 `;
 
+// 두 버튼 모두 높이·너비를 시안 값(52, 다시 만들기 132)에 고정하지 않고 최소값으로 둔다 — 360dp 화면이나
+// 큰 글씨에서 글자가 잘리거나 버튼 밖으로 넘치지 않게 한다. 기본 글씨에서는 시안과 같은 크기다.
+// 다시 만들기는 커져도 줄의 절반까지만 차지해 저장 버튼 자리를 남기고, 넘치는 글자는 말줄임한다.
 const SaveButton = styled(TouchableOpacity)<{ $disabled: boolean }>`
   flex: 1;
-  height: 52px;
+  min-height: 52px;
+  padding-horizontal: 16px;
   border-radius: 26px;
   flex-direction: row;
   align-items: center;
@@ -394,8 +398,10 @@ const SaveLabel = styled(Text)`
 `;
 
 const RegenerateButton = styled(TouchableOpacity)`
-  width: 132px;
-  height: 52px;
+  min-width: 132px;
+  max-width: 50%;
+  min-height: 52px;
+  padding-horizontal: 12px;
   border-radius: 26px;
   border-width: 1px;
   border-color: ${COLORS.lineStrong};
@@ -407,6 +413,7 @@ const RegenerateButton = styled(TouchableOpacity)`
 `;
 
 const RegenerateLabel = styled(Text)`
+  flex-shrink: 1;
   font-family: ${FONT.semibold};
   font-size: 15px;
   color: ${COLORS.ink900};
@@ -1166,7 +1173,7 @@ export function ItineraryResultScreen({
             accessibilityRole="button"
           >
             <Ionicons name="refresh" size={19} color={COLORS.ink900} />
-            <RegenerateLabel>다시 만들기</RegenerateLabel>
+            <RegenerateLabel numberOfLines={1}>다시 만들기</RegenerateLabel>
           </RegenerateButton>
         </ActionRow>
       </ItineraryBottomBar>
