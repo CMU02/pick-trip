@@ -328,7 +328,7 @@ export function RootNavigator() {
       <Stack.Screen
         name="Itinerary"
         component={ItineraryGate}
-        options={{ title: '일정이 완성됐어요' }}
+        options={{ title: '일정이 완성됐어요', headerShown: false }}
       />
       <Stack.Screen
         name="SavedItinerary"

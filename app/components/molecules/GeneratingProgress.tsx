@@ -1,5 +1,6 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Image, Text, View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { FONT } from '../../constants/typography';
@@ -11,8 +12,12 @@ export interface GeneratingStep {
 
 interface GeneratingProgressProps {
   steps: GeneratingStep[];
-  // 하단 메타 행 좌측에 보여줄 컨텍스트 문구(예: "예천 · 5곳 · 9.19 - 9.21").
+  // 제목 아래 컨텍스트 문구(예: "예천 · 5곳 · 9.19 - 9.21").
   metaText: string;
+  // 큰 제목. 로그인 사용자는 AI가, 게스트는 앱이 일정을 만든다.
+  title: string;
+  // 담은 장소 사진(앞에서부터 최대 5장 겹쳐 보여 준다).
+  thumbnails?: string[];
   stepIntervalMs?: number;
 }
 
@@ -25,112 +30,100 @@ interface GeneratingProgressProps {
 // 디자인 레퍼런스의 데모 타이머 간격(1.6초)을 그대로 쓴다.
 export const DEFAULT_STEP_INTERVAL_MS = 1600;
 
+const MAX_THUMBNAILS = 5;
+
 const Body = styled(View)`
   flex: 1;
-  align-items: center;
-  justify-content: center;
-  padding-horizontal: 28px;
+  padding: 22px 24px 0;
 `;
 
-const RingWrap = styled(View)`
-  width: 64px;
-  height: 64px;
-  align-items: center;
-  justify-content: center;
+const ThumbStack = styled(View)`
+  flex-direction: row;
 `;
 
-const RingTrack = styled(View)`
-  position: absolute;
-  width: 64px;
-  height: 64px;
-  border-radius: 32px;
-  border-width: 3px;
-  border-color: ${COLORS.coral50};
-`;
-
-const RingArc = styled(Animated.View)`
-  position: absolute;
-  width: 64px;
-  height: 64px;
-  border-radius: 32px;
-  border-width: 3px;
-  border-color: transparent;
-  border-top-color: ${COLORS.coral500};
-  border-right-color: ${COLORS.coral500};
-`;
-
-const Eyebrow = styled(Text)`
-  font-size: 12px;
-  font-family: ${FONT.bold};
-  letter-spacing: 1px;
-  color: ${COLORS.coral500};
-  margin-top: 34px;
+const Thumb = styled(Image)`
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  border-width: 2px;
+  border-color: ${COLORS.white};
+  background-color: ${COLORS.bgSoft};
 `;
 
 const Title = styled(Text)`
-  font-size: 27px;
   font-family: ${FONT.bold};
-  letter-spacing: -0.8px;
-  line-height: 36px;
-  color: ${COLORS.gray900};
-  text-align: center;
-  margin-top: 12px;
+  font-size: 26px;
+  line-height: 34px;
+  letter-spacing: -0.4px;
+  color: ${COLORS.black};
 `;
 
-const Description = styled(Text)`
-  font-size: 13.5px;
+const Sub = styled(Text)`
+  margin-top: 6px;
   font-family: ${FONT.regular};
-  line-height: 21px;
-  color: ${COLORS.gray500};
-  text-align: center;
-  margin-top: 11px;
+  font-size: 14px;
+  color: ${COLORS.ink500};
 `;
 
-const TickRow = styled(View)`
-  flex-direction: row;
-  align-self: stretch;
-  gap: 6px;
-  margin-top: 34px;
-`;
-
-const TickTrack = styled(View)`
-  flex: 1;
+const ProgressTrack = styled(View)`
+  margin-top: 26px;
   height: 4px;
   border-radius: 2px;
-  background-color: ${COLORS.gray100};
+  background-color: ${COLORS.lineCard};
   overflow: hidden;
 `;
 
-const TickFill = styled(View)<{ $percent: number }>`
-  width: ${({ $percent }) => `${$percent}%`};
+const ProgressFill = styled(View)`
   height: 100%;
   border-radius: 2px;
   background-color: ${COLORS.coral500};
 `;
 
-const MetaRow = styled(View)`
+const StepList = styled(View)`
+  margin-top: 26px;
+  gap: 18px;
+`;
+
+const StepRow = styled(View)`
   flex-direction: row;
-  align-self: stretch;
   align-items: center;
-  justify-content: space-between;
-  margin-top: 14px;
+  gap: 12px;
 `;
 
-const MetaText = styled(Text)`
-  font-size: 12px;
-  font-family: ${FONT.regular};
-  color: ${COLORS.gray500};
+const Mark = styled(View)<{ $done: boolean }>`
+  width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  border-width: 1.5px;
+  border-color: ${({ $done }) => ($done ? COLORS.coral500 : COLORS.lineStrong)};
+  background-color: ${({ $done }) => ($done ? COLORS.coral500 : 'transparent')};
+  align-items: center;
+  justify-content: center;
 `;
 
-const PercentText = styled(Text)`
-  font-size: 12px;
-  font-family: ${FONT.bold};
-  color: ${COLORS.gray900};
+const Spinner = styled(Animated.View)`
+  width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  border-width: 1.5px;
+  border-color: ${COLORS.lineCard};
+  border-top-color: ${COLORS.coral500};
+`;
+
+const StepText = styled(Text)<{ $state: 'done' | 'now' | 'pending' }>`
+  flex: 1;
+  font-family: ${({ $state }) => ($state === 'now' ? FONT.semibold : FONT.regular)};
+  font-size: 14px;
+  line-height: 21px;
+  color: ${({ $state }) =>
+    $state === 'now' ? COLORS.ink900 : $state === 'done' ? COLORS.ink700 : COLORS.ink500};
 `;
 
 export function GeneratingProgress({
   steps,
   metaText,
+  title,
+  thumbnails = [],
   stepIntervalMs = DEFAULT_STEP_INTERVAL_MS,
 }: GeneratingProgressProps) {
   const [stepIndex, setStepIndex] = useState(0);
@@ -154,7 +147,7 @@ export function GeneratingProgress({
     const loop = Animated.loop(
       Animated.timing(spin, {
         toValue: 1,
-        duration: 1400,
+        duration: 800,
         easing: Easing.linear,
         useNativeDriver: true,
       }),
@@ -172,32 +165,46 @@ export function GeneratingProgress({
   }, []);
 
   const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
-  const current = steps[stepIndex];
-  const percent = Math.round((stepIndex / steps.length) * 100);
+  // 지금 단계의 절반까지 채운다(시안 .progress: (k + 0.5) / 단계 수).
+  const percent = Math.round(((stepIndex + 0.5) / steps.length) * 100);
+  const shownThumbnails = thumbnails.slice(0, MAX_THUMBNAILS);
 
   return (
-    <Body accessibilityLiveRegion="polite">
-      <RingWrap accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <RingTrack />
-        <RingArc style={!reduceMotion && { transform: [{ rotate }] }} />
-      </RingWrap>
-      <Eyebrow>GENERATING</Eyebrow>
-      <Title>{current.label}</Title>
-      <Description>{current.desc}</Description>
-      <TickRow>
+    <Body>
+      {shownThumbnails.length > 0 && (
+        <ThumbStack accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {shownThumbnails.map((uri, index) => (
+            <Thumb
+              key={uri}
+              source={{ uri }}
+              resizeMode="cover"
+              style={index > 0 ? { marginLeft: -12 } : undefined}
+            />
+          ))}
+        </ThumbStack>
+      )}
+      <Title style={shownThumbnails.length > 0 ? { marginTop: 24 } : undefined}>{title}</Title>
+      <Sub>{metaText}</Sub>
+      <ProgressTrack accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <ProgressFill style={{ width: `${percent}%` }} />
+      </ProgressTrack>
+      <StepList accessibilityLiveRegion="polite">
         {steps.map((step, index) => {
-          const percentFilled = index < stepIndex ? 100 : index === stepIndex ? 62 : 0;
+          const state = index < stepIndex ? 'done' : index === stepIndex ? 'now' : 'pending';
           return (
-            <TickTrack key={step.label}>
-              <TickFill $percent={percentFilled} />
-            </TickTrack>
+            <StepRow key={step.label}>
+              {state === 'now' ? (
+                <Spinner style={!reduceMotion && { transform: [{ rotate }] }} />
+              ) : (
+                <Mark $done={state === 'done'}>
+                  {state === 'done' && <Ionicons name="checkmark" size={12} color={COLORS.white} />}
+                </Mark>
+              )}
+              <StepText $state={state}>{step.desc}</StepText>
+            </StepRow>
           );
         })}
-      </TickRow>
-      <MetaRow>
-        <MetaText>{metaText}</MetaText>
-        <PercentText>{percent}%</PercentText>
-      </MetaRow>
+      </StepList>
     </Body>
   );
 }
