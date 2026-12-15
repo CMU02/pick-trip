@@ -216,8 +216,10 @@ function BasketTabScreen() {
       }}
       onChangeDayStartTimes={setDayStartTimesByDay}
       onRemove={async (content) => {
-        await handleToggleContent(content);
-        removedThisSession.current.push(content.id);
+        // 실패하면 handleToggleContent가 이미 Alert을 띄우고 false를 돌려준다.
+        const removed = await handleToggleContent(content);
+        if (removed) removedThisSession.current.push(content.id);
+        return removed;
       }}
       onReplace={handleReplace}
       onAddMore={() => navigation.navigate('Explore')}

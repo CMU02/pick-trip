@@ -72,7 +72,8 @@ interface BasketRefineContentProps {
   onChangePriority: (contentId: string, priority: Priority) => void;
   onChangeStayMinutes: (contentId: string, minutes: number) => void;
   onChangeDayStartTimes: (value: Record<number, string>) => void;
-  onRemove: (content: Content) => void | Promise<void>;
+  // false면 빼지 못한 것(실패 안내는 호출한 쪽이 이미 했다) — 완료 토스트를 띄우지 않는다.
+  onRemove: (content: Content) => boolean | Promise<boolean>;
   onReplace: (content: Content) => Promise<'replaced' | 'none' | 'error'>;
   onAddMore: () => void;
   // 비었을 때 "홈에서 담이에게 묻기"
@@ -430,7 +431,9 @@ export function BasketRefineContent({
   const handleRemove = (content: Content) => {
     if (expandedId === content.id) setExpandedId(null);
     Promise.resolve(onRemove(content))
-      .then(() => showToast(`${withEulReul(content.name)} 뺐어요`))
+      .then((removed) => {
+        if (removed) showToast(`${withEulReul(content.name)} 뺐어요`);
+      })
       .catch((error) => {
         console.warn('[basket] 장소 빼기 실패', error);
         showToast('잠시 후 다시 시도해 주세요');
@@ -642,7 +645,11 @@ export function BasketRefineContent({
         {conditionBar}
 
         <Section>
-          <SectionTitleRow accessibilityRole="header">
+          <SectionTitleRow
+            accessible
+            accessibilityRole="header"
+            accessibilityLabel={`예상 시간표, ${selectedIds.length}곳`}
+          >
             <SectionTitle>예상 시간표</SectionTitle>
             <SectionCount>{selectedIds.length}</SectionCount>
           </SectionTitleRow>

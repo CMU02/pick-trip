@@ -30,6 +30,8 @@ interface BasketStartCardProps {
 }
 
 const HIT_SLOP = { top: 6, bottom: 6, left: 6, right: 6 };
+// 시안 칩 높이(30px)는 그대로 두고 누르는 영역만 위아래로 넓힌다.
+const CHIP_HIT_SLOP = { top: 7, bottom: 7 };
 
 // 시안 .start-card: 시간표 첫 줄에서 출발 시각과 이동 수단을 바로 바꾼다.
 const Card = styled(View)`
@@ -58,9 +60,11 @@ const HeadSub = styled(Text)`
   color: ${COLORS.ink500};
 `;
 
+// 시안은 402px 기준 한 줄이다. 좁은 기기(360dp)나 큰 글씨에서는 이동 수단 칩이 다음 줄로 내려간다.
 const ControlRow = styled(View)`
   margin-top: 10px;
   flex-direction: row;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -216,6 +220,7 @@ export function BasketStartCard({
                 $active={active}
                 onPress={() => onToggleTravelMode(option.id)}
                 activeOpacity={0.8}
+                hitSlop={CHIP_HIT_SLOP}
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
               >

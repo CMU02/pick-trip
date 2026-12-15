@@ -39,6 +39,9 @@ interface BasketStopRowProps {
 }
 
 const HIT_SLOP = { top: 6, bottom: 6, left: 6, right: 6 };
+// 시안 높이(우선순위 26px, 동작 칩 30px)는 그대로 두고 누르는 영역만 위아래로 넓힌다.
+const SEGMENT_HIT_SLOP = { top: 9, bottom: 9 };
+const CHIP_HIT_SLOP = { top: 7, bottom: 7 };
 
 // 시안 .tl-body: 펼치면 옅은 바탕과 진한 테두리. 테두리 두께를 늘 잡아 둬서 펼칠 때 줄이 흔들리지 않게 한다.
 const StopCard = styled(View)<{ $open: boolean }>`
@@ -256,6 +259,7 @@ function ActionButton({
       onPress={onPress}
       disabled={disabled}
       activeOpacity={0.8}
+      hitSlop={CHIP_HIT_SLOP}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: !!disabled, selected: !!active }}
@@ -317,9 +321,9 @@ export function BasketStopRow({
           accessibilityLabel={
             missing
               ? `${index + 1}번 ${content.name}, ${missingNote}`
-              : `${index + 1}번 ${content.name}, ${stayLabel} 머물기${
-                  priority === 'must' ? ', 꼭 가기' : ''
-                }. 우선순위와 머무는 시간 바꾸기`
+              : `${index + 1}번 ${content.name}${isStart ? ', 출발 장소' : ''}${
+                  priority !== 'good' ? `, ${PRIORITY_LABELS[priority]}` : ''
+                }, ${stayLabel} 머물기. 우선순위와 머무는 시간 바꾸기`
           }
         >
           {content.imageUrl && !missing ? (
@@ -377,6 +381,7 @@ export function BasketStopRow({
                   $active={active}
                   onPress={() => onChangePriority(option)}
                   activeOpacity={0.8}
+                  hitSlop={SEGMENT_HIT_SLOP}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
                 >
