@@ -3,6 +3,8 @@ package travel_agency.pick_trip.infra.ai.dami;
 import io.micrometer.observation.ObservationRegistry;
 import java.util.List;
 import java.util.Map;
+import okhttp3.Interceptor;
+import okhttp3.Request;
 import org.springframework.ai.anthropic.AnthropicCacheOptions;
 import org.springframework.ai.anthropic.AnthropicCacheStrategy;
 import org.springframework.ai.anthropic.AnthropicChatModel;
@@ -26,6 +28,8 @@ import travel_agency.pick_trip.domain.dami.service.DamiTurnTimeoutException;
 @Configuration
 public class DamiAiConfig {
 
+    private static final String BEARER_PREFIX = "Bearer ";
+
     @Bean("damiChatClient")
     ChatClient damiChatClient(DamiProperties properties) {
         // Spring AI 2.0.0 은 키·주소·타임아웃·헤더를 모델 빌더가 아니라 옵션에서 받는다.
@@ -41,8 +45,31 @@ public class DamiAiConfig {
         if (StringUtils.hasText(properties.gatewayToken())) {
             options.customHeaders(Map.of("cf-aig-authorization", "Bearer " + properties.gatewayToken()));
         }
-        AnthropicChatModel model = AnthropicChatModel.builder().options(options.build()).build();
+        AnthropicChatModel model = AnthropicChatModel.builder()
+                .options(options.build())
+                .httpClientBuilderCustomizer(builder -> builder.interceptor(apiKeyHeaderInterceptor()))
+                .build();
         return chatClient(model);
+    }
+
+    /**
+     * Spring AI 2.1(Anthropic SDK 3.x)은 API 키를 {@code Authorization: Bearer} 로 보내는데, Cloudflare AI Gateway 의
+     * Anthropic 엔드포인트는 이 헤더를 제공자 키로 인식하지 않고 {@code x-api-key} 만 받는다.
+     * 그래서 요청 직전에 Bearer 값을 {@code x-api-key} 로 옮겨 2.0.0 때와 같은 헤더로 보낸다.
+     * Anthropic API 는 {@code x-api-key} 도 계속 받으므로 게이트웨이를 거치지 않을 때도 그대로 둔다.
+     */
+    static Interceptor apiKeyHeaderInterceptor() {
+        return chain -> {
+            Request request = chain.request();
+            String authorization = request.header("Authorization");
+            if (authorization == null || !authorization.startsWith(BEARER_PREFIX)) {
+                return chain.proceed(request);
+            }
+            return chain.proceed(request.newBuilder()
+                    .removeHeader("Authorization")
+                    .header("x-api-key", authorization.substring(BEARER_PREFIX.length()))
+                    .build());
+        };
     }
 
     /**

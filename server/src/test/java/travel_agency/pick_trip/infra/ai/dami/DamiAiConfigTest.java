@@ -8,8 +8,15 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.model.ChatModel;
@@ -40,6 +47,41 @@ class DamiAiConfigTest {
     void damiChatClient_buildsWithBlankKeyAndToken() {
         // 키 없는 로컬 부팅이 빈 생성에서 깨지지 않아야 한다.
         assertThat(new DamiAiConfig().damiChatClient(props("", ""))).isNotNull();
+    }
+
+    @Test
+    @DisplayName("담이 요청은 API 키를 Authorization 대신 x-api-key 로 보내고 게이트웨이 토큰 헤더는 그대로 둔다.")
+    void damiChatClientSendsApiKeyAsXApiKeyHeader() throws Exception {
+        // given: Cloudflare AI Gateway 자리에 요청 헤더만 기록하는 가짜 Anthropic 서버를 띄운다.
+        Map<String, String> headers = new ConcurrentHashMap<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            exchange.getRequestHeaders().forEach((name, values) -> headers.put(name.toLowerCase(Locale.ROOT), values.get(0)));
+            byte[] body = """
+                    {"id":"msg_1","type":"message","role":"assistant","model":"claude-haiku-5-5",
+                     "content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","stop_sequence":null,
+                     "usage":{"input_tokens":1,"output_tokens":1}}""".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+        var properties = new DamiProperties("http://127.0.0.1:" + server.getAddress().getPort(), "sk-ant-test",
+                "gw-test", "claude-haiku-5-5", 100, Duration.ofSeconds(10), Duration.ofSeconds(20), 1, 1, 1, 1);
+
+        // when
+        try {
+            new DamiAiConfig().damiChatClient(properties).prompt().user("hi").call().content();
+        } finally {
+            server.stop(0);
+        }
+
+        // then: 게이트웨이의 Anthropic 엔드포인트는 Authorization: Bearer 를 제공자 키로 인식하지 않는다.
+        assertThat(headers)
+                .containsEntry("x-api-key", "sk-ant-test")
+                .containsEntry("cf-aig-authorization", "Bearer gw-test")
+                .doesNotContainKey("authorization");
     }
 
     @Test
