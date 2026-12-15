@@ -20,6 +20,8 @@ interface MapAskDockProps {
   // 받아들였으면 true. false면(담이가 답하는 중 등) 쓴 글을 지우지 않는다.
   onSend: (text: string) => boolean;
   bottomInset: number;
+  // 입력창 포커스가 바뀔 때. 지도 홈은 이 입력창이 띄운 키보드에만 하단을 올린다.
+  onFocusChange?: (focused: boolean) => void;
 }
 
 const PLACEHOLDER = '지도에 보이는 곳에 대해 물어보세요';
@@ -84,7 +86,7 @@ const SendButton = styled(TouchableOpacity)`
   justify-content: center;
 `;
 
-export function MapAskDock({ questions, onSend, bottomInset }: MapAskDockProps) {
+export function MapAskDock({ questions, onSend, bottomInset, onFocusChange }: MapAskDockProps) {
   const [text, setText] = useState('');
   const [focused, setFocused] = useState(false);
   // 장소 상세 등 다른 화면이 위에 올라와 지도 홈이 안 보일 때는 예시 문구를 돌리지 않는다(HomeDock과 같다).
@@ -123,8 +125,14 @@ export function MapAskDock({ questions, onSend, bottomInset }: MapAskDockProps) 
         <Input
           value={text}
           onChangeText={setText}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
+          onFocus={() => {
+            setFocused(true);
+            onFocusChange?.(true);
+          }}
+          onBlur={() => {
+            setFocused(false);
+            onFocusChange?.(false);
+          }}
           placeholder={placeholder}
           accessibilityLabel="지도에 보이는 곳에 대해 질문"
           // 서버 검증(message 500자)과 맞춘다(HomeDock과 같다).

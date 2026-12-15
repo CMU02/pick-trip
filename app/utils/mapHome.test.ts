@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { ContentCategory } from '../types/content';
-import { dDayLabel, isInBounds, summarizePlaces, tripSpanLabel } from './mapHome';
+import {
+  bottomAvoidsKeyboard,
+  dDayLabel,
+  isInBounds,
+  summarizePlaces,
+  tripSpanLabel,
+} from './mapHome';
 
 const place = (category: ContentCategory, latitude = 35, longitude = 127.7) => ({
   category,
@@ -95,5 +101,35 @@ describe('dDayLabel', () => {
 
   it('이미 지난 시작일은 배지를 숨긴다', () => {
     expect(dDayLabel(new Date(2026, 11, 14), today)).toBeNull();
+  });
+});
+
+describe('bottomAvoidsKeyboard', () => {
+  it('검색을 쓰지 않을 때는 키보드를 피한다', () => {
+    expect(
+      bottomAvoidsKeyboard({
+        askFocused: false,
+        searchOpen: false,
+        searchKeyboardLingering: false,
+      }),
+    ).toBe(true);
+  });
+
+  it('앱 바 검색이 열려 있으면 피하지 않는다', () => {
+    expect(
+      bottomAvoidsKeyboard({ askFocused: false, searchOpen: true, searchKeyboardLingering: true }),
+    ).toBe(false);
+  });
+
+  it('검색을 닫았어도 그 키보드가 남아 있으면 피하지 않는다', () => {
+    expect(
+      bottomAvoidsKeyboard({ askFocused: false, searchOpen: false, searchKeyboardLingering: true }),
+    ).toBe(false);
+  });
+
+  it('질문 입력창에 포커스하면 검색이 열려 있어도 피한다', () => {
+    expect(
+      bottomAvoidsKeyboard({ askFocused: true, searchOpen: true, searchKeyboardLingering: true }),
+    ).toBe(true);
   });
 });

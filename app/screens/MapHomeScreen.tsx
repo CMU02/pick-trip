@@ -36,7 +36,13 @@ import {
   type MapHomePlace,
   parseMapHomeMessage,
 } from '../utils/kakaoMapHomeHtml';
-import { dDayLabel, type MapBounds, summarizePlaces, tripSpanLabel } from '../utils/mapHome';
+import {
+  bottomAvoidsKeyboard,
+  dDayLabel,
+  type MapBounds,
+  summarizePlaces,
+  tripSpanLabel,
+} from '../utils/mapHome';
 
 const WORDMARK = require('../assets/brand/wordmark.png');
 
@@ -88,8 +94,10 @@ const TopFade = styled(LinearGradient)`
   right: 0;
 `;
 
+// 하단 영역이 키보드를 피해 올라와도 앱 바(검색창)를 덮지 않도록 위에 그린다(토스트 z-index 50보다는 아래).
 const AppBar = styled(View)`
   position: absolute;
+  z-index: 1;
   left: 0;
   right: 0;
   height: ${APP_BAR_HEIGHT}px;
@@ -275,6 +283,15 @@ export function MapHomeScreen() {
   // 화면 아래 끝까지 깔린 스택 화면이라 KeyboardAvoidingView가 키보드 높이 전체만큼 올린다.
   // 키보드가 하단 안전 영역을 덮으므로 그동안은 입력창 아래 안전 영역 여백을 뺀다.
   const keyboardVisible = useKeyboardVisible();
+  // 하단은 질문 입력창이 띄운 키보드에만 올린다. 앱 바 검색이 띄운 키보드는 검색을 닫은 뒤
+  // 내려갈 때까지 기억해 두어, 닫는 순간 하단이 한 번 튀어 오르지 않게 한다.
+  const [askFocused, setAskFocused] = useState(false);
+  const [searchKeyboardLingering, setSearchKeyboardLingering] = useState(false);
+  useEffect(() => {
+    if (searchOpen) setSearchKeyboardLingering(true);
+    else if (!keyboardVisible) setSearchKeyboardLingering(false);
+  }, [searchOpen, keyboardVisible]);
+  const avoidKeyboard = bottomAvoidsKeyboard({ askFocused, searchOpen, searchKeyboardLingering });
 
   // 지원 지역끼리는 200km 넘게 떨어져 있어 한 지역만 본다. 여행 지역이 없으면 첫 지역을 보여 준다.
   const tripRegion = REGIONS.find((r) => r.id === selectedRegions[0]);
@@ -475,7 +492,7 @@ export function MapHomeScreen() {
         </MapControls>
       )}
 
-      <BottomArea behavior="padding" pointerEvents="box-none">
+      <BottomArea behavior="padding" enabled={avoidKeyboard} pointerEvents="box-none">
         <ChatPanel pointerEvents="box-none">
           <PanelToggle
             onPress={() => setPanelOpen((open) => !open)}
@@ -505,7 +522,8 @@ export function MapHomeScreen() {
         <MapAskDock
           questions={questions}
           onSend={handleSend}
-          bottomInset={keyboardVisible ? 0 : insets.bottom}
+          bottomInset={keyboardVisible && avoidKeyboard ? 0 : insets.bottom}
+          onFocusChange={setAskFocused}
         />
       </BottomArea>
     </Screen>
