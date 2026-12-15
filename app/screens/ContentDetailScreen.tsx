@@ -639,11 +639,11 @@ export function ContentDetailScreen({
   };
 
   const handleOpenMap = () => {
-    if (content) openKakaoMap(buildKakaoMapLink(content));
+    if (content) void openKakaoMap(buildKakaoMapLink(content));
   };
 
   const handleOpenDirections = () => {
-    if (content) openKakaoMap(buildKakaoDirectionsToLink(content));
+    if (content) void openKakaoMap(buildKakaoDirectionsToLink(content));
   };
 
   const handleToggleBasket = async () => {
