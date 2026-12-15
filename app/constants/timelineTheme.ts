@@ -22,8 +22,10 @@ export const TIMELINE_COLORS = {
   segmentSubActive: 'rgba(255, 255, 255, 0.7)',
 } as const;
 
-// 타임라인 칸 너비(시안 grid-template-columns: 40px 22px 1fr auto; column-gap: 8px)
-export const TIMELINE_TIME_WIDTH = 40;
+// 타임라인 칸 너비(시안 grid-template-columns: 40px 22px 1fr auto; column-gap: 8px).
+// 시각 칸만 시안보다 6px 넓다 — 40px이면 13px SemiBold "12:30"이 큰 글씨에서 말줄임된다
+// (예전 일정 화면 ItineraryDaySchedule도 46px였다). 레일·본문 위치는 모두 이 값에서 계산한다.
+export const TIMELINE_TIME_WIDTH = 46;
 export const TIMELINE_RAIL_WIDTH = 22;
 export const TIMELINE_COLUMN_GAP = 8;
 // 본문이 시작하는 x 위치. "이 날에 장소 더하기"처럼 본문 칸에 맞춰 들여 쓰는 요소가 쓴다.
