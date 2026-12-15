@@ -1,6 +1,6 @@
 # 0022. 담이는 도구를 쓰는 Claude Haiku로, Cloudflare AI Gateway를 거쳐 호출
 
-- 상태: 채택
+- 상태: 대체됨 (0023)
 - 날짜: 2026-12-12
 - 스택: server
 
