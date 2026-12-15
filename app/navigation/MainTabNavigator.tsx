@@ -191,6 +191,8 @@ function BasketTabScreen() {
       priorities={priorities}
       stayMinutes={stayMinutesByContentId}
       selectedRegions={selectedRegions}
+      companion={companion}
+      stylePrefs={stylePrefs}
       tripDate={tripDate}
       onChangeDate={handleChangeTripDate}
       travelModes={travelModes}
@@ -219,6 +221,7 @@ function BasketTabScreen() {
       }}
       onReplace={handleReplace}
       onAddMore={() => navigation.navigate('Explore')}
+      onGoHome={() => navigation.navigate('Home')}
       onPressDetail={(contentId) => navigation.navigate('ContentDetail', { contentId })}
       favoriteIds={favoriteIds}
       onToggleFavorite={handleToggleFavorite}
