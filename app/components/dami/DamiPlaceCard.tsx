@@ -17,13 +17,21 @@ interface DamiPlaceCardProps {
   onToggle: () => void;
 }
 
-const Row = styled(TouchableOpacity)<{ $first: boolean }>`
+// 담기 버튼이 따로 포커스·실행되도록 바깥 줄은 View로 두고, 상세 열기(사진+정보)와 담기 버튼을 형제로 둔다.
+const Row = styled(View)<{ $first: boolean }>`
   flex-direction: row;
   align-items: center;
   gap: 12px;
   padding: 10px;
   border-top-width: ${({ $first }) => ($first ? 0 : 1)}px;
   border-top-color: ${COLORS.lineCard};
+`;
+
+const Main = styled(TouchableOpacity)`
+  flex: 1;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
 `;
 
 const Photo = styled(Image)`
@@ -83,19 +91,20 @@ export function DamiPlaceCard({
   const category = CATEGORIES.find((c) => c.id === content.category);
   const meta = [category?.label, content.address].filter(Boolean).join(' · ');
   return (
-    <Row
-      $first={first}
-      onPress={onPress}
-      activeOpacity={0.8}
-      accessibilityRole="button"
-      accessibilityHint="장소 상세를 열어요"
-    >
-      <Photo source={content.imageUrl ? { uri: content.imageUrl } : undefined} />
-      <Info>
-        <Name numberOfLines={1}>{content.name}</Name>
-        {meta ? <Meta numberOfLines={1}>{meta}</Meta> : null}
-        {reason ? <Reason numberOfLines={1}>{reason}</Reason> : null}
-      </Info>
+    <Row $first={first}>
+      <Main
+        onPress={onPress}
+        activeOpacity={0.8}
+        accessibilityRole="button"
+        accessibilityHint="장소 상세를 열어요"
+      >
+        <Photo source={content.imageUrl ? { uri: content.imageUrl } : undefined} />
+        <Info>
+          <Name numberOfLines={1}>{content.name}</Name>
+          {meta ? <Meta numberOfLines={1}>{meta}</Meta> : null}
+          {reason ? <Reason numberOfLines={1}>{reason}</Reason> : null}
+        </Info>
+      </Main>
       {showAdd && (
         <AddButton
           $added={added}
