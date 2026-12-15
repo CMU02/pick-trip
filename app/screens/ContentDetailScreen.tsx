@@ -1,144 +1,176 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
-import { useEffect, useRef, useState } from 'react';
+import { LinearGradient } from 'expo-linear-gradient';
+import { setStatusBarStyle } from 'expo-status-bar';
+import { useCallback, useEffect, useState } from 'react';
 import {
-  Dimensions,
   Image,
   Linking,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   ScrollView,
+  Share,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import styled from 'styled-components';
-import { SquareFavoriteButton } from '../components/atoms/SquareFavoriteButton';
+import { CircleIconButton } from '../components/atoms/CircleIconButton';
 import { ContentDetailSkeleton } from '../components/molecules/ContentDetailSkeleton';
 import { NearbyContentCard } from '../components/molecules/NearbyContentCard';
 import { CATEGORIES } from '../constants/categories';
 import { COLORS } from '../constants/colors';
+import { CONTENT_THEME } from '../constants/contentTheme';
 import { KAKAO_MAP_JS_KEY } from '../constants/kakao';
+import { APP_BAR_HEIGHT, SCREEN_SIDE_PADDING } from '../constants/layout';
 import { REGIONS } from '../constants/regions';
 import { FONT } from '../constants/typography';
 import { useNearbyContents } from '../hooks/useNearbyContents';
+import { useToast } from '../hooks/useToast';
 import { fetchContentDetail } from '../services/contentService';
 import type { Content } from '../types/content';
+import type { IoniconName } from '../types/icon';
+import { getAddressArea } from '../utils/addressArea';
 import { buildKakaoMapHtml } from '../utils/kakaoMapHtml';
+import { buildKakaoDirectionsToLink, buildKakaoMapLink } from '../utils/kakaoPlaceLink';
 import { toUseTimeLines } from '../utils/useTimeLines';
 
 interface ContentDetailScreenProps {
   contentId: string;
   favorite?: boolean;
   onToggleFavorite?: (content: Content) => void;
-  // 로드된 콘텐츠 이름이 확정되면 네이티브 헤더 타이틀에 반영할 수 있게 알려준다
-  // (RootNavigator의 SharedGate와 같은 패턴).
+  // 로드된 콘텐츠 이름이 확정되면 알려준다. 게이트가 이 시점에 "최근 본 장소"를 남긴다.
   onTitleReady?: (title: string) => void;
   inBasket?: boolean;
-  onToggleBasket?: (content: Content) => void;
-  // 주변 콘텐츠 카드를 눌렀을 때. 없으면 "주변 콘텐츠" 섹션 자체를 안 보여준다.
+  // 담기/빼기. 성공했을 때만 토스트를 띄우려고 결과를 받는다.
+  onToggleBasket?: (content: Content) => Promise<boolean>;
+  // 근처 장소 줄을 눌렀을 때. 없으면 "근처 장소" 섹션 자체를 안 보여준다.
   onPressNearby?: (contentId: string) => void;
 }
 
-const ScreenContainer = styled(SafeAreaView)`
+const HERO_HEIGHT = 360;
+// 흰 시트가 사진 위로 겹쳐 올라오는 만큼
+const SHEET_OVERLAP = 28;
+const CIRCLE_BUTTON_SIZE = 40;
+const DOCK_BUTTON_HEIGHT = 52;
+const DOCK_PADDING_TOP = 18;
+
+const Screen = styled(View)`
   flex: 1;
   background-color: ${COLORS.white};
 `;
 
-// 사진 한 장의 너비를 화면 폭에 맞춰야 스와이프했을 때 한 장씩 딱 맞게 넘어간다(pagingEnabled).
-const SCREEN_WIDTH = Dimensions.get('window').width;
-
-const ImageCarouselWrapper = styled(View)`
-  width: 100%;
-  height: 260px;
-  overflow: hidden;
+const Hero = styled(View)`
+  height: ${HERO_HEIGHT}px;
+  background-color: #222222;
 `;
 
-const CarouselImage = styled(Image)`
-  width: ${SCREEN_WIDTH}px;
-  height: 260px;
+// Image의 기본 resizeMode가 cover라 따로 주지 않는다.
+const HeroPhoto = styled(Image)<{ $width: number }>`
+  width: ${({ $width }) => $width}px;
+  height: ${HERO_HEIGHT}px;
 `;
 
-// 사진이 몇 장 남았는지 보여주는 우측 하단 뱃지 ("1 / 4").
-const ImageCounterBadge = styled(View)`
+const HeroFallback = styled(View)<{ $color: string }>`
+  height: ${HERO_HEIGHT}px;
+  align-items: center;
+  justify-content: center;
+  background-color: ${({ $color }) => `${$color}33`};
+`;
+
+// 상태 바·원형 버튼이 사진 위에서 읽히도록 위쪽에 까는 그늘 (시안 .hero::before)
+const HeroTopShade = styled(LinearGradient)`
   position: absolute;
-  bottom: 12px;
-  right: 12px;
-  background-color: rgba(0, 0, 0, 0.45);
-  border-radius: 100px;
-  padding-vertical: 3px;
-  padding-horizontal: 10px;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 140px;
 `;
 
-const ImageCounterText = styled(Text)`
-  color: ${COLORS.white};
-  font-size: 11px;
-  font-family: ${FONT.semibold};
-`;
-
-// 좌측 하단 페이지 표시 점들. 지금 보고 있는 사진의 점만 길쭉하게 강조한다.
 const DotRow = styled(View)`
   position: absolute;
-  bottom: 14px;
-  left: 12px;
+  left: 0;
+  right: 0;
+  bottom: ${SHEET_OVERLAP + 16}px;
   flex-direction: row;
-  gap: 4px;
+  justify-content: center;
+  gap: 5px;
 `;
 
 const Dot = styled(View)<{ $active: boolean }>`
-  width: ${({ $active }) => ($active ? 14 : 5)}px;
-  height: 5px;
-  border-radius: 100px;
-  background-color: ${({ $active }) => ($active ? COLORS.white : 'rgba(255, 255, 255, 0.5)')};
+  width: ${({ $active }) => ($active ? 16 : 6)}px;
+  height: 6px;
+  border-radius: 3px;
+  background-color: ${({ $active }) => ($active ? COLORS.white : CONTENT_THEME.heroDot)};
 `;
 
-const DetailThumbnail = styled(View)<{ $color: string }>`
-  width: 100%;
-  height: 260px;
-  background-color: ${({ $color }) => `${$color}33`};
+const Sheet = styled(View)`
+  margin-top: -${SHEET_OVERLAP}px;
+  border-top-left-radius: 28px;
+  border-top-right-radius: 28px;
+  background-color: ${COLORS.white};
+  padding: 22px ${SCREEN_SIDE_PADDING}px 0;
+`;
+
+const ChipRow = styled(View)`
+  flex-direction: row;
+  gap: 6px;
+`;
+
+const Chip = styled(View)<{ $dark?: boolean }>`
+  height: 30px;
+  padding-horizontal: 12px;
+  border-radius: 15px;
+  border-width: 1px;
   align-items: center;
   justify-content: center;
+  background-color: ${({ $dark }) => ($dark ? COLORS.black : COLORS.white)};
+  border-color: ${({ $dark }) => ($dark ? COLORS.black : CONTENT_THEME.chipBorder)};
 `;
 
-const Body = styled(View)`
-  padding: 20px;
-`;
-
-const ContentName = styled(Text)`
-  font-size: 20px;
-  font-family: ${FONT.bold};
-  color: ${COLORS.gray900};
-  margin-bottom: 10px;
-`;
-
-const SectionTitle = styled(Text)`
-  font-size: 15px;
-  font-family: ${FONT.bold};
-  color: ${COLORS.gray900};
-  margin-bottom: 8px;
-`;
-
-const SummarySection = styled(View)`
-  margin-bottom: 16px;
-`;
-
-const Summary = styled(Text)`
+const ChipLabel = styled(Text)<{ $dark?: boolean }>`
   font-family: ${FONT.medium};
-  font-size: 15px;
-  color: ${COLORS.gray900};
-  line-height: 23px;
+  font-size: 12px;
+  color: ${({ $dark }) => ($dark ? COLORS.white : CONTENT_THEME.chipText)};
+`;
+
+const PlaceName = styled(Text)`
+  margin-top: 12px;
+  font-family: ${FONT.bold};
+  font-size: 24px;
+  line-height: 32px;
+  letter-spacing: -0.4px;
+  color: ${COLORS.black};
+`;
+
+const PlaceMeta = styled(Text)`
+  margin-top: 4px;
+  font-family: ${FONT.regular};
+  font-size: 12px;
+  line-height: 17px;
+  color: ${COLORS.ink500};
+`;
+
+const Intro = styled(Text)`
+  margin-top: 12px;
+  font-family: ${FONT.regular};
+  font-size: 14px;
+  line-height: 21px;
+  color: ${COLORS.ink700};
 `;
 
 // 실제로는 안 보이지만(height: 0 + overflow: hidden), 줄바꿈 제한 없이 렌더링해서
-// onTextLayout으로 전체 줄 수를 재는 용도. Summary와 같은 스타일이어야 줄바꿈 위치가
-// 똑같이 계산된다.
-const SummaryMeasure = styled(Text)`
-  font-family: ${FONT.medium};
-  font-size: 15px;
-  line-height: 23px;
+// onTextLayout으로 전체 줄 수를 재는 용도. Intro와 같은 글자 스타일이어야 줄바꿈 위치가 같다.
+const IntroMeasure = styled(Text)`
+  font-family: ${FONT.regular};
+  font-size: 14px;
+  line-height: 21px;
   height: 0;
   overflow: hidden;
   opacity: 0;
@@ -147,6 +179,7 @@ const SummaryMeasure = styled(Text)`
 const ExpandToggle = styled(TouchableOpacity)`
   flex-direction: row;
   align-items: center;
+  align-self: flex-start;
   gap: 2px;
   margin-top: 4px;
 `;
@@ -154,55 +187,84 @@ const ExpandToggle = styled(TouchableOpacity)`
 const ExpandToggleLabel = styled(Text)`
   font-family: ${FONT.medium};
   font-size: 13px;
-  color: ${COLORS.gray500};
+  color: ${COLORS.ink500};
 `;
 
-const LocationSection = styled(View)`
-  margin-bottom: 16px;
+const Section = styled(View)`
+  margin-top: 26px;
 `;
 
-const MapWrapper = styled(View)`
-  width: 100%;
-  height: 260px;
-  border-radius: 12px;
-  overflow: hidden;
-  border-width: 1px;
-  border-color: ${COLORS.gray200};
-  margin-bottom: 10px;
+const SectionTitle = styled(Text)`
+  margin-bottom: 12px;
+  font-family: ${FONT.bold};
+  font-size: 17px;
+  line-height: 24px;
+  color: ${COLORS.black};
 `;
 
-// 카카오맵 JS 키를 아직 안 넣었을 때(EXPO_PUBLIC_KAKAO_MAP_JS_KEY 미설정) WebView가
-// 빈 화면으로 깨져 보이는 대신, 무엇이 필요한지 알려주는 자리표시자를 보여준다.
-const MapPlaceholder = styled(View)`
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-  background-color: ${COLORS.gray50};
+// 시안 .info-grid: 짧은 값은 두 칸, 긴 값은 한 줄 전체.
+const InfoGrid = styled(View)`
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 8px;
+`;
+
+const InfoCard = styled(View)<{ $wide: boolean }>`
   padding: 12px;
+  border-radius: 14px;
+  border-width: 1px;
+  border-color: ${COLORS.line};
+  ${({ $wide }) => ($wide ? 'width: 100%;' : 'flex-basis: 40%; flex-grow: 1;')}
 `;
 
-const MapPlaceholderText = styled(Text)`
+const InfoLabelRow = styled(View)`
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+`;
+
+const InfoLabel = styled(Text)`
   font-family: ${FONT.regular};
   font-size: 12px;
-  color: ${COLORS.gray500};
-  text-align: center;
+  line-height: 17px;
+  color: ${COLORS.ink500};
 `;
 
-const NearbySection = styled(View)`
-  margin-bottom: 16px;
+const InfoValue = styled(Text)<{ $long: boolean }>`
+  margin-top: 6px;
+  font-family: ${({ $long }) => ($long ? FONT.medium : FONT.semibold)};
+  font-size: ${({ $long }) => ($long ? 14 : 15)}px;
+  line-height: 20px;
+  color: ${COLORS.ink900};
 `;
 
-const VisitorStatsSection = styled(View)`
-  margin-bottom: 16px;
+// 운영시간 전용 — [구분] 제목은 굵게, "- " 항목은 점을 붙이고, ※ 안내는 옅게 보여준다.
+const UseTimeColumn = styled(View)`
+  margin-top: 6px;
+  gap: 2px;
+`;
+
+const UseTimeHeader = styled(Text)<{ $first: boolean }>`
+  font-family: ${FONT.bold};
+  font-size: 14px;
+  line-height: 20px;
+  color: ${COLORS.ink900};
+  margin-top: ${({ $first }) => ($first ? 0 : 6)}px;
+`;
+
+const UseTimeText = styled(Text)<{ $muted?: boolean }>`
+  font-family: ${FONT.medium};
+  font-size: ${({ $muted }) => ($muted ? 12 : 14)}px;
+  line-height: 20px;
+  color: ${({ $muted }) => ($muted ? COLORS.ink500 : COLORS.ink900)};
 `;
 
 const VisitorStatsCard = styled(View)`
   flex-direction: row;
-  background-color: ${COLORS.white};
-  border-radius: 12px;
-  border-width: 1px;
-  border-color: ${COLORS.gray200};
   padding: 14px 0;
+  border-radius: 14px;
+  border-width: 1px;
+  border-color: ${COLORS.line};
 `;
 
 const VisitorStatItem = styled(View)`
@@ -213,154 +275,106 @@ const VisitorStatItem = styled(View)`
 
 const VisitorStatDivider = styled(View)`
   width: 1px;
-  background-color: ${COLORS.gray200};
+  background-color: ${COLORS.line};
 `;
 
 const VisitorStatValue = styled(Text)`
-  font-size: 16px;
   font-family: ${FONT.bold};
-  color: ${COLORS.gray900};
+  font-size: 16px;
+  color: ${COLORS.ink900};
 `;
 
 const VisitorStatLabel = styled(Text)`
   font-family: ${FONT.regular};
   font-size: 11px;
-  color: ${COLORS.gray500};
+  color: ${COLORS.ink500};
 `;
 
 const VisitorStatPeriod = styled(Text)`
   font-family: ${FONT.regular};
   font-size: 9.5px;
-  color: ${COLORS.gray400};
+  color: ${COLORS.ink500};
 `;
 
 const VisitorStatsNotice = styled(Text)`
+  margin-top: 8px;
   font-family: ${FONT.regular};
   font-size: 11px;
-  color: ${COLORS.gray400};
-  margin-top: 8px;
+  color: ${COLORS.ink500};
 `;
 
-// "카카오맵으로 보기"와 "복사"를 나란히 두는 줄.
-const LocationButtonRow = styled(View)`
+const MapCard = styled(View)`
+  height: 150px;
+  border-radius: 16px;
+  overflow: hidden;
+  border-width: 1px;
+  border-color: ${COLORS.line};
+  background-color: #f2f2f2;
+`;
+
+// 지도 위를 덮어 누르면 카카오맵으로 연다. WebView 안의 지도 끌기와 겹치지 않게 미리보기로만 쓴다.
+const MapTapArea = styled(TouchableOpacity)`
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+`;
+
+// 카카오맵 JS 키를 아직 안 넣었을 때(EXPO_PUBLIC_KAKAO_MAP_JS_KEY 미설정) WebView가
+// 빈 화면으로 깨져 보이는 대신, 무엇이 필요한지 알려주는 자리표시자를 보여준다.
+const MapPlaceholder = styled(View)`
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+`;
+
+const MapPlaceholderText = styled(Text)`
+  font-family: ${FONT.regular};
+  font-size: 12px;
+  color: ${COLORS.ink500};
+  text-align: center;
+`;
+
+const AddressRow = styled(View)`
+  margin-top: 10px;
   flex-direction: row;
+  align-items: center;
   gap: 8px;
 `;
 
-const KakaoMapButton = styled(TouchableOpacity)`
+const AddressText = styled(Text)`
   flex: 1;
-  flex-direction: row;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding-vertical: 12px;
-  border-radius: 10px;
-  background-color: ${COLORS.coral500};
-`;
-
-const KakaoMapButtonLabel = styled(Text)`
-  font-family: ${FONT.medium};
+  font-family: ${FONT.regular};
   font-size: 13px;
-  color: ${COLORS.white};
+  line-height: 19px;
+  color: ${COLORS.ink700};
 `;
 
-const CopyButton = styled(TouchableOpacity)`
-  padding-horizontal: 16px;
-  border-radius: 10px;
-  background-color: ${COLORS.coral500};
-  align-items: center;
-  justify-content: center;
-`;
-
-const CopyButtonLabel = styled(Text)`
-  font-family: ${FONT.medium};
-  font-size: 13px;
-  color: ${COLORS.white};
-`;
-
-// 제목 바로 아래, 참고 디자인처럼 지역과 실내 여부를 아이콘+글자로 나란히 보여주는 줄.
-const MetaRow = styled(View)`
-  flex-direction: row;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 14px;
-  margin-bottom: 12px;
-`;
-
-const MetaItem = styled(View)`
+const SmallButton = styled(TouchableOpacity)`
+  height: 30px;
+  padding-horizontal: 12px;
+  border-radius: 15px;
+  border-width: 1px;
+  border-color: ${COLORS.lineStrong};
   flex-direction: row;
   align-items: center;
   gap: 4px;
 `;
 
-const MetaText = styled(Text)`
+const SmallButtonLabel = styled(Text)`
   font-family: ${FONT.medium};
-  font-size: 13px;
-  color: ${COLORS.gray700};
+  font-size: 12px;
+  color: ${COLORS.ink900};
 `;
 
-// 운영시간·휴무일·주차 등 상세 조회에서만 내려오는 항목들 — 아이콘 + 라벨 + 값 형태로
-// 한 줄씩 나열한다. 값이 없는 항목(reservationRequired가 null인 경우가 특히 흔하다)은
-// 통째로 안 보여준다. 배경을 채운 박스 대신, 참고 디자인처럼 각 줄 아래 얇은 구분선만
-// 그어서 더 깔끔하게 보이게 한다(마지막 줄은 구분선 없음).
-const InfoTable = styled(View)`
-  margin-bottom: 16px;
-  border-width: 1px;
-  border-color: ${COLORS.coral300};
-  border-radius: 12px;
-  padding: 4px 16px;
-`;
-
-const InfoTableRow = styled(View)<{ $showDivider: boolean }>`
-  flex-direction: row;
-  align-items: flex-start;
+const NearbyRows = styled(View)`
   gap: 10px;
-  padding-vertical: 10px;
-  border-bottom-width: ${({ $showDivider }) => ($showDivider ? 1 : 0)}px;
-  border-bottom-color: ${COLORS.coral300};
-`;
-
-const InfoTableLabel = styled(Text)`
-  width: 60px;
-  font-family: ${FONT.medium};
-  font-size: 13px;
-  color: ${COLORS.gray500};
-  /* InfoTableValue와 line-height를 맞춰야 라벨·값·아이콘이 같은 줄에서 높이가 안 어긋난다. */
-  line-height: 19px;
-`;
-
-const InfoTableValue = styled(Text)`
-  flex: 1;
-  font-family: ${FONT.medium};
-  font-size: 13px;
-  color: ${COLORS.gray900};
-  line-height: 19px;
-`;
-
-// 운영시간 전용 — [구분] 제목은 굵게, "- " 항목은 점을 붙이고, ※ 안내는 옅게 보여준다.
-// 줄 높이는 InfoTableValue와 같은 19px로 둬야 아이콘·라벨이 첫 줄과 높이가 맞는다.
-const UseTimeColumn = styled(View)`
-  flex: 1;
-  gap: 2px;
-`;
-
-const UseTimeHeader = styled(Text)<{ $first: boolean }>`
-  font-family: ${FONT.bold};
-  font-size: 13px;
-  line-height: 19px;
-  color: ${COLORS.gray900};
-  margin-top: ${({ $first }) => ($first ? 0 : 6)}px;
-`;
-
-const UseTimeText = styled(Text)<{ $muted?: boolean }>`
-  font-family: ${FONT.medium};
-  font-size: ${({ $muted }) => ($muted ? 12 : 13)}px;
-  line-height: 19px;
-  color: ${({ $muted }) => ($muted ? COLORS.gray500 : COLORS.gray900)};
 `;
 
 const CenterBox = styled(View)`
-  height: 260px;
+  height: ${HERO_HEIGHT}px;
   align-items: center;
   justify-content: center;
 `;
@@ -368,7 +382,83 @@ const CenterBox = styled(View)`
 const ErrorText = styled(Text)`
   font-family: ${FONT.regular};
   font-size: 13px;
-  color: ${COLORS.gray500};
+  color: ${COLORS.ink500};
+`;
+
+// 상태 바 + 앱 바. 사진 위에서는 투명하고, 시트가 앱 바 밑에 닿으면 흰 바탕에 제목이 뜬다.
+const TopBar = styled(View)`
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+`;
+
+const TopBarBackground = styled(Animated.View)`
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: ${COLORS.white};
+  border-bottom-width: 1px;
+  border-bottom-color: ${COLORS.line};
+`;
+
+const AppBarRow = styled(View)`
+  height: ${APP_BAR_HEIGHT}px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding-horizontal: ${SCREEN_SIDE_PADDING}px;
+`;
+
+const BarTitle = styled(Animated.Text)`
+  position: absolute;
+  left: ${SCREEN_SIDE_PADDING + CIRCLE_BUTTON_SIZE * 2 + 8 + 16}px;
+  right: ${SCREEN_SIDE_PADDING + CIRCLE_BUTTON_SIZE * 2 + 8 + 16}px;
+  text-align: center;
+  font-family: ${FONT.semibold};
+  font-size: 16px;
+  line-height: 22px;
+  color: ${COLORS.ink900};
+`;
+
+const BarActions = styled(View)`
+  flex-direction: row;
+  gap: 8px;
+`;
+
+const Dock = styled(LinearGradient)`
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding-top: ${DOCK_PADDING_TOP}px;
+  padding-horizontal: ${SCREEN_SIDE_PADDING}px;
+`;
+
+const DockRow = styled(View)`
+  flex-direction: row;
+  gap: 10px;
+`;
+
+const BasketButton = styled(TouchableOpacity)<{ $added: boolean }>`
+  flex: 1;
+  height: ${DOCK_BUTTON_HEIGHT}px;
+  border-radius: ${DOCK_BUTTON_HEIGHT / 2}px;
+  border-width: 1px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background-color: ${({ $added }) => ($added ? COLORS.white : COLORS.coral500)};
+  border-color: ${({ $added }) => ($added ? COLORS.lineStrong : COLORS.coral500)};
+`;
+
+const BasketButtonLabel = styled(Text)<{ $added: boolean }>`
+  font-family: ${FONT.semibold};
+  font-size: 16px;
+  color: ${({ $added }) => ($added ? COLORS.ink900 : COLORS.white)};
 `;
 
 // 백엔드 원본(TourAPI)이 줄바꿈을 <br> 태그로 넣어서 준다(예: "11:30~18:00<br>- 마지막 주문 17:00").
@@ -378,42 +468,51 @@ function withLineBreaks(text: string): string {
 }
 
 // 소개 문구가 이 줄 수를 넘으면 접어두고 "더 보기"로 펼칠 수 있게 한다.
-const SUMMARY_COLLAPSED_LINES = 3;
+const INTRO_COLLAPSED_LINES = 3;
+// 이 길이를 넘거나 여러 줄인 값은 반 칸 카드에 넣으면 잘게 꺾여서 한 줄 전체 카드로 보낸다.
+const SHORT_INFO_MAX_LENGTH = 14;
 
-// 화면 맨 아래 고정된 바 — 찜 버튼(정사각형)과 "여행 바구니에 담기" 버튼(나머지 폭)을 나란히 둔다.
-const BottomBar = styled(View)`
-  flex-direction: row;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 20px;
-  border-top-width: 1px;
-  border-top-color: ${COLORS.gray200};
-  background-color: ${COLORS.white};
-`;
+interface InfoItem {
+  key: string;
+  icon: IoniconName;
+  label: string;
+  value: string;
+  wide: boolean;
+}
 
-const BasketButton = styled(TouchableOpacity)<{ $active: boolean }>`
-  flex: 1;
-  flex-direction: row;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding-vertical: 14px;
-  border-radius: 12px;
-  background-color: ${({ $active }) => ($active ? COLORS.white : COLORS.coral500)};
-  border-width: 1px;
-  border-color: ${COLORS.coral500};
-`;
+// 상세 API에 실제로 있는 이용 정보만 카드로 만든다. 값이 없는 항목은 통째로 뺀다.
+function toInfoItems(content: Content): InfoItem[] {
+  const rows: { key: string; icon: IoniconName; label: string; value: string | null }[] = [
+    { key: 'restDate', icon: 'calendar-outline', label: '휴무일', value: content.restDate },
+    { key: 'parking', icon: 'car-outline', label: '주차', value: content.parking },
+    {
+      key: 'stayDuration',
+      icon: 'hourglass-outline',
+      label: '예상 체류',
+      value: content.stayDuration,
+    },
+    {
+      key: 'reservation',
+      icon: 'bookmark-outline',
+      label: '예약',
+      value: content.reservationRequired,
+    },
+  ];
+  const items = rows
+    .filter((row): row is typeof row & { value: string } => Boolean(row.value?.trim()))
+    .map((row) => {
+      const value = withLineBreaks(row.value).trim();
+      return {
+        ...row,
+        value,
+        wide: value.length > SHORT_INFO_MAX_LENGTH || value.includes('\n'),
+      };
+    });
+  // 반 칸 카드끼리 붙어 두 칸이 채워지도록 짧은 값을 먼저 둔다.
+  return [...items.filter((item) => !item.wide), ...items.filter((item) => item.wide)];
+}
 
-const BasketButtonLabel = styled(Text)<{ $active: boolean }>`
-  font-family: ${FONT.medium};
-  font-size: 16px;
-  color: ${({ $active }) => ($active ? COLORS.coral500 : COLORS.white)};
-`;
-
-// 콘텐츠 카드에서 "상세 설명"을 누르면 여는 화면. 원래는 모달(팝업 시트)이었는데,
-// 뒤로가기·헤더 없이 화면 위에 겹쳐 뜨는 방식이 다른 화면들과 이질감이 있어서 일반
-// 스택 화면으로 바꿨다 — 네이티브 헤더의 뒤로가기 버튼(RootNavigator의 headerScreenOptions)이
-// 닫기 버튼을 대신한다.
+// 콘텐츠 카드에서 들어오는 상세 화면. 스택 헤더를 숨기고 사진 위 원형 버튼(뒤로·찜·공유)을 쓴다.
 export function ContentDetailScreen({
   contentId,
   favorite = false,
@@ -423,6 +522,11 @@ export function ContentDetailScreen({
   onToggleBasket,
   onPressNearby,
 }: ContentDetailScreenProps) {
+  const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
+  const { width: screenWidth } = useWindowDimensions();
+  const topBarHeight = insets.top + APP_BAR_HEIGHT;
+  const { showToast, toast } = useToast(topBarHeight + 8);
   const {
     data: content,
     isLoading,
@@ -435,85 +539,115 @@ export function ContentDetailScreen({
 
   const category = content && CATEGORIES.find((c) => c.id === content.category);
   const regionName = content && REGIONS.find((r) => r.id === content.regionId)?.name;
-
-  // 마지막 줄엔 구분선을 안 그어야 해서, 값 있는 행만 미리 걸러 목록으로 만들어둔다
-  // (JSX 안에서 필터링하면 몇 번째가 마지막인지 알기 번거롭다).
-  const infoRows = content
-    ? [
-        {
-          icon: category?.icon ?? ('pricetag-outline' as const),
-          label: '카테고리',
-          value: category?.label ?? null,
-        },
-        { icon: 'location-outline' as const, label: '주소', value: content.address },
-        { icon: 'time-outline' as const, label: '운영시간', value: content.useTime },
-        { icon: 'calendar-outline' as const, label: '휴무일', value: content.restDate },
-        { icon: 'car-outline' as const, label: '주차', value: content.parking },
-        { icon: 'hourglass-outline' as const, label: '예상 체류', value: content.stayDuration },
-        { icon: 'bookmark-outline' as const, label: '예약', value: content.reservationRequired },
-      ].filter((row) => row.value)
-    : [];
+  const placeMeta = content
+    ? [regionName, getAddressArea(content.address)].filter(Boolean).join(' ')
+    : '';
+  const infoItems = content ? toInfoItems(content) : [];
+  const hasPhoto = Boolean(content && content.images.length > 0);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: content.name이 처음 확정될 때 한 번만 반영하면 된다
   useEffect(() => {
     if (content) onTitleReady?.(content.name);
   }, [content?.name]);
 
-  const [isSummaryExpanded, setIsSummaryExpanded] = useState(false);
+  const [isIntroExpanded, setIsIntroExpanded] = useState(false);
   // 3줄을 넘는 소개만 "더 보기" 토글을 보여준다 — 짧은 소개엔 눌러도 아무 변화 없는
-  // 버튼이 뜨면 안 되니, 실제로 넘치는지 SummaryMeasure의 onTextLayout으로 먼저 재본다.
-  const [summaryOverflows, setSummaryOverflows] = useState(false);
+  // 버튼이 뜨면 안 되니, 실제로 넘치는지 IntroMeasure의 onTextLayout으로 먼저 재본다.
+  const [introOverflows, setIntroOverflows] = useState(false);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
-  const carouselRef = useRef<ScrollView>(null);
-  const [addressCopied, setAddressCopied] = useState(false);
-  // "복사됨" 표시를 되돌리는 타이머가 다 울리기 전에 화면을 나가면(뒤로가기), 이미 사라진
-  // 화면의 상태를 뒤늦게 바꾸려는 시도가 남는다. ref에 잡아뒀다가 언마운트 시 정리한다.
-  const addressCopiedTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // 시트 윗변이 앱 바 밑에 닿으면 앱 바를 흰 바탕으로 바꾼다.
+  const [scrolled, setScrolled] = useState(false);
+  const scrolledAt = HERO_HEIGHT - SHEET_OVERLAP - topBarHeight;
 
-  useEffect(() => {
-    return () => {
-      if (addressCopiedTimerRef.current) clearTimeout(addressCopiedTimerRef.current);
-    };
-  }, []);
+  // 사진 위에서는 흰 상태 바 글자, 흰 앱 바·밝은 자리표시자 위에서는 검은 글자.
+  const lightStatusBar = hasPhoto && !scrolled;
+  useFocusEffect(
+    useCallback(() => {
+      setStatusBarStyle(lightStatusBar ? 'light' : 'dark');
+      return () => setStatusBarStyle('dark');
+    }, [lightStatusBar]),
+  );
+
+  const barBackgroundStyle = useAnimatedStyle(() => ({
+    opacity: withTiming(scrolled ? 1 : 0, { duration: 220 }),
+  }));
+  const barTitleStyle = useAnimatedStyle(() => ({
+    opacity: withTiming(scrolled ? 1 : 0, { duration: 200 }),
+    transform: [{ translateY: withTiming(scrolled ? 0 : 4, { duration: 200 }) }],
+  }));
+
+  const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const next = e.nativeEvent.contentOffset.y > scrolledAt;
+    if (next !== scrolled) setScrolled(next);
+  };
+
+  const handleCarouselScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    setActiveImageIndex(Math.round(e.nativeEvent.contentOffset.x / screenWidth));
+  };
+
+  const handleBack = () => {
+    if (navigation.canGoBack()) navigation.goBack();
+  };
+
+  const handleShare = async () => {
+    if (!content) return;
+    try {
+      await Share.share({
+        message: `${content.name}\n${content.address}\n${buildKakaoMapLink(content)}`,
+      });
+    } catch {
+      showToast('공유하지 못했어요');
+    }
+  };
 
   const handleCopyAddress = async () => {
     if (!content) return;
     await Clipboard.setStringAsync(content.address);
-    setAddressCopied(true);
-    if (addressCopiedTimerRef.current) clearTimeout(addressCopiedTimerRef.current);
-    addressCopiedTimerRef.current = setTimeout(() => setAddressCopied(false), 1500);
+    showToast('주소를 복사했어요');
   };
 
-  // 카카오맵 앱이 깔려있으면 앱으로, 없으면 웹으로 열리는 범용 링크라 별도 딥링크 스킴
-  // 권한 설정 없이 Linking.openURL 하나로 된다.
-  const openInKakaoMap = () => {
-    if (!content) return;
-    const url = `https://map.kakao.com/link/map/${encodeURIComponent(content.name)},${content.latitude},${content.longitude}`;
-    Linking.openURL(url);
+  // 카카오맵 앱이 깔려있으면 앱으로, 없으면 웹으로 열리는 범용 링크다.
+  const handleOpenMap = () => {
+    if (content) Linking.openURL(buildKakaoMapLink(content));
   };
 
-  const handleCarouselScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const index = Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH);
-    setActiveImageIndex(index);
+  const handleOpenDirections = () => {
+    if (content) Linking.openURL(buildKakaoDirectionsToLink(content));
   };
+
+  const handleToggleBasket = async () => {
+    if (!content || !onToggleBasket) return;
+    const wasAdded = inBasket;
+    const ok = await onToggleBasket(content);
+    if (!ok) return;
+    showToast(`${content.name} ${wasAdded ? '바구니에서 뺐어요' : '바구니에 담았어요'}`);
+  };
+
+  const dockBottom = Math.max(insets.bottom, 14);
+  const dockHeight = DOCK_PADDING_TOP + DOCK_BUTTON_HEIGHT + dockBottom;
 
   return (
-    // 네이티브 헤더가 이미 상태표시줄 영역을 차지하고 있어서, SafeAreaView의 상단 여백까지
-    // 더해지면 헤더와 사진 사이에 빈 틈이 생긴다. top을 빼서 사진이 헤더 바로 아래에 붙게 한다.
-    <ScreenContainer edges={['left', 'right', 'bottom']}>
-      <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
-        {isLoading && <ContentDetailSkeleton />}
+    <Screen>
+      <ScrollView
+        style={{ flex: 1 }}
+        showsVerticalScrollIndicator={false}
+        onScroll={handleScroll}
+        scrollEventThrottle={16}
+        contentContainerStyle={{ paddingBottom: dockHeight + 24 }}
+      >
+        {isLoading && (
+          <ContentDetailSkeleton heroHeight={HERO_HEIGHT} sheetOverlap={SHEET_OVERLAP} />
+        )}
         {isError && (
           <CenterBox>
-            <ErrorText>정보를 불러오지 못했습니다.</ErrorText>
+            <ErrorText>정보를 불러오지 못했어요.</ErrorText>
           </CenterBox>
         )}
         {content && (
           <>
-            {content.images.length > 0 ? (
-              <ImageCarouselWrapper>
+            {hasPhoto ? (
+              <Hero>
                 <ScrollView
-                  ref={carouselRef}
                   horizontal
                   pagingEnabled
                   showsHorizontalScrollIndicator={false}
@@ -521,135 +655,128 @@ export function ContentDetailScreen({
                 >
                   {content.images.map((uri, index) => (
                     // TourAPI 원본 데이터에 같은 사진 URL이 두 번 들어있는 경우가 있어서 uri를
-                    // key로 쓰면 중복될 수 있다 — 이 배열은 콘텐츠 상세를 새로 열 때마다(화면
-                    // 자체가 새로 마운트되므로) 통째로 새로 오는 정적 목록이라 인덱스를 key로
-                    // 써도 안전하다.
+                    // key로 쓰면 중복될 수 있다 — 화면을 새로 열 때마다 통째로 새로 오는 정적
+                    // 목록이라 인덱스를 key로 써도 안전하다.
                     // biome-ignore lint/suspicious/noArrayIndexKey: 위 설명 참고
-                    <CarouselImage key={index} source={{ uri }} resizeMode="cover" />
+                    <HeroPhoto key={index} source={{ uri }} $width={screenWidth} />
                   ))}
                 </ScrollView>
+                <HeroTopShade
+                  colors={[CONTENT_THEME.heroShadeTop, 'rgba(0, 0, 0, 0)']}
+                  pointerEvents="none"
+                />
                 {content.images.length > 1 && (
-                  <>
-                    <DotRow>
-                      {content.images.map((_, index) => (
-                        // biome-ignore lint/suspicious/noArrayIndexKey: 위 CarouselImage와 같은 이유
-                        <Dot key={index} $active={index === activeImageIndex} />
-                      ))}
-                    </DotRow>
-                    <ImageCounterBadge>
-                      <ImageCounterText>
-                        {activeImageIndex + 1} / {content.images.length}
-                      </ImageCounterText>
-                    </ImageCounterBadge>
-                  </>
+                  <DotRow pointerEvents="none">
+                    {content.images.map((_, index) => (
+                      // biome-ignore lint/suspicious/noArrayIndexKey: 위 Image와 같은 이유
+                      <Dot key={index} $active={index === activeImageIndex} />
+                    ))}
+                  </DotRow>
                 )}
-              </ImageCarouselWrapper>
+              </Hero>
             ) : (
-              <DetailThumbnail $color={category?.color ?? COLORS.gray400}>
+              <HeroFallback $color={category?.color ?? COLORS.gray400}>
                 <Ionicons
                   name={category?.icon ?? 'location-outline'}
                   size={48}
                   color={COLORS.gray500}
                 />
-              </DetailThumbnail>
+              </HeroFallback>
             )}
-            <Body>
-              <ContentName>{content.name}</ContentName>
-              {(regionName || content.indoor) && (
-                <MetaRow>
-                  {regionName && (
-                    <MetaItem>
-                      <Ionicons name="location-outline" size={13} color={COLORS.gray700} />
-                      <MetaText>{regionName}</MetaText>
-                    </MetaItem>
-                  )}
-                  {content.indoor && (
-                    <MetaItem>
-                      <Ionicons name="home-outline" size={13} color={COLORS.gray700} />
-                      <MetaText>실내 콘텐츠</MetaText>
-                    </MetaItem>
-                  )}
-                </MetaRow>
-              )}
-              <InfoTable>
-                {infoRows.map((row, index) => (
-                  <InfoTableRow key={row.label} $showDivider={index < infoRows.length - 1}>
-                    {/* 라벨·값은 line-height 19px인데 아이콘은 14px라, flex-start로 맞추면
-                        아이콘이 첫 줄보다 위로 붕 떠 보인다(값이 여러 줄이라 center로는 못
-                        맞춤 — 그러면 라벨이 전체 블록 가운데로 떠버린다). 그 차이(2.5px)만큼
-                        내려서 첫 줄과 높이를 맞춘다. */}
-                    <Ionicons
-                      name={row.icon}
-                      size={14}
-                      color={COLORS.gray500}
-                      style={{ marginTop: 2 }}
-                    />
-                    <InfoTableLabel>{row.label}</InfoTableLabel>
-                    {row.label === '운영시간' ? (
-                      <UseTimeColumn>
-                        {toUseTimeLines(row.value as string).map((line, i) =>
-                          line.kind === 'header' ? (
-                            // biome-ignore lint/suspicious/noArrayIndexKey: 같은 문구가 반복될 수 있는 고정 목록
-                            <UseTimeHeader key={i} $first={i === 0}>
-                              {line.text}
-                            </UseTimeHeader>
-                          ) : (
-                            // biome-ignore lint/suspicious/noArrayIndexKey: 같은 문구가 반복될 수 있는 고정 목록
-                            <UseTimeText key={i} $muted={line.kind === 'note'}>
-                              {line.kind === 'item' ? `· ${line.text}` : line.text}
-                            </UseTimeText>
-                          ),
-                        )}
-                      </UseTimeColumn>
-                    ) : (
-                      <InfoTableValue>{withLineBreaks(row.value as string)}</InfoTableValue>
-                    )}
-                  </InfoTableRow>
-                ))}
-              </InfoTable>
+            <Sheet>
+              <ChipRow>
+                {category && (
+                  <Chip $dark>
+                    <ChipLabel $dark>{category.label}</ChipLabel>
+                  </Chip>
+                )}
+                {content.indoor && (
+                  <Chip>
+                    <ChipLabel>실내</ChipLabel>
+                  </Chip>
+                )}
+              </ChipRow>
+              <PlaceName accessibilityRole="header">{content.name}</PlaceName>
+              {placeMeta !== '' && <PlaceMeta>{placeMeta}</PlaceMeta>}
               {content.summary !== '' && (
-                <SummarySection>
-                  <SectionTitle>소개</SectionTitle>
-                  <Summary numberOfLines={isSummaryExpanded ? undefined : SUMMARY_COLLAPSED_LINES}>
+                <>
+                  <Intro numberOfLines={isIntroExpanded ? undefined : INTRO_COLLAPSED_LINES}>
                     {content.summary}
-                  </Summary>
+                  </Intro>
                   {/* 화면엔 안 보이고 줄 수만 재서, 실제로 넘칠 때만 토글을 보여준다 */}
-                  <SummaryMeasure
+                  <IntroMeasure
                     onTextLayout={(e) =>
-                      setSummaryOverflows(e.nativeEvent.lines.length > SUMMARY_COLLAPSED_LINES)
+                      setIntroOverflows(e.nativeEvent.lines.length > INTRO_COLLAPSED_LINES)
                     }
                   >
                     {content.summary}
-                  </SummaryMeasure>
-                  {summaryOverflows && (
+                  </IntroMeasure>
+                  {introOverflows && (
                     <ExpandToggle
-                      onPress={() => setIsSummaryExpanded((prev) => !prev)}
+                      onPress={() => setIsIntroExpanded((prev) => !prev)}
                       activeOpacity={0.7}
                     >
-                      <ExpandToggleLabel>
-                        {isSummaryExpanded ? '접기' : '더 보기'}
-                      </ExpandToggleLabel>
+                      <ExpandToggleLabel>{isIntroExpanded ? '접기' : '더 보기'}</ExpandToggleLabel>
                       <Ionicons
-                        name={isSummaryExpanded ? 'chevron-up' : 'chevron-down'}
+                        name={isIntroExpanded ? 'chevron-up' : 'chevron-down'}
                         size={12}
-                        color={COLORS.gray500}
+                        color={COLORS.ink500}
                       />
                     </ExpandToggle>
                   )}
-                </SummarySection>
+                </>
               )}
+
+              {(content.useTime || infoItems.length > 0) && (
+                <Section>
+                  <SectionTitle accessibilityRole="header">이용 정보</SectionTitle>
+                  <InfoGrid>
+                    {content.useTime && (
+                      <InfoCard $wide>
+                        <InfoLabelRow>
+                          <Ionicons name="time-outline" size={14} color={COLORS.ink500} />
+                          <InfoLabel>운영시간</InfoLabel>
+                        </InfoLabelRow>
+                        <UseTimeColumn>
+                          {toUseTimeLines(content.useTime).map((line, i) =>
+                            line.kind === 'header' ? (
+                              // biome-ignore lint/suspicious/noArrayIndexKey: 같은 문구가 반복될 수 있는 고정 목록
+                              <UseTimeHeader key={i} $first={i === 0}>
+                                {line.text}
+                              </UseTimeHeader>
+                            ) : (
+                              // biome-ignore lint/suspicious/noArrayIndexKey: 같은 문구가 반복될 수 있는 고정 목록
+                              <UseTimeText key={i} $muted={line.kind === 'note'}>
+                                {line.kind === 'item' ? `· ${line.text}` : line.text}
+                              </UseTimeText>
+                            ),
+                          )}
+                        </UseTimeColumn>
+                      </InfoCard>
+                    )}
+                    {infoItems.map((item) => (
+                      <InfoCard key={item.key} $wide={item.wide}>
+                        <InfoLabelRow>
+                          <Ionicons name={item.icon} size={14} color={COLORS.ink500} />
+                          <InfoLabel>{item.label}</InfoLabel>
+                        </InfoLabelRow>
+                        <InfoValue $long={item.wide}>{item.value}</InfoValue>
+                      </InfoCard>
+                    ))}
+                  </InfoGrid>
+                </Section>
+              )}
+
               {content.visitorStats && (
-                <VisitorStatsSection>
-                  <SectionTitle>방문자 수</SectionTitle>
+                <Section>
+                  <SectionTitle accessibilityRole="header">방문자 수</SectionTitle>
                   <VisitorStatsCard>
                     <VisitorStatItem>
-                      {content.visitorStats.totalVisitors == null ? (
-                        <VisitorStatValue>-</VisitorStatValue>
-                      ) : (
-                        <VisitorStatValue>
-                          {content.visitorStats.totalVisitors.toLocaleString('ko-KR')}명
-                        </VisitorStatValue>
-                      )}
+                      <VisitorStatValue>
+                        {content.visitorStats.totalVisitors == null
+                          ? '-'
+                          : `${content.visitorStats.totalVisitors.toLocaleString('ko-KR')}명`}
+                      </VisitorStatValue>
                       <VisitorStatLabel>총 방문자수</VisitorStatLabel>
                     </VisitorStatItem>
                     {content.visitorStats.dailyAverageVisitors != null && (
@@ -660,8 +787,7 @@ export function ContentDetailScreen({
                             {content.visitorStats.dailyAverageVisitors.toLocaleString('ko-KR')}명
                           </VisitorStatValue>
                           {/* 라벨은 이 값이 "일 평균"이라는 의미를 항상 보여줘야 한다 —
-                              period로 통째로 바꿔버리면 그 의미가 사라진다. period는
-                              그 아래 각주로만 덧붙인다. */}
+                              period는 그 아래 각주로만 덧붙인다. */}
                           <VisitorStatLabel>일 평균</VisitorStatLabel>
                           {content.visitorStats.period && (
                             <VisitorStatPeriod>{content.visitorStats.period}</VisitorStatPeriod>
@@ -674,11 +800,12 @@ export function ContentDetailScreen({
                     {regionName ?? '이 지역'} 기준 근사값이에요 ({content.visitorStats.baseDate}{' '}
                     기준 · {content.visitorStats.source})
                   </VisitorStatsNotice>
-                </VisitorStatsSection>
+                </Section>
               )}
-              <LocationSection>
-                <SectionTitle>위치</SectionTitle>
-                <MapWrapper>
+
+              <Section>
+                <SectionTitle accessibilityRole="header">위치</SectionTitle>
+                <MapCard>
                   {KAKAO_MAP_JS_KEY ? (
                     <WebView
                       originWhitelist={['*']}
@@ -701,25 +828,26 @@ export function ContentDetailScreen({
                       </MapPlaceholderText>
                     </MapPlaceholder>
                   )}
-                </MapWrapper>
-                <LocationButtonRow>
-                  <KakaoMapButton onPress={openInKakaoMap} activeOpacity={0.7}>
-                    <Ionicons name="map-outline" size={14} color={COLORS.white} />
-                    <KakaoMapButtonLabel>카카오맵으로 보기</KakaoMapButtonLabel>
-                  </KakaoMapButton>
-                  <CopyButton onPress={handleCopyAddress} activeOpacity={0.7}>
-                    <CopyButtonLabel>{addressCopied ? '복사됨' : '주소 복사'}</CopyButtonLabel>
-                  </CopyButton>
-                </LocationButtonRow>
-              </LocationSection>
+                  <MapTapArea
+                    onPress={handleOpenMap}
+                    activeOpacity={0.9}
+                    accessibilityRole="button"
+                    accessibilityLabel={`카카오맵에서 ${content.name} 위치 보기`}
+                  />
+                </MapCard>
+                <AddressRow>
+                  <AddressText>{content.address}</AddressText>
+                  <SmallButton onPress={handleCopyAddress} activeOpacity={0.7}>
+                    <Ionicons name="copy-outline" size={13} color={COLORS.ink900} />
+                    <SmallButtonLabel>주소 복사</SmallButtonLabel>
+                  </SmallButton>
+                </AddressRow>
+              </Section>
+
               {onPressNearby && nearbyItems != null && nearbyItems.length > 0 && (
-                <NearbySection>
-                  <SectionTitle>주변 콘텐츠</SectionTitle>
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={{ gap: 10 }}
-                  >
+                <Section>
+                  <SectionTitle accessibilityRole="header">근처 장소</SectionTitle>
+                  <NearbyRows>
                     {nearbyItems.map((item) => (
                       <NearbyContentCard
                         key={item.contentId}
@@ -727,34 +855,90 @@ export function ContentDetailScreen({
                         onPress={() => onPressNearby(item.contentId)}
                       />
                     ))}
-                  </ScrollView>
-                </NearbySection>
+                  </NearbyRows>
+                </Section>
               )}
-            </Body>
+            </Sheet>
           </>
         )}
       </ScrollView>
-      {content && onToggleBasket && (
-        <BottomBar>
-          {onToggleFavorite && (
-            <SquareFavoriteButton active={favorite} onPress={() => onToggleFavorite(content)} />
+
+      <TopBar style={{ height: topBarHeight, paddingTop: insets.top }} pointerEvents="box-none">
+        <TopBarBackground style={barBackgroundStyle} pointerEvents="none" />
+        <AppBarRow pointerEvents="box-none">
+          <CircleIconButton
+            icon="chevron-back"
+            accessibilityLabel="뒤로 가기"
+            onPress={handleBack}
+          />
+          {content && (
+            <BarTitle
+              style={barTitleStyle}
+              numberOfLines={1}
+              pointerEvents="none"
+              importantForAccessibility="no"
+              accessibilityElementsHidden
+            >
+              {content.name}
+            </BarTitle>
           )}
-          <BasketButton
-            $active={inBasket}
-            onPress={() => onToggleBasket(content)}
-            activeOpacity={0.8}
-          >
-            <Ionicons
-              name={inBasket ? 'checkmark' : 'add'}
-              size={18}
-              color={inBasket ? COLORS.coral500 : COLORS.white}
+          {content && (
+            <BarActions>
+              {onToggleFavorite && (
+                <CircleIconButton
+                  icon={favorite ? 'heart' : 'heart-outline'}
+                  accessibilityLabel="찜하기"
+                  active={favorite}
+                  onPress={() => onToggleFavorite(content)}
+                />
+              )}
+              <CircleIconButton
+                icon="share-outline"
+                accessibilityLabel="공유하기"
+                onPress={handleShare}
+              />
+            </BarActions>
+          )}
+        </AppBarRow>
+      </TopBar>
+
+      {content && (
+        <Dock
+          colors={['rgba(255, 255, 255, 0)', COLORS.white]}
+          locations={[0, 0.3]}
+          style={{ paddingBottom: dockBottom }}
+        >
+          <DockRow>
+            {onToggleBasket && (
+              <BasketButton
+                $added={inBasket}
+                onPress={handleToggleBasket}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityState={{ selected: inBasket }}
+              >
+                <Ionicons
+                  name={inBasket ? 'checkmark' : 'add'}
+                  size={20}
+                  color={inBasket ? COLORS.ink900 : COLORS.white}
+                />
+                <BasketButtonLabel $added={inBasket}>
+                  {inBasket ? '담았어요' : '바구니에 담기'}
+                </BasketButtonLabel>
+              </BasketButton>
+            )}
+            <CircleIconButton
+              icon="navigate-outline"
+              accessibilityLabel="길찾기"
+              onPress={handleOpenDirections}
+              size={DOCK_BUTTON_HEIGHT}
+              iconSize={20}
+              variant="solid"
             />
-            <BasketButtonLabel $active={inBasket}>
-              {inBasket ? '여행 바구니에 담았어요' : '여행 바구니에 담기'}
-            </BasketButtonLabel>
-          </BasketButton>
-        </BottomBar>
+          </DockRow>
+        </Dock>
       )}
-    </ScreenContainer>
+      {toast}
+    </Screen>
   );
 }
