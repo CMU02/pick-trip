@@ -40,10 +40,16 @@ interface ItineraryRouteMapProps {
   variant?: 'card' | 'hero';
   // hero일 때 지도 높이
   heroHeight?: number;
+  // hero일 때 지도 위·아래에서 다른 요소(상태바·앱 바, 겹쳐 올라오는 시트)에 덮이는 높이.
+  // 지점을 화면에 맞출 때 이만큼을 더 비워서 가장 위·아래 핀이 가려지지 않게 한다.
+  heroCoveredTop?: number;
+  heroCoveredBottom?: number;
 }
 
 // 시안 일정 결과 지도는 검정 핀·검정 선이다(브랜드색은 강조에만).
 const HERO_ROUTE_COLOR = COLORS.black;
+// hero에서 덮인 영역 바깥으로 핀(지름 24px)이 숨 쉴 여유.
+const HERO_FIT_MARGIN = 16;
 
 const Wrapper = styled(View)`
   margin: 12px 20px 0;
@@ -119,6 +125,8 @@ export function ItineraryRouteMap({
   dayDistanceText,
   variant = 'card',
   heroHeight = 300,
+  heroCoveredTop = 0,
+  heroCoveredBottom = 0,
 }: ItineraryRouteMapProps) {
   const isHero = variant === 'hero';
   const dayList = Array.from({ length: totalDays }, (_, i) => i + 1);
@@ -173,14 +181,25 @@ export function ItineraryRouteMap({
   }, [mapDaysStructural, stops, contentById, routeByDay]);
 
   const initialSelectedDayRef = useRef(selectedDay);
+  // card는 옵션 없이 예전 그대로(네 방향 24px 여백·줌 컨트롤) 그린다. hero는 위에 뒤로/공유 버튼이
+  // 떠 있고 아래를 시트가 덮어서, 그만큼 여백을 더 주고 버튼과 겹치는 줌 컨트롤은 뺀다.
   const html = useMemo(
     () =>
       buildKakaoRouteMapHtml({
         appKey: KAKAO_MAP_JS_KEY ?? '',
         days: mapDaysStructural,
         initialSelectedDayIndex: initialSelectedDayRef.current,
+        ...(isHero
+          ? {
+              fitPadding: {
+                top: heroCoveredTop + HERO_FIT_MARGIN,
+                bottom: heroCoveredBottom + HERO_FIT_MARGIN,
+              },
+              showZoomControl: false,
+            }
+          : {}),
       }),
-    [mapDaysStructural],
+    [mapDaysStructural, isHero, heroCoveredTop, heroCoveredBottom],
   );
 
   const webViewRef = useRef<WebView>(null);

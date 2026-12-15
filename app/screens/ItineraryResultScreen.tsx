@@ -933,6 +933,8 @@ export function ItineraryResultScreen({
           <ItineraryRouteMap
             variant="hero"
             heroHeight={heroHeight}
+            heroCoveredTop={insets.top + APP_BAR_HEIGHT}
+            heroCoveredBottom={SHEET_OVERLAP}
             stops={stops}
             contentById={contentById}
             routeByDay={routeByDay}

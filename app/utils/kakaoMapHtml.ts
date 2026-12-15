@@ -92,6 +92,32 @@ export interface RouteMapUpdatePayload {
   distances: Record<string, number>;
 }
 
+/** setBounds에 넘기는 방향별 여백(px). */
+export interface RouteMapFitPadding {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+const DEFAULT_FIT_PADDING = 24;
+
+// 여백은 <script> 안에 그대로 찍히므로, 유한한 숫자만 0 이상 정수로 받고 나머지는 기본값으로 바꾼다.
+function toSafePadding(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.max(0, Math.round(value))
+    : DEFAULT_FIT_PADDING;
+}
+
+function resolveFitPadding(padding: Partial<RouteMapFitPadding> | undefined): RouteMapFitPadding {
+  return {
+    top: toSafePadding(padding?.top),
+    right: toSafePadding(padding?.right),
+    bottom: toSafePadding(padding?.bottom),
+    left: toSafePadding(padding?.left),
+  };
+}
+
 /**
  * 일정 전체 경로를 한 지도에 그린다. 일차마다 색을 구분해 순서대로 선으로 잇고,
  * 마커에는 그 일차 안에서의 방문 순번을, 구간 중점에는 거리 라벨을 붙인다.
@@ -117,8 +143,27 @@ export function buildKakaoRouteMapHtml(params: {
   days: RouteMapDay[];
   /** window.updateRouteMap이 아직 한 번도 안 불렸을 때 쓸 기본값. */
   initialSelectedDayIndex: number;
+  /** 지점을 화면에 맞출 때 방향별 여백(px). 빠진 방향은 기본값(24)이다. */
+  fitPadding?: Partial<RouteMapFitPadding>;
+  /** 줌 컨트롤을 그릴지. 기본값 true. */
+  showZoomControl?: boolean;
 }): string {
   const { appKey, days, initialSelectedDayIndex } = params;
+  // 지도 위·아래를 다른 요소(앱 바·시트)가 덮는 화면은 방향별 여백으로 그만큼 비운다.
+  // 네 방향이 같으면 예전과 똑같이 여백 하나만 넘긴다(카카오 setBounds는 하나만 주면 네 방향에 쓴다).
+  const padding = resolveFitPadding(params.fitPadding);
+  const isUniformPadding =
+    padding.top === padding.right &&
+    padding.right === padding.bottom &&
+    padding.bottom === padding.left;
+  const setBoundsCall = isUniformPadding
+    ? `map.setBounds(target, ${padding.top});`
+    : `map.setBounds(target, ${padding.top}, ${padding.right}, ${padding.bottom}, ${padding.left});`;
+  // 지도 위에 다른 버튼이 떠 있는 화면은 줌 컨트롤이 그 버튼과 겹쳐서 끌 수 있게 한다.
+  const zoomControlLine =
+    params.showZoomControl === false
+      ? ''
+      : '      map.addControl(new kakao.maps.ZoomControl(), kakao.maps.ControlPosition.RIGHT);\n';
   // 좌표는 숫자라 안전하지만, 이 객체 전체를 <script> 안에 통째로 꽂으므로 문자열이
   // 섞여 들어올 여지를 없애기 위해 JSON.stringify로 한 번에 이스케이프한다.
   // 지금은 color(hex)·숫자뿐이라 당장 위험하진 않지만, RouteMapDay/RouteMapPoint에
@@ -194,7 +239,7 @@ export function buildKakaoRouteMapHtml(params: {
         // setBounds의 여백(padding)은 반대로 WebView의 실제 컨테이너 크기를 알고 그 안에서
         // 여백만큼 뺀 공간에 좌표를 맞춘다 — 여백을 줄이면 같은 이유로 더 확대되면서도,
         // 화면 크기를 벗어나는 일이 없다. 그래서 강제 zoom 대신 여백을 줄여 같은 효과를 낸다.
-        map.setBounds(target, 24);
+        ${setBoundsCall}
       }
     }
 
@@ -218,8 +263,7 @@ export function buildKakaoRouteMapHtml(params: {
         center: new kakao.maps.LatLng(35.8, 128.4),
         level: 8,
       });
-      map.addControl(new kakao.maps.ZoomControl(), kakao.maps.ControlPosition.RIGHT);
-
+${zoomControlLine}
       days.forEach(function (day) {
         var path = [];
         var points = [];
