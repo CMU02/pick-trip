@@ -83,15 +83,7 @@ function HomeTabScreen() {
 }
 
 function ExploreTabScreen() {
-  const {
-    selectedRegions,
-    handleToggleRegion,
-    selectedIds,
-    handleToggleContent,
-    favoriteIds,
-    handleToggleFavorite,
-    recentlyViewedIds,
-  } = useAppState();
+  const { selectedRegions, handleSelectRegion, selectedIds, handleToggleContent } = useAppState();
   const navigation = useNavigation<StackNavigationProp<RootStackParamList & MainTabParamList>>();
   const route = useRoute<RouteProp<MainTabParamList, 'Explore'>>();
   const initialQuery = route.params?.query;
@@ -101,17 +93,14 @@ function ExploreTabScreen() {
     if (initialQuery) navigation.setParams({ query: undefined });
   }, [initialQuery, navigation]);
 
+  // 담은 개수와 일정 만들기는 하단 탭의 바구니(개수 배지)가 맡아서, 탐색에는 따로 CTA를 두지 않는다.
   return (
     <ContentExploreScreen
       selectedRegions={selectedRegions}
-      onToggleRegion={handleToggleRegion}
+      onSelectRegion={handleSelectRegion}
       selectedIds={selectedIds}
       onToggle={handleToggleContent}
-      onContinue={() => navigation.navigate('Basket')}
-      favoriteIds={favoriteIds}
-      onToggleFavorite={handleToggleFavorite}
       onPressDetail={(contentId) => navigation.navigate('ContentDetail', { contentId })}
-      recentlyViewedIds={recentlyViewedIds}
       initialQuery={initialQuery}
     />
   );

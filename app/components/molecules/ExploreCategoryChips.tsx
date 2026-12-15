@@ -1,0 +1,58 @@
+import { ScrollView, Text, TouchableOpacity } from 'react-native';
+import styled from 'styled-components';
+import { CATEGORIES } from '../../constants/categories';
+import { COLORS } from '../../constants/colors';
+import { CONTENT_THEME } from '../../constants/contentTheme';
+import { SCREEN_SIDE_PADDING } from '../../constants/layout';
+import { FONT } from '../../constants/typography';
+import type { ContentCategory } from '../../types/content';
+
+interface ExploreCategoryChipsProps {
+  selected: ContentCategory | 'all';
+  onSelect: (id: ContentCategory | 'all') => void;
+}
+
+// 시안 .chip: 아이콘 없는 글자 알약. 고른 칩만 브랜드색으로 채운다.
+// AddPlaceScreen이 쓰는 CategoryFilter(아이콘 칩)는 그대로 두고 탐색 전용으로 따로 둔다.
+const Chip = styled(TouchableOpacity)<{ $active: boolean }>`
+  height: 34px;
+  padding-horizontal: 14px;
+  border-radius: 17px;
+  border-width: 1px;
+  align-items: center;
+  justify-content: center;
+  background-color: ${({ $active }) => ($active ? COLORS.coral500 : COLORS.white)};
+  border-color: ${({ $active }) => ($active ? COLORS.coral500 : CONTENT_THEME.chipBorder)};
+`;
+
+const ChipLabel = styled(Text)<{ $active: boolean }>`
+  font-family: ${FONT.medium};
+  font-size: 13px;
+  color: ${({ $active }) => ($active ? COLORS.white : CONTENT_THEME.chipText)};
+`;
+
+export function ExploreCategoryChips({ selected, onSelect }: ExploreCategoryChipsProps) {
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={{ paddingHorizontal: SCREEN_SIDE_PADDING, gap: 6 }}
+    >
+      {CATEGORIES.map((category) => {
+        const active = selected === category.id;
+        return (
+          <Chip
+            key={category.id}
+            $active={active}
+            onPress={() => onSelect(category.id)}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active }}
+          >
+            <ChipLabel $active={active}>{category.label}</ChipLabel>
+          </Chip>
+        );
+      })}
+    </ScrollView>
+  );
+}
