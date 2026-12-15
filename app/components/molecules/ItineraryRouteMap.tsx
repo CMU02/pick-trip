@@ -35,7 +35,15 @@ interface ItineraryRouteMapProps {
   // 받아서 지도·구간 라벨만 그린다(자체 일차 선택 UI는 두지 않는다).
   dayLabel: string;
   dayDistanceText: string | null;
+  // card: 제목·길찾기 줄이 붙은 둥근 지도(저장한 일정). hero: 일정 결과 화면 맨 위를 꽉 채우는
+  // 지도 — 제목·여백·모서리 없이 지도만 그린다. 기본값은 card라 기존 화면은 그대로다.
+  variant?: 'card' | 'hero';
+  // hero일 때 지도 높이
+  heroHeight?: number;
 }
+
+// 시안 일정 결과 지도는 검정 핀·검정 선이다(브랜드색은 강조에만).
+const HERO_ROUTE_COLOR = COLORS.black;
 
 const Wrapper = styled(View)`
   margin: 12px 20px 0;
@@ -109,7 +117,10 @@ export function ItineraryRouteMap({
   selectedDay,
   dayLabel,
   dayDistanceText,
+  variant = 'card',
+  heroHeight = 300,
 }: ItineraryRouteMapProps) {
+  const isHero = variant === 'hero';
   const dayList = Array.from({ length: totalDays }, (_, i) => i + 1);
 
   // 지도의 뼈대(좌표·색·순서)만 담는다 — routeByDay나 selectedDay는 의도적으로 의존성에서
@@ -130,7 +141,7 @@ export function ItineraryRouteMap({
 
         return {
           dayIndex: day,
-          color: getDayRouteColor(day),
+          color: isHero ? HERO_ROUTE_COLOR : getDayRouteColor(day),
           contentIds: loadedPoints.map(({ stop }) => stop.contentId),
           points: loadedPoints.map(({ content }) => ({
             latitude: content.latitude,
@@ -139,7 +150,7 @@ export function ItineraryRouteMap({
         };
       })
       .filter((day): day is StructuralMapDay => day !== null);
-  }, [dayList, stops, contentById]);
+  }, [dayList, stops, contentById, isHero]);
 
   // "<dayIndex>-<그 날 안에서의 지점 순번>" → 다음 지점까지 구간 거리(km). route.legs(ROAD)와
   // computeDayHops(STRAIGHT 폴백) 둘 다 좌표 미상 콘텐츠가 낀 구간은 건너뛰어 배열이
@@ -193,7 +204,33 @@ export function ItineraryRouteMap({
     );
   }, [selectedDay, distances]);
 
-  if (mapDaysStructural.every((day) => day.points.length < 2)) return null;
+  const hasRoute = !mapDaysStructural.every((day) => day.points.length < 2);
+
+  if (isHero) {
+    // 장소 정보가 아직 오는 중이면 빈 회색 자리만 둔다(화면이 지도 자리를 미리 잡았으므로).
+    return (
+      <View style={{ height: heroHeight, backgroundColor: COLORS.bgSoft }}>
+        {hasRoute && KAKAO_MAP_JS_KEY ? (
+          <WebView
+            ref={webViewRef}
+            originWhitelist={['*']}
+            scrollEnabled={false}
+            source={{ html }}
+            style={{ backgroundColor: COLORS.bgSoft }}
+            onLoadEnd={() => {
+              isMapReadyRef.current = true;
+              const payload: RouteMapUpdatePayload = { selectedDayIndex: selectedDay, distances };
+              webViewRef.current?.injectJavaScript(
+                `window.updateRouteMap(${JSON.stringify(JSON.stringify(payload))});true;`,
+              );
+            }}
+          />
+        ) : null}
+      </View>
+    );
+  }
+
+  if (!hasRoute) return null;
 
   // 지금 고른 일차 순서대로 카카오맵 길찾기 링크를 만든다. 좌표를 모르는 콘텐츠는 건너뛴다 —
   // 지도 위 폴리라인(mapDays)과 같은 기준.

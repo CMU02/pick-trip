@@ -3,9 +3,12 @@ import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
+import { SCREEN_SIDE_PADDING } from '../../constants/layout';
 
 interface ItineraryBottomBarProps {
   children: ReactNode;
+  // gray: 회색 바탕 화면(저장한 일정). white: 일정 결과 시안 — 흰 바탕, 좌우 14px. 기본값은 gray.
+  tone?: 'gray' | 'white';
 }
 
 // 하단 고정 바 위에 18px 페이드 스트립을 얹어, 스크롤되는 카드가 불투명 바 경계에서
@@ -22,17 +25,20 @@ const FadeStrip = styled(LinearGradient)`
   height: 18px;
 `;
 
-const BottomBar = styled(View)`
-  padding-horizontal: 20px;
-  padding-bottom: 28px;
-  background-color: ${COLORS.gray50};
+const BottomBar = styled(View)<{ $tone: 'gray' | 'white' }>`
+  padding-horizontal: ${({ $tone }) => ($tone === 'white' ? SCREEN_SIDE_PADDING : 20)}px;
+  padding-bottom: ${({ $tone }) => ($tone === 'white' ? 8 : 28)}px;
+  background-color: ${({ $tone }) => ($tone === 'white' ? COLORS.white : COLORS.gray50)};
 `;
 
-export function ItineraryBottomBar({ children }: ItineraryBottomBarProps) {
+export function ItineraryBottomBar({ children, tone = 'gray' }: ItineraryBottomBarProps) {
+  const background = tone === 'white' ? COLORS.white : COLORS.gray50;
   return (
     <BottomBarWrap>
-      <FadeStrip colors={['transparent', COLORS.gray50]} />
-      <BottomBar>{children}</BottomBar>
+      <FadeStrip
+        colors={[tone === 'white' ? 'rgba(255, 255, 255, 0)' : 'transparent', background]}
+      />
+      <BottomBar $tone={tone}>{children}</BottomBar>
     </BottomBarWrap>
   );
 }
