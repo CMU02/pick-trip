@@ -14,8 +14,6 @@ interface ExploreContentRowProps {
   added: boolean;
   onPress: () => void;
   onToggleBasket: () => void;
-  // 지역이 섞인 검색 결과에서는 메타 줄 앞에 지역 이름을 붙인다.
-  showRegion?: boolean;
 }
 
 const THUMB_SIZE = 50;
@@ -76,10 +74,9 @@ export function ExploreContentRow({
   added,
   onPress,
   onToggleBasket,
-  showRegion = false,
 }: ExploreContentRowProps) {
   const category = CATEGORIES.find((c) => c.id === content.category);
-  const meta = buildContentMeta(content, { showRegion });
+  const meta = buildContentMeta(content);
 
   return (
     <Row>

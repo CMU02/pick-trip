@@ -56,6 +56,8 @@ export function RegionSegment({ selectedRegionId, onSelectRegion }: RegionSegmen
             style={active ? ACTIVE_SHADOW : undefined}
             onPress={() => onSelectRegion(region.id)}
             activeOpacity={0.8}
+            // 보이는 알약은 32pt라 위아래로 넓혀 누르기 쉽게 한다.
+            hitSlop={{ top: 6, bottom: 6 }}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
           >

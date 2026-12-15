@@ -132,7 +132,6 @@ const FooterLoading = styled(View)`
 // 초기 로딩 시 보여줄 스켈레톤 줄 개수 (화면 한 번에 보이는 줄 수 정도)
 const SKELETON_COUNT = 6;
 const FESTIVAL_CARD_GAP = 10;
-const ALL_REGION_IDS = REGIONS.map((r) => r.id);
 
 export function ContentExploreScreen({
   selectedRegions,
@@ -172,20 +171,17 @@ export function ContentExploreScreen({
   const keyword = searchQuery.trim().toLowerCase();
   const isSearching = keyword !== '';
 
-  // 지역 목록은 고른 지역 하나만 받는다. 검색은 세 지역 전체에서 찾는다 — 홈 검색으로 들어온
-  // 검색어가 지금 세그먼트 지역 밖의 장소일 수 있어서다. 검색 중이 아니면 전체 조회는 꺼 둔다.
-  const regionQuery = useContents([activeRegion], { splitAcrossRegions: true });
-  const searchQueryResult = useContents(isSearching ? ALL_REGION_IDS : [], {
-    splitAcrossRegions: true,
-  });
+  // 고른 지역 하나만 받는다. 검색도 시안처럼 지금 세그먼트 지역 안에서 찾는다 — 세 지역 전체에서
+  // 찾으면 세그먼트가 결과와 어긋나고, 다른 지역 장소를 담아 바구니에 지역이 섞일 수 있다.
+  // 다른 지역 장소는 검색어를 둔 채 세그먼트를 바꿔 찾는다.
   const { contents, isLoading, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
-    isSearching ? searchQueryResult : regionQuery;
+    useContents([activeRegion], { splitAcrossRegions: true });
 
   const filtered = useMemo(
     () =>
       contents.filter((c) => {
         const matchesCategory = selectedCategory === 'all' || c.category === selectedCategory;
-        const matchesRegion = isSearching || c.regionId === activeRegion;
+        const matchesRegion = c.regionId === activeRegion;
         const matchesKeyword =
           !isSearching ||
           c.name.toLowerCase().includes(keyword) ||
@@ -198,9 +194,8 @@ export function ContentExploreScreen({
   // 콘텐츠 API에 축제 날짜가 없어 "이번 달" 축제를 가려낼 수 없다. 지금 지역에서 불러온
   // 축제 카테고리 콘텐츠를 보여 준다(목록은 페이지로 나눠 받아서, 스크롤해 더 받으면 늘어날 수 있다).
   const festivals = useMemo(
-    () =>
-      regionQuery.contents.filter((c) => c.regionId === activeRegion && c.category === 'festival'),
-    [regionQuery.contents, activeRegion],
+    () => contents.filter((c) => c.regionId === activeRegion && c.category === 'festival'),
+    [contents, activeRegion],
   );
 
   const regionName = REGIONS.find((r) => r.id === activeRegion)?.name ?? '';
@@ -255,9 +250,7 @@ export function ContentExploreScreen({
       )}
       <Section>
         <SectionHead>
-          <SectionTitle accessibilityRole="header">
-            {isSearching ? '검색 결과' : `${regionName} 콘텐츠`}
-          </SectionTitle>
+          <SectionTitle accessibilityRole="header">{regionName} 콘텐츠</SectionTitle>
           {showCount && <SectionMeta>{filtered.length}곳</SectionMeta>}
         </SectionHead>
         <ChipRow>
@@ -294,7 +287,6 @@ export function ContentExploreScreen({
             added={selectedIds.includes(content.id)}
             onPress={() => onPressDetail(content.id)}
             onToggleBasket={() => handleToggleBasket(content)}
-            showRegion={isSearching}
           />
         )}
         ItemSeparatorComponent={RowSeparator}
@@ -309,7 +301,12 @@ export function ContentExploreScreen({
           ) : isError ? (
             <CenterBox>
               <EmptyText>콘텐츠를 불러오지 못했어요. 다시 시도해 주세요.</EmptyText>
-              <RetryButton onPress={() => refetch()} activeOpacity={0.8}>
+              <RetryButton
+                onPress={() => refetch()}
+                activeOpacity={0.8}
+                hitSlop={{ top: 5, bottom: 5 }}
+                accessibilityRole="button"
+              >
                 <RetryLabel>다시 시도</RetryLabel>
               </RetryButton>
             </CenterBox>

@@ -12,6 +12,10 @@ interface ExploreCategoryChipsProps {
   onSelect: (id: ContentCategory | 'all') => void;
 }
 
+// 칩(34pt) 위아래로 터치 여유를 주려고 스크롤 영역을 넓히고, 같은 만큼 음수 여백으로 되돌려
+// 보이는 배치는 시안 그대로 둔다. 가로 ScrollView 밖의 hitSlop은 Android에서 잘리기 때문이다.
+const TOUCH_EXTRA = 5;
+
 // 시안 .chip: 아이콘 없는 글자 알약. 고른 칩만 브랜드색으로 채운다.
 // AddPlaceScreen이 쓰는 CategoryFilter(아이콘 칩)는 그대로 두고 탐색 전용으로 따로 둔다.
 const Chip = styled(TouchableOpacity)<{ $active: boolean }>`
@@ -36,7 +40,12 @@ export function ExploreCategoryChips({ selected, onSelect }: ExploreCategoryChip
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{ paddingHorizontal: SCREEN_SIDE_PADDING, gap: 6 }}
+      style={{ marginVertical: -TOUCH_EXTRA }}
+      contentContainerStyle={{
+        paddingHorizontal: SCREEN_SIDE_PADDING,
+        paddingVertical: TOUCH_EXTRA,
+        gap: 6,
+      }}
     >
       {CATEGORIES.map((category) => {
         const active = selected === category.id;
@@ -46,6 +55,7 @@ export function ExploreCategoryChips({ selected, onSelect }: ExploreCategoryChip
             $active={active}
             onPress={() => onSelect(category.id)}
             activeOpacity={0.8}
+            hitSlop={{ top: TOUCH_EXTRA, bottom: TOUCH_EXTRA }}
             accessibilityRole="button"
             accessibilityState={{ selected: active }}
           >
