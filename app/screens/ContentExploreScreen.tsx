@@ -248,6 +248,8 @@ export function ContentExploreScreen({
           <FestivalTrack
             horizontal
             showsHorizontalScrollIndicator={false}
+            // 바깥 FlatList처럼, 검색 키보드가 열려 있어도 첫 탭에 카드가 눌리게 한다.
+            keyboardShouldPersistTaps="handled"
             snapToInterval={FESTIVAL_CARD_WIDTH + FESTIVAL_CARD_GAP}
             decelerationRate="fast"
             contentContainerStyle={{

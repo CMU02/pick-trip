@@ -40,6 +40,8 @@ export function ExploreCategoryChips({ selected, onSelect }: ExploreCategoryChip
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
+      // 검색 키보드가 열려 있어도 첫 탭에 칩이 눌리게 한다(키보드만 닫히지 않게).
+      keyboardShouldPersistTaps="handled"
       style={{ marginVertical: -TOUCH_EXTRA }}
       contentContainerStyle={{
         paddingHorizontal: SCREEN_SIDE_PADDING,
