@@ -10,6 +10,7 @@ import {
   Linking,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  Platform,
   ScrollView,
   Share,
   Text,
@@ -60,6 +61,10 @@ const SHEET_OVERLAP = 28;
 const CIRCLE_BUTTON_SIZE = 40;
 const DOCK_BUTTON_HEIGHT = 52;
 const DOCK_PADDING_TOP = 18;
+// 시안 android.js: Android에서는 뒤로를 화살표, 공유를 점 세 개 연결 모양으로 바꾼다.
+const BACK_ICON: IoniconName = Platform.OS === 'android' ? 'arrow-back' : 'chevron-back';
+const SHARE_ICON: IoniconName =
+  Platform.OS === 'android' ? 'share-social-outline' : 'share-outline';
 
 const Screen = styled(View)`
   flex: 1;
@@ -543,6 +548,8 @@ export function ContentDetailScreen({
     ? [regionName, getAddressArea(content.address)].filter(Boolean).join(' ')
     : '';
   const infoItems = content ? toInfoItems(content) : [];
+  // 공백이나 <br>만 든 운영시간은 빈 카드가 되므로 줄이 하나라도 있을 때만 보여 준다.
+  const useTimeLines = content?.useTime ? toUseTimeLines(content.useTime) : [];
   const hasPhoto = Boolean(content && content.images.length > 0);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: content.name이 처음 확정될 때 한 번만 반영하면 된다
@@ -602,17 +609,29 @@ export function ContentDetailScreen({
 
   const handleCopyAddress = async () => {
     if (!content) return;
-    await Clipboard.setStringAsync(content.address);
-    showToast('주소를 복사했어요');
+    try {
+      await Clipboard.setStringAsync(content.address);
+      showToast('주소를 복사했어요');
+    } catch {
+      showToast('주소를 복사하지 못했어요');
+    }
   };
 
   // 카카오맵 앱이 깔려있으면 앱으로, 없으면 웹으로 열리는 범용 링크다.
+  const openKakaoMap = async (url: string) => {
+    try {
+      await Linking.openURL(url);
+    } catch {
+      showToast('카카오맵을 열지 못했어요');
+    }
+  };
+
   const handleOpenMap = () => {
-    if (content) Linking.openURL(buildKakaoMapLink(content));
+    if (content) openKakaoMap(buildKakaoMapLink(content));
   };
 
   const handleOpenDirections = () => {
-    if (content) Linking.openURL(buildKakaoDirectionsToLink(content));
+    if (content) openKakaoMap(buildKakaoDirectionsToLink(content));
   };
 
   const handleToggleBasket = async () => {
@@ -705,6 +724,8 @@ export function ContentDetailScreen({
                   </Intro>
                   {/* 화면엔 안 보이고 줄 수만 재서, 실제로 넘칠 때만 토글을 보여준다 */}
                   <IntroMeasure
+                    importantForAccessibility="no"
+                    accessibilityElementsHidden
                     onTextLayout={(e) =>
                       setIntroOverflows(e.nativeEvent.lines.length > INTRO_COLLAPSED_LINES)
                     }
@@ -715,6 +736,9 @@ export function ContentDetailScreen({
                     <ExpandToggle
                       onPress={() => setIsIntroExpanded((prev) => !prev)}
                       activeOpacity={0.7}
+                      hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: isIntroExpanded }}
                     >
                       <ExpandToggleLabel>{isIntroExpanded ? '접기' : '더 보기'}</ExpandToggleLabel>
                       <Ionicons
@@ -727,18 +751,18 @@ export function ContentDetailScreen({
                 </>
               )}
 
-              {(content.useTime || infoItems.length > 0) && (
+              {(useTimeLines.length > 0 || infoItems.length > 0) && (
                 <Section>
                   <SectionTitle accessibilityRole="header">이용 정보</SectionTitle>
                   <InfoGrid>
-                    {content.useTime && (
+                    {useTimeLines.length > 0 && (
                       <InfoCard $wide>
                         <InfoLabelRow>
                           <Ionicons name="time-outline" size={14} color={COLORS.ink500} />
                           <InfoLabel>운영시간</InfoLabel>
                         </InfoLabelRow>
                         <UseTimeColumn>
-                          {toUseTimeLines(content.useTime).map((line, i) =>
+                          {useTimeLines.map((line, i) =>
                             line.kind === 'header' ? (
                               // biome-ignore lint/suspicious/noArrayIndexKey: 같은 문구가 반복될 수 있는 고정 목록
                               <UseTimeHeader key={i} $first={i === 0}>
@@ -837,7 +861,12 @@ export function ContentDetailScreen({
                 </MapCard>
                 <AddressRow>
                   <AddressText>{content.address}</AddressText>
-                  <SmallButton onPress={handleCopyAddress} activeOpacity={0.7}>
+                  <SmallButton
+                    onPress={handleCopyAddress}
+                    activeOpacity={0.7}
+                    hitSlop={{ top: 7, bottom: 7 }}
+                    accessibilityRole="button"
+                  >
                     <Ionicons name="copy-outline" size={13} color={COLORS.ink900} />
                     <SmallButtonLabel>주소 복사</SmallButtonLabel>
                   </SmallButton>
@@ -846,7 +875,7 @@ export function ContentDetailScreen({
 
               {onPressNearby && nearbyItems != null && nearbyItems.length > 0 && (
                 <Section>
-                  <SectionTitle accessibilityRole="header">근처 장소</SectionTitle>
+                  <SectionTitle accessibilityRole="header">같이 가기 좋은 근처 장소</SectionTitle>
                   <NearbyRows>
                     {nearbyItems.map((item) => (
                       <NearbyContentCard
@@ -867,11 +896,7 @@ export function ContentDetailScreen({
         {/* 흰 바탕이 됐을 때는 아래로 스크롤된 지도·근처 장소가 앱 바 너머로 눌리지 않게 터치를 막는다. */}
         <TopBarBackground style={barBackgroundStyle} pointerEvents={scrolled ? 'auto' : 'none'} />
         <AppBarRow pointerEvents="box-none">
-          <CircleIconButton
-            icon="chevron-back"
-            accessibilityLabel="뒤로 가기"
-            onPress={handleBack}
-          />
+          <CircleIconButton icon={BACK_ICON} accessibilityLabel="뒤로 가기" onPress={handleBack} />
           {content && (
             <BarTitle
               style={barTitleStyle}
@@ -894,7 +919,7 @@ export function ContentDetailScreen({
                 />
               )}
               <CircleIconButton
-                icon="share-outline"
+                icon={SHARE_ICON}
                 accessibilityLabel="공유하기"
                 onPress={handleShare}
               />
