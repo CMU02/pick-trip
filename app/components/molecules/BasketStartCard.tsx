@@ -211,7 +211,7 @@ export function BasketStartCard({
           onAdjust={(delta) => onAdjustDayStart(1, delta)}
           onOpenPicker={() => onOpenDayStartPicker(1)}
         />
-        <ChipRow accessibilityLabel="이동 수단, 여러 개 골라도 돼요">
+        <ChipRow>
           {TRAVEL_MODE_OPTIONS.map((option) => {
             const active = travelModes.includes(option.id);
             return (
@@ -222,6 +222,9 @@ export function BasketStartCard({
                 activeOpacity={0.8}
                 hitSlop={CHIP_HIT_SLOP}
                 accessibilityRole="button"
+                // 묶음(ChipRow)은 접근성 요소가 아니라 거기 단 라벨은 읽히지 않는다 — 맥락은 버튼마다 넣는다.
+                accessibilityLabel={`이동 수단, ${option.label}`}
+                accessibilityHint="여러 개 골라도 돼요"
                 accessibilityState={{ selected: active }}
               >
                 <ChipLabel $active={active}>{option.label}</ChipLabel>

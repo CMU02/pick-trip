@@ -372,7 +372,7 @@ export function BasketStopRow({
 
       {open && (
         <ControlPanel>
-          <Segment accessibilityLabel={`${content.name} 우선순위`}>
+          <Segment>
             {PRIORITY_ORDER.map((option) => {
               const active = priority === option;
               return (
@@ -383,6 +383,8 @@ export function BasketStopRow({
                   activeOpacity={0.8}
                   hitSlop={SEGMENT_HIT_SLOP}
                   accessibilityRole="button"
+                  // 묶음(Segment)은 접근성 요소가 아니라 거기 단 라벨은 읽히지 않는다 — 맥락은 버튼마다 넣는다.
+                  accessibilityLabel={`${content.name} 우선순위, ${PRIORITY_LABELS[option]}`}
                   accessibilityState={{ selected: active }}
                 >
                   <SegmentLabel $active={active} numberOfLines={1}>

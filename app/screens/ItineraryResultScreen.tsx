@@ -1001,7 +1001,7 @@ export function ItineraryResultScreen({
               {metrics !== '' && <TripMeta>{metrics}</TripMeta>}
 
               {variants.length > 1 && (
-                <ChipRow accessibilityLabel="이동 수단별 일정안">
+                <ChipRow>
                   {variants.map((variant, index) => {
                     const active = index === selectedVariantIndex;
                     return (
@@ -1012,6 +1012,8 @@ export function ItineraryResultScreen({
                         activeOpacity={0.8}
                         hitSlop={CHIP_HIT_SLOP}
                         accessibilityRole="button"
+                        // 묶음(ChipRow)은 접근성 요소가 아니라 거기 단 라벨은 읽히지 않는다 — 맥락은 버튼마다 넣는다.
+                        accessibilityLabel={`이동 수단별 일정안, ${variant.label}`}
                         accessibilityState={{ selected: active }}
                       >
                         <ChipLabel $active={active}>{variant.label}</ChipLabel>
