@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, Image, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, Text, TouchableOpacity, View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import {
@@ -20,9 +20,10 @@ interface GuestLoginCardProps {
 
 // 게스트용 로그인 안내. 저장 일정·찜은 로그인해야 쓸 수 있다는 걸 알리고, 로그인 화면과 같은
 // 소셜 로그인을 이 자리에서 바로 시작한다.
+// 아래 여백 14px는 약관 줄(Terms)의 padding-bottom으로 옮겨 두었다(아래 Terms 주석 참고).
 const Card = styled(View)`
   margin-top: 20px;
-  padding: 18px 14px 14px;
+  padding: 18px 14px 0;
   border-width: 1px;
   border-color: ${COLORS.lineCard};
   border-radius: ${PROFILE_CARD_RADIUS}px;
@@ -91,20 +92,44 @@ const GoogleLabel = styled(Text)`
   color: ${PROFILE_COLORS.googleText};
 `;
 
-const Terms = styled(Text)`
-  margin-top: 12px;
+// 약관 안내 문장. 링크를 Text 안에 중첩하면 누르는 높이가 글자 줄(16px)뿐이고 hitSlop도 줄 수
+// 없어서, 문장을 가운데 정렬로 줄바꿈되는 가로 줄로 펼치고 두 링크를 각각 따로 누르는 요소로 둔다.
+// 링크의 hitSlop이 부모 밖으로 나가면 Android에서 눌리지 않으므로(TouchTargetHelper), 위 간격
+// 12px와 카드 아래 여백 14px를 margin 대신 이 줄의 padding으로 둬서 넓힌 영역이 줄 안에 들어가게 한다.
+const Terms = styled(View)`
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: 12px 0 14px;
+`;
+
+// 링크와 뒤따르는 조사('과', '에')는 줄이 갈리지 않게 한 묶음으로 둔다. 레이아웃 전용 View라
+// 네이티브 뷰로는 평탄화된다.
+const TermsGroup = styled(View)`
+  flex-direction: row;
+`;
+
+const TermsText = styled(Text)`
   font-family: ${FONT.regular};
   font-size: 11px;
   line-height: 16px;
-  text-align: center;
   color: ${COLORS.ink500};
 `;
 
 const TermsLink = styled(Text)`
   font-family: ${FONT.regular};
+  font-size: 11px;
+  line-height: 16px;
   color: ${COLORS.ink700};
   text-decoration-line: underline;
 `;
+
+// 16px 줄을 위아래로 넓혀 42px로 맞춘다. 위쪽은 줄의 padding-top(12px)까지만 닿는다. 좌우는 두
+// 링크 사이 '과 ' 폭(약 14px)의 절반보다 작게 둬서 서로의 누름 영역이 겹치지 않게 한다.
+const TERMS_LINK_HIT_SLOP = { top: 12, bottom: 14, left: 6, right: 6 };
+// 조각 끝의 일반 공백은 줄 끝 공백으로 취급돼 플랫폼에 따라 폭에서 빠질 수 있어, 줄 끝 공백으로
+// 취급되지 않는 줄바꿈 없는 공백(U+00A0)을 쓴다.
+const SPACE = '\u00A0';
 
 const LOGO_STYLE = { width: 18, height: 18 };
 // services/authService.ts의 실패 문구와 같다.
@@ -178,15 +203,21 @@ export function GuestLoginCard({ onLogin, onOpenTerms, onOpenPrivacy }: GuestLog
       </GoogleButton>
 
       <Terms>
-        로그인하면{' '}
-        <TermsLink onPress={onOpenTerms} accessibilityRole="link">
-          이용약관
-        </TermsLink>
-        과{' '}
-        <TermsLink onPress={onOpenPrivacy} accessibilityRole="link">
-          개인정보 처리방침
-        </TermsLink>
-        에 동의하게 돼요
+        <TermsText>로그인하면{SPACE}</TermsText>
+        <TermsGroup>
+          <Pressable onPress={onOpenTerms} accessibilityRole="link" hitSlop={TERMS_LINK_HIT_SLOP}>
+            <TermsLink>이용약관</TermsLink>
+          </Pressable>
+          <TermsText>과{SPACE}</TermsText>
+        </TermsGroup>
+        <TermsGroup>
+          <Pressable onPress={onOpenPrivacy} accessibilityRole="link" hitSlop={TERMS_LINK_HIT_SLOP}>
+            <TermsLink>개인정보 처리방침</TermsLink>
+          </Pressable>
+          <TermsText>에{SPACE}</TermsText>
+        </TermsGroup>
+        <TermsText>동의하게{SPACE}</TermsText>
+        <TermsText>돼요</TermsText>
       </Terms>
     </Card>
   );
