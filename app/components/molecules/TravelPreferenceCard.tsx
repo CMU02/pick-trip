@@ -91,6 +91,11 @@ const ChipLabel = styled(Text)<{ $active: boolean }>`
   color: ${({ $active }) => ($active ? COLORS.white : PROFILE_COLORS.chipText)};
 `;
 
+// 시안 크기(제목 줄 23px, 칩 34px)는 그대로 두고 누르는 영역만 44px 안팎으로 넓힌다.
+// 칩은 줄 사이 간격(8px)의 절반까지만 넓혀 위아래 칩과 겹치지 않게 한다.
+const HEADER_HIT_SLOP = { top: 12, bottom: 12 };
+const CHIP_HIT_SLOP = { top: 4, bottom: 4 };
+
 interface PreferenceChipProps {
   label: string;
   active: boolean;
@@ -103,6 +108,7 @@ function PreferenceChip({ label, active, onPress }: PreferenceChipProps) {
       $active={active}
       onPress={onPress}
       activeOpacity={0.8}
+      hitSlop={CHIP_HIT_SLOP}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected: active }}
@@ -127,6 +133,7 @@ export function TravelPreferenceCard({
       <Header
         onPress={() => setExpanded((prev) => !prev)}
         activeOpacity={0.7}
+        hitSlop={HEADER_HIT_SLOP}
         accessibilityRole="button"
         accessibilityLabel="여행 취향"
         accessibilityState={{ expanded }}

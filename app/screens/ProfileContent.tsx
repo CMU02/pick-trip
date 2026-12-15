@@ -37,6 +37,9 @@ const SAVED_TRIP_RAIL_LIMIT = 10;
 const SAVED_TRIP_RAIL_GAP = 10;
 // 찜한 장소 줄에 겹쳐 보여 줄 사진 수. 이만큼만 상세를 불러온다.
 const FAVORITE_PREVIEW_COUNT = 3;
+// 시안 크기의 작은 글자 버튼은 누르는 영역만 44px 안팎으로 넓힌다(오른쪽은 화면 여백 안까지만).
+const SEE_ALL_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 8 };
+const EMPTY_BUTTON_HIT_SLOP = { top: 7, bottom: 7, left: 8, right: 8 };
 
 const PROVIDER_LABELS: Record<string, string> = {
   kakao: '카카오',
@@ -317,7 +320,8 @@ export function ProfileContent({
           }}
         >
           <ProfileRow>
-            <Avatar>
+            {/* 이름 첫 글자라 화면 읽기에서는 건너뛴다(시안 aria-hidden) */}
+            <Avatar accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
               <AvatarLabel>{displayName.charAt(0)}</AvatarLabel>
             </Avatar>
             <ProfileInfo>
@@ -351,6 +355,7 @@ export function ProfileContent({
                       <SeeAllButton
                         onPress={onOpenSavedTrips}
                         activeOpacity={0.7}
+                        hitSlop={SEE_ALL_HIT_SLOP}
                         accessibilityRole="button"
                         accessibilityLabel="저장한 일정 전체 보기"
                       >
@@ -391,6 +396,7 @@ export function ProfileContent({
                     <EmptyButton
                       onPress={onExplore}
                       activeOpacity={0.85}
+                      hitSlop={EMPTY_BUTTON_HIT_SLOP}
                       accessibilityRole="button"
                     >
                       <EmptyButtonLabel>콘텐츠 고르러 가기</EmptyButtonLabel>
