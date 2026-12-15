@@ -1,13 +1,13 @@
 plugins {
     id 'java'
     id 'jacoco'
-    id 'org.springframework.boot' version '4.0.6'
+    id 'org.springframework.boot' version '4.2.0'
     id 'io.spring.dependency-management' version '1.1.7'
 }
 ext {
-    springCloudVersion = "2025.1.1"
+    springCloudVersion = "2026.0.0"
     testcontainersVersion = "2.0.5"
-    springAiVersion = "2.0.0"
+    springAiVersion = "2.1.0"
 }
 
 group = 'travel_agency'
@@ -71,12 +71,12 @@ dependencies {
     // https://mvnrepository.com/artifact/io.jsonwebtoken/jjwt-jackson
     runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.13.0'
 
-    // Source: https://mvnrepository.com/artifact/org.springframework.boot/spring-boot-starter-aop
-    implementation 'org.springframework.boot:spring-boot-starter-aop:4.0.0-M2'
+    // Boot 4 정식판에서 spring-boot-starter-aop 가 spring-boot-starter-aspectj 로 이름이 바뀌었다. 버전은 Boot BOM 이 관리한다.
+    implementation 'org.springframework.boot:spring-boot-starter-aspectj'
     implementation 'io.github.openfeign:feign-jackson'
 
     // API 문서: OpenAPI 3 생성 (MCP 문서 서버의 스펙 원천)
-    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.0.0'
+    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.3.0'
 
     // MCP 서버 (SSE/HTTP, Spring MVC) — 프론트 팀원 AI 클라이언트에 read-only API 문서 제공
     implementation 'org.springframework.ai:spring-ai-starter-mcp-server-webmvc'

@@ -32,8 +32,12 @@ spring:
 
 # Cloudflare 와 nginx 를 거치므로 X-Forwarded-* 를 신뢰해야 한다.
 # 이게 없으면 {baseUrl} 이 http 로 잡혀 OAuth redirect_uri mismatch 가 난다.
+# Boot 4.2 에서 server.forward-headers-strategy(NATIVE) 가 이 속성(WEB_SERVER)으로 바뀌었다.
 server:
-  forward-headers-strategy: NATIVE
+  request:
+    header:
+      forwarded:
+        strategy: WEB_SERVER
 
 public-data-portal:
   key:
