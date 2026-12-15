@@ -272,14 +272,13 @@ function ProfileTabScreen() {
     handleToggleStylePref,
     handleToggleRegion,
     favoriteIds,
-    handleToggleFavorite,
     handleLogout,
     tripReminderEnabled,
     handleToggleTripReminder,
   } = useAppState();
-  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>();
-  const { itineraryHistory, openingItineraryId, openItinerary, deleteItinerary, deleteModal } =
-    useOpenSavedItinerary();
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList & MainTabParamList>>();
+  // 내 정보에서는 일정 열기만 한다. 목록에서 지우기는 "전체 보기"(SavedTripsScreen) 카드에 있다.
+  const { itineraryHistory, openItinerary } = useOpenSavedItinerary();
   const { requestWithdraw, withdrawModal } = useWithdraw();
 
   return (
@@ -290,18 +289,14 @@ function ProfileTabScreen() {
         stylePrefs={stylePrefs}
         selectedRegions={selectedRegions}
         itineraryHistory={itineraryHistory}
-        openingItineraryId={openingItineraryId}
         onOpenItinerary={openItinerary}
-        onDeleteItinerary={deleteItinerary}
         onOpenSavedTrips={() => navigation.navigate('SavedTrips')}
+        onExplore={() => navigation.navigate('Explore')}
         onChangeCompanion={setCompanion}
         onToggleStylePref={handleToggleStylePref}
         onToggleRegion={handleToggleRegion}
         favoriteIds={favoriteIds}
-        onToggleFavorite={handleToggleFavorite}
         onOpenFavorites={() => navigation.navigate('Favorites')}
-        onPressContent={(contentId) => navigation.navigate('ContentDetail', { contentId })}
-        onLogin={() => navigation.navigate('Login')}
         onLogout={() => {
           handleLogout();
           navigation.reset({ index: 0, routes: [{ name: 'Main' }] });
@@ -312,7 +307,6 @@ function ProfileTabScreen() {
         onOpenTerms={() => navigation.navigate('Terms')}
         onOpenPrivacy={() => navigation.navigate('Privacy')}
       />
-      {deleteModal}
       {withdrawModal}
     </>
   );

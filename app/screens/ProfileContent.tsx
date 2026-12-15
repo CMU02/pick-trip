@@ -1,27 +1,45 @@
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-import { ActivityIndicator, Image, ScrollView, Text, TouchableOpacity, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { type ReactNode, useEffect, useRef } from 'react';
+import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import styled from 'styled-components';
-import { FavoriteButton } from '../components/atoms/FavoriteButton';
+import { FavoritePlacesRow } from '../components/molecules/FavoritePlacesRow';
+import { GuestLoginCard } from '../components/molecules/GuestLoginCard';
+import {
+  ProfileMenuGroup,
+  ProfileMenuItem,
+  ProfileMenuSwitchItem,
+} from '../components/molecules/ProfileMenu';
+import {
+  SAVED_TRIP_RAIL_CARD_WIDTH,
+  SavedTripRailCard,
+} from '../components/molecules/SavedTripRailCard';
 import { ScreenHeader } from '../components/molecules/ScreenHeader';
+import { TravelPreferenceCard } from '../components/molecules/TravelPreferenceCard';
+import { UpcomingTripCard } from '../components/molecules/UpcomingTripCard';
 import { COLORS } from '../constants/colors';
-import { COMPANIONS, STYLE_OPTIONS } from '../constants/companions';
-import { TAB_BAR_CLEARANCE } from '../constants/layout';
-import { REGIONS } from '../constants/regions';
+import { APP_BAR_HEIGHT, SCREEN_SIDE_PADDING, TAB_BAR_CLEARANCE } from '../constants/layout';
+import { PROFILE_CARD_RADIUS } from '../constants/profileTheme';
 import { FONT } from '../constants/typography';
 import { useContentsByIds } from '../hooks/useContentsByIds';
 import { useCurrentUser } from '../hooks/useCurrentUser';
+import { useInlineLogin } from '../hooks/useInlineLogin';
+import { useItineraryFirstStopPhotos } from '../hooks/useItineraryFirstStopPhotos';
+import { useToast } from '../hooks/useToast';
 import type { SavedItinerarySummary } from '../services/itineraryHistoryStorage';
 import type { CompanionType, StylePreference } from '../types/companion';
-// 이 파일에 이미 스타일 컴포넌트 `Content`가 있어서 타입 이름을 바꿔 가져온다.
-import type { Content as ContentItem } from '../types/content';
 import type { CurrentUser } from '../types/user';
-import { formatItinerarySub } from '../utils/itineraryHistory';
+import { pickUpcomingTrip } from '../utils/profileSummary';
 
-// "저장한 여행" 목록이 스크롤 없이 한 번에 보여주는 최대 개수 — 넘으면 TripScrollBox
-// 안에서만 스크롤되게 한다(마이페이지 전체 스크롤과는 별개).
-const VISIBLE_TRIP_COUNT = 4;
+// 가로 카드는 앞쪽 몇 개만 보여 주고 나머지는 "전체 보기"로 넘긴다. 카드마다 사진을 찾느라
+// 일정·콘텐츠 상세 조회가 나가므로(hooks/useItineraryFirstStopPhotos.ts) 개수를 묶어 둔다.
+const SAVED_TRIP_RAIL_LIMIT = 10;
+const SAVED_TRIP_RAIL_GAP = 10;
+// 찜한 장소 줄에 겹쳐 보여 줄 사진 수. 이만큼만 상세를 불러온다.
+const FAVORITE_PREVIEW_COUNT = 3;
+// 시안 크기의 작은 글자 버튼은 누르는 영역만 44px 안팎으로 넓힌다.
+const SEE_ALL_HIT_SLOP = { top: 12, bottom: 12, left: 12 };
+const EMPTY_BUTTON_HIT_SLOP = { top: 7, bottom: 7, left: 8, right: 8 };
 
 const PROVIDER_LABELS: Record<string, string> = {
   kakao: '카카오',
@@ -44,19 +62,16 @@ interface ProfileContentProps {
   stylePrefs: StylePreference[];
   selectedRegions: string[];
   itineraryHistory: SavedItinerarySummary[];
-  openingItineraryId: string | null;
   onOpenItinerary: (itineraryId: string) => void;
-  onDeleteItinerary: (itineraryId: string, title: string) => void;
-  // "저장한 여행" 섹션의 "전체보기" — 전체 목록 화면(SavedTripsScreen)으로 이동한다.
+  // "저장한 일정"의 "전체 보기" — 전체 목록 화면(SavedTripsScreen)으로 이동한다.
   onOpenSavedTrips: () => void;
+  // 저장한 일정이 없을 때 "콘텐츠 고르러 가기" — 탐색 탭으로 이동한다.
+  onExplore: () => void;
   onChangeCompanion: (companion: CompanionType) => void;
   onToggleStylePref: (pref: StylePreference) => void;
   onToggleRegion: (regionId: string) => void;
   favoriteIds: string[];
-  onToggleFavorite: (content: ContentItem) => void;
   onOpenFavorites: () => void;
-  onPressContent: (contentId: string) => void;
-  onLogin: () => void;
   onLogout: () => void;
   onWithdraw: () => void;
   tripReminderEnabled: boolean;
@@ -65,158 +80,89 @@ interface ProfileContentProps {
   onOpenPrivacy: () => void;
 }
 
-// top은 여기서 직접 처리한다 — MainTabNavigator의 공유 SafeAreaView는 홈 탭 코랄 헤더가
-// 상태바 뒤까지 닿도록 top을 비워두기 때문.
-const ScreenContainer = styled(SafeAreaView)`
+// 토스트를 화면 위에 띄우려고 SafeAreaView 바깥에 한 겹 더 둔다.
+const Root = styled(View)`
   flex: 1;
   background-color: ${COLORS.white};
+`;
+
+// top은 여기서 직접 처리한다 — MainTabNavigator의 공유 SafeAreaView는 탭마다 상태바 뒤
+// 배경이 달라 top을 비워 둔다.
+const ScreenContainer = styled(SafeAreaView)`
+  flex: 1;
 `;
 
 const Scroll = styled(ScrollView)`
   flex: 1;
 `;
 
-// 하단 여백은 플로팅 탭바가 가리는 높이를 확보한다.
-const Content = styled(View)`
-  padding: 16px 20px ${TAB_BAR_CLEARANCE}px;
-`;
-
-const IdentityCard = styled(LinearGradient)`
-  border-radius: 18px;
-  padding: 18px;
-  margin-bottom: 16px;
+const ProfileRow = styled(View)`
   flex-direction: row;
   align-items: center;
   gap: 14px;
-`;
-
-const IdentityInfo = styled(View)`
-  flex: 1;
-`;
-
-const LoginButton = styled(TouchableOpacity)`
-  background-color: ${COLORS.white};
-  border-radius: 100px;
-  padding-vertical: 8px;
-  padding-horizontal: 16px;
-`;
-
-const LoginButtonLabel = styled(Text)`
-  font-size: 13px;
-  font-family: ${FONT.semibold};
-  color: ${COLORS.coral600};
+  padding: 6px 0 2px;
 `;
 
 const Avatar = styled(View)`
   width: 56px;
   height: 56px;
-  border-radius: 100px;
-  background-color: rgba(255, 255, 255, 0.25);
+  border-radius: 28px;
+  background-color: ${COLORS.black};
   align-items: center;
   justify-content: center;
 `;
 
 const AvatarLabel = styled(Text)`
+  font-family: ${FONT.bold};
   font-size: 22px;
-  font-family: ${FONT.bold};
   color: ${COLORS.white};
 `;
 
-const IdentityName = styled(Text)`
-  font-size: 17px;
-  font-family: ${FONT.bold};
-  color: ${COLORS.white};
-  margin-bottom: 4px;
-`;
-
-const IdentitySub = styled(Text)`
-  font-family: ${FONT.regular};
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.85);
-`;
-
-const IdentityMeta = styled(Text)`
-  font-family: ${FONT.regular};
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.85);
-  margin-top: 2px;
-`;
-
-const TripRow = styled(TouchableOpacity)<{ $last: boolean }>`
-  flex-direction: row;
-  align-items: center;
-  gap: 14px;
-  padding-vertical: 12px;
-  border-bottom-width: ${({ $last }) => ($last ? '0px' : '1px')};
-  border-bottom-color: ${COLORS.gray100};
-`;
-
-const TripIconBadge = styled(View)`
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  background-color: ${COLORS.coral50};
-  align-items: center;
-  justify-content: center;
-`;
-
-const TripBody = styled(View)`
+const ProfileInfo = styled(View)`
   flex: 1;
 `;
 
-const TripTitleRow = styled(View)`
-  flex-direction: row;
-  align-items: center;
-  gap: 6px;
+const ProfileName = styled(Text)`
   margin-bottom: 2px;
-`;
-
-const TripTitle = styled(Text)`
-  font-size: 15px;
   font-family: ${FONT.bold};
-  color: ${COLORS.gray900};
-  flex-shrink: 1;
+  font-size: 17px;
+  line-height: 23px;
+  letter-spacing: -0.2px;
+  color: ${COLORS.ink900};
 `;
 
-const TripSub = styled(Text)`
+const Meta = styled(Text)`
   font-family: ${FONT.regular};
   font-size: 12px;
-  color: ${COLORS.gray500};
+  line-height: 17px;
+  color: ${COLORS.ink500};
 `;
 
-const DeleteTripButton = styled(TouchableOpacity)`
-  padding: 2px;
+// 섹션 사이 26px와 제목 아래 12px를 여백(margin) 대신 안쪽 여백(padding)으로 둔다. 보이는 간격은
+// 같고, "전체 보기"의 넓힌 누름 영역(hitSlop)이 부모 영역 안에 들어가야 Android에서도 눌린다.
+const Section = styled(View)`
+  padding-top: 26px;
 `;
 
-// 저장한 여행이 많으면 이 목록 하나가 마이페이지 전체를 아래로 밀어버려서, 눈에 보이는
-// 개수를 VISIBLE_TRIP_COUNT로 제한하고 그 안에서만 세로로 스크롤하게 한다.
-const TripScrollBox = styled(ScrollView)`
-  max-height: 280px;
-`;
-
-const SectionTitleRow = styled(View)`
+const SectionHead = styled(View)`
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 14px;
+  margin-top: -12px;
+  padding: 12px 0;
 `;
 
-const SectionTitleGroup = styled(View)`
-  flex-direction: row;
-  align-items: baseline;
-  gap: 6px;
-`;
-
-const SectionTitleText = styled(Text)`
-  font-size: 15px;
+const SectionTitle = styled(Text)`
   font-family: ${FONT.bold};
-  color: ${COLORS.gray900};
+  font-size: 17px;
+  line-height: 23px;
+  letter-spacing: -0.2px;
+  color: ${COLORS.ink900};
 `;
 
-const SectionTitleCount = styled(Text)`
-  font-size: 15px;
-  font-family: ${FONT.bold};
-  color: ${COLORS.coral500};
+const SectionCount = styled(Text)`
+  font-family: ${FONT.semibold};
+  color: ${COLORS.ink500};
 `;
 
 const SeeAllButton = styled(TouchableOpacity)`
@@ -226,210 +172,77 @@ const SeeAllButton = styled(TouchableOpacity)`
 `;
 
 const SeeAllLabel = styled(Text)`
-  font-size: 13px;
   font-family: ${FONT.medium};
-  color: ${COLORS.gray500};
-`;
-
-const FavoriteRow = styled(ScrollView)``;
-
-const FavoriteCard = styled(TouchableOpacity)`
-  width: 110px;
-  margin-right: 12px;
-`;
-
-const FavoriteThumbWrap = styled(View)`
-  width: 110px;
-  height: 110px;
-  border-radius: 12px;
-  background-color: ${COLORS.gray100};
-  overflow: hidden;
-  margin-bottom: 8px;
-`;
-
-const FavoriteThumbImage = styled(Image)`
-  width: 100%;
-  height: 100%;
-`;
-
-const FavoriteThumbPlaceholder = styled(View)`
-  width: 100%;
-  height: 100%;
-  align-items: center;
-  justify-content: center;
-`;
-
-const FavoriteBadge = styled(View)`
-  position: absolute;
-  top: 6px;
-  right: 6px;
-`;
-
-const FavoriteName = styled(Text)`
   font-size: 13px;
-  font-family: ${FONT.semibold};
-  color: ${COLORS.gray900};
-  margin-bottom: 2px;
+  color: ${COLORS.ink500};
 `;
 
-const FavoriteRegion = styled(Text)`
-  font-family: ${FONT.regular};
-  font-size: 12px;
-  color: ${COLORS.gray500};
+// 가로 카드는 화면 끝까지 넘어가 보이도록 좌우 여백 밖으로 넓힌다.
+const Rail = styled(ScrollView)`
+  margin: 0 -${SCREEN_SIDE_PADDING}px;
 `;
 
-const FavoriteLoadingRow = styled(View)`
-  height: 110px;
-  align-items: center;
-  justify-content: center;
-`;
-
-const Card = styled(View)`
-  background-color: ${COLORS.white};
-  border-radius: 14px;
+const EmptyBox = styled(View)`
+  padding: 22px 16px;
   border-width: 1px;
-  border-color: ${COLORS.gray200};
-  padding: 18px;
-  margin-bottom: 16px;
-`;
-
-const CardTitle = styled(Text)`
-  font-size: 15px;
-  font-family: ${FONT.bold};
-  color: ${COLORS.gray900};
-  margin-bottom: 4px;
-`;
-
-const CardDesc = styled(Text)`
-  font-family: ${FONT.regular};
-  font-size: 12px;
-  color: ${COLORS.gray500};
-  margin-bottom: 14px;
-`;
-
-const FieldLabel = styled(Text)`
-  font-size: 13px;
-  font-family: ${FONT.semibold};
-  color: ${COLORS.gray500};
-  margin-bottom: 8px;
-`;
-
-const ChipRow = styled(View)`
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 16px;
-`;
-
-const Chip = styled(TouchableOpacity)<{ $active: boolean }>`
-  flex-direction: row;
+  border-color: ${COLORS.lineCard};
+  border-radius: ${PROFILE_CARD_RADIUS}px;
   align-items: center;
-  gap: 5px;
-  padding-vertical: 8px;
-  padding-horizontal: 14px;
-  border-radius: 100px;
-  border-width: 1px;
-  background-color: ${({ $active }) => ($active ? COLORS.coral50 : COLORS.white)};
-  border-color: ${({ $active }) => ($active ? COLORS.coral500 : COLORS.gray200)};
 `;
 
-const ChipLabel = styled(Text)<{ $active: boolean }>`
-  font-size: 13px;
-  font-family: ${FONT.medium};
-  color: ${({ $active }) => ($active ? COLORS.coral700 : COLORS.gray700)};
-`;
-
-const NotifyRow = styled(View)<{ $last: boolean }>`
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding-vertical: 13px;
-  border-bottom-width: ${({ $last }) => ($last ? '0px' : '1px')};
-  border-bottom-color: ${COLORS.gray100};
-`;
-
-const NotifyTitle = styled(Text)`
-  font-size: 14px;
-  font-family: ${FONT.medium};
-  color: ${COLORS.gray900};
-`;
-
-const NotifyDesc = styled(Text)`
-  font-family: ${FONT.regular};
-  font-size: 12px;
-  color: ${COLORS.gray500};
-  margin-top: 2px;
-`;
-
-const Toggle = styled(TouchableOpacity)<{ $on: boolean }>`
-  width: 46px;
-  height: 28px;
-  border-radius: 100px;
-  background-color: ${({ $on }) => ($on ? COLORS.coral500 : COLORS.gray200)};
-  padding: 3px;
-`;
-
-const ToggleKnob = styled(View)<{ $on: boolean }>`
-  width: 22px;
-  height: 22px;
-  border-radius: 100px;
-  background-color: ${COLORS.white};
-  margin-left: ${({ $on }) => ($on ? 18 : 0)}px;
-`;
-
-const LogoutButton = styled(TouchableOpacity)`
-  padding-vertical: 13px;
-  border-radius: 12px;
-  border-width: 1px;
-  border-color: ${COLORS.gray200};
-  align-items: center;
-  background-color: ${COLORS.white};
+const EmptyIcon = styled(View)`
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
   margin-bottom: 10px;
-`;
-
-const LogoutLabel = styled(Text)`
-  font-size: 14px;
-  font-family: ${FONT.medium};
-  color: ${COLORS.gray500};
-`;
-
-const WithdrawButton = styled(TouchableOpacity)`
-  padding-vertical: 13px;
-  border-radius: 12px;
-  border-width: 1px;
-  border-color: ${COLORS.coral300};
+  background-color: ${COLORS.bgSoft};
   align-items: center;
-  background-color: ${COLORS.white};
-`;
-
-const WithdrawLabel = styled(Text)`
-  font-size: 14px;
-  font-family: ${FONT.medium};
-  color: ${COLORS.coral600};
-`;
-
-const LegalRow = styled(View)`
-  flex-direction: row;
   justify-content: center;
-  align-items: center;
-  gap: 12px;
-  margin-top: 20px;
 `;
 
-const LegalLink = styled(TouchableOpacity)``;
+const EmptyTitle = styled(Text)`
+  font-family: ${FONT.semibold};
+  font-size: 15px;
+  line-height: 21px;
+  color: ${COLORS.ink900};
+`;
 
-const LegalLinkLabel = styled(Text)`
+const EmptyMeta = styled(Meta)`
+  margin: 2px 0 14px;
+  text-align: center;
+`;
+
+const EmptyButton = styled(TouchableOpacity)`
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 15px;
+  justify-content: center;
+  background-color: ${COLORS.coral500};
+`;
+
+const EmptyButtonLabel = styled(Text)`
+  font-family: ${FONT.medium};
   font-size: 12px;
-  font-family: ${FONT.regular};
-  color: ${COLORS.gray400};
-  text-decoration-line: underline;
+  color: ${COLORS.white};
 `;
 
-const LegalDivider = styled(Text)`
-  font-size: 12px;
-  color: ${COLORS.gray300};
-`;
+interface SectionHeaderProps {
+  title: string;
+  count?: number;
+  action?: ReactNode;
+}
+
+function SectionHeader({ title, count, action }: SectionHeaderProps) {
+  return (
+    <SectionHead>
+      <SectionTitle accessibilityRole="header">
+        {title}
+        {count !== undefined && <SectionCount> {count}</SectionCount>}
+      </SectionTitle>
+      {action}
+    </SectionHead>
+  );
+}
 
 export function ProfileContent({
   isGuest,
@@ -437,18 +250,14 @@ export function ProfileContent({
   stylePrefs,
   selectedRegions,
   itineraryHistory,
-  openingItineraryId,
   onOpenItinerary,
-  onDeleteItinerary,
   onOpenSavedTrips,
+  onExplore,
   onChangeCompanion,
   onToggleStylePref,
   onToggleRegion,
   favoriteIds,
-  onToggleFavorite,
   onOpenFavorites,
-  onPressContent,
-  onLogin,
   onLogout,
   onWithdraw,
   tripReminderEnabled,
@@ -456,247 +265,192 @@ export function ProfileContent({
   onOpenTerms,
   onOpenPrivacy,
 }: ProfileContentProps) {
+  const insets = useSafeAreaInsets();
+  const { showToast, toast } = useToast(insets.top + APP_BAR_HEIGHT + 8);
   const { user } = useCurrentUser(!isGuest);
+  const loginInline = useInlineLogin();
   const displayName = isGuest ? '게스트님' : (user?.nickname ?? '불러오는 중...');
-  const { contents: favoriteContents, isLoading: isFavoritesLoading } =
-    useContentsByIds(favoriteIds);
+  const profileMeta = isGuest ? '게스트로 둘러보는 중' : user ? formatProviderJoin(user) : null;
+
+  const upcoming = pickUpcomingTrip(itineraryHistory, new Date());
+  const railTrips = itineraryHistory.slice(0, SAVED_TRIP_RAIL_LIMIT);
+  const railPhotos = useItineraryFirstStopPhotos(railTrips.map((item) => item.itineraryId));
+  const { contents: favoritePreviews } = useContentsByIds(
+    favoriteIds.slice(0, FAVORITE_PREVIEW_COUNT),
+  );
+
+  // 리마인더는 알림 권한이 거부되면 켜지지 않는다. 그래서 누른 순간이 아니라 실제 값이
+  // 누른 대로 바뀌었을 때만 안내를 띄운다.
+  const pendingReminder = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (pendingReminder.current !== tripReminderEnabled) return;
+    pendingReminder.current = null;
+    showToast(tripReminderEnabled ? '여행 리마인더를 켰어요' : '여행 리마인더를 껐어요');
+  }, [tripReminderEnabled, showToast]);
+
+  const handleToggleReminder = (next: boolean) => {
+    pendingReminder.current = next;
+    onToggleTripReminder(next);
+  };
+
+  const handleChangeCompanion = (next: CompanionType) => {
+    if (next === companion) return;
+    onChangeCompanion(next);
+    showToast('여행 취향을 바꿨어요');
+  };
+
+  const handleToggleStylePref = (pref: StylePreference) => {
+    onToggleStylePref(pref);
+    showToast('여행 취향을 바꿨어요');
+  };
+
+  const handleToggleRegion = (regionId: string) => {
+    onToggleRegion(regionId);
+    showToast('여행 취향을 바꿨어요');
+  };
 
   return (
-    <ScreenContainer edges={['top']}>
-      <ScreenHeader title="내 정보" />
-      <Scroll showsVerticalScrollIndicator={false}>
-        <Content>
-          <IdentityCard
-            colors={[COLORS.coral500, COLORS.coral700]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-          >
-            <Avatar>
+    <Root>
+      <ScreenContainer edges={['top']}>
+        <ScreenHeader title="내 정보" />
+        <Scroll
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{
+            paddingTop: 4,
+            paddingHorizontal: SCREEN_SIDE_PADDING,
+            // 하단 여백은 플로팅 탭바가 가리는 높이에, 시안처럼 마지막 목록과 탭바 사이를 조금 더 띄운다.
+            paddingBottom: TAB_BAR_CLEARANCE + 16,
+          }}
+        >
+          <ProfileRow>
+            {/* 이름 첫 글자라 화면 읽기에서는 건너뛴다(시안 aria-hidden) */}
+            <Avatar accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
               <AvatarLabel>{displayName.charAt(0)}</AvatarLabel>
             </Avatar>
-            <IdentityInfo>
-              <IdentityName>{displayName}</IdentityName>
-              {isGuest ? (
-                <IdentitySub>게스트로 둘러보는 중</IdentitySub>
-              ) : (
-                user && <IdentityMeta>{formatProviderJoin(user)}</IdentityMeta>
-              )}
-            </IdentityInfo>
-            {isGuest && (
-              <LoginButton onPress={onLogin} activeOpacity={0.8}>
-                <LoginButtonLabel>로그인</LoginButtonLabel>
-              </LoginButton>
-            )}
-          </IdentityCard>
+            <ProfileInfo>
+              <ProfileName numberOfLines={1}>{displayName}</ProfileName>
+              {profileMeta && <Meta numberOfLines={1}>{profileMeta}</Meta>}
+            </ProfileInfo>
+          </ProfileRow>
 
-          {!isGuest && favoriteIds.length > 0 && (
-            <Card>
-              <SectionTitleRow>
-                <SectionTitleGroup>
-                  <SectionTitleText>찜한 장소</SectionTitleText>
-                  <SectionTitleCount>{favoriteIds.length}</SectionTitleCount>
-                </SectionTitleGroup>
-                <SeeAllButton onPress={onOpenFavorites} activeOpacity={0.7}>
-                  <SeeAllLabel>전체보기</SeeAllLabel>
-                  <Ionicons name="chevron-forward" size={14} color={COLORS.gray400} />
-                </SeeAllButton>
-              </SectionTitleRow>
-              {isFavoritesLoading ? (
-                <FavoriteLoadingRow>
-                  <ActivityIndicator color={COLORS.coral500} />
-                </FavoriteLoadingRow>
-              ) : (
-                <FavoriteRow horizontal showsHorizontalScrollIndicator={false}>
-                  {favoriteContents.map((content) => {
-                    const region = REGIONS.find((r) => r.id === content.regionId);
-                    return (
-                      <FavoriteCard
-                        key={content.id}
-                        onPress={() => onPressContent(content.id)}
-                        activeOpacity={0.8}
-                      >
-                        <FavoriteThumbWrap>
-                          {content.imageUrl ? (
-                            <FavoriteThumbImage
-                              source={{ uri: content.imageUrl }}
-                              resizeMode="cover"
-                            />
-                          ) : (
-                            <FavoriteThumbPlaceholder>
-                              <Ionicons name="image-outline" size={22} color={COLORS.gray400} />
-                            </FavoriteThumbPlaceholder>
-                          )}
-                          <FavoriteBadge>
-                            <FavoriteButton
-                              active
-                              onPress={() => onToggleFavorite(content)}
-                              size={12}
-                              diameter={22}
-                            />
-                          </FavoriteBadge>
-                        </FavoriteThumbWrap>
-                        <FavoriteName numberOfLines={1}>{content.name}</FavoriteName>
-                        {region && <FavoriteRegion numberOfLines={1}>{region.name}</FavoriteRegion>}
-                      </FavoriteCard>
-                    );
-                  })}
-                </FavoriteRow>
-              )}
-            </Card>
-          )}
-
-          {itineraryHistory.length > 0 &&
-            (() => {
-              const tripRows = itineraryHistory.map((item, index) => {
-                const isOpening = openingItineraryId === item.itineraryId;
-                return (
-                  <TripRow
-                    key={item.itineraryId}
-                    onPress={() => onOpenItinerary(item.itineraryId)}
-                    disabled={openingItineraryId != null}
-                    $last={index === itineraryHistory.length - 1}
-                  >
-                    <TripIconBadge>
-                      <Ionicons name="map-outline" size={20} color={COLORS.coral600} />
-                    </TripIconBadge>
-                    <TripBody>
-                      <TripTitleRow>
-                        <TripTitle numberOfLines={1}>{item.title}</TripTitle>
-                      </TripTitleRow>
-                      <TripSub numberOfLines={1}>{formatItinerarySub(item)}</TripSub>
-                    </TripBody>
-                    {isOpening ? (
-                      <ActivityIndicator color={COLORS.coral500} />
-                    ) : (
-                      <>
-                        <DeleteTripButton
-                          onPress={() => onDeleteItinerary(item.itineraryId, item.title)}
-                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                          activeOpacity={0.7}
-                        >
-                          <Ionicons name="trash-outline" size={16} color={COLORS.gray400} />
-                        </DeleteTripButton>
-                        <Ionicons name="chevron-forward" size={14} color={COLORS.gray400} />
-                      </>
-                    )}
-                  </TripRow>
-                );
-              });
-
-              return (
-                <Card>
-                  <SectionTitleRow>
-                    <SectionTitleGroup>
-                      <SectionTitleText>저장한 여행</SectionTitleText>
-                      <SectionTitleCount>{itineraryHistory.length}</SectionTitleCount>
-                    </SectionTitleGroup>
-                    <SeeAllButton onPress={onOpenSavedTrips} activeOpacity={0.7}>
-                      <SeeAllLabel>전체보기</SeeAllLabel>
-                      <Ionicons name="chevron-forward" size={14} color={COLORS.gray400} />
-                    </SeeAllButton>
-                  </SectionTitleRow>
-                  {itineraryHistory.length > VISIBLE_TRIP_COUNT ? (
-                    <TripScrollBox nestedScrollEnabled showsVerticalScrollIndicator>
-                      {tripRows}
-                    </TripScrollBox>
-                  ) : (
-                    tripRows
-                  )}
-                </Card>
-              );
-            })()}
-
-          <Card>
-            <CardTitle>여행 취향</CardTitle>
-            <CardDesc>고른 취향은 장소 추천과 AI 일정에 반영돼요.</CardDesc>
-
-            <FieldLabel>누구와 함께 가나요?</FieldLabel>
-            <ChipRow>
-              {COMPANIONS.map((c) => (
-                <Chip
-                  key={c.id}
-                  $active={companion === c.id}
-                  onPress={() => onChangeCompanion(c.id)}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons
-                    name={c.icon}
-                    size={14}
-                    color={companion === c.id ? COLORS.coral700 : COLORS.gray700}
-                  />
-                  <ChipLabel $active={companion === c.id}>{c.label}</ChipLabel>
-                </Chip>
-              ))}
-            </ChipRow>
-
-            <FieldLabel>여행 스타일</FieldLabel>
-            <ChipRow>
-              {STYLE_OPTIONS.map((option) => (
-                <Chip
-                  key={option.id}
-                  $active={stylePrefs.includes(option.id)}
-                  onPress={() => onToggleStylePref(option.id)}
-                  activeOpacity={0.8}
-                >
-                  <ChipLabel $active={stylePrefs.includes(option.id)}>{option.label}</ChipLabel>
-                </Chip>
-              ))}
-            </ChipRow>
-
-            <FieldLabel>선호 지역</FieldLabel>
-            <ChipRow style={{ marginBottom: 0 }}>
-              {REGIONS.map((region) => (
-                <Chip
-                  key={region.id}
-                  $active={selectedRegions.includes(region.id)}
-                  onPress={() => onToggleRegion(region.id)}
-                  activeOpacity={0.8}
-                >
-                  <ChipLabel $active={selectedRegions.includes(region.id)}>{region.name}</ChipLabel>
-                </Chip>
-              ))}
-            </ChipRow>
-          </Card>
-
-          <Card>
-            <CardTitle>알림 설정</CardTitle>
-            <NotifyRow $last>
-              <View>
-                <NotifyTitle>여행 리마인더</NotifyTitle>
-                <NotifyDesc>출발 전 일정 알림</NotifyDesc>
-              </View>
-              <Toggle
-                $on={tripReminderEnabled}
-                onPress={() => onToggleTripReminder(!tripReminderEnabled)}
-                activeOpacity={0.8}
-              >
-                <ToggleKnob $on={tripReminderEnabled} />
-              </Toggle>
-            </NotifyRow>
-          </Card>
-
-          {!isGuest && (
+          {isGuest ? (
+            <GuestLoginCard
+              onLogin={loginInline}
+              onOpenTerms={onOpenTerms}
+              onOpenPrivacy={onOpenPrivacy}
+            />
+          ) : (
             <>
-              <LogoutButton onPress={onLogout} activeOpacity={0.8}>
-                <LogoutLabel>로그아웃</LogoutLabel>
-              </LogoutButton>
-              <WithdrawButton onPress={onWithdraw} activeOpacity={0.8}>
-                <WithdrawLabel>회원 탈퇴</WithdrawLabel>
-              </WithdrawButton>
+              {upcoming && (
+                <UpcomingTripCard
+                  trip={upcoming.trip}
+                  badgeLabel={upcoming.label}
+                  onPress={() => onOpenItinerary(upcoming.trip.itineraryId)}
+                />
+              )}
+
+              <Section>
+                <SectionHeader
+                  title="저장한 일정"
+                  count={itineraryHistory.length}
+                  action={
+                    itineraryHistory.length > 0 && (
+                      <SeeAllButton
+                        onPress={onOpenSavedTrips}
+                        activeOpacity={0.7}
+                        hitSlop={SEE_ALL_HIT_SLOP}
+                        accessibilityRole="button"
+                        accessibilityLabel="저장한 일정 전체 보기"
+                      >
+                        <SeeAllLabel>전체 보기</SeeAllLabel>
+                        <Ionicons name="chevron-forward" size={14} color={COLORS.ink500} />
+                      </SeeAllButton>
+                    )
+                  }
+                />
+                {itineraryHistory.length > 0 ? (
+                  <Rail
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    decelerationRate="fast"
+                    snapToInterval={SAVED_TRIP_RAIL_CARD_WIDTH + SAVED_TRIP_RAIL_GAP}
+                    contentContainerStyle={{
+                      gap: SAVED_TRIP_RAIL_GAP,
+                      paddingHorizontal: SCREEN_SIDE_PADDING,
+                      paddingBottom: 2,
+                    }}
+                  >
+                    {railTrips.map((item) => (
+                      <SavedTripRailCard
+                        key={item.itineraryId}
+                        item={item}
+                        photoUrl={railPhotos[item.itineraryId]}
+                        onPress={() => onOpenItinerary(item.itineraryId)}
+                      />
+                    ))}
+                  </Rail>
+                ) : (
+                  <EmptyBox>
+                    <EmptyIcon>
+                      <Ionicons name="map-outline" size={20} color={COLORS.ink900} />
+                    </EmptyIcon>
+                    <EmptyTitle>아직 저장한 일정이 없어요</EmptyTitle>
+                    <EmptyMeta>가고 싶은 곳을 바구니에 담으면 AI가 일정으로 만들어 줘요</EmptyMeta>
+                    <EmptyButton
+                      onPress={onExplore}
+                      activeOpacity={0.85}
+                      hitSlop={EMPTY_BUTTON_HIT_SLOP}
+                      accessibilityRole="button"
+                    >
+                      <EmptyButtonLabel>콘텐츠 고르러 가기</EmptyButtonLabel>
+                    </EmptyButton>
+                  </EmptyBox>
+                )}
+              </Section>
+
+              <Section>
+                <FavoritePlacesRow
+                  previews={favoritePreviews}
+                  total={favoriteIds.length}
+                  onPress={onOpenFavorites}
+                />
+              </Section>
             </>
           )}
 
-          <LegalRow>
-            <LegalLink onPress={onOpenTerms} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <LegalLinkLabel>이용약관</LegalLinkLabel>
-            </LegalLink>
-            <LegalDivider>|</LegalDivider>
-            <LegalLink onPress={onOpenPrivacy} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <LegalLinkLabel>개인정보처리방침</LegalLinkLabel>
-            </LegalLink>
-          </LegalRow>
-        </Content>
-      </Scroll>
-    </ScreenContainer>
+          <Section>
+            <TravelPreferenceCard
+              companion={companion}
+              stylePrefs={stylePrefs}
+              selectedRegions={selectedRegions}
+              onChangeCompanion={handleChangeCompanion}
+              onToggleStylePref={handleToggleStylePref}
+              onToggleRegion={handleToggleRegion}
+            />
+          </Section>
+
+          <Section>
+            <SectionHeader title="설정" />
+            <ProfileMenuGroup>
+              <ProfileMenuSwitchItem
+                label="여행 리마인더"
+                meta="출발 전에 일정을 알려 줘요"
+                value={tripReminderEnabled}
+                onChange={handleToggleReminder}
+              />
+              <ProfileMenuItem label="이용약관" onPress={onOpenTerms} chevron />
+              <ProfileMenuItem label="개인정보 처리방침" onPress={onOpenPrivacy} chevron />
+            </ProfileMenuGroup>
+            {!isGuest && (
+              <ProfileMenuGroup spaced>
+                <ProfileMenuItem label="로그아웃" onPress={onLogout} />
+                <ProfileMenuItem label="회원 탈퇴" onPress={onWithdraw} muted />
+              </ProfileMenuGroup>
+            )}
+          </Section>
+        </Scroll>
+      </ScreenContainer>
+      {toast}
+    </Root>
   );
 }
