@@ -17,7 +17,8 @@ export type RootStackParamList = {
 
 export type MainTabParamList = {
   Home: undefined;
-  Explore: undefined;
+  // 홈 헤더 검색에서 넘어오면 그 검색어로 목록을 거른 채 연다.
+  Explore: { query?: string } | undefined;
   Basket: undefined;
   Profile: undefined;
 };

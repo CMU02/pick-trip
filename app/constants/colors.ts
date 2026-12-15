@@ -29,4 +29,20 @@ export const COLORS = {
   photoShade: 'rgba(0, 0, 0, 0.55)',
   glass: 'rgba(255, 255, 255, 0.78)',
   damiAvatarBg: '#F7F0E6',
+  // 앱 화면 모음 시안의 무채색 단계. 브랜드 코랄은 강조에만 쓰고 나머지는 이 값으로 그린다.
+  black: '#000000',
+  ink900: '#111111',
+  ink700: '#333333',
+  ink500: '#999999',
+  line: '#EBEBEB',
+  lineStrong: '#D9D9D9',
+  lineCard: '#F0F0F0',
+  bgSoft: '#F5F5F5',
+  // 원형 헤더 버튼: 진한 테두리와 사진·지도 위에서도 읽히는 반투명 흰 바탕.
+  roundButtonBorder: '#666666',
+  roundButtonBg: 'rgba(255, 255, 255, 0.72)',
+  searchOpenBg: 'rgba(255, 255, 255, 0.94)',
+  // 하단 탭: 흐림 효과 없이 거의 불투명한 흰색(시안 Android 안), 활성 탭 알약.
+  tabBarBg: 'rgba(255, 255, 255, 0.95)',
+  tabActiveBg: 'rgba(0, 0, 0, 0.08)',
 };

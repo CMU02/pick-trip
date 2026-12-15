@@ -12,25 +12,34 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import styled from 'styled-components';
+import { ROUND_ICON_BUTTON_SIZE, RoundIconButton } from '../components/atoms/RoundIconButton';
 import { DamiChat } from '../components/dami/DamiChat';
 import { HomeDock } from '../components/dami/HomeDock';
+import { HeaderSearch } from '../components/molecules/HeaderSearch';
 import { CATEGORIES } from '../constants/categories';
 import { COLORS } from '../constants/colors';
-import { TAB_BAR_TOTAL } from '../constants/layout';
+import { APP_BAR_HEIGHT, SCREEN_SIDE_PADDING, TAB_BAR_TOTAL } from '../constants/layout';
 import { REGIONS } from '../constants/regions';
 import { FONT } from '../constants/typography';
 import { useContents } from '../hooks/useContents';
 import { useCurrentUser } from '../hooks/useCurrentUser';
 import type { useDamiChat } from '../hooks/useDamiChat';
+import { useHideWhileSearching } from '../hooks/useHideWhileSearching';
+import { useToast } from '../hooks/useToast';
 import { shuffle } from '../utils/shuffle';
+
+const WORDMARK = require('../assets/brand/wordmark.png');
 
 interface HomeContentProps {
   isGuest: boolean;
   selectedRegions: string[];
   selectedIds: string[];
   onBrowse: () => void;
+  // 헤더 검색에서 검색어를 제출하면 탐색 화면을 그 검색어로 연다.
+  onSearch: (query: string) => void;
   onPressDetail: (contentId: string) => void;
   onOpenBasket: () => void;
   // 지역 바로가기를 누르면 그 지역 하나로 선택을 바꾼다(단일 선택).
@@ -52,21 +61,26 @@ const Screen = styled(KeyboardAvoidingView)`
 `;
 
 const AppBar = styled(View)<{ $topInset: number }>`
+  height: ${({ $topInset }) => $topInset + APP_BAR_HEIGHT}px;
+  padding: ${({ $topInset }) => $topInset}px ${SCREEN_SIDE_PADDING}px 0;
   flex-direction: row;
   align-items: center;
-  justify-content: space-between;
-  padding: ${({ $topInset }) => $topInset + 8}px ${SIDE_PADDING}px 8px;
+  background-color: ${COLORS.white};
 `;
 
-const Wordmark = styled(Text)`
-  font-family: ${FONT.bold};
-  font-size: 24px;
-  letter-spacing: -0.6px;
-  color: ${COLORS.gray900};
+// 시안 로고(심볼 + 워드마크)를 그대로 쓴 그림. 앱에 SVG 렌더러가 없어 PNG로 넣었다.
+const Wordmark = styled(Animated.Image)`
+  position: absolute;
+  left: ${SCREEN_SIDE_PADDING}px;
+  width: 117px;
+  height: 34px;
 `;
 
-const WordmarkAccent = styled(Text)`
-  color: ${COLORS.coral500};
+const BarActions = styled(View)`
+  margin-left: auto;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
 `;
 
 const ChatHead = styled(View)`
@@ -80,16 +94,6 @@ const ChatTitle = styled(Text)`
   font-family: ${FONT.bold};
   font-size: 17px;
   color: ${COLORS.gray900};
-`;
-
-const RoundButton = styled(TouchableOpacity)`
-  width: 40px;
-  height: 40px;
-  border-radius: 20px;
-  border-width: 1px;
-  border-color: ${COLORS.gray300};
-  align-items: center;
-  justify-content: center;
 `;
 
 const Body = styled(ScrollView)`
@@ -255,6 +259,7 @@ export function HomeContent({
   selectedRegions,
   selectedIds,
   onBrowse,
+  onSearch,
   onPressDetail,
   onOpenBasket,
   onSelectRegion,
@@ -264,6 +269,18 @@ export function HomeContent({
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [slideIndex, setSlideIndex] = useState(0);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const { showToast, toast } = useToast(insets.top + APP_BAR_HEIGHT + 8);
+  const { style: wordmarkStyle, a11yProps: wordmarkA11y } = useHideWhileSearching(searchOpen);
+  // 펼친 검색창은 오른쪽 알림 버튼(40 + 간격 8)을 가리지 않는 만큼만 늘어난다.
+  const searchExpandedWidth = width - SCREEN_SIDE_PADDING * 2 - (ROUND_ICON_BUTTON_SIZE + 8);
+
+  const handleSearch = (query: string) => {
+    setSearchOpen(false);
+    setSearchQuery('');
+    onSearch(query);
+  };
   // 보내거나 칩을 누르면 같은 화면 안에서 채팅으로 바뀐다. 대화가 리셋되면(로그아웃·새 일정) 홈 본문으로 돌아온다.
   const [chatOpen, setChatOpen] = useState(false);
   const showChat = chatOpen && (chat.messages.length > 0 || chat.pending);
@@ -281,6 +298,9 @@ export function HomeContent({
   );
 
   const send = (text: string) => {
+    // 펼친 검색창이 채팅에서 돌아왔을 때 다시 열리지 않도록 접는다.
+    setSearchOpen(false);
+    setSearchQuery('');
     setChatOpen(true);
     chat.send(text).catch((error) => console.warn('[dami] 전송 실패', error));
   };
@@ -331,15 +351,35 @@ export function HomeContent({
           </ChatHead>
         ) : (
           <>
-            <Wordmark accessibilityRole="header" accessibilityLabel="PickTrip">
-              Pick<WordmarkAccent>Trip</WordmarkAccent>
-            </Wordmark>
-            <RoundButton onPress={onBrowse} activeOpacity={0.7} accessibilityLabel="장소 검색">
-              <Ionicons name="search-outline" size={19} color={COLORS.gray900} />
-            </RoundButton>
+            <Wordmark
+              source={WORDMARK}
+              resizeMode="contain"
+              accessible={!searchOpen}
+              accessibilityRole="header"
+              accessibilityLabel="PickTrip"
+              style={[{ top: insets.top + (APP_BAR_HEIGHT - 34) / 2 }, wordmarkStyle]}
+              {...wordmarkA11y}
+            />
+            <BarActions>
+              <HeaderSearch
+                open={searchOpen}
+                onOpenChange={setSearchOpen}
+                expandedWidth={searchExpandedWidth}
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                placeholder="장소, 지역, 축제 검색"
+                onSubmit={handleSearch}
+              />
+              <RoundIconButton
+                icon="notifications-outline"
+                accessibilityLabel="알림"
+                onPress={() => showToast('새 알림이 없어요')}
+              />
+            </BarActions>
           </>
         )}
       </AppBar>
+      {toast}
 
       {showChat ? (
         <DamiChat
