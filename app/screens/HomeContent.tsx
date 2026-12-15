@@ -6,13 +6,14 @@ import {
   BackHandler,
   Image,
   KeyboardAvoidingView,
+  Platform,
   ScrollView,
   Text,
   TouchableOpacity,
   useWindowDimensions,
   View,
 } from 'react-native';
-import Animated from 'react-native-reanimated';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import styled from 'styled-components';
 import { ROUND_ICON_BUTTON_SIZE, RoundIconButton } from '../components/atoms/RoundIconButton';
@@ -21,25 +22,27 @@ import { HomeDock } from '../components/dami/HomeDock';
 import { HeaderSearch } from '../components/molecules/HeaderSearch';
 import { CATEGORIES } from '../constants/categories';
 import { COLORS } from '../constants/colors';
+import { HOME_THEME } from '../constants/homeTheme';
 import { APP_BAR_HEIGHT, SCREEN_SIDE_PADDING, TAB_BAR_TOTAL } from '../constants/layout';
 import { REGIONS } from '../constants/regions';
 import { FONT } from '../constants/typography';
 import { useContents } from '../hooks/useContents';
-import { useCurrentUser } from '../hooks/useCurrentUser';
 import type { useDamiChat } from '../hooks/useDamiChat';
 import { useHideWhileSearching } from '../hooks/useHideWhileSearching';
 import { useToast } from '../hooks/useToast';
+import { setDamiAskHandler } from '../services/damiAskBridge';
 import { shuffle } from '../utils/shuffle';
 
 const WORDMARK = require('../assets/brand/wordmark.png');
 
 interface HomeContentProps {
-  isGuest: boolean;
   selectedRegions: string[];
   selectedIds: string[];
   onBrowse: () => void;
   // 헤더 검색에서 검색어를 제출하면 탐색 화면을 그 검색어로 연다.
   onSearch: (query: string) => void;
+  // 헤더의 지도 버튼: 지도 홈을 연다.
+  onOpenMap: () => void;
   onPressDetail: (contentId: string) => void;
   onOpenBasket: () => void;
   // 지역 바로가기를 누르면 그 지역 하나로 선택을 바꾼다(단일 선택).
@@ -49,9 +52,13 @@ interface HomeContentProps {
   onPlan: () => void;
 }
 
-const SIDE_PADDING = 20;
 const SLIDE_HEIGHT = 320;
 const SLIDE_COUNT = 6;
+// 시안: 5초마다 다음 사진으로 넘기고, 손대면 멈춘다.
+const AUTOPLAY_MS = 5000;
+// 펼친 헤더 검색은 오른쪽 원형 버튼 두 개(알림·지도, 40 + 간격 8씩)를 가리지 않고, 시안 최대 폭을 넘지 않는다.
+const SEARCH_MAX_WIDTH = 278;
+const BAR_BUTTONS_WIDTH = (ROUND_ICON_BUTTON_SIZE + 8) * 2;
 // 선호 지역이 없는 새 사용자도 캐러셀이 비지 않게 지원 지역 전체로 조회한다.
 const ALL_REGION_IDS = REGIONS.map((r) => r.id);
 
@@ -86,25 +93,28 @@ const BarActions = styled(View)`
 const ChatHead = styled(View)`
   flex-direction: row;
   align-items: center;
-  gap: 2px;
+  gap: 6px;
   margin-left: -8px;
+`;
+
+const ChatBack = styled(TouchableOpacity)`
+  width: 40px;
+  height: 40px;
+  border-radius: 20px;
+  align-items: center;
+  justify-content: center;
 `;
 
 const ChatTitle = styled(Text)`
   font-family: ${FONT.bold};
   font-size: 17px;
-  color: ${COLORS.gray900};
+  line-height: 24px;
+  letter-spacing: -0.2px;
+  color: ${COLORS.black};
 `;
 
 const Body = styled(ScrollView)`
   flex: 1;
-`;
-
-const Greeting = styled(Text)`
-  font-family: ${FONT.medium};
-  font-size: 14px;
-  color: ${COLORS.gray500};
-  margin-bottom: 4px;
 `;
 
 const Headline = styled(Text)`
@@ -112,7 +122,7 @@ const Headline = styled(Text)`
   font-size: 26px;
   line-height: 34px;
   letter-spacing: -0.4px;
-  color: ${COLORS.gray900};
+  color: ${COLORS.black};
 `;
 
 const Section = styled(View)`
@@ -124,20 +134,22 @@ const SectionHead = styled(View)`
   align-items: baseline;
   justify-content: space-between;
   margin-bottom: 12px;
-  padding-horizontal: ${SIDE_PADDING}px;
+  padding-horizontal: ${SCREEN_SIDE_PADDING}px;
 `;
 
 const SectionTitle = styled(Text)`
   font-family: ${FONT.bold};
   font-size: 17px;
+  line-height: 24px;
   letter-spacing: -0.2px;
-  color: ${COLORS.gray900};
+  color: ${COLORS.black};
 `;
 
 const SectionMeta = styled(Text)`
   font-family: ${FONT.regular};
   font-size: 12px;
-  color: ${COLORS.gray400};
+  line-height: 17px;
+  color: ${COLORS.ink500};
 `;
 
 const PhotoShade = styled(LinearGradient)`
@@ -148,22 +160,25 @@ const PhotoShade = styled(LinearGradient)`
   bottom: 0;
 `;
 
+// 사진 위 유리 알약 태그
 const GlassTag = styled(View)`
   position: absolute;
-  top: 10px;
-  left: 10px;
+  top: 8px;
+  left: 8px;
   max-width: 90%;
   height: 22px;
   padding-horizontal: 8px;
   border-radius: 11px;
   justify-content: center;
+  border-width: 1px;
+  border-color: ${HOME_THEME.glassLine};
   background-color: ${COLORS.glass};
 `;
 
 const GlassTagLabel = styled(Text)`
   font-family: ${FONT.semibold};
   font-size: 11px;
-  color: ${COLORS.gray900};
+  color: ${COLORS.ink900};
 `;
 
 const PhotoFill = styled(Image)`
@@ -176,7 +191,7 @@ const PhotoFill = styled(Image)`
 const Slide = styled(TouchableOpacity)<{ $width: number }>`
   width: ${({ $width }) => $width}px;
   height: ${SLIDE_HEIGHT}px;
-  background-color: ${COLORS.gray100};
+  background-color: ${COLORS.bgSoft};
 `;
 
 const SlideTag = styled(GlassTag)`
@@ -194,11 +209,13 @@ const SlideText = styled(View)`
 const SlideRegion = styled(Text)`
   font-family: ${FONT.medium};
   font-size: 13px;
+  line-height: 18px;
   color: ${COLORS.white};
-  opacity: 0.85;
+  opacity: 0.82;
 `;
 
 const SlideName = styled(Text)`
+  margin-top: 2px;
   font-family: ${FONT.bold};
   font-size: 28px;
   line-height: 36px;
@@ -222,11 +239,11 @@ const Dots = styled(View)`
   margin-top: 12px;
 `;
 
-const Dot = styled(View)<{ $active: boolean }>`
+const Dot = styled(TouchableOpacity)<{ $active: boolean }>`
   width: ${({ $active }) => ($active ? 18 : 6)}px;
   height: 6px;
   border-radius: 3px;
-  background-color: ${({ $active }) => ($active ? COLORS.gray900 : COLORS.gray300)};
+  background-color: ${({ $active }) => ($active ? COLORS.coral500 : COLORS.lineStrong)};
 `;
 
 // --- 지역 바로가기 ---
@@ -234,7 +251,7 @@ const Dot = styled(View)<{ $active: boolean }>`
 const RegionGrid = styled(View)`
   flex-direction: row;
   gap: 8px;
-  padding-horizontal: ${SIDE_PADDING}px;
+  padding-horizontal: ${SCREEN_SIDE_PADDING}px;
 `;
 
 const RegionCard = styled(TouchableOpacity)`
@@ -242,7 +259,7 @@ const RegionCard = styled(TouchableOpacity)`
   height: 140px;
   border-radius: 18px;
   overflow: hidden;
-  background-color: ${COLORS.gray100};
+  background-color: ${COLORS.bgSoft};
 `;
 
 const RegionName = styled(Text)`
@@ -251,15 +268,16 @@ const RegionName = styled(Text)`
   bottom: 10px;
   font-family: ${FONT.semibold};
   font-size: 15px;
+  line-height: 21px;
   color: ${COLORS.white};
 `;
 
 export function HomeContent({
-  isGuest,
   selectedRegions,
   selectedIds,
   onBrowse,
   onSearch,
+  onOpenMap,
   onPressDetail,
   onOpenBasket,
   onSelectRegion,
@@ -268,13 +286,18 @@ export function HomeContent({
 }: HomeContentProps) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const reduceMotion = useReducedMotion();
   const [slideIndex, setSlideIndex] = useState(0);
+  const sliderRef = useRef<ScrollView>(null);
+  const [autoplay, setAutoplay] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const { showToast, toast } = useToast(insets.top + APP_BAR_HEIGHT + 8);
   const { style: wordmarkStyle, a11yProps: wordmarkA11y } = useHideWhileSearching(searchOpen);
-  // 펼친 검색창은 오른쪽 알림 버튼(40 + 간격 8)을 가리지 않는 만큼만 늘어난다.
-  const searchExpandedWidth = width - SCREEN_SIDE_PADDING * 2 - (ROUND_ICON_BUTTON_SIZE + 8);
+  const searchExpandedWidth = Math.min(
+    width - SCREEN_SIDE_PADDING * 2 - BAR_BUTTONS_WIDTH,
+    SEARCH_MAX_WIDTH,
+  );
 
   const handleSearch = (query: string) => {
     setSearchOpen(false);
@@ -305,6 +328,11 @@ export function HomeContent({
     chat.send(text).catch((error) => console.warn('[dami] 전송 실패', error));
   };
 
+  // 지도 홈에서 보낸 질문도 같은 대화·같은 채팅 모드로 받는다. 늘 최신 send를 부르도록 ref로 잇는다.
+  const sendRef = useRef(send);
+  sendRef.current = send;
+  useEffect(() => setDamiAskHandler((text) => sendRef.current(text)), []);
+
   const { contents } = useContents(selectedRegions.length > 0 ? selectedRegions : ALL_REGION_IDS);
 
   // 지역 선택이 바뀔 때마다(같은 지역을 다시 골라도) 추천 콘텐츠를 새로 섞는다.
@@ -326,13 +354,24 @@ export function HomeContent({
   // 담기로 슬라이드 수가 줄어도 번호가 범위를 넘지 않게 한다.
   const currentSlide = Math.min(slideIndex, slides.length - 1);
 
-  const { user } = useCurrentUser(!isGuest);
-  // 로그인은 했는데 닉네임을 아직 못 받아왔으면(로딩·네트워크 실패) 게스트로 부르지 않는다.
-  const greeting = isGuest
-    ? '안녕하세요, 게스트님'
-    : user?.nickname
-      ? `안녕하세요, ${user.nickname} 여행자님`
-      : '안녕하세요';
+  const goToSlide = (index: number) => {
+    sliderRef.current?.scrollTo({ x: index * width, animated: true });
+    setSlideIndex(index);
+  };
+
+  // 화면을 보고 있고 채팅·검색 중이 아닐 때만 자동으로 넘긴다.
+  const canAutoplay = autoplay && !reduceMotion && !showChat && !searchOpen && slides.length > 1;
+  const goToSlideRef = useRef(goToSlide);
+  goToSlideRef.current = goToSlide;
+  const nextSlideRef = useRef(0);
+  nextSlideRef.current = slides.length > 0 ? (currentSlide + 1) % slides.length : 0;
+  useFocusEffect(
+    useCallback(() => {
+      if (!canAutoplay) return;
+      const timer = setInterval(() => goToSlideRef.current(nextSlideRef.current), AUTOPLAY_MS);
+      return () => clearInterval(timer);
+    }, [canAutoplay]),
+  );
 
   return (
     // 입력창이 키보드에 가리지 않게 올린다. 키보드가 탭 바를 덮으므로 그 높이만큼은 덜 올린다.
@@ -340,13 +379,18 @@ export function HomeContent({
       <AppBar $topInset={insets.top}>
         {showChat ? (
           <ChatHead>
-            <TouchableOpacity
+            <ChatBack
               onPress={() => setChatOpen(false)}
+              accessibilityRole="button"
               accessibilityLabel="홈으로 돌아가기"
-              style={{ padding: 8 }}
+              activeOpacity={0.6}
             >
-              <Ionicons name="chevron-back" size={22} color={COLORS.gray900} />
-            </TouchableOpacity>
+              <Ionicons
+                name={Platform.OS === 'android' ? 'arrow-back' : 'chevron-back'}
+                size={22}
+                color={COLORS.black}
+              />
+            </ChatBack>
             <ChatTitle accessibilityRole="header">담이</ChatTitle>
           </ChatHead>
         ) : (
@@ -375,6 +419,11 @@ export function HomeContent({
                 accessibilityLabel="알림"
                 onPress={() => showToast('새 알림이 없어요')}
               />
+              <RoundIconButton
+                icon="map-outline"
+                accessibilityLabel="지도로 보기"
+                onPress={onOpenMap}
+              />
             </BarActions>
           </>
         )}
@@ -392,30 +441,31 @@ export function HomeContent({
       ) : (
         <Body
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingTop: 6, paddingBottom: 16 }}
+          contentContainerStyle={{ paddingTop: 6, paddingBottom: 24 }}
         >
-          <View style={{ paddingHorizontal: SIDE_PADDING }}>
-            <Greeting>{greeting}</Greeting>
-            <Headline>어떤 여행을 떠날까요?</Headline>
+          <View style={{ paddingHorizontal: SCREEN_SIDE_PADDING }}>
+            <Headline accessibilityRole="header">어떤 여행을 떠날까요?</Headline>
           </View>
 
           {slides.length > 0 && (
             <Section>
               <SectionHead>
-                <SectionTitle>이번 주 가볼 만한 곳</SectionTitle>
+                <SectionTitle accessibilityRole="header">이번 주 가볼 만한 곳</SectionTitle>
                 <SectionMeta>
                   {currentSlide + 1} / {slides.length}
                 </SectionMeta>
               </SectionHead>
               <ScrollView
+                ref={sliderRef}
                 horizontal
                 pagingEnabled
                 showsHorizontalScrollIndicator={false}
+                onScrollBeginDrag={() => setAutoplay(false)}
                 onMomentumScrollEnd={(event) =>
                   setSlideIndex(Math.round(event.nativeEvent.contentOffset.x / width))
                 }
               >
-                {slides.map((item) => {
+                {slides.map((item, index) => {
                   const category = CATEGORIES.find((c) => c.id === item.category);
                   const region = REGIONS.find((r) => r.id === item.regionId);
                   return (
@@ -424,13 +474,13 @@ export function HomeContent({
                       $width={width}
                       onPress={() => onPressDetail(item.id)}
                       activeOpacity={0.9}
-                      accessibilityLabel={item.name}
+                      accessibilityLabel={`${index + 1} / ${slides.length}: ${item.name}`}
                     >
                       {item.imageUrl ? (
                         <PhotoFill source={{ uri: item.imageUrl }} resizeMode="cover" />
                       ) : null}
                       <PhotoShade
-                        colors={['transparent', COLORS.photoShade]}
+                        colors={['rgba(0, 0, 0, 0)', HOME_THEME.slideShade]}
                         locations={[0.38, 1]}
                       />
                       {category && (
@@ -451,7 +501,18 @@ export function HomeContent({
               </ScrollView>
               <Dots>
                 {slides.map((item, index) => (
-                  <Dot key={item.id} $active={index === currentSlide} />
+                  <Dot
+                    key={item.id}
+                    $active={index === currentSlide}
+                    onPress={() => {
+                      setAutoplay(false);
+                      goToSlide(index);
+                    }}
+                    hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${index + 1}번째 사진 보기`}
+                    accessibilityState={{ selected: index === currentSlide }}
+                  />
                 ))}
               </Dots>
             </Section>
@@ -459,7 +520,7 @@ export function HomeContent({
 
           <Section>
             <SectionHead>
-              <SectionTitle>지역 바로가기</SectionTitle>
+              <SectionTitle accessibilityRole="header">지역 바로가기</SectionTitle>
               <SectionMeta>경상도 소도시</SectionMeta>
             </SectionHead>
             <RegionGrid>
@@ -474,7 +535,10 @@ export function HomeContent({
                   accessibilityLabel={`${region.name} 둘러보기`}
                 >
                   <PhotoFill source={{ uri: region.imageUrl }} resizeMode="cover" />
-                  <PhotoShade colors={['transparent', COLORS.photoShade]} locations={[0.45, 1]} />
+                  <PhotoShade
+                    colors={['rgba(0, 0, 0, 0)', COLORS.photoShade]}
+                    locations={[0.45, 1]}
+                  />
                   <GlassTag>
                     <GlassTagLabel numberOfLines={1}>{region.tags.join('·')}</GlassTagLabel>
                   </GlassTag>
@@ -488,6 +552,7 @@ export function HomeContent({
       <HomeDock
         pending={chat.pending}
         onSend={send}
+        showExamples={!showChat}
         onResume={!showChat && chat.messages.length > 0 ? () => setChatOpen(true) : undefined}
       />
     </Screen>
