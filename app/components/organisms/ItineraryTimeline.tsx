@@ -40,6 +40,8 @@ interface ItineraryTimelineProps {
   addPlaceRegionIds: string[];
   // "이 날에 장소 더하기"를 누르면 별도 화면(AddPlaceScreen)으로 이동한다. 고른 장소는 addPlaceBridge로 돌아온다.
   onOpenAddPlace: (params: { regionIds: string[]; excludeIds: string[] }) => void;
+  // 메뉴의 "자세히 보기"(시안 data-act="detail"). 없으면 그 항목을 숨긴다.
+  onPressDetail?: (contentId: string) => void;
 }
 
 interface MenuState {
@@ -51,7 +53,6 @@ interface MenuState {
 
 const MENU_WIDTH = 216;
 const MENU_ITEM_HEIGHT = 46;
-const MENU_HEIGHT = MENU_ITEM_HEIGHT * 3;
 const MENU_GAP = 18;
 
 const LegContent = styled(View)`
@@ -322,6 +323,7 @@ export function ItineraryTimeline({
   travelMode,
   addPlaceRegionIds,
   onOpenAddPlace,
+  onPressDetail,
 }: ItineraryTimelineProps) {
   const { height: windowHeight } = useWindowDimensions();
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -342,12 +344,13 @@ export function ItineraryTimeline({
   };
   const closeMenu = () => setMenu(null);
 
+  const menuHeight = MENU_ITEM_HEIGHT * (onPressDetail ? 4 : 3);
   const menuIndex = menu ? dayStops.findIndex((s) => s.contentId === menu.stop.contentId) : -1;
   // 누른 지점 아래에 띄우고, 화면 아래가 모자라면 위로 올린다.
   const menuTop = menu
-    ? menu.anchorY + MENU_GAP + MENU_HEIGHT < windowHeight - 40
+    ? menu.anchorY + MENU_GAP + menuHeight < windowHeight - 40
       ? menu.anchorY + MENU_GAP
-      : Math.max(40, menu.anchorY - MENU_GAP - MENU_HEIGHT)
+      : Math.max(40, menu.anchorY - MENU_GAP - menuHeight)
     : 0;
 
   const legLabel = (distanceKm: number, durationMinutes: number | null) =>
@@ -378,6 +381,9 @@ export function ItineraryTimeline({
             : null;
           const isActive = activeId === stop.contentId;
           const name = content?.name ?? '장소 정보를 불러오는 중';
+          // 펼쳐 보여 줄 내용(고른 이유·주소)이 있을 때만 펼침 안내와 상태를 읽어 준다.
+          const hasDetail = !!(stop.reason || content?.address);
+          const tagText = `${stop.addedByAi ? ', AI 추천' : ''}${stop.addedForRest ? ', 휴식' : ''}`;
           return (
             <View key={stop.contentId}>
               {previous && (
@@ -412,8 +418,10 @@ export function ItineraryTimeline({
                     onLongPress={(event) => openMenu(stop, event.nativeEvent.pageY)}
                     delayLongPress={450}
                     accessibilityRole="button"
-                    accessibilityState={{ expanded: isActive }}
-                    accessibilityLabel={`${index + 1}번 ${name}${meta ? `, ${meta}` : ''}. 누르면 고른 이유를 보여 줘요`}
+                    accessibilityState={hasDetail ? { expanded: isActive } : undefined}
+                    accessibilityLabel={`${index + 1}번 ${name}${tagText}${meta ? `, ${meta}` : ''}${
+                      hasDetail ? '. 누르면 고른 이유와 주소를 보여 줘요' : ''
+                    }`}
                   >
                     {content?.imageUrl ? (
                       <Thumb source={{ uri: content.imageUrl }} resizeMode="cover" />
@@ -450,7 +458,7 @@ export function ItineraryTimeline({
                     <Ionicons name="ellipsis-horizontal" size={18} color={COLORS.ink900} />
                   </MoreButton>
                 </StopLine>
-                {isActive && (stop.reason || content?.address) ? (
+                {isActive && hasDetail ? (
                   <DetailPanel>
                     {stop.reason ? <ReasonText>{stop.reason}</ReasonText> : null}
                     {content?.address ? (
@@ -478,6 +486,7 @@ export function ItineraryTimeline({
           });
         }}
         activeOpacity={0.8}
+        hitSlop={{ top: 7, bottom: 7 }}
         accessibilityRole="button"
       >
         <Ionicons name="add" size={14} color={COLORS.ink900} />
@@ -492,7 +501,7 @@ export function ItineraryTimeline({
         animationType="fade"
         onRequestClose={closeMenu}
       >
-        <MenuDim onPress={closeMenu} accessibilityLabel="메뉴 닫기" />
+        <MenuDim onPress={closeMenu} accessibilityRole="button" accessibilityLabel="메뉴 닫기" />
         {menu && (
           <MenuCard style={{ top: menuTop }} accessibilityRole="menu">
             {menu.confirming ? (
@@ -542,6 +551,17 @@ export function ItineraryTimeline({
                     closeMenu();
                   }}
                 />
+                {onPressDetail && (
+                  <MenuRow
+                    label="자세히 보기"
+                    icon="chevron-forward"
+                    onPress={() => {
+                      const target = menu.stop.contentId;
+                      closeMenu();
+                      onPressDetail(target);
+                    }}
+                  />
+                )}
                 <MenuRow
                   danger
                   label="일정에서 빼기"

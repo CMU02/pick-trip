@@ -60,8 +60,8 @@ import type {
 } from '../types/itinerary';
 import type { RootStackParamList } from '../types/navigation';
 import type { Priority } from '../types/priority';
-import { computeDayHops, sumDistanceKm } from '../utils/geoDistance';
-import { hasDayWithRoute } from '../utils/itineraryLegLabel';
+import { computeDayHops } from '../utils/geoDistance';
+import { formatDayDistance, hasDayWithRoute } from '../utils/itineraryLegLabel';
 import { buildKakaoRouteLink } from '../utils/kakaoDirectionsLink';
 import { formatDateRange, formatMinutesDuration } from '../utils/tripDate';
 import { formatNightsLabel, formatShortTripRange } from '../utils/tripLabels';
@@ -112,7 +112,10 @@ const GUEST_MIN_LOADING_MS = DEFAULT_STEP_INTERVAL_MS;
 // 시안: 지도는 화면 맨 위(상태바 뒤 포함) 300px, 흰 시트가 그 아래 28px을 덮는다.
 const MAP_HEIGHT_BELOW_STATUS_BAR = 246;
 const SHEET_OVERLAP = 28;
-// 하단 고정 바(페이드 18 + 버튼 52 + 아래 여백 8) 위로 마지막 줄이 올라오게 한다.
+const SHEET_RADIUS = 30;
+// 시안 칩 높이(30~32px)는 그대로 두고 누르는 영역만 위아래로 넓힌다.
+const CHIP_HIT_SLOP = { top: 7, bottom: 7 };
+// 하단 고정 바(페이드 18 + 버튼 52 + 아래 여백. 아래 여백은 SafeAreaView가 이미 비운 만큼 겹치지 않는다) 위로 마지막 줄이 올라오게 한다.
 const SCROLL_BOTTOM_PADDING = 18 + 52 + 8 + 32;
 
 // 상태바 아래 영역은 지도(또는 앱 바)가 직접 채우므로 top은 비워 둔다.
@@ -149,17 +152,27 @@ const HeroFade = styled(LinearGradient)`
 `;
 
 // 시안 .sheet: 지도 위로 올라오는 흰 시트. 지도가 없으면 앱 바 아래에 그냥 붙는다.
+// Android elevation은 쓰지 않는다 — 그림자가 아래로만 떨어져 시안의 위쪽 그림자가 안 나오고,
+// elevation이 높은 시트가 뒤에 오는 하단 고정 바(형제)를 덮어 버튼을 가린다.
 const Sheet = styled(View)<{ $overMap: boolean }>`
   flex: 1;
   background-color: ${COLORS.white};
   margin-top: ${({ $overMap }) => ($overMap ? -SHEET_OVERLAP : 0)}px;
-  border-top-left-radius: ${({ $overMap }) => ($overMap ? 30 : 0)}px;
-  border-top-right-radius: ${({ $overMap }) => ($overMap ? 30 : 0)}px;
+  border-top-left-radius: ${({ $overMap }) => ($overMap ? SHEET_RADIUS : 0)}px;
+  border-top-right-radius: ${({ $overMap }) => ($overMap ? SHEET_RADIUS : 0)}px;
   shadow-color: #000;
   shadow-opacity: ${({ $overMap }) => ($overMap ? 0.09 : 0)};
   shadow-radius: 10px;
   shadow-offset: 0px -2px;
-  elevation: ${({ $overMap }) => ($overMap ? 4 : 0)};
+`;
+
+// 그림자는 바깥 Sheet에 두고, 스크롤 내용(고정되는 일차 세그먼트 포함)은 이 안쪽 층에서 둥근 모서리로
+// 자른다. 같은 뷰에 overflow: hidden을 주면 iOS 그림자까지 잘린다.
+const SheetClip = styled(View)<{ $overMap: boolean }>`
+  flex: 1;
+  overflow: hidden;
+  border-top-left-radius: ${({ $overMap }) => ($overMap ? SHEET_RADIUS : 0)}px;
+  border-top-right-radius: ${({ $overMap }) => ($overMap ? SHEET_RADIUS : 0)}px;
 `;
 
 const SheetHandle = styled(View)`
@@ -871,11 +884,16 @@ export function ItineraryResultScreen({
 
   const activeDayStops = stops.filter((stop) => stop.day === activeDay);
   const activeRoute = routeByDay[activeDay] ?? null;
-  // route(카카오 실도로 거리)가 아직 없으면 좌표로 즉석 계산한 직선거리로 채운다.
-  const activeDayKm = activeRoute
-    ? activeRoute.totalDistanceKm
-    : sumDistanceKm(computeDayHops(activeDayStops, contentById));
-  const isRoadDistance = activeRoute?.distanceBasis === 'ROAD';
+  // route(카카오 실도로 거리)가 아직 없으면 좌표로 즉석 계산한 직선거리로 채운다. 잴 수 없는 구간이
+  // 있으면(장소 정보를 아직 못 불러옴) 거리를 숨긴다.
+  const activeDayDistance = formatDayDistance({
+    routeKm: activeRoute?.totalDistanceKm ?? null,
+    isRoad: activeRoute?.distanceBasis === 'ROAD',
+    straightHopKms: activeRoute
+      ? []
+      : computeDayHops(activeDayStops, contentById).map((hop) => hop.distanceKm),
+    stopCount: activeDayStops.length,
+  });
   const directionsLink = buildKakaoRouteLink(
     activeDayStops
       .map((stop) => contentById[stop.contentId])
@@ -895,7 +913,7 @@ export function ItineraryResultScreen({
     <>
       <RoundIconButton icon={BACK_ICON} accessibilityLabel="뒤로 가기" onPress={handleBack} />
       {isSharing ? (
-        <SharingIndicator accessibilityLabel="공유 링크 만드는 중">
+        <SharingIndicator accessible accessibilityLabel="공유 링크 만드는 중">
           <ActivityIndicator size="small" color={COLORS.ink900} />
         </SharingIndicator>
       ) : (
@@ -938,164 +956,168 @@ export function ItineraryResultScreen({
       )}
 
       <Sheet $overMap={showMap}>
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          stickyHeaderIndices={hasSegment ? [1] : undefined}
-          contentContainerStyle={{
-            paddingTop: showMap ? 10 : 4,
-            paddingHorizontal: SCREEN_SIDE_PADDING,
-            paddingBottom: SCROLL_BOTTOM_PADDING,
-          }}
-        >
-          <View>
-            {showMap && <SheetHandle />}
-            <Eyebrow>
-              <Ionicons
-                name={isGuest ? 'sparkles-outline' : 'git-branch-outline'}
-                size={14}
-                color={COLORS.ink500}
-              />
-              <EyebrowText>
-                {isGuest
-                  ? '담은 곳으로 만든 예시 일정이에요'
-                  : `${stops.length}곳을 AI가 일정으로 이었어요`}
-              </EyebrowText>
-            </Eyebrow>
-            <TripTitle accessibilityRole="header">{tripTitle}</TripTitle>
-            {tripMeta !== '' && <TripMeta>{tripMeta}</TripMeta>}
-            {metrics !== '' && <TripMeta>{metrics}</TripMeta>}
+        <SheetClip $overMap={showMap}>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            stickyHeaderIndices={hasSegment ? [1] : undefined}
+            contentContainerStyle={{
+              paddingTop: showMap ? 10 : 4,
+              paddingHorizontal: SCREEN_SIDE_PADDING,
+              paddingBottom: SCROLL_BOTTOM_PADDING,
+            }}
+          >
+            <View>
+              {showMap && <SheetHandle />}
+              <Eyebrow>
+                <Ionicons
+                  name={isGuest ? 'sparkles-outline' : 'git-branch-outline'}
+                  size={14}
+                  color={COLORS.ink500}
+                />
+                <EyebrowText>
+                  {isGuest
+                    ? '담은 곳으로 만든 예시 일정이에요'
+                    : `${stops.length}곳을 AI가 일정으로 이었어요`}
+                </EyebrowText>
+              </Eyebrow>
+              <TripTitle accessibilityRole="header">{tripTitle}</TripTitle>
+              {tripMeta !== '' && <TripMeta>{tripMeta}</TripMeta>}
+              {metrics !== '' && <TripMeta>{metrics}</TripMeta>}
 
-            {variants.length > 1 && (
-              <ChipRow accessibilityLabel="이동 수단별 일정안">
-                {variants.map((variant, index) => {
-                  const active = index === selectedVariantIndex;
-                  return (
-                    <Chip
-                      key={variant.travelMode}
-                      $active={active}
-                      onPress={() => handleSelectVariant(index)}
-                      activeOpacity={0.8}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                    >
-                      <ChipLabel $active={active}>{variant.label}</ChipLabel>
-                    </Chip>
-                  );
-                })}
-              </ChipRow>
+              {variants.length > 1 && (
+                <ChipRow accessibilityLabel="이동 수단별 일정안">
+                  {variants.map((variant, index) => {
+                    const active = index === selectedVariantIndex;
+                    return (
+                      <Chip
+                        key={variant.travelMode}
+                        $active={active}
+                        onPress={() => handleSelectVariant(index)}
+                        activeOpacity={0.8}
+                        hitSlop={CHIP_HIT_SLOP}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                      >
+                        <ChipLabel $active={active}>{variant.label}</ChipLabel>
+                      </Chip>
+                    );
+                  })}
+                </ChipRow>
+              )}
+
+              {isGuest && (
+                <NoteBox>
+                  <Ionicons name="information-circle-outline" size={14} color={COLORS.ink700} />
+                  <NoteText>
+                    지금 보시는 일정은 담아주신 콘텐츠를 기반으로 만든 예시입니다. 로그인하면 실제
+                    AI 일정 생성/저장 기능을 이용할 수 있어요.
+                  </NoteText>
+                </NoteBox>
+              )}
+            </View>
+
+            {hasSegment ? (
+              <SegmentWrap>
+                <ItineraryDayTabs
+                  variant="segment"
+                  totalDays={totalDays}
+                  activeDay={activeDay}
+                  stops={stops}
+                  travelDate={planTravelDate}
+                  onSelectDay={setSelectedDay}
+                  marginTop={0}
+                />
+              </SegmentWrap>
+            ) : (
+              <View style={{ height: 16 }} />
             )}
 
-            {isGuest && (
-              <NoteBox>
-                <Ionicons name="information-circle-outline" size={14} color={COLORS.ink700} />
-                <NoteText>
-                  지금 보시는 일정은 담아주신 콘텐츠를 기반으로 만든 예시입니다. 로그인하면 실제 AI
-                  일정 생성/저장 기능을 이용할 수 있어요.
-                </NoteText>
-              </NoteBox>
-            )}
-          </View>
+            <DaySummaryRow>
+              <DaySummaryText numberOfLines={1}>
+                <DaySummaryStrong>{activeDay}일차</DaySummaryStrong>
+                {` · ${activeDayStops.length}곳`}
+                {activeDayDistance ? ` · ${activeDayDistance}` : ''}
+              </DaySummaryText>
+              {directionsLink && (
+                <DirectionsLink
+                  onPress={() => Linking.openURL(directionsLink)}
+                  activeOpacity={0.7}
+                  hitSlop={8}
+                  accessibilityRole="link"
+                  accessibilityLabel={`${activeDay}일차 카카오맵 길찾기`}
+                >
+                  <DirectionsLabel>길찾기</DirectionsLabel>
+                  <Ionicons name="arrow-forward" size={12} color={COLORS.ink900} />
+                </DirectionsLink>
+              )}
+            </DaySummaryRow>
 
-          {hasSegment ? (
-            <SegmentWrap>
-              <ItineraryDayTabs
-                variant="segment"
-                totalDays={totalDays}
-                activeDay={activeDay}
-                stops={stops}
-                travelDate={planTravelDate}
-                onSelectDay={setSelectedDay}
-                marginTop={0}
-              />
-            </SegmentWrap>
-          ) : (
-            <View style={{ height: 16 }} />
-          )}
+            <ItineraryTimeline
+              stops={stops}
+              onChangeStops={setStops}
+              contentById={contentById}
+              route={activeRoute}
+              activeDay={activeDay}
+              // 구간 거리는 이동수단과 무관하게 항상 카카오 자동차 경로 조회 결과다(TRANSIT용 실제
+              // 경로 데이터는 아직 없다) — 자동차 안일 때만 "차로"를 붙인다.
+              travelMode={selectedVariant?.travelMode ?? null}
+              addPlaceRegionIds={selectedRegions}
+              onOpenAddPlace={onOpenAddPlace}
+              onPressDetail={(contentId) => navigation.navigate('ContentDetail', { contentId })}
+            />
 
-          <DaySummaryRow>
-            <DaySummaryText numberOfLines={1}>
-              <DaySummaryStrong>{activeDay}일차</DaySummaryStrong>
-              {` · ${activeDayStops.length}곳`}
-              {activeDayStops.length > 1
-                ? ` · ${isRoadDistance ? '' : '직선 약 '}${activeDayKm.toFixed(1)}km`
-                : ''}
-            </DaySummaryText>
-            {directionsLink && (
-              <DirectionsLink
-                onPress={() => Linking.openURL(directionsLink)}
-                activeOpacity={0.7}
-                hitSlop={8}
-                accessibilityRole="link"
-                accessibilityLabel={`${activeDay}일차 카카오맵 길찾기`}
-              >
-                <DirectionsLabel>길찾기</DirectionsLabel>
-                <Ionicons name="arrow-forward" size={12} color={COLORS.ink900} />
-              </DirectionsLink>
-            )}
-          </DaySummaryRow>
-
-          <ItineraryTimeline
-            stops={stops}
-            onChangeStops={setStops}
-            contentById={contentById}
-            route={activeRoute}
-            activeDay={activeDay}
-            // 구간 거리는 이동수단과 무관하게 항상 카카오 자동차 경로 조회 결과다(TRANSIT용 실제
-            // 경로 데이터는 아직 없다) — 자동차 안일 때만 "차로"를 붙인다.
-            travelMode={selectedVariant?.travelMode ?? null}
-            addPlaceRegionIds={selectedRegions}
-            onOpenAddPlace={onOpenAddPlace}
-          />
-
-          {(adjustments.length > 0 || visibleSuggestions.length > 0) && (
-            <Memo accessibilityLabel="AI 메모">
-              <MemoHead>
-                <Ionicons name="sparkles-outline" size={16} color={COLORS.black} />
-                <MemoTitle>AI 메모</MemoTitle>
-              </MemoHead>
-              <MemoList>
-                {adjustments.map((note) => (
-                  <MemoItem key={note}>
-                    <MemoBullet />
-                    <MemoBody>
-                      <MemoText>{note}</MemoText>
-                    </MemoBody>
-                  </MemoItem>
-                ))}
-                {visibleSuggestions.map((suggestion) => (
-                  <MemoItem key={`${suggestion.dayIndex}-${suggestion.contentId}`}>
-                    <MemoBullet />
-                    <MemoBody>
-                      <MemoText>
-                        {totalDays > 1 ? `${suggestion.dayIndex}일차 · ` : ''}
-                        {suggestion.message}
-                      </MemoText>
-                      <MemoActions>
-                        {suggestion.swapWithContentId && (
+            {(adjustments.length > 0 || visibleSuggestions.length > 0) && (
+              <Memo accessibilityLabel="AI 메모">
+                <MemoHead>
+                  <Ionicons name="sparkles-outline" size={16} color={COLORS.black} />
+                  <MemoTitle>AI 메모</MemoTitle>
+                </MemoHead>
+                <MemoList>
+                  {adjustments.map((note) => (
+                    <MemoItem key={note}>
+                      <MemoBullet />
+                      <MemoBody>
+                        <MemoText>{note}</MemoText>
+                      </MemoBody>
+                    </MemoItem>
+                  ))}
+                  {visibleSuggestions.map((suggestion) => (
+                    <MemoItem key={`${suggestion.dayIndex}-${suggestion.contentId}`}>
+                      <MemoBullet />
+                      <MemoBody>
+                        <MemoText>
+                          {totalDays > 1 ? `${suggestion.dayIndex}일차 · ` : ''}
+                          {suggestion.message}
+                        </MemoText>
+                        <MemoActions>
+                          {suggestion.swapWithContentId && (
+                            <MemoAction
+                              onPress={() => handleAcceptSuggestion(suggestion)}
+                              activeOpacity={0.8}
+                              hitSlop={CHIP_HIT_SLOP}
+                              accessibilityRole="button"
+                            >
+                              <Ionicons name="swap-vertical" size={14} color={COLORS.ink900} />
+                              <MemoActionLabel>순서 바꾸기</MemoActionLabel>
+                            </MemoAction>
+                          )}
                           <MemoAction
-                            onPress={() => handleAcceptSuggestion(suggestion)}
+                            onPress={() => handleRejectSuggestion(suggestion)}
                             activeOpacity={0.8}
+                            hitSlop={CHIP_HIT_SLOP}
                             accessibilityRole="button"
                           >
-                            <Ionicons name="swap-vertical" size={14} color={COLORS.ink900} />
-                            <MemoActionLabel>순서 바꾸기</MemoActionLabel>
+                            <MemoActionLabel>괜찮아요</MemoActionLabel>
                           </MemoAction>
-                        )}
-                        <MemoAction
-                          onPress={() => handleRejectSuggestion(suggestion)}
-                          activeOpacity={0.8}
-                          accessibilityRole="button"
-                        >
-                          <MemoActionLabel>괜찮아요</MemoActionLabel>
-                        </MemoAction>
-                      </MemoActions>
-                    </MemoBody>
-                  </MemoItem>
-                ))}
-              </MemoList>
-            </Memo>
-          )}
-        </ScrollView>
+                        </MemoActions>
+                      </MemoBody>
+                    </MemoItem>
+                  ))}
+                </MemoList>
+              </Memo>
+            )}
+          </ScrollView>
+        </SheetClip>
       </Sheet>
 
       <ItineraryBottomBar tone="white">

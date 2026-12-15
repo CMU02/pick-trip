@@ -1,4 +1,4 @@
-import { Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { TIMELINE_COLORS } from '../../constants/timelineTheme';
@@ -68,8 +68,12 @@ const SegmentTrack = styled(View)<{ $marginTop: number }>`
   margin-top: ${({ $marginTop }) => $marginTop}px;
 `;
 
-const SegmentButton = styled(TouchableOpacity)<{ $active: boolean }>`
-  flex: 1;
+// 시안은 1박 2일 기준 두 칸을 나눠 채운다. 일차가 많으면(최대 31일) 칸을 나누면 글자가 깨지므로
+// SEGMENT_FILL_MAX_DAYS를 넘으면 칸을 내용 폭으로 두고 가로로 스크롤한다.
+const SEGMENT_FILL_MAX_DAYS = 3;
+
+const SegmentButton = styled(TouchableOpacity)<{ $active: boolean; $fill: boolean }>`
+  ${({ $fill }) => ($fill ? 'flex: 1;' : 'padding-horizontal: 16px;')}
   height: 40px;
   border-radius: 20px;
   flex-direction: row;
@@ -105,26 +109,41 @@ export function ItineraryDayTabs({
   const countOf = (day: number) => stops.filter((stop) => stop.day === day).length;
 
   if (variant === 'segment') {
+    const fill = totalDays <= SEGMENT_FILL_MAX_DAYS;
+    const buttons = dayList.map((day) => {
+      const active = day === activeDay;
+      return (
+        <SegmentButton
+          key={day}
+          $active={active}
+          $fill={fill}
+          onPress={() => onSelectDay(day)}
+          activeOpacity={0.8}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: active }}
+        >
+          <SegmentLabel $active={active} numberOfLines={1}>
+            {day}일차
+          </SegmentLabel>
+          <SegmentSub $active={active} numberOfLines={1} style={{ flexShrink: 1 }}>
+            {travelDate ? formatSegmentDay(travelDate, day) : `${countOf(day)}곳`}
+          </SegmentSub>
+        </SegmentButton>
+      );
+    });
     return (
       <SegmentTrack $marginTop={marginTop} accessibilityRole="tablist">
-        {dayList.map((day) => {
-          const active = day === activeDay;
-          return (
-            <SegmentButton
-              key={day}
-              $active={active}
-              onPress={() => onSelectDay(day)}
-              activeOpacity={0.8}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active }}
-            >
-              <SegmentLabel $active={active}>{day}일차</SegmentLabel>
-              <SegmentSub $active={active} numberOfLines={1}>
-                {travelDate ? formatSegmentDay(travelDate, day) : `${countOf(day)}곳`}
-              </SegmentSub>
-            </SegmentButton>
-          );
-        })}
+        {fill ? (
+          buttons
+        ) : (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 4 }}
+          >
+            {buttons}
+          </ScrollView>
+        )}
       </SegmentTrack>
     );
   }

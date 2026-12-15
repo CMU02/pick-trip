@@ -84,6 +84,8 @@ const StepList = styled(View)`
   gap: 18px;
 `;
 
+const STEP_STATE_LABELS = { done: '완료', now: '진행 중', pending: '대기' } as const;
+
 const StepRow = styled(View)`
   flex-direction: row;
   align-items: center;
@@ -164,6 +166,14 @@ export function GeneratingProgress({
     return () => timers.forEach(clearTimeout);
   }, []);
 
+  // accessibilityLiveRegion은 Android 전용이고, 단계 문구 자체는 바뀌지 않아(아이콘·색만 바뀜) 변경
+  // 알림이 나지 않는다. 단계가 넘어갈 때 지금 단계 문구를 직접 읽어 준다(iOS·Android 공통).
+  useEffect(() => {
+    if (stepIndex === 0) return;
+    const step = steps[stepIndex];
+    if (step) AccessibilityInfo.announceForAccessibility(step.desc);
+  }, [stepIndex, steps]);
+
   const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
   // 지금 단계의 절반까지 채운다(시안 .progress: (k + 0.5) / 단계 수).
   const percent = Math.round(((stepIndex + 0.5) / steps.length) * 100);
@@ -188,11 +198,15 @@ export function GeneratingProgress({
       <ProgressTrack accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <ProgressFill style={{ width: `${percent}%` }} />
       </ProgressTrack>
-      <StepList accessibilityLiveRegion="polite">
+      <StepList>
         {steps.map((step, index) => {
           const state = index < stepIndex ? 'done' : index === stepIndex ? 'now' : 'pending';
           return (
-            <StepRow key={step.label}>
+            <StepRow
+              key={step.label}
+              accessible
+              accessibilityLabel={`${step.desc}, ${STEP_STATE_LABELS[state]}`}
+            >
               {state === 'now' ? (
                 <Spinner style={!reduceMotion && { transform: [{ rotate }] }} />
               ) : (
