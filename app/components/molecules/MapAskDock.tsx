@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useIsFocused } from '@react-navigation/native';
 import { useState } from 'react';
 import { ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import styled from 'styled-components';
@@ -86,7 +87,9 @@ const SendButton = styled(TouchableOpacity)`
 export function MapAskDock({ questions, onSend, bottomInset }: MapAskDockProps) {
   const [text, setText] = useState('');
   const [focused, setFocused] = useState(false);
-  const placeholder = useRotatingPlaceholder(HINTS, focused || text.length > 0);
+  // 장소 상세 등 다른 화면이 위에 올라와 지도 홈이 안 보일 때는 예시 문구를 돌리지 않는다(HomeDock과 같다).
+  const screenFocused = useIsFocused();
+  const placeholder = useRotatingPlaceholder(HINTS, !screenFocused || focused || text.length > 0);
   const ready = text.trim().length > 0;
 
   const submit = () => {
