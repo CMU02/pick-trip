@@ -2,40 +2,43 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  Image,
   ScrollView,
   Text,
   TouchableOpacity,
   useWindowDimensions,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import styled from 'styled-components';
-import { CategoryFilter } from '../components/molecules/CategoryFilter';
-import { ContentCard } from '../components/molecules/ContentCard';
-import { ContentCardSkeleton } from '../components/molecules/ContentCardSkeleton';
+import { ExploreCategoryChips } from '../components/molecules/ExploreCategoryChips';
+import { ExploreContentRow } from '../components/molecules/ExploreContentRow';
+import {
+  ExploreFestivalCard,
+  FESTIVAL_CARD_WIDTH,
+} from '../components/molecules/ExploreFestivalCard';
+import { ExploreRowSkeleton } from '../components/molecules/ExploreRowSkeleton';
 import { HeaderSearch } from '../components/molecules/HeaderSearch';
-import { RegionFilter } from '../components/molecules/RegionFilter';
+import { RegionSegment } from '../components/molecules/RegionSegment';
 import { ScreenHeader } from '../components/molecules/ScreenHeader';
 import { COLORS } from '../constants/colors';
-import { SCREEN_SIDE_PADDING, TAB_BAR_CLEARANCE, TAB_BAR_TOTAL } from '../constants/layout';
+import { APP_BAR_HEIGHT, SCREEN_SIDE_PADDING, TAB_BAR_CLEARANCE } from '../constants/layout';
 import { REGIONS } from '../constants/regions';
 import { FONT } from '../constants/typography';
 import { useContents } from '../hooks/useContents';
-import { useContentsByIds } from '../hooks/useContentsByIds';
+import { useToast } from '../hooks/useToast';
 import type { Content, ContentCategory } from '../types/content';
+import { planExploreRegionChange, shouldRecordRegionOnAdd } from '../utils/exploreRegion';
 
 interface ContentExploreScreenProps {
   selectedRegions: string[];
-  onToggleRegion: (regionId: string) => void;
+  // 한 지역만 고르는 세그먼트. 홈의 지역 카드와 같은 단일 선택 규칙(handleSelectRegion)을 쓴다.
+  onSelectRegion: (regionId: string) => void;
+  // 프로필에서 여러 지역을 고른 상태면 handleSelectRegion이 아무것도 안 해서, 그중 한 곳으로 좁힐 때 쓴다(setTripRegion).
+  onNarrowRegion: (regionId: string) => Promise<void>;
   selectedIds: string[];
-  onToggle: (content: Content) => void;
-  onContinue: (selectedIds: string[]) => void;
-  favoriteIds: string[];
-  onToggleFavorite: (content: Content) => void;
+  // 담기/빼기. 성공했을 때만 토스트를 띄우려고 결과를 받는다.
+  onToggle: (content: Content) => Promise<boolean>;
   onPressDetail: (contentId: string) => void;
-  // 이 기기에서 최근에 연 콘텐츠 id 목록(최신순). services/recentlyViewedStorage.ts 참고.
-  recentlyViewedIds: string[];
   // 홈 헤더 검색에서 넘어온 검색어
   initialQuery?: string;
 }
@@ -47,162 +50,120 @@ const ScreenContainer = styled(SafeAreaView)`
   background-color: ${COLORS.white};
 `;
 
-// --- 최근 본 장소 (홈에서 옮겨 옴) ---
-
-const RecentSection = styled(View)`
-  margin-bottom: 16px;
+const Header = styled(View)`
+  padding-top: 6px;
+  padding-bottom: 14px;
 `;
 
-const RecentTitle = styled(Text)`
-  padding-horizontal: 20px;
+const Section = styled(View)`
+  margin-top: 24px;
+`;
+
+const SectionHead = styled(View)`
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-horizontal: ${SCREEN_SIDE_PADDING}px;
+`;
+
+const SectionTitle = styled(Text)`
   font-family: ${FONT.bold};
-  font-size: 15px;
-  color: ${COLORS.gray900};
-  margin-bottom: 10px;
+  font-size: 17px;
+  line-height: 24px;
+  color: ${COLORS.black};
 `;
 
-const RecentCard = styled(TouchableOpacity)`
-  width: 156px;
-  margin-right: 10px;
-`;
-
-const RecentPhoto = styled(Image)`
-  width: 156px;
-  height: 112px;
-  border-radius: 18px;
-  background-color: ${COLORS.gray100};
-`;
-
-const RecentName = styled(Text)`
-  margin-top: 8px;
-  font-family: ${FONT.semibold};
-  font-size: 15px;
-  color: ${COLORS.gray900};
-`;
-
-const RecentMeta = styled(Text)`
+const SectionMeta = styled(Text)`
   font-family: ${FONT.regular};
   font-size: 12px;
-  color: ${COLORS.gray400};
+  line-height: 17px;
+  color: ${COLORS.ink500};
 `;
 
-// 최근 본 장소는 상세 조회로 다시 받아 온다(건당 TourAPI 호출) — 그래서 몇 곳만 보여 준다.
-const RECENTLY_VIEWED_PREVIEW_COUNT = 3;
-
-const FilterRow = styled(View)`
-  gap: 4px;
-  padding-vertical: 12px;
+const FestivalTrack = styled(ScrollView)`
+  margin-top: 12px;
 `;
 
-// 카드 사이 간격. 예전 CardList의 gap 12px을 FlatList 구분선으로 옮긴 것.
-const CardSeparator = styled(View)`
-  height: 12px;
+const ChipRow = styled(View)`
+  margin-top: 12px;
+`;
+
+const RowSeparator = styled(View)`
+  height: 10px;
 `;
 
 const SkeletonList = styled(View)`
-  gap: 12px;
+  gap: 10px;
 `;
 
 const EmptyText = styled(Text)`
   font-family: ${FONT.regular};
-  font-size: 15px;
-  color: ${COLORS.gray500};
+  font-size: 14px;
+  line-height: 21px;
+  color: ${COLORS.ink500};
   text-align: center;
 `;
 
 const CenterBox = styled(View)`
   align-items: center;
   justify-content: center;
-  margin-top: 60px;
+  padding-top: 48px;
+  padding-horizontal: ${SCREEN_SIDE_PADDING}px;
   gap: 12px;
 `;
 
 const RetryButton = styled(TouchableOpacity)`
-  border-width: 1px;
-  border-color: ${COLORS.coral500};
-  border-radius: 8px;
-  padding-vertical: 8px;
+  height: 34px;
   padding-horizontal: 16px;
+  border-radius: 17px;
+  border-width: 1px;
+  border-color: ${COLORS.lineStrong};
+  align-items: center;
+  justify-content: center;
 `;
 
 const RetryLabel = styled(Text)`
-  color: ${COLORS.coral500};
-  font-size: 14px;
   font-family: ${FONT.medium};
-`;
-
-// 버튼은 플로팅 탭바 위에 두고, 흰 배경은 탭바 뒤까지 채운다. 탭바가 가운데 캡슐이라
-// 배경이 탭바 윗변에서 끝나면 양옆으로 스크롤되는 카드가 비쳐 보인다.
-const BottomBar = styled(View)`
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  padding-top: 12px;
-  padding-horizontal: 20px;
-  padding-bottom: ${12 + TAB_BAR_TOTAL}px;
-  background-color: ${COLORS.white};
-`;
-
-const BasketCount = styled(Text)`
-  font-family: ${FONT.regular};
   font-size: 13px;
-  color: ${COLORS.gray500};
-  text-align: center;
-  margin-bottom: 8px;
-`;
-
-const CTAButton = styled(TouchableOpacity)<{ $disabled: boolean }>`
-  background-color: ${({ $disabled }) => ($disabled ? COLORS.gray200 : COLORS.coral500)};
-  border-radius: 12px;
-  padding-vertical: 14px;
-  align-items: center;
-`;
-
-const CTALabel = styled(Text)`
-  color: ${COLORS.white};
-  font-size: 16px;
-  font-family: ${FONT.medium};
+  color: ${COLORS.ink900};
 `;
 
 const FooterLoading = styled(View)`
   padding-vertical: 20px;
 `;
 
-// 초기 로딩 시 보여줄 스켈레톤 카드 개수 (화면 한 번에 보이는 카드 수 정도)
-const SKELETON_COUNT = 4;
+// 초기 로딩 시 보여줄 스켈레톤 줄 개수 (화면 한 번에 보이는 줄 수 정도)
+const SKELETON_COUNT = 6;
+const FESTIVAL_CARD_GAP = 10;
 
 export function ContentExploreScreen({
   selectedRegions,
-  onToggleRegion,
+  onSelectRegion,
+  onNarrowRegion,
   selectedIds,
   onToggle,
-  onContinue,
-  favoriteIds,
-  onToggleFavorite,
   onPressDetail,
-  recentlyViewedIds,
   initialQuery,
 }: ContentExploreScreenProps) {
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const { showToast, toast } = useToast(insets.top + APP_BAR_HEIGHT + 8);
   const [selectedCategory, setSelectedCategory] = useState<ContentCategory | 'all'>('all');
-  // useContentsByIds는 넘긴 id 순서를 그대로 유지한다.
-  const { contents: recentContents } = useContentsByIds(
-    recentlyViewedIds.slice(0, RECENTLY_VIEWED_PREVIEW_COUNT),
-  );
-  const regionIds = REGIONS.map((r) => r.id);
-  // 지역 칩은 홈의 "어디부터 둘러볼까요?" 카드, 프로필의 "선호 지역"과 같은 전역
-  // selectedRegions를 그대로 쓴다 — 예전엔 이 화면만의 로컬 상태를 따로 뒀는데, 그러면
-  // 탐색에서 지역을 2개 이상 고르고 홈으로 돌아가도 FOR YOU 추천이나 프로필의 선호 지역에
-  // 반영이 안 됐고, 바구니도 안 비워졌다. 셋 다 같은 지역 개념을 공유하도록 여기서도
-  // 전역 상태를 직접 읽고 쓴다(onToggleRegion은 handleToggleRegion과 동일 — 선택 시
-  // 바구니가 비워지는 것도 홈/프로필과 동일하게 적용된다).
-  //
-  // 아직 아무 지역도 안 골랐으면(칩이 하나도 안 켜져 있으면) 제한이 없다는 뜻으로 보고
-  // 전체를 보여준다 — 그래야 비어있는 목록으로 시작하지 않는다.
   const [searchQuery, setSearchQuery] = useState(initialQuery ?? '');
   // 검색어를 들고 들어왔거나 입력 중이면 앱 바 검색창이 펼쳐진 채로 있다.
   const [searchOpen, setSearchOpen] = useState(Boolean(initialQuery));
-  const { width } = useWindowDimensions();
+
+  // 세그먼트는 한 지역만 보여 준다. 전역 selectedRegions는 비어 있을 수도(아직 안 고름),
+  // 여러 개일 수도(프로필 선호 지역은 복수 선택) 있어서 화면에 보이는 지역은 따로 든다.
+  // 화면을 연 것만으로 전역 지역을 쓰지 않는다 — 지역을 바꾸면 바구니가 비워지기 때문이다.
+  const [activeRegion, setActiveRegion] = useState(() => selectedRegions[0] ?? REGIONS[0].id);
+
+  // 홈 지역 카드·담이·바구니 복원 등으로 전역 지역이 바뀌어 지금 지역이 빠지면 따라간다.
+  useEffect(() => {
+    if (selectedRegions.length > 0 && !selectedRegions.includes(activeRegion)) {
+      setActiveRegion(selectedRegions[0]);
+    }
+  }, [selectedRegions, activeRegion]);
 
   // 이미 열려 있는 탐색 탭으로 홈 검색이 다시 넘어와도 새 검색어로 바꾼다.
   useEffect(() => {
@@ -211,26 +172,114 @@ export function ContentExploreScreen({
     setSearchOpen(true);
   }, [initialQuery]);
 
-  // 고른 지역만 받는다 — 늘 3개 지역을 받아 화면에서 거르면 페이지 크기가 지역당 7개로 고정돼,
-  // 예천만 골라도 한 페이지에 예천 카드는 7개뿐이고, 하동(가장 많음)이 끝날 때까지 안 보일
-  // 카드만 받는 다음 페이지 요청이 계속 이어졌다.
-  const { contents, isLoading, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
-    useContents(selectedRegions.length > 0 ? selectedRegions : regionIds, {
-      splitAcrossRegions: true,
-    });
+  const keyword = searchQuery.trim().toLowerCase();
+  const isSearching = keyword !== '';
 
-  const filtered = useMemo(() => {
-    const keyword = searchQuery.trim().toLowerCase();
-    return contents.filter((c) => {
-      const matchesCategory = selectedCategory === 'all' || c.category === selectedCategory;
-      const matchesRegion = selectedRegions.length === 0 || selectedRegions.includes(c.regionId);
-      const matchesKeyword =
-        keyword === '' ||
-        c.name.toLowerCase().includes(keyword) ||
-        c.address.toLowerCase().includes(keyword);
-      return matchesCategory && matchesRegion && matchesKeyword;
+  // 고른 지역 하나만 받는다. 검색도 시안처럼 지금 세그먼트 지역 안에서 찾는다 — 세 지역 전체에서
+  // 찾으면 세그먼트가 결과와 어긋나고, 다른 지역 장소를 담아 바구니에 지역이 섞일 수 있다.
+  // 다른 지역 장소는 검색어를 둔 채 세그먼트를 바꿔 찾는다.
+  const { contents, isLoading, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
+    useContents([activeRegion], { splitAcrossRegions: true });
+
+  const filtered = useMemo(
+    () =>
+      contents.filter((c) => {
+        const matchesCategory = selectedCategory === 'all' || c.category === selectedCategory;
+        const matchesRegion = c.regionId === activeRegion;
+        const matchesKeyword =
+          !isSearching ||
+          c.name.toLowerCase().includes(keyword) ||
+          c.address.toLowerCase().includes(keyword);
+        return matchesCategory && matchesRegion && matchesKeyword;
+      }),
+    [contents, selectedCategory, activeRegion, isSearching, keyword],
+  );
+
+  // 콘텐츠 API에 축제 날짜가 없어 "이번 달" 축제를 가려낼 수 없다. 지금 지역에서 불러온
+  // 축제 카테고리 콘텐츠를 보여 준다(목록은 페이지로 나눠 받아서, 스크롤해 더 받으면 늘어날 수 있다).
+  const festivals = useMemo(
+    () => contents.filter((c) => c.regionId === activeRegion && c.category === 'festival'),
+    [contents, activeRegion],
+  );
+
+  const regionName = REGIONS.find((r) => r.id === activeRegion)?.name ?? '';
+
+  // 세그먼트를 바꾸면 전역 지역도 그 한 곳으로 맞춘다 — 다른 지역 장소가 한 바구니에 섞이거나
+  // 일정 생성 지역(selectedRegions[0])이 담은 장소와 어긋나지 않게 한다. 규칙은 utils/exploreRegion.ts.
+  const handleSelectRegion = (regionId: string) => {
+    const change = planExploreRegionChange({
+      selectedRegions,
+      activeRegion,
+      regionId,
+      hasBasketItems: selectedIds.length > 0,
     });
-  }, [contents, selectedCategory, selectedRegions, searchQuery]);
+    setActiveRegion(regionId);
+    if (change.kind === 'select') onSelectRegion(regionId);
+    if (change.kind === 'narrow') {
+      onNarrowRegion(regionId).catch((error) => console.warn('[explore] 지역 좁히기 실패', error));
+    }
+    if (change.kind !== 'none' && change.clearsBasket) showToast('지역을 바꿔서 바구니를 비웠어요');
+  };
+
+  const handleToggleBasket = async (content: Content) => {
+    const wasAdded = selectedIds.includes(content.id);
+    // 첫 진입이라 전역 지역이 비어 있으면, 지금 보이는 지역을 여행 지역으로 기록하고 담는다.
+    if (
+      !wasAdded &&
+      shouldRecordRegionOnAdd({ selectedRegions, hasBasketItems: selectedIds.length > 0 })
+    ) {
+      onSelectRegion(activeRegion);
+    }
+    const ok = await onToggle(content);
+    if (ok) showToast(`${content.name} ${wasAdded ? '바구니에서 뺐어요' : '바구니에 담았어요'}`);
+  };
+
+  // 다음 페이지가 남아 있으면 개수가 계속 늘어나므로, 다 받았을 때만 개수를 보여 준다.
+  const showCount = !isLoading && !isError && !hasNextPage && filtered.length > 0;
+
+  const listHeader = (
+    <Header>
+      <RegionSegment selectedRegionId={activeRegion} onSelectRegion={handleSelectRegion} />
+      {!isSearching && festivals.length > 0 && (
+        <Section>
+          <SectionHead>
+            <SectionTitle accessibilityRole="header">{regionName} 축제</SectionTitle>
+          </SectionHead>
+          <FestivalTrack
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            // 바깥 FlatList처럼, 검색 키보드가 열려 있어도 첫 탭에 카드가 눌리게 한다.
+            keyboardShouldPersistTaps="handled"
+            snapToInterval={FESTIVAL_CARD_WIDTH + FESTIVAL_CARD_GAP}
+            decelerationRate="fast"
+            contentContainerStyle={{
+              paddingHorizontal: SCREEN_SIDE_PADDING,
+              gap: FESTIVAL_CARD_GAP,
+            }}
+          >
+            {festivals.map((content) => (
+              <ExploreFestivalCard
+                key={content.id}
+                content={content}
+                added={selectedIds.includes(content.id)}
+                onPress={() => onPressDetail(content.id)}
+                onToggleBasket={() => handleToggleBasket(content)}
+              />
+            ))}
+          </FestivalTrack>
+        </Section>
+      )}
+      <Section>
+        <SectionHead>
+          <SectionTitle accessibilityRole="header">{regionName} 콘텐츠</SectionTitle>
+          {showCount && <SectionMeta>{filtered.length}곳</SectionMeta>}
+        </SectionHead>
+        <ChipRow>
+          <ExploreCategoryChips selected={selectedCategory} onSelect={setSelectedCategory} />
+        </ChipRow>
+      </Section>
+    </Header>
+  );
 
   return (
     <ScreenContainer edges={['top']}>
@@ -248,79 +297,50 @@ export function ContentExploreScreen({
           />
         }
       />
-      <FilterRow>
-        <RegionFilter
-          regionIds={regionIds}
-          selectedRegionIds={selectedRegions}
-          onToggleRegion={onToggleRegion}
-        />
-        <CategoryFilter selected={selectedCategory} onSelect={setSelectedCategory} />
-      </FilterRow>
-      {/* ScrollView + map은 받아온 카드를 전부 한 번에 그려, 페이지가 쌓일수록 느려졌다.
-          FlatList는 화면 근처 카드만 그리고, 끝에 닿으면 다음 페이지를 자동으로 부른다. */}
+      {/* FlatList는 화면 근처 줄만 그리고, 끝에 닿으면 다음 페이지를 자동으로 부른다. */}
       <FlatList
         data={isLoading || isError ? [] : filtered}
         keyExtractor={(content) => content.id}
-        ListHeaderComponent={
-          recentContents.length > 0 ? (
-            <RecentSection>
-              <RecentTitle>최근 본 장소</RecentTitle>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={{ paddingHorizontal: 20 }}
-              >
-                {recentContents.map((item) => (
-                  <RecentCard
-                    key={item.id}
-                    onPress={() => onPressDetail(item.id)}
-                    activeOpacity={0.8}
-                  >
-                    <RecentPhoto
-                      source={item.imageUrl ? { uri: item.imageUrl } : undefined}
-                      resizeMode="cover"
-                    />
-                    <RecentName numberOfLines={1}>{item.name}</RecentName>
-                    <RecentMeta>{REGIONS.find((r) => r.id === item.regionId)?.name}</RecentMeta>
-                  </RecentCard>
-                ))}
-              </ScrollView>
-            </RecentSection>
-          ) : null
-        }
+        ListHeaderComponent={listHeader}
         renderItem={({ item: content }) => (
-          <ContentCard
+          <ExploreContentRow
             content={content}
-            selected={selectedIds.includes(content.id)}
+            added={selectedIds.includes(content.id)}
             onPress={() => onPressDetail(content.id)}
-            onPressDetail={() => onPressDetail(content.id)}
-            favorite={favoriteIds.includes(content.id)}
-            onToggleFavorite={onToggleFavorite}
-            onToggleBasket={onToggle}
-            showRegion
+            onToggleBasket={() => handleToggleBasket(content)}
           />
         )}
-        ItemSeparatorComponent={CardSeparator}
+        ItemSeparatorComponent={RowSeparator}
         ListEmptyComponent={
           isLoading ? (
             <SkeletonList>
               {Array.from({ length: SKELETON_COUNT }, (_, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: 로딩 중 고정 개수의 자리표시자라 인덱스 키로 충분
-                <ContentCardSkeleton key={i} />
+                <ExploreRowSkeleton key={i} />
               ))}
             </SkeletonList>
           ) : isError ? (
             <CenterBox>
-              <EmptyText>컨텐츠를 불러오지 못했습니다. 다시 시도해주세요.</EmptyText>
-              <RetryButton onPress={() => refetch()} activeOpacity={0.8}>
+              <EmptyText>콘텐츠를 불러오지 못했어요. 다시 시도해 주세요.</EmptyText>
+              <RetryButton
+                onPress={() => refetch()}
+                activeOpacity={0.8}
+                hitSlop={{ top: 5, bottom: 5 }}
+                accessibilityRole="button"
+              >
                 <RetryLabel>다시 시도</RetryLabel>
               </RetryButton>
             </CenterBox>
           ) : hasNextPage ? null : (
-            // 검색·카테고리에 맞는 카드가 아직 없어도 다음 페이지가 남아 있으면 onEndReached가
+            // 검색·카테고리에 맞는 줄이 아직 없어도 다음 페이지가 남아 있으면 onEndReached가
             // 계속 불러오는 중이다(하단 스피너) — 그때 "없어요"를 띄우면 틀린 안내가 된다.
             <CenterBox>
-              <EmptyText>조건에 맞는 콘텐츠가 없어요</EmptyText>
+              <EmptyText>
+                {/* 검색은 지금 지역 안에서만 하므로, 홈 검색으로 다른 지역 장소를 찾았을 때 왜 없는지 알 수 있게 지역을 밝힌다. */}
+                {isSearching
+                  ? `${regionName}에는 검색어에 맞는 콘텐츠가 없어요`
+                  : '조건에 맞는 콘텐츠가 없어요'}
+              </EmptyText>
             </CenterBox>
           )
         }
@@ -339,29 +359,13 @@ export function ContentExploreScreen({
           if (hasNextPage && !isFetchingNextPage && !isError) fetchNextPage();
         }}
         onEndReachedThreshold={0.6}
-        initialNumToRender={6}
+        initialNumToRender={10}
         windowSize={7}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{
-          paddingBottom: selectedIds.length > 0 ? 120 + TAB_BAR_TOTAL : 40 + TAB_BAR_CLEARANCE,
-        }}
+        contentContainerStyle={{ paddingBottom: 40 + TAB_BAR_CLEARANCE }}
       />
-      {selectedIds.length > 0 && (
-        <BottomBar>
-          <BasketCount>{selectedIds.length}개 담음</BasketCount>
-          <CTAButton
-            $disabled={selectedIds.length < 2}
-            onPress={() => {
-              if (selectedIds.length >= 2) onContinue(selectedIds);
-            }}
-            activeOpacity={selectedIds.length >= 2 ? 0.8 : 1}
-          >
-            <CTALabel>
-              {selectedIds.length < 2 ? '1개 더 담으면 일정 생성 가능' : '바구니에서 다듬기'}
-            </CTALabel>
-          </CTAButton>
-        </BottomBar>
-      )}
+      {toast}
     </ScreenContainer>
   );
 }

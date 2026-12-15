@@ -347,7 +347,7 @@ export function RootNavigator() {
       <Stack.Screen
         name="ContentDetail"
         component={ContentDetailGate}
-        options={{ title: '콘텐츠 정보' }}
+        options={{ title: '콘텐츠 정보', headerShown: false }}
       />
       <Stack.Screen name="AddPlace" component={AddPlaceGate} options={{ title: '장소 추가' }} />
       <Stack.Screen name="Terms" component={TermsGate} options={{ title: '이용약관' }} />
