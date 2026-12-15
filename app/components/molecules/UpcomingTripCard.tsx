@@ -5,12 +5,12 @@ import { COLORS } from '../../constants/colors';
 import { PROFILE_CARD_RADIUS, PROFILE_TRIP_CARD_SHADOW } from '../../constants/profileTheme';
 import { FONT } from '../../constants/typography';
 import type { SavedItinerarySummary } from '../../services/itineraryHistoryStorage';
-import { formatDdayLabel, formatUpcomingTripMeta } from '../../utils/profileSummary';
+import { formatUpcomingTripMeta } from '../../utils/profileSummary';
 
 interface UpcomingTripCardProps {
   trip: SavedItinerarySummary;
-  // 오늘부터 출발일까지 남은 날 수(0 = 오늘 출발)
-  daysUntil: number;
+  // 뱃지 문구("D-9", "D-DAY", "여행 중"). utils/profileSummary.ts pickUpcomingTrip의 label이다.
+  badgeLabel: string;
   onPress: () => void;
 }
 
@@ -89,8 +89,7 @@ const ViewButtonLabel = styled(Text)`
   color: ${COLORS.ink900};
 `;
 
-export function UpcomingTripCard({ trip, daysUntil, onPress }: UpcomingTripCardProps) {
-  const dday = formatDdayLabel(daysUntil);
+export function UpcomingTripCard({ trip, badgeLabel, onPress }: UpcomingTripCardProps) {
   const meta = formatUpcomingTripMeta(trip);
   return (
     <Card
@@ -98,13 +97,13 @@ export function UpcomingTripCard({ trip, daysUntil, onPress }: UpcomingTripCardP
       activeOpacity={0.85}
       style={PROFILE_TRIP_CARD_SHADOW}
       accessibilityRole="button"
-      accessibilityLabel={`다가오는 여행 ${trip.title}, ${dday}, 일정 보기`}
+      accessibilityLabel={`다가오는 여행 ${trip.title}, ${badgeLabel}, 일정 보기`}
     >
       <Eyebrow>다가오는 여행</Eyebrow>
       <TitleRow>
         <Title numberOfLines={1}>{trip.title}</Title>
         <Dday>
-          <DdayLabel>{dday}</DdayLabel>
+          <DdayLabel>{badgeLabel}</DdayLabel>
         </Dday>
       </TitleRow>
       {meta !== '' && <Meta numberOfLines={1}>{meta}</Meta>}

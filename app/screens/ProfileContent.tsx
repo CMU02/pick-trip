@@ -344,7 +344,7 @@ export function ProfileContent({
               {upcoming && (
                 <UpcomingTripCard
                   trip={upcoming.trip}
-                  daysUntil={upcoming.daysUntil}
+                  badgeLabel={upcoming.label}
                   onPress={() => onOpenItinerary(upcoming.trip.itineraryId)}
                 />
               )}

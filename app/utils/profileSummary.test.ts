@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SavedItinerarySummary } from '../services/itineraryHistoryStorage';
 import {
-  formatDdayLabel,
   formatDurationLabel,
   formatFavoriteSummary,
   formatPreferenceSummary,
@@ -46,7 +45,11 @@ describe('pickUpcomingTrip', () => {
       summary({ itineraryId: 'near', travelDate: '2026-12-20' }),
       summary({ itineraryId: 'past', travelDate: '2026-12-01' }),
     ];
-    expect(pickUpcomingTrip(history, TODAY)).toEqual({ trip: history[1], daysUntil: 9 });
+    expect(pickUpcomingTrip(history, TODAY)).toEqual({
+      trip: history[1],
+      daysUntil: 9,
+      label: 'D-9',
+    });
   });
 
   it('오늘 출발하는 일정도 다가오는 여행이다', () => {
@@ -54,7 +57,11 @@ describe('pickUpcomingTrip', () => {
       summary({ itineraryId: 'later', travelDate: '2026-12-12' }),
       summary({ itineraryId: 'today', travelDate: '2026-12-11' }),
     ];
-    expect(pickUpcomingTrip(history, TODAY)).toEqual({ trip: history[1], daysUntil: 0 });
+    expect(pickUpcomingTrip(history, TODAY)).toEqual({
+      trip: history[1],
+      daysUntil: 0,
+      label: 'D-DAY',
+    });
   });
 
   it('출발일이 같으면 목록에서 앞에 있는 일정을 고른다', () => {
@@ -65,6 +72,54 @@ describe('pickUpcomingTrip', () => {
     expect(pickUpcomingTrip(history, TODAY)?.trip.itineraryId).toBe('first');
   });
 
+  it('이미 출발했지만 아직 끝나지 않은 일정은 여행 중으로 고른다', () => {
+    // 12.10 출발 1박 2일 → 오늘(12.11)이 둘째 날
+    const history = [summary({ itineraryId: 'ongoing', travelDate: '2026-12-10', duration: 1 })];
+    expect(pickUpcomingTrip(history, TODAY)).toEqual({
+      trip: history[0],
+      daysUntil: -1,
+      label: '여행 중',
+    });
+  });
+
+  it('종료일이 오늘이면 아직 여행 중이고, 종료일이 지났으면 뺀다', () => {
+    // 12.09 출발 2박 3일 → 오늘(12.11)이 마지막 날
+    const lastDay = summary({ itineraryId: 'last-day', travelDate: '2026-12-09', duration: 2 });
+    expect(pickUpcomingTrip([lastDay], TODAY)?.label).toBe('여행 중');
+    // 12.08 출발 2박 3일 → 어제(12.10) 끝남
+    const ended = summary({ itineraryId: 'ended', travelDate: '2026-12-08', duration: 2 });
+    expect(pickUpcomingTrip([ended], TODAY)).toBeNull();
+  });
+
+  it('어제 다녀온 당일치기는 지난 여행이라 뺀다', () => {
+    expect(
+      pickUpcomingTrip(
+        [
+          summary({ travelDate: '2026-12-10', duration: 0 }),
+          summary({ travelDate: '2026-12-10', duration: null }),
+        ],
+        TODAY,
+      ),
+    ).toBeNull();
+  });
+
+  it('여행 중인 일정이 오늘 출발이나 미래 일정보다 먼저다', () => {
+    const history = [
+      summary({ itineraryId: 'today', travelDate: '2026-12-11' }),
+      summary({ itineraryId: 'future', travelDate: '2026-12-20' }),
+      summary({ itineraryId: 'ongoing', travelDate: '2026-12-10', duration: 1 }),
+    ];
+    expect(pickUpcomingTrip(history, TODAY)?.trip.itineraryId).toBe('ongoing');
+  });
+
+  it('여행 중인 일정이 여럿이면 먼저 출발한 일정을 고른다', () => {
+    const history = [
+      summary({ itineraryId: 'later', travelDate: '2026-12-10', duration: 2 }),
+      summary({ itineraryId: 'earlier', travelDate: '2026-12-09', duration: 3 }),
+    ];
+    expect(pickUpcomingTrip(history, TODAY)?.trip.itineraryId).toBe('earlier');
+  });
+
   it('날짜가 없거나 모두 지난 일정뿐이면 null이다', () => {
     expect(pickUpcomingTrip([], TODAY)).toBeNull();
     expect(
@@ -73,13 +128,6 @@ describe('pickUpcomingTrip', () => {
         TODAY,
       ),
     ).toBeNull();
-  });
-});
-
-describe('formatDdayLabel', () => {
-  it('당일은 D-DAY, 그 외는 D-숫자로 쓴다', () => {
-    expect(formatDdayLabel(0)).toBe('D-DAY');
-    expect(formatDdayLabel(9)).toBe('D-9');
   });
 });
 

@@ -33,9 +33,16 @@ export interface TripBadge {
 // "지난 여행"은 여행이 다 끝난 뒤여야 맞으므로, 시작일뿐 아니라 duration으로 구한 종료일까지
 // 봐서 판단한다(formatDateRange와 같은 end = addDays(start, duration) 계산) — 안 그러면 1박
 // 이상인 여행은 둘째 날부터 아직 진행 중인데도 "지난 여행"으로 잘못 분류된다.
-export function getTripBadge(travelDate: string | null, duration: number | null): TripBadge | null {
+//
+// now는 기준 시각이다. 내 정보의 "다가오는 여행"(utils/profileSummary.ts pickUpcomingTrip)이 같은
+// 기준일로 고르고 표기하도록 넘길 수 있게 열어 두었다.
+export function getTripBadge(
+  travelDate: string | null,
+  duration: number | null,
+  now: Date = new Date(),
+): TripBadge | null {
   if (!travelDate) return null;
-  const today = new Date();
+  const today = new Date(now);
   today.setHours(0, 0, 0, 0);
   const start = fromDateString(travelDate);
   start.setHours(0, 0, 0, 0);

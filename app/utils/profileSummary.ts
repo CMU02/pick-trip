@@ -2,6 +2,7 @@ import { COMPANIONS, STYLE_OPTIONS } from '../constants/companions';
 import { REGIONS } from '../constants/regions';
 import type { SavedItinerarySummary } from '../services/itineraryHistoryStorage';
 import type { CompanionType, StylePreference } from '../types/companion';
+import { getTripBadge } from './itineraryHistory';
 import { addDays, fromDateString } from './tripDate';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -22,29 +23,32 @@ export function getDaysUntil(travelDate: string, today: Date): number {
 
 export interface UpcomingTrip {
   trip: SavedItinerarySummary;
-  // 오늘부터 출발일까지 남은 날 수(0 = 오늘 출발)
+  // 오늘부터 출발일까지 남은 날 수(0 = 오늘 출발, 음수 = 이미 출발해 여행 중)
   daysUntil: number;
+  // 카드 뱃지 문구("D-9", "D-DAY", "여행 중"). 저장한 일정 카드와 같은 getTripBadge 표기다.
+  label: string;
 }
 
-// "내 정보"의 "다가오는 여행" 카드에 올릴 일정 하나를 고른다. 오늘 출발하는 여행도 포함하고,
-// 날짜를 아직 안 정한 일정은 뺀다. 출발일이 같으면 목록에서 앞에 있는 일정을 고른다.
+// "내 정보"의 "다가오는 여행" 카드에 올릴 일정 하나를 고른다. 끝나지 않은 일정만 고르는데, 그
+// 기준은 저장한 일정 카드 뱃지(utils/itineraryHistory.ts getTripBadge)와 같다. 그래서 오늘
+// 출발하는 여행과, 이미 출발했지만 duration으로 구한 종료일이 오늘 이후인 여행 중 일정도 포함한다.
+// 날짜를 아직 안 정한 일정은 뺀다.
+//
+// 출발일이 이른 일정을 고르므로 여행 중 일정이 있으면 그것이, 없으면 가장 가까운 미래 일정이
+// 먼저다. 여행 중 일정이 여럿이면 먼저 출발한 것을, 출발일이 같으면 목록에서 앞에 있는 일정을 고른다.
 export function pickUpcomingTrip(
   history: SavedItinerarySummary[],
   today: Date,
 ): UpcomingTrip | null {
   let picked: UpcomingTrip | null = null;
   for (const trip of history) {
-    if (!trip.travelDate) continue;
+    const badge = getTripBadge(trip.travelDate, trip.duration, today);
+    if (!trip.travelDate || !badge || badge.tone === 'past') continue;
     const daysUntil = getDaysUntil(trip.travelDate, today);
-    if (daysUntil < 0 || (picked && daysUntil >= picked.daysUntil)) continue;
-    picked = { trip, daysUntil };
+    if (picked && daysUntil >= picked.daysUntil) continue;
+    picked = { trip, daysUntil, label: badge.label };
   }
   return picked;
-}
-
-// "D-9", 당일이면 "D-DAY". 홈 카드 뱃지(utils/itineraryHistory.ts getTripBadge)와 같은 표기다.
-export function formatDdayLabel(daysUntil: number): string {
-  return daysUntil === 0 ? 'D-DAY' : `D-${daysUntil}`;
 }
 
 function formatMonthDay(date: Date): string {
