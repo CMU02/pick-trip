@@ -32,6 +32,8 @@ const Name = styled(Text)`
 
 const Role = styled(Text)`
   font-family: ${FONT.regular};
+  font-size: 13px;
+  line-height: 18px;
   color: ${COLORS.ink500};
 `;
 
@@ -70,9 +72,8 @@ export function DamiBubble({ mood, text, children }: DamiBubbleProps) {
     <Wrap>
       <Head>
         <DamiAvatar mood={mood} />
-        <Name>
-          담이 · <Role>AI 여행 길잡이</Role>
-        </Name>
+        <Name>담이</Name>
+        <Role>AI 여행 길잡이</Role>
       </Head>
       {text === null ? (
         <Typing accessible accessibilityLabel="담이가 답변을 쓰고 있어요">

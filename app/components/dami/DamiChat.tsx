@@ -241,6 +241,7 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail, onOpenBasket 
             {!isMixedRegionGroup(reply.places) &&
               reply.places.some((p) => cardActionState(p.content, ctx).showAdd) && (
                 <ActionButton
+                  accessibilityRole="button"
                   $primary
                   disabled={chat.pending}
                   onPress={() => runAdd(() => addAll(reply.places.map((p) => p.content)))}
@@ -249,7 +250,12 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail, onOpenBasket 
                   <ActionLabel $primary>모두 바구니에 담기</ActionLabel>
                 </ActionButton>
               )}
-            <ActionButton disabled={chat.pending} onPress={makePlan} activeOpacity={0.8}>
+            <ActionButton
+              accessibilityRole="button"
+              disabled={chat.pending}
+              onPress={makePlan}
+              activeOpacity={0.8}
+            >
               <ActionLabel>이대로 일정 만들기</ActionLabel>
             </ActionButton>
           </ActionRow>
@@ -304,6 +310,7 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail, onOpenBasket 
               <ActionRow>
                 {canRetry && (
                   <ActionButton
+                    accessibilityRole="button"
                     $primary
                     disabled={chat.pending}
                     onPress={() => {
@@ -317,7 +324,7 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail, onOpenBasket 
                   </ActionButton>
                 )}
                 {explore && (
-                  <ActionButton onPress={onExplore} activeOpacity={0.8}>
+                  <ActionButton accessibilityRole="button" onPress={onExplore} activeOpacity={0.8}>
                     <ActionLabel>직접 담기(탐색)</ActionLabel>
                   </ActionButton>
                 )}

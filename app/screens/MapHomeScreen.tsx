@@ -17,6 +17,7 @@ import { APP_BAR_HEIGHT, SCREEN_SIDE_PADDING } from '../constants/layout';
 import { REGIONS } from '../constants/regions';
 import { FONT } from '../constants/typography';
 import { useAppState } from '../contexts/AppStateContext';
+import { useKeyboardVisible } from '../hooks/useKeyboardVisible';
 import { useMapContents } from '../hooks/useMapContents';
 import { useToast } from '../hooks/useToast';
 import { askDami } from '../services/damiAskBridge';
@@ -240,6 +241,9 @@ export function MapHomeScreen() {
   const webViewRef = useRef<WebView>(null);
   const [bounds, setBounds] = useState<MapBounds | null>(null);
   const [panelOpen, setPanelOpen] = useState(true);
+  // 화면 아래 끝까지 깔린 스택 화면이라 KeyboardAvoidingView가 키보드 높이 전체만큼 올린다.
+  // 키보드가 하단 안전 영역을 덮으므로 그동안은 입력창 아래 안전 영역 여백을 뺀다.
+  const keyboardVisible = useKeyboardVisible();
 
   // 지원 지역끼리는 200km 넘게 떨어져 있어 한 지역만 본다. 여행 지역이 없으면 첫 지역을 보여 준다.
   const tripRegion = REGIONS.find((r) => r.id === selectedRegions[0]);
@@ -278,6 +282,11 @@ export function MapHomeScreen() {
     [placesKey, fitTop, fitBottom],
   );
   const showMap = html !== null && placesReady && !isError;
+  // 지역·장소 목록이 바뀌면 지도를 새로 띄우므로, 새 지도가 범위를 알려 줄 때까지 이전 범위로 세지 않는다.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 지역·장소 목록이 바뀔 때만 범위를 비운다
+  useEffect(() => {
+    setBounds(null);
+  }, [region.id, placesKey]);
   const summary = summarizePlaces(places, showMap ? bounds : null);
 
   const tripDday = tripDate ? dDayLabel(tripDate.startDate, new Date()) : null;
@@ -397,6 +406,7 @@ export function MapHomeScreen() {
           <MapControlButton
             onPress={() => runOnMap('fitAll')}
             activeOpacity={0.7}
+            hitSlop={4}
             accessibilityRole="button"
             accessibilityLabel="모든 장소 보기"
           >
@@ -405,6 +415,7 @@ export function MapHomeScreen() {
           <MapControlButton
             onPress={() => runOnMap('zoomIn')}
             activeOpacity={0.7}
+            hitSlop={4}
             accessibilityRole="button"
             accessibilityLabel="지도 확대"
           >
@@ -413,6 +424,7 @@ export function MapHomeScreen() {
           <MapControlButton
             onPress={() => runOnMap('zoomOut')}
             activeOpacity={0.7}
+            hitSlop={4}
             accessibilityRole="button"
             accessibilityLabel="지도 축소"
           >
@@ -426,6 +438,7 @@ export function MapHomeScreen() {
           <PanelToggle
             onPress={() => setPanelOpen((open) => !open)}
             activeOpacity={0.7}
+            hitSlop={4}
             accessibilityRole="button"
             accessibilityLabel={panelOpen ? '담이 요약 접기' : '담이 요약 펼치기'}
             accessibilityState={{ expanded: panelOpen }}
@@ -447,7 +460,11 @@ export function MapHomeScreen() {
             />
           )}
         </ChatPanel>
-        <MapAskDock questions={questions} onSend={handleSend} bottomInset={insets.bottom} />
+        <MapAskDock
+          questions={questions}
+          onSend={handleSend}
+          bottomInset={keyboardVisible ? 0 : insets.bottom}
+        />
       </BottomArea>
     </Screen>
   );

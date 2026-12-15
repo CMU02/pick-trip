@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useIsFocused } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
 import { ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -111,7 +112,9 @@ export function HomeDock({ pending, onSend, onResume, showExamples = true }: Hom
   const [focused, setFocused] = useState(false);
   // 마지막으로 누른 예시 칩. 직접 고쳐 쓰면 풀린다.
   const [pressedExample, setPressedExample] = useState<string | null>(null);
-  const placeholder = useRotatingPlaceholder(HINTS, focused || text.length > 0);
+  // 다른 탭이나 지도 홈이 위에 있을 때는 홈이 안 보이므로 예시 문구를 돌리지 않는다.
+  const screenFocused = useIsFocused();
+  const placeholder = useRotatingPlaceholder(HINTS, !screenFocused || focused || text.length > 0);
   const ready = !pending && text.trim().length > 0;
 
   const submit = () => {
@@ -147,7 +150,12 @@ export function HomeDock({ pending, onSend, onResume, showExamples = true }: Hom
           }}
         >
           {onResume && (
-            <Chip $pressed={false} onPress={onResume} activeOpacity={0.7}>
+            <Chip
+              $pressed={false}
+              onPress={onResume}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+            >
               <ChipLabel $pressed={false}>담이 대화 이어보기</ChipLabel>
             </Chip>
           )}
@@ -189,7 +197,9 @@ export function HomeDock({ pending, onSend, onResume, showExamples = true }: Hom
           disabled={!ready}
           onPress={submit}
           activeOpacity={0.7}
+          accessibilityRole="button"
           accessibilityLabel="보내기"
+          accessibilityState={{ disabled: !ready }}
         >
           <Ionicons name="arrow-up" size={18} color={ready ? COLORS.white : HOME_THEME.sendIdle} />
         </SendButton>

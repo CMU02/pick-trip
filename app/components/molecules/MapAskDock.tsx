@@ -133,6 +133,7 @@ export function MapAskDock({ questions, onSend, bottomInset }: MapAskDockProps) 
           disabled={!ready}
           onPress={submit}
           activeOpacity={0.6}
+          hitSlop={8}
           accessibilityRole="button"
           accessibilityLabel="질문 보내기"
           accessibilityState={{ disabled: !ready }}

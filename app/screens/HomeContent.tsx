@@ -360,6 +360,13 @@ export function HomeContent({
   // 담기로 슬라이드 수가 줄어도 번호가 범위를 넘지 않게 한다.
   const currentSlide = Math.min(slideIndex, slides.length - 1);
 
+  // 채팅으로 바뀌거나 목록이 비면 슬라이더가 내려갔다가 첫 사진(x=0)으로 다시 뜬다.
+  // 번호·점도 첫 사진에 맞춰 둔다.
+  const sliderMounted = !showChat && slides.length > 0;
+  useEffect(() => {
+    if (!sliderMounted) setSlideIndex(0);
+  }, [sliderMounted]);
+
   const goToSlide = (index: number) => {
     sliderRef.current?.scrollTo({ x: index * width, animated: true });
     setSlideIndex(index);
@@ -480,6 +487,7 @@ export function HomeContent({
                       $width={width}
                       onPress={() => onPressDetail(item.id)}
                       activeOpacity={0.9}
+                      accessibilityRole="button"
                       accessibilityLabel={`${index + 1} / ${slides.length}: ${item.name}`}
                     >
                       {item.imageUrl ? (
@@ -514,7 +522,8 @@ export function HomeContent({
                       setAutoplay(false);
                       goToSlide(index);
                     }}
-                    hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }}
+                    // 옆 점과 겹치지 않게 가로는 간격(6)의 절반만 넓힌다.
+                    hitSlop={{ top: 16, bottom: 16, left: 3, right: 3 }}
                     accessibilityRole="button"
                     accessibilityLabel={`${index + 1}번째 사진 보기`}
                     accessibilityState={{ selected: index === currentSlide }}
@@ -538,6 +547,7 @@ export function HomeContent({
                     onBrowse();
                   }}
                   activeOpacity={0.85}
+                  accessibilityRole="button"
                   accessibilityLabel={`${region.name} 둘러보기`}
                 >
                   <PhotoFill source={{ uri: region.imageUrl }} resizeMode="cover" />

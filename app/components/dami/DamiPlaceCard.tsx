@@ -83,7 +83,13 @@ export function DamiPlaceCard({
   const category = CATEGORIES.find((c) => c.id === content.category);
   const meta = [category?.label, content.address].filter(Boolean).join(' · ');
   return (
-    <Row $first={first} onPress={onPress} activeOpacity={0.8}>
+    <Row
+      $first={first}
+      onPress={onPress}
+      activeOpacity={0.8}
+      accessibilityRole="button"
+      accessibilityHint="장소 상세를 열어요"
+    >
       <Photo source={content.imageUrl ? { uri: content.imageUrl } : undefined} />
       <Info>
         <Name numberOfLines={1}>{content.name}</Name>
@@ -96,6 +102,8 @@ export function DamiPlaceCard({
           disabled={disabled}
           onPress={onToggle}
           activeOpacity={0.7}
+          hitSlop={4}
+          accessibilityRole="button"
           accessibilityLabel={`${content.name} ${added ? '바구니에서 빼기' : '바구니에 담기'}`}
           accessibilityState={{ selected: added, disabled }}
         >
