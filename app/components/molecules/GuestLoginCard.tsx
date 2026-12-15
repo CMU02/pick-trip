@@ -107,6 +107,8 @@ const TermsLink = styled(Text)`
 `;
 
 const LOGO_STYLE = { width: 18, height: 18 };
+// services/authService.ts의 실패 문구와 같다.
+const LOGIN_FAILED_MESSAGE = '로그인에 실패했습니다. 잠시 후 다시 시도해주세요.';
 
 export function GuestLoginCard({ onLogin, onOpenTerms, onOpenPrivacy }: GuestLoginCardProps) {
   const [loadingProvider, setLoadingProvider] = useState<AuthProvider | null>(null);
@@ -115,9 +117,15 @@ export function GuestLoginCard({ onLogin, onOpenTerms, onOpenPrivacy }: GuestLog
   const handleLogin = async (provider: AuthProvider) => {
     setErrorMessage('');
     setLoadingProvider(provider);
-    const result = await onLogin(provider);
-    setLoadingProvider(null);
-    if (!result.success) setErrorMessage(result.message);
+    // 인증 세션을 여는 단계에서 예외가 나도 버튼이 다시 눌리도록 로딩은 늘 푼다.
+    try {
+      const result = await onLogin(provider);
+      if (!result.success) setErrorMessage(result.message);
+    } catch {
+      setErrorMessage(LOGIN_FAILED_MESSAGE);
+    } finally {
+      setLoadingProvider(null);
+    }
   };
 
   return (
@@ -170,8 +178,15 @@ export function GuestLoginCard({ onLogin, onOpenTerms, onOpenPrivacy }: GuestLog
       </GoogleButton>
 
       <Terms>
-        로그인하면 <TermsLink onPress={onOpenTerms}>이용약관</TermsLink>과{' '}
-        <TermsLink onPress={onOpenPrivacy}>개인정보 처리방침</TermsLink>에 동의하게 돼요
+        로그인하면{' '}
+        <TermsLink onPress={onOpenTerms} accessibilityRole="link">
+          이용약관
+        </TermsLink>
+        과{' '}
+        <TermsLink onPress={onOpenPrivacy} accessibilityRole="link">
+          개인정보 처리방침
+        </TermsLink>
+        에 동의하게 돼요
       </Terms>
     </Card>
   );

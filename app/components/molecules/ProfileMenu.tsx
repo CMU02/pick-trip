@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Children, Fragment, type ReactNode } from 'react';
-import { Text, TouchableHighlight, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { PROFILE_CARD_RADIUS, PROFILE_COLORS } from '../../constants/profileTheme';
@@ -21,13 +21,14 @@ const Divider = styled(View)`
   background-color: ${COLORS.lineCard};
 `;
 
-const Row = styled(View)<{ $tall: boolean }>`
+// 눌린 동안만 배경을 시안 .menu-item:active(#fafafa)로 바꾼다. 글자·스위치는 흐리게 하지 않는다.
+const Row = styled(View)<{ $tall: boolean; $pressed: boolean }>`
   min-height: ${({ $tall }) => ($tall ? 64 : 54)}px;
   padding: 0 14px;
   flex-direction: row;
   align-items: center;
   gap: 12px;
-  background-color: ${COLORS.white};
+  background-color: ${({ $pressed }) => ($pressed ? PROFILE_COLORS.rowPressed : COLORS.white)};
 `;
 
 const Body = styled(View)`
@@ -88,20 +89,17 @@ export function ProfileMenuItem({
   muted = false,
 }: ProfileMenuItemProps) {
   return (
-    <TouchableHighlight
-      onPress={onPress}
-      underlayColor={PROFILE_COLORS.rowPressed}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-    >
-      <Row $tall={Boolean(meta)}>
-        <Body>
-          <Label $muted={muted}>{label}</Label>
-          {meta && <Meta>{meta}</Meta>}
-        </Body>
-        {chevron && <Ionicons name="chevron-forward" size={18} color={PROFILE_COLORS.chevron} />}
-      </Row>
-    </TouchableHighlight>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
+      {({ pressed }) => (
+        <Row $tall={Boolean(meta)} $pressed={pressed}>
+          <Body>
+            <Label $muted={muted}>{label}</Label>
+            {meta && <Meta>{meta}</Meta>}
+          </Body>
+          {chevron && <Ionicons name="chevron-forward" size={18} color={PROFILE_COLORS.chevron} />}
+        </Row>
+      )}
+    </Pressable>
   );
 }
 
@@ -121,21 +119,22 @@ export function ProfileMenuSwitchItem({
   onChange,
 }: ProfileMenuSwitchItemProps) {
   return (
-    <TouchableHighlight
+    <Pressable
       onPress={() => onChange(!value)}
-      underlayColor={PROFILE_COLORS.rowPressed}
       accessibilityRole="switch"
       accessibilityLabel={label}
       accessibilityHint={meta}
       accessibilityState={{ checked: value }}
     >
-      <Row $tall={Boolean(meta)}>
-        <Body>
-          <Label $muted={false}>{label}</Label>
-          {meta && <Meta>{meta}</Meta>}
-        </Body>
-        <ToggleSwitch value={value} />
-      </Row>
-    </TouchableHighlight>
+      {({ pressed }) => (
+        <Row $tall={Boolean(meta)} $pressed={pressed}>
+          <Body>
+            <Label $muted={false}>{label}</Label>
+            {meta && <Meta>{meta}</Meta>}
+          </Body>
+          <ToggleSwitch value={value} />
+        </Row>
+      )}
+    </Pressable>
   );
 }
