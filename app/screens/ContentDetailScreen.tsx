@@ -317,6 +317,12 @@ const MapCard = styled(View)`
   background-color: #f2f2f2;
 `;
 
+// 지도 미리보기는 보기만 한다. 터치는 위의 MapTapArea가 받고, 화면 읽기 초점이 지도 안(줌 컨트롤 등)으로
+// 들어가지 않게 접근성 트리에서도 숨긴다.
+const MapPreview = styled(View)`
+  flex: 1;
+`;
+
 // 지도 위를 덮어 누르면 카카오맵으로 연다. WebView 안의 지도 끌기와 겹치지 않게 미리보기로만 쓴다.
 const MapTapArea = styled(TouchableOpacity)`
   position: absolute;
@@ -831,19 +837,25 @@ export function ContentDetailScreen({
                 <SectionTitle accessibilityRole="header">위치</SectionTitle>
                 <MapCard>
                   {KAKAO_MAP_JS_KEY ? (
-                    <WebView
-                      originWhitelist={['*']}
-                      scrollEnabled={false}
-                      // baseUrl은 일부러 안 준다 — buildKakaoMapHtml 상단 주석 참고.
-                      source={{
-                        html: buildKakaoMapHtml({
-                          appKey: KAKAO_MAP_JS_KEY,
-                          latitude: content.latitude,
-                          longitude: content.longitude,
-                          label: content.name,
-                        }),
-                      }}
-                    />
+                    <MapPreview
+                      pointerEvents="none"
+                      accessibilityElementsHidden
+                      importantForAccessibility="no-hide-descendants"
+                    >
+                      <WebView
+                        originWhitelist={['*']}
+                        scrollEnabled={false}
+                        // baseUrl은 일부러 안 준다 — buildKakaoMapHtml 상단 주석 참고.
+                        source={{
+                          html: buildKakaoMapHtml({
+                            appKey: KAKAO_MAP_JS_KEY,
+                            latitude: content.latitude,
+                            longitude: content.longitude,
+                            label: content.name,
+                          }),
+                        }}
+                      />
+                    </MapPreview>
                   ) : (
                     <MapPlaceholder>
                       <MapPlaceholderText>
