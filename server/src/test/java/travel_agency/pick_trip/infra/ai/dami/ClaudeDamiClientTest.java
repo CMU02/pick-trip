@@ -220,6 +220,84 @@ class ClaudeDamiClientTest {
     }
 
     @Test
+    void parse_extraClosingBracketAfterReply_readsFirstJsonValue() {
+        // 부품 카탈로그를 실은 요청에서 실제로 받은 모양: 답 객체 뒤에 짝 없는 ']'가 하나 더 붙는다.
+        String json = """
+                {"actions":[{"type":"SET_REGION","region":"HADONG"}],"mood":"happy",\
+                "places":[{"contentId":"126070","reason":"폭포를 가볍게 둘러볼 수 있어요."}],\
+                "suggestions":["누구와 가는지 알려 줄게요"],"text":"하동 여행 좋은 선택이에요!",\
+                "ui":[{"component":"PlaceCard","contentIds":null,"question":null,"reason":null,"recommendId":null},\
+                {"component":"CompanionPicker","contentIds":null,"question":null,"reason":null,"recommendId":null},\
+                {"component":"DatePicker","contentIds":null,"question":null,"reason":null,"recommendId":null}]}]""";
+
+        DamiModelReply reply = client.parse(json);
+
+        assertThat(reply.text()).isEqualTo("하동 여행 좋은 선택이에요!");
+        assertThat(reply.places()).hasSize(1);
+        assertThat(reply.ui()).extracting(DamiModelReply.ModelUiBlock::component)
+                .containsExactly("PlaceCard", "CompanionPicker", "DatePicker");
+    }
+
+    @Test
+    void parse_strayClosersAfterReply_ignored() {
+        DamiModelReply reply = client.parse("{\"text\":\"네\",\"mood\":\"happy\"}\n ] } ]\n");
+
+        assertThat(reply.text()).isEqualTo("네");
+    }
+
+    @Test
+    void parse_strayClosersInsideCodeFence_ignored() {
+        DamiModelReply reply = client.parse("```json\n{\"text\":\"네\",\"ui\":[]}]\n```");
+
+        assertThat(reply.text()).isEqualTo("네");
+    }
+
+    @Test
+    void parse_textAfterCodeFence_throwsProviderFailed() {
+        assertThatThrownBy(() -> client.parse("```json\n{\"text\":\"네\"}]\n```\n위 형식으로 답했어요."))
+                .isInstanceOf(DamiException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.DAMI_PROVIDER_FAILED);
+    }
+
+    @Test
+    void parse_strayClosersInsideStringValue_kept() {
+        DamiModelReply reply = client.parse("{\"text\":\"괄호 }] 와 따옴표 \\\" 도 글자예요\"}]");
+
+        assertThat(reply.text()).isEqualTo("괄호 }] 와 따옴표 \" 도 글자예요");
+    }
+
+    @Test
+    void parse_fieldsLeftAfterEarlyClose_throwsProviderFailed() {
+        // 괄호를 일찍 닫아 뒤의 필드가 남은 답은 첫 객체만 받아들이면 장소·액션이 조용히 사라진다.
+        String json = "{\"text\":\"하동으로 바꿨어요.\"},\"actions\":[{\"type\":\"SET_REGION\",\"region\":\"HADONG\"}]}";
+
+        assertThatThrownBy(() -> client.parse(json))
+                .isInstanceOf(DamiException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.DAMI_PROVIDER_FAILED);
+    }
+
+    @Test
+    void parse_twoObjects_throwsProviderFailed() {
+        assertThatThrownBy(() -> client.parse("{\"text\":\"초안\"}{\"text\":\"최종\"}"))
+                .isInstanceOf(DamiException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.DAMI_PROVIDER_FAILED);
+    }
+
+    @Test
+    void parse_textAfterReply_throwsProviderFailed() {
+        assertThatThrownBy(() -> client.parse("{\"text\":\"네\"}\n위 형식으로 답했어요."))
+                .isInstanceOf(DamiException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.DAMI_PROVIDER_FAILED);
+    }
+
+    @Test
+    void parse_truncatedJson_throwsProviderFailed() {
+        assertThatThrownBy(() -> client.parse("{\"text\":\"네\",\"ui\":[{\"component\":\"PlaceCard\""))
+                .isInstanceOf(DamiException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.DAMI_PROVIDER_FAILED);
+    }
+
+    @Test
     void modelAction_unparsableDepartTime_dropsOnlyThatAction() {
         String json = """
                 {"text":"네","actions":[
