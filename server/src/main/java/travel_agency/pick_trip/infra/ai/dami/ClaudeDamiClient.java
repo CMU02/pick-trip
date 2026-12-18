@@ -191,19 +191,80 @@ public class ClaudeDamiClient implements DamiAiClient {
         return false;
     }
 
-    /** 모델 JSON 을 답으로 바꾼다. 해석할 수 없으면 DAMI_PROVIDER_FAILED. */
+    /**
+     * 모델 JSON 을 답으로 바꾼다. 해석할 수 없으면 DAMI_PROVIDER_FAILED.
+     * 부품 안내를 실은 호출에서 모델이 답 객체 뒤에 짝 없는 ']'를 하나 더 붙이는 일이 잦아, 첫 JSON 값 뒤에
+     * 닫는 괄호와 공백만 남은 경우에 한해 그 꼬리를 떼고 한 번 더 읽는다. 쉼표·다른 객체·문장이 남으면
+     * 괄호를 일찍 닫았거나 답이 둘인 것이라 뒤의 필드를 잃을 수 있으므로 지금처럼 실패로 둔다.
+     */
     DamiModelReply parse(String text) {
         DamiModelReply reply;
         try {
             reply = outputConverter.convert(text);
         } catch (RuntimeException e) {
-            log.warn("담이 응답을 해석하지 못했습니다. type={}", e.getClass().getSimpleName());
-            throw new DamiException(ErrorCode.DAMI_PROVIDER_FAILED);
+            String trimmed = withoutStrayClosers(text);
+            if (trimmed == null) {
+                log.warn("담이 응답을 해석하지 못했습니다. type={}", e.getClass().getSimpleName());
+                throw new DamiException(ErrorCode.DAMI_PROVIDER_FAILED);
+            }
+            try {
+                reply = outputConverter.convert(trimmed);
+            } catch (RuntimeException retry) {
+                log.warn("담이 응답을 해석하지 못했습니다. type={}", retry.getClass().getSimpleName());
+                throw new DamiException(ErrorCode.DAMI_PROVIDER_FAILED);
+            }
+            log.info("담이 응답 끝의 짝 없는 닫는 괄호를 떼고 해석했습니다.");
         }
         if (reply == null) {
             throw new DamiException(ErrorCode.DAMI_PROVIDER_FAILED);
         }
         return reply;
+    }
+
+    /**
+     * 첫 JSON 값(객체·배열)의 끝까지 자른 문자열. 그 뒤에 닫는 괄호와 공백만 남았을 때만 돌려주고,
+     * 다른 것이 남았거나 남은 것이 없거나 첫 값이 닫히지 않았으면 null. 문자열 안의 괄호·이스케이프는 세지 않는다.
+     */
+    static String withoutStrayClosers(String text) {
+        if (text == null) {
+            return null;
+        }
+        int depth = 0;
+        boolean inString = false;
+        boolean escaped = false;
+        int end = -1;
+        for (int i = 0; i < text.length() && end < 0; i++) {
+            char c = text.charAt(i);
+            if (inString) {
+                if (escaped) {
+                    escaped = false;
+                } else if (c == '\\') {
+                    escaped = true;
+                } else if (c == '"') {
+                    inString = false;
+                }
+            } else if (c == '"') {
+                inString = true;
+            } else if (c == '{' || c == '[') {
+                depth++;
+            } else if (c == '}' || c == ']') {
+                depth--;
+                if (depth < 0) {
+                    return null;
+                }
+                if (depth == 0) {
+                    end = i;
+                }
+            }
+        }
+        if (end < 0) {
+            return null;
+        }
+        String rest = text.substring(end + 1);
+        if (rest.isBlank() || !rest.chars().allMatch(c -> c == ']' || c == '}' || Character.isWhitespace(c))) {
+            return null;
+        }
+        return text.substring(0, end + 1);
     }
 
     /** 사고 블록처럼 텍스트 없는 결과를 건너뛰고 마지막 텍스트를 고른다(ClaudeItineraryClient 와 같은 방식). */
