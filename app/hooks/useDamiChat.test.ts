@@ -38,6 +38,7 @@ const reply = (over: Partial<DamiReply> = {}): DamiReply => ({
   suggestions: [],
   missing: [],
   readyToPlan: false,
+  surface: null,
   ...over,
 });
 

@@ -1,0 +1,355 @@
+import { DAMI_CATALOG_ID } from '../../../constants/damiCatalog';
+import { type ContentSummaryResponse, toContent } from '../../../services/contentService';
+import { COMPANION_FROM_API } from '../../../services/damiActions';
+import type { CompanionType } from '../../../types/companion';
+import type { Content } from '../../../types/content';
+import type { DamiPart, DamiSurface, DamiSurfaceTrip } from '../../../types/damiSurface';
+import type { TravelMode } from '../../../types/itinerary';
+
+// 담이 응답의 a2ui(A2UI v1.0 메시지 배열)를 앱이 그릴 수 있는 DamiSurface로 바꾼다.
+// 구조가 깨진 surface는 통째로 버리고(null → 고정 화면), 규칙을 어긴 부품은 그 부품만 건너뛴다.
+// 서버 출력 모양은 server DamiUiAssembler의 message()·component()·TripState.toDataModel()이 기준이다.
+
+type JsonObject = Record<string, unknown>;
+
+const VERSION = '1.0';
+const ALL_COMPANIONS: CompanionType[] = ['with_kids', 'with_parents', 'whole_family'];
+const MAX_NIGHTS = 30;
+const MAX_COMPARE_FACTS = 3;
+const MAX_QUESTION_LENGTH = 30;
+const MAX_REASON_LENGTH = 40;
+// 서버 hasLineBreak와 같은 목록이다. 화면에서 줄을 나누는 유니코드 줄 구분자까지 본다.
+const LINE_BREAKS = ['\n', '\r', '\u000B', '\f', '\u0085', ' ', ' '];
+
+const isObject = (value: unknown): value is JsonObject =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isStringArray = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string');
+
+// JSON에서 온 객체라도 프로토타입 키(constructor 등)를 읽지 않도록 자기 속성만 본다.
+const own = (object: JsonObject, key: string): unknown =>
+  Object.hasOwn(object, key) ? object[key] : undefined;
+
+const companionFromApi = (value: unknown): CompanionType | null =>
+  typeof value === 'string' && Object.hasOwn(COMPANION_FROM_API, value)
+    ? COMPANION_FROM_API[value]
+    : null;
+
+// RFC 6901 JSON Pointer 읽기. 없는 경로는 undefined다.
+export function readPointer(root: unknown, pointer: string): unknown {
+  if (pointer === '') return root;
+  if (!pointer.startsWith('/')) return undefined;
+  let current = root;
+  for (const token of pointer.slice(1).split('/')) {
+    const key = token.replace(/~1/g, '/').replace(/~0/g, '~');
+    if (Array.isArray(current)) {
+      if (!/^(0|[1-9]\d*)$/.test(key)) return undefined;
+      const index = Number(key);
+      if (index >= current.length) return undefined;
+      current = current[index];
+    } else if (isObject(current)) {
+      if (!Object.hasOwn(current, key)) return undefined;
+      current = current[key];
+    } else {
+      return undefined;
+    }
+  }
+  return current;
+}
+
+// trim 후 코드 포인트 수가 범위 안이고 줄바꿈이 없으면 trim한 문장, 아니면 null.
+function oneLine(value: unknown, min: number, max: number): string | null {
+  if (typeof value !== 'string') return null;
+  const text = value.trim();
+  const length = [...text].length;
+  if (length < min || length > max || LINE_BREAKS.some((c) => text.includes(c))) return null;
+  return text;
+}
+
+const isPath = (value: unknown): boolean =>
+  isObject(value) && typeof own(value, '@path') === 'string';
+
+function eventOf(action: unknown): JsonObject | null {
+  if (!isObject(action)) return null;
+  const event = own(action, 'event');
+  return isObject(event) ? event : null;
+}
+
+const hasEvent = (action: unknown, name: string): boolean =>
+  own(eventOf(action) ?? {}, 'name') === name;
+
+// ① 구조: root에서 모든 Stack의 자식을 깊이 우선으로 따라가며 끊긴 참조·순환·빈 Stack을 찾는다.
+function isTreeValid(rootId: string, byId: Map<string, JsonObject>): boolean {
+  const done = new Set<string>();
+  const onPath = new Set<string>();
+  const visit = (id: string): boolean => {
+    if (done.has(id)) return true;
+    const node = byId.get(id);
+    if (!node) return false;
+    if (node.component === 'Stack') {
+      const children = node.children;
+      if (!isStringArray(children) || children.length === 0) return false;
+      onPath.add(id);
+      for (const child of children) {
+        if (onPath.has(child) || !visit(child)) return false;
+      }
+      onPath.delete(id);
+    }
+    done.add(id);
+    return true;
+  };
+  return visit(rootId);
+}
+
+function findCreateSurface(a2ui: unknown): JsonObject | null {
+  if (!Array.isArray(a2ui)) return null;
+  for (const message of a2ui) {
+    if (!isObject(message) || message.version !== VERSION) continue;
+    const create = own(message, 'createSurface');
+    if (isObject(create) && create.catalogId === DAMI_CATALOG_ID) return create;
+  }
+  return null;
+}
+
+// ② 데이터
+function parsePlaces(value: unknown): DamiSurface['places'] {
+  if (!isObject(value)) return {};
+  const entries: [string, { content: Content; reason: string }][] = [];
+  for (const [key, entry] of Object.entries(value)) {
+    if (!isObject(entry)) continue;
+    const content = own(entry, 'content');
+    if (
+      !isObject(content) ||
+      content.contentId !== key ||
+      typeof content.title !== 'string' ||
+      typeof content.region !== 'string' ||
+      typeof content.category !== 'string'
+    ) {
+      continue;
+    }
+    const reason = own(entry, 'reason');
+    entries.push([
+      key,
+      {
+        content: toContent(content as unknown as ContentSummaryResponse),
+        reason: typeof reason === 'string' ? reason : '',
+      },
+    ]);
+  }
+  // fromEntries는 __proto__ 같은 키도 자기 속성으로 만든다.
+  return Object.fromEntries(entries);
+}
+
+function parseCompareFacts(value: unknown): Record<string, string[]> {
+  if (!isObject(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).map(([key, facts]) => [
+      key,
+      isStringArray(facts) ? facts.slice(0, MAX_COMPARE_FACTS) : [],
+    ]),
+  );
+}
+
+function parseTrip(value: unknown): DamiSurfaceTrip {
+  const trip = isObject(value) ? value : {};
+  const startDate = own(trip, 'startDate');
+  const nights = own(trip, 'nights');
+  const hasDate =
+    typeof startDate === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(startDate) &&
+    typeof nights === 'number' &&
+    Number.isInteger(nights) &&
+    nights >= 0 &&
+    nights <= MAX_NIGHTS;
+  const modes = own(trip, 'travelModes');
+  return {
+    startDate: hasDate ? startDate : null,
+    nights: hasDate ? nights : null,
+    companion: companionFromApi(own(trip, 'companion')),
+    travelModes: Array.isArray(modes)
+      ? modes.filter((m): m is TravelMode => m === 'CAR' || m === 'TRANSIT')
+      : [],
+  };
+}
+
+// ③ 부품
+interface PartData {
+  places: DamiSurface['places'];
+  placeList: unknown;
+}
+
+function parseCompanionOptions(value: unknown): CompanionType[] | null {
+  if (value === undefined || value === null) return ALL_COMPANIONS;
+  if (!Array.isArray(value)) return null;
+  const options: CompanionType[] = [];
+  for (const item of value) {
+    const companion = companionFromApi(item);
+    if (companion && !options.includes(companion)) options.push(companion);
+  }
+  return options.length > 0 ? options : null;
+}
+
+function parsePlaceCompare(id: string, node: JsonObject, data: PartData): DamiPart | null {
+  const placeIds = own(node, 'placeIds');
+  if (
+    !isStringArray(placeIds) ||
+    placeIds.length !== 2 ||
+    placeIds[0] === placeIds[1] ||
+    !placeIds.every((placeId) => Object.hasOwn(data.places, placeId)) ||
+    !isPath(own(node, 'facts')) ||
+    !hasEvent(own(node, 'addAction'), 'add_place')
+  ) {
+    return null;
+  }
+  const rawReason = own(node, 'reason');
+  let reason: string | null = null;
+  if (rawReason !== undefined && rawReason !== null) {
+    // 서버처럼 trim 후 빈 문장은 이유 없음으로 본다.
+    if (typeof rawReason === 'string' && rawReason.trim() === '') {
+      reason = null;
+    } else {
+      reason = oneLine(rawReason, 1, MAX_REASON_LENGTH);
+      if (reason === null) return null;
+    }
+  }
+  const recommendId = own(node, 'recommendId');
+  return {
+    kind: 'PlaceCompare',
+    id,
+    placeIds: [placeIds[0], placeIds[1]],
+    recommendId:
+      typeof recommendId === 'string' && placeIds.includes(recommendId) ? recommendId : null,
+    reason,
+  };
+}
+
+function parsePart(id: string, node: JsonObject, data: PartData): DamiPart | null {
+  switch (node.component) {
+    case 'PlaceCard': {
+      if (
+        !isPath(own(node, 'places')) ||
+        !hasEvent(own(node, 'addAction'), 'add_place') ||
+        !hasEvent(own(node, 'addAllAction'), 'add_all') ||
+        !hasEvent(own(node, 'planAction'), 'make_plan')
+      ) {
+        return null;
+      }
+      const list = Array.isArray(data.placeList) ? data.placeList : [];
+      const placeIds: string[] = [];
+      for (const placeId of list) {
+        if (
+          typeof placeId === 'string' &&
+          Object.hasOwn(data.places, placeId) &&
+          !placeIds.includes(placeId)
+        ) {
+          placeIds.push(placeId);
+        }
+      }
+      return placeIds.length > 0 ? { kind: 'PlaceCard', id, placeIds } : null;
+    }
+    case 'DatePicker':
+      return isPath(own(node, 'startDate')) &&
+        isPath(own(node, 'nights')) &&
+        hasEvent(own(node, 'action'), 'set_trip_date')
+        ? { kind: 'DatePicker', id }
+        : null;
+    case 'CompanionPicker': {
+      if (!isPath(own(node, 'value')) || !hasEvent(own(node, 'action'), 'set_companion')) {
+        return null;
+      }
+      const options = parseCompanionOptions(own(node, 'options'));
+      return options ? { kind: 'CompanionPicker', id, options } : null;
+    }
+    case 'PlaceCompare':
+      return parsePlaceCompare(id, node, data);
+    case 'PlanPreview':
+      return isPath(own(node, 'trip')) ? { kind: 'PlanPreview', id } : null;
+    case 'AskDami': {
+      const question = oneLine(own(node, 'question'), 1, MAX_QUESTION_LENGTH);
+      const action = own(node, 'action');
+      if (question === null || !hasEvent(action, 'ask_dami')) return null;
+      const userMessage = own(eventOf(action) ?? {}, 'userMessage');
+      return {
+        kind: 'AskDami',
+        id,
+        question,
+        userMessage:
+          typeof userMessage === 'string' && userMessage.trim() !== '' ? userMessage : question,
+      };
+    }
+    case 'PrimaryButton':
+      return own(node, 'intent') === 'MAKE_PLAN' && hasEvent(own(node, 'action'), 'make_plan')
+        ? { kind: 'PrimaryButton', id }
+        : null;
+    default:
+      // 중첩 Stack(그 하위 전체)과 모르는 부품은 건너뛴다.
+      return null;
+  }
+}
+
+function parse(a2ui: unknown): DamiSurface | null {
+  const create = findCreateSurface(a2ui);
+  if (!create) return null;
+  const surfaceId = own(create, 'surfaceId');
+  const components = own(create, 'components');
+  if (typeof surfaceId !== 'string' || surfaceId === '' || !Array.isArray(components)) return null;
+
+  // ① 구조
+  const byId = new Map<string, JsonObject>();
+  for (const component of components) {
+    if (!isObject(component)) return null;
+    const id = own(component, 'id');
+    // id가 없거나 겹치면 자식 참조를 하나로 풀 수 없으니 구조가 깨진 것으로 본다.
+    if (typeof id !== 'string' || byId.has(id)) return null;
+    byId.set(id, component);
+  }
+  const root = byId.get('root');
+  if (root?.component !== 'Stack' || !isTreeValid('root', byId)) return null;
+  const rootChildren = root.children as string[];
+
+  // ② 데이터
+  const dataModel = isObject(own(create, 'dataModel')) ? (create.dataModel as JsonObject) : {};
+  const places = parsePlaces(own(dataModel, 'places'));
+  const compareFacts = parseCompareFacts(own(dataModel, 'compare'));
+  const trip = parseTrip(own(dataModel, 'trip'));
+
+  // ③ 부품
+  const data: PartData = { places, placeList: own(dataModel, 'placeList') };
+  const parts: DamiPart[] = [];
+  const seen = new Set<string>();
+  for (const childId of rootChildren) {
+    if (seen.has(childId)) continue;
+    seen.add(childId);
+    const node = byId.get(childId);
+    const part = node ? parsePart(childId, node, data) : null;
+    if (part) parts.push(part);
+  }
+  if (parts.length === 0) return null;
+
+  // 비교 부품이 비교 줄을 그대로 꺼내 쓸 수 있게 두 곳 모두 배열을 둔다.
+  for (const part of parts) {
+    if (part.kind !== 'PlaceCompare') continue;
+    for (const placeId of part.placeIds) {
+      if (!Object.hasOwn(compareFacts, placeId)) {
+        Object.defineProperty(compareFacts, placeId, {
+          value: [],
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+      }
+    }
+  }
+
+  return { surfaceId, parts, places, compareFacts, trip };
+}
+
+export function parseDamiSurface(a2ui: unknown): DamiSurface | null {
+  try {
+    return parse(a2ui);
+  } catch {
+    // 해석 중 예외는 surface 없음으로 보고 대화는 이어 간다.
+    return null;
+  }
+}
