@@ -149,6 +149,7 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail, onOpenBasket 
               places={placeCardPlaces(surface, part)}
               ctx={ctx}
               disabled={disabled}
+              dimmedByParent={!active}
               showPlanButton={showBlockPlanButton}
               onToggle={toggleCard}
               onAddAll={addAll}

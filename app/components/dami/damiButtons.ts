@@ -4,6 +4,8 @@ import { COLORS } from '../../constants/colors';
 import { FONT } from '../../constants/typography';
 
 // 담이 채팅과 담이 부품이 함께 쓰는 버튼·제안 칩 스타일이다.
+// 막힌 버튼은 흐리게 그린다. 다만 지난 답 부품처럼 바깥이 이미 통째로 흐린 자리에서는
+// $dimmedByParent로 버튼 자체 흐림을 꺼서 투명도가 겹쳐 곱해지지 않게 한다.
 
 export const ActionRow = styled(View)`
   flex-direction: row;
@@ -12,7 +14,10 @@ export const ActionRow = styled(View)`
 `;
 
 // 담기·일정 만들기 같은 주요 버튼. 주 버튼(모두 담기·다시 보내기)만 브랜드 색으로 강조한다.
-export const ActionButton = styled(TouchableOpacity)<{ $primary?: boolean }>`
+export const ActionButton = styled(TouchableOpacity)<{
+  $primary?: boolean;
+  $dimmedByParent?: boolean;
+}>`
   height: 40px;
   padding-horizontal: 16px;
   border-radius: 20px;
@@ -20,7 +25,7 @@ export const ActionButton = styled(TouchableOpacity)<{ $primary?: boolean }>`
   border-width: 1px;
   border-color: ${({ $primary }) => ($primary ? COLORS.coral500 : COLORS.lineStrong)};
   background-color: ${({ $primary }) => ($primary ? COLORS.coral500 : COLORS.white)};
-  opacity: ${({ disabled }) => (disabled ? 0.4 : 1)};
+  opacity: ${({ disabled, $dimmedByParent }) => (disabled && !$dimmedByParent ? 0.4 : 1)};
 `;
 
 export const ActionLabel = styled(Text)<{ $primary?: boolean }>`
@@ -36,13 +41,13 @@ export const SuggestionRow = styled(View)`
   gap: 6px;
 `;
 
-export const SuggestionButton = styled(TouchableOpacity)`
+export const SuggestionButton = styled(TouchableOpacity)<{ $dimmedByParent?: boolean }>`
   height: 32px;
   padding-horizontal: 12px;
   border-radius: 16px;
   justify-content: center;
   background-color: ${COLORS.bgSoft};
-  opacity: ${({ disabled }) => (disabled ? 0.4 : 1)};
+  opacity: ${({ disabled, $dimmedByParent }) => (disabled && !$dimmedByParent ? 0.4 : 1)};
 `;
 
 export const SuggestionLabel = styled(Text)`

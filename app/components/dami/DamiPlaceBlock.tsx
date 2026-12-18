@@ -11,6 +11,8 @@ interface DamiPlaceBlockProps {
   places: DamiReply['places'];
   ctx: CardContext;
   disabled: boolean;
+  // 지난 답 부품 자리처럼 바깥이 이미 흐리면 버튼 자체 흐림을 끈다(damiButtons)
+  dimmedByParent?: boolean;
   // 같은 답에 주버튼 부품이 있으면 "이대로 일정 만들기"를 숨긴다.
   showPlanButton: boolean;
   onToggle: (content: Content) => void;
@@ -32,6 +34,7 @@ export function DamiPlaceBlock({
   places,
   ctx,
   disabled,
+  dimmedByParent = false,
   showPlanButton,
   onToggle,
   onAddAll,
@@ -69,6 +72,7 @@ export function DamiPlaceBlock({
               accessibilityRole="button"
               $primary
               disabled={disabled}
+              $dimmedByParent={dimmedByParent}
               onPress={() => onAddAll(places.map((p) => p.content))}
               activeOpacity={0.8}
             >
@@ -79,6 +83,7 @@ export function DamiPlaceBlock({
             <ActionButton
               accessibilityRole="button"
               disabled={disabled}
+              $dimmedByParent={dimmedByParent}
               onPress={onPlan}
               activeOpacity={0.8}
             >

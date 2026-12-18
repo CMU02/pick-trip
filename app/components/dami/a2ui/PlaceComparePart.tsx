@@ -15,6 +15,8 @@ interface PlaceComparePartProps {
   part: Extract<DamiPart, { kind: 'PlaceCompare' }>;
   ctx: CardContext;
   disabled: boolean;
+  // 지난 답이라 바깥이 이미 흐리면 담기 버튼 자체 흐림을 끈다(damiButtons)
+  dimmedByParent?: boolean;
   onAdd: (content: Content) => void;
   onPressDetail: (contentId: string) => void;
 }
@@ -96,6 +98,7 @@ export function PlaceComparePart({
   part,
   ctx,
   disabled,
+  dimmedByParent = false,
   onAdd,
   onPressDetail,
 }: PlaceComparePartProps) {
@@ -140,6 +143,7 @@ export function PlaceComparePart({
                 <AddButton
                   $primary={added}
                   disabled={disabled}
+                  $dimmedByParent={dimmedByParent}
                   onPress={() => onAdd(content)}
                   activeOpacity={0.8}
                   accessibilityRole="button"

@@ -7,6 +7,8 @@ import { SuggestionButton } from '../damiButtons';
 interface AskDamiPartProps {
   question: string;
   disabled: boolean;
+  // 지난 답이라 바깥이 이미 흐리면 버튼 자체 흐림을 끈다(damiButtons)
+  dimmedByParent?: boolean;
   onAsk: () => void;
 }
 
@@ -38,10 +40,16 @@ const AskQuestion = styled(Text)`
   color: ${COLORS.coral500};
 `;
 
-export function AskDamiPart({ question, disabled, onAsk }: AskDamiPartProps) {
+export function AskDamiPart({
+  question,
+  disabled,
+  dimmedByParent = false,
+  onAsk,
+}: AskDamiPartProps) {
   return (
     <AskButton
       disabled={disabled}
+      $dimmedByParent={dimmedByParent}
       onPress={onAsk}
       activeOpacity={0.8}
       accessibilityRole="button"

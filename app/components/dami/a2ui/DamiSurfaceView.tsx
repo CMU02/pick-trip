@@ -26,7 +26,8 @@ interface DamiSurfaceViewProps {
   values: DamiSurfaceValues;
   ctx: CardContext;
   today: string;
-  // 장소카드 자리는 채팅의 장소 블록을 그대로 쓴다
+  // 장소카드 자리는 채팅의 장소 블록을 그대로 쓴다. 지난 답의 흐림은 이 화면이 바깥에서 주므로
+  // 그리는 쪽(DamiChat)이 지난 답이면 장소 블록 버튼 자체 흐림을 끈다.
   renderPlaceCard: (part: PlaceCardPart, disabled: boolean) => ReactNode;
   onApplyDate: (startDate: string, nights: number) => void;
   onTapCompanion: (companion: CompanionType) => void;
@@ -39,7 +40,8 @@ interface DamiSurfaceViewProps {
 const PART_STAGGER_MS = 60;
 
 // 지난 답의 부품은 흐리게 둔다. 흐림은 등장 효과가 붙은 View가 아니라 바깥에 줘서
-// 등장 애니메이션이 끝날 때 투명도가 덮어써지지 않게 한다.
+// 등장 애니메이션이 끝날 때 투명도가 덮어써지지 않게 한다. 지난 답에서는 이 흐림 한 번만
+// 주고 버튼 자체 흐림(dimmedByParent)은 끈다. 겹치면 고른 칩까지 읽기 어려울 만큼 흐려진다.
 const Parts = styled(View)<{ $inactive: boolean }>`
   gap: 12px;
   opacity: ${({ $inactive }) => ($inactive ? 0.5 : 1)};
@@ -56,7 +58,7 @@ export function DamiSurfaceView(props: DamiSurfaceViewProps) {
   return (
     <Parts $inactive={!active}>
       {surface.parts.map((part, index) => {
-        const content = renderPart(part, disabled, props);
+        const content = renderPart(part, disabled, !active, props);
         return entering ? (
           <Animated.View key={part.id} entering={FadeInDown.delay(index * PART_STAGGER_MS)}>
             {content}
@@ -69,7 +71,12 @@ export function DamiSurfaceView(props: DamiSurfaceViewProps) {
   );
 }
 
-function renderPart(part: DamiPart, disabled: boolean, props: DamiSurfaceViewProps): ReactNode {
+function renderPart(
+  part: DamiPart,
+  disabled: boolean,
+  dimmedByParent: boolean,
+  props: DamiSurfaceViewProps,
+): ReactNode {
   switch (part.kind) {
     case 'PlaceCard':
       return props.renderPlaceCard(part, disabled);
@@ -79,6 +86,7 @@ function renderPart(part: DamiPart, disabled: boolean, props: DamiSurfaceViewPro
           values={props.values}
           today={props.today}
           disabled={disabled}
+          dimmedByParent={dimmedByParent}
           onApply={props.onApplyDate}
         />
       );
@@ -88,6 +96,7 @@ function renderPart(part: DamiPart, disabled: boolean, props: DamiSurfaceViewPro
           value={props.values.companion}
           options={part.options}
           disabled={disabled}
+          dimmedByParent={dimmedByParent}
           onTap={props.onTapCompanion}
         />
       );
@@ -98,6 +107,7 @@ function renderPart(part: DamiPart, disabled: boolean, props: DamiSurfaceViewPro
           part={part}
           ctx={props.ctx}
           disabled={disabled}
+          dimmedByParent={dimmedByParent}
           onAdd={props.onAdd}
           onPressDetail={props.onPressDetail}
         />
@@ -109,10 +119,17 @@ function renderPart(part: DamiPart, disabled: boolean, props: DamiSurfaceViewPro
         <AskDamiPart
           question={part.question}
           disabled={disabled}
+          dimmedByParent={dimmedByParent}
           onAsk={() => props.onAsk(part.userMessage)}
         />
       );
     case 'PrimaryButton':
-      return <PrimaryButtonPart disabled={disabled} onPress={props.onPlan} />;
+      return (
+        <PrimaryButtonPart
+          disabled={disabled}
+          dimmedByParent={dimmedByParent}
+          onPress={props.onPlan}
+        />
+      );
   }
 }

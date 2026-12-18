@@ -3,6 +3,8 @@ import { ActionButton, ActionLabel } from '../damiButtons';
 
 interface PrimaryButtonPartProps {
   disabled: boolean;
+  // 지난 답이라 바깥이 이미 흐리면 버튼 자체 흐림을 끈다(damiButtons)
+  dimmedByParent?: boolean;
   onPress: () => void;
 }
 
@@ -17,11 +19,16 @@ const PrimaryLabel = styled(ActionLabel)`
   font-size: 15px;
 `;
 
-export function PrimaryButtonPart({ disabled, onPress }: PrimaryButtonPartProps) {
+export function PrimaryButtonPart({
+  disabled,
+  dimmedByParent = false,
+  onPress,
+}: PrimaryButtonPartProps) {
   return (
     <PrimaryButton
       $primary
       disabled={disabled}
+      $dimmedByParent={dimmedByParent}
       onPress={onPress}
       activeOpacity={0.8}
       accessibilityRole="button"

@@ -21,6 +21,8 @@ interface DatePickerPartProps {
   values: DamiSurfaceValues;
   today: string;
   disabled: boolean;
+  // 지난 답이라 바깥이 이미 흐리면 달 넘김 버튼의 막힘 흐림을 끈다
+  dimmedByParent?: boolean;
   onApply: (startDate: string, nights: number) => void;
 }
 
@@ -47,12 +49,12 @@ const MonthTitle = styled(Text)`
   color: ${COLORS.ink900};
 `;
 
-const MonthButton = styled(TouchableOpacity)`
+const MonthButton = styled(TouchableOpacity)<{ $dimmed: boolean }>`
   width: 32px;
   height: 32px;
   align-items: center;
   justify-content: center;
-  opacity: ${({ disabled }) => (disabled ? 0.3 : 1)};
+  opacity: ${({ $dimmed }) => ($dimmed ? 0.3 : 1)};
 `;
 
 const Week = styled(View)`
@@ -102,7 +104,13 @@ const WeekdayHead = styled(Text)`
 `;
 
 // 첫 탭은 시작일만 임시로 잡고, 두 번째 탭에서 범위를 한 번 적용한다(nextDateSelection).
-export function DatePickerPart({ values, today, disabled, onApply }: DatePickerPartProps) {
+export function DatePickerPart({
+  values,
+  today,
+  disabled,
+  dimmedByParent = false,
+  onApply,
+}: DatePickerPartProps) {
   const { tripDate } = values;
   const [month, setMonth] = useState(() => monthStart(tripDate?.startDate ?? today));
   const [pendingStart, setPendingStart] = useState<string | null>(null);
@@ -136,6 +144,8 @@ export function DatePickerPart({ values, today, disabled, onApply }: DatePickerP
   const canGoBack = month > todayMonth;
   // 막힌 부품에서는 달 넘김도 막는다(날짜 칸과 같은 기준).
   const prevDisabled = disabled || !canGoBack;
+  // 막힘 흐림은 바깥이 흐리지 않을 때만 준다. 오늘 달 이전은 지난 답에서도 그대로 흐리게 둔다.
+  const ownDim = disabled && !dimmedByParent;
 
   return (
     <PartCard>
@@ -149,6 +159,7 @@ export function DatePickerPart({ values, today, disabled, onApply }: DatePickerP
         <MonthRow>
           <MonthButton
             disabled={prevDisabled}
+            $dimmed={ownDim || !canGoBack}
             onPress={() => setMonth(shiftMonth(month, -1))}
             accessibilityRole="button"
             accessibilityLabel="이전 달"
@@ -159,6 +170,7 @@ export function DatePickerPart({ values, today, disabled, onApply }: DatePickerP
           <MonthTitle>{formatMonthTitle(month)}</MonthTitle>
           <MonthButton
             disabled={disabled}
+            $dimmed={ownDim}
             onPress={() => setMonth(shiftMonth(month, 1))}
             accessibilityRole="button"
             accessibilityLabel="다음 달"
