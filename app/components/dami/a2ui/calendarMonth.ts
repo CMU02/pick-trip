@@ -21,14 +21,15 @@ export function shiftMonth(month: string, delta: number): string {
   return toDateString(new Date(start.getFullYear(), start.getMonth() + delta, 1));
 }
 
-// 일요일로 시작하는 주 단위로 그 달을 덮는다. 첫 주 앞과 마지막 주 뒤는 이웃 달의 날로 채운다.
+// 달을 넘겨도 달력 높이가 바뀌지 않게 늘 6주(42칸)로 그린다.
+const WEEKS_PER_MONTH = 6;
+
+// 일요일로 시작하는 6주로 그 달을 덮는다. 첫 주 앞과 남는 뒤 칸은 이웃 달의 날로 채운다.
 export function calendarWeeks(month: string): CalendarDay[][] {
   const first = fromDateString(monthStart(month));
-  const last = new Date(first.getFullYear(), first.getMonth() + 1, 0);
   const cursorStart = addDays(first, -first.getDay());
-  const total = first.getDay() + last.getDate() + (6 - last.getDay());
   const weeks: CalendarDay[][] = [];
-  for (let offset = 0; offset < total; offset += 7) {
+  for (let offset = 0; offset < WEEKS_PER_MONTH * 7; offset += 7) {
     const week: CalendarDay[] = [];
     for (let day = 0; day < 7; day += 1) {
       const date = addDays(cursorStart, offset + day);

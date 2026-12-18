@@ -32,11 +32,21 @@ describe('calendarWeeks', () => {
     expect(weeks[5][6]).toEqual({ date: '2027-06-05', inMonth: false });
   });
 
-  it('uses four weeks when the month fits exactly', () => {
-    const weeks = calendarWeeks('2026-02-01');
-    expect(weeks).toHaveLength(4);
-    expect(weeks[0][0]).toEqual({ date: '2026-02-01', inMonth: true });
-    expect(weeks[3][6]).toEqual({ date: '2026-02-28', inMonth: true });
+  it('always uses six weeks so the calendar height never changes', () => {
+    const february = calendarWeeks('2026-02-01');
+    expect(february).toHaveLength(6);
+    expect(february[0][0]).toEqual({ date: '2026-02-01', inMonth: true });
+    expect(february[3][6]).toEqual({ date: '2026-02-28', inMonth: true });
+    expect(february[4][0]).toEqual({ date: '2026-03-01', inMonth: false });
+    expect(february[5][6]).toEqual({ date: '2026-03-14', inMonth: false });
+
+    for (const month of ['2026-12-01', '2027-01-01']) {
+      const weeks = calendarWeeks(month);
+      expect(weeks).toHaveLength(6);
+      expect(weeks.every((week) => week.length === 7)).toBe(true);
+    }
+    expect(calendarWeeks('2026-12-01')[5][6]).toEqual({ date: '2027-01-09', inMonth: false });
+    expect(calendarWeeks('2027-01-01')[5][0]).toEqual({ date: '2027-01-31', inMonth: true });
   });
 });
 
