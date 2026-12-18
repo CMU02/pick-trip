@@ -39,6 +39,13 @@ interface DamiSurfaceViewProps {
 
 const PART_STAGGER_MS = 60;
 
+// 부품 순번별 등장 효과. 렌더마다 새로 만들지 않게 순번마다 한 번만 만들어 둔다.
+const partEnterings: ReturnType<typeof FadeInDown.delay>[] = [];
+const partEntering = (index: number) => {
+  partEnterings[index] ??= FadeInDown.delay(index * PART_STAGGER_MS);
+  return partEnterings[index];
+};
+
 // 지난 답의 부품은 흐리게 둔다. 흐림은 등장 효과가 붙은 View가 아니라 바깥에 줘서
 // 등장 애니메이션이 끝날 때 투명도가 덮어써지지 않게 한다. 지난 답에서는 이 흐림 한 번만
 // 주고 버튼 자체 흐림(dimmedByParent)은 끈다. 겹치면 고른 칩까지 읽기 어려울 만큼 흐려진다.
@@ -59,12 +66,12 @@ export function DamiSurfaceView(props: DamiSurfaceViewProps) {
     <Parts $inactive={!active}>
       {surface.parts.map((part, index) => {
         const content = renderPart(part, disabled, !active, props);
-        return entering ? (
-          <Animated.View key={part.id} entering={FadeInDown.delay(index * PART_STAGGER_MS)}>
+        // 감싸는 View 종류가 바뀌면 부품이 다시 마운트돼(달력 달·임시 시작일 등 상태가 날아간다)
+        // 늘 Animated.View로 감싸고 등장 효과만 붙였다 뗀다.
+        return (
+          <Animated.View key={part.id} entering={entering ? partEntering(index) : undefined}>
             {content}
           </Animated.View>
-        ) : (
-          <View key={part.id}>{content}</View>
         );
       })}
     </Parts>
