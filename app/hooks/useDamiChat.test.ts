@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BasketItem } from '../types/basket';
 import type { Content } from '../types/content';
 import type { DamiAction, DamiReply } from '../types/dami';
@@ -8,6 +8,7 @@ import {
   activeSurfaceReply,
   applyDamiReply,
   applySurfaceActions,
+  createCommitWaiter,
   createDamiChatState,
   type DamiApplyDeps,
   type DamiApplyResult,
@@ -1203,6 +1204,63 @@ describe('applySurfaceActions', () => {
 
     expect(waitForCommit).not.toHaveBeenCalled();
     expect(h.state().pending).toBe(false);
+  });
+});
+
+describe('createCommitWaiter', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const settled = (p: Promise<void>) => {
+    let done = false;
+    p.then(() => {
+      done = true;
+    });
+    return () => done;
+  };
+
+  it('resolves on commit and clears the timer', async () => {
+    vi.useFakeTimers();
+    const waiter = createCommitWaiter(300);
+    const isDone = settled(waiter.wait());
+    expect(vi.getTimerCount()).toBe(1);
+
+    waiter.notifyCommit();
+    await Promise.resolve();
+
+    expect(isDone()).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(waiter.pendingCount()).toBe(0);
+  });
+
+  it('resolves on timeout and forgets the waiter', async () => {
+    vi.useFakeTimers();
+    const waiter = createCommitWaiter(300);
+    const isDone = settled(waiter.wait());
+
+    await vi.advanceTimersByTimeAsync(299);
+    expect(isDone()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(isDone()).toBe(true);
+    expect(waiter.pendingCount()).toBe(0);
+  });
+
+  it('dispose clears timers and resolves waiters', async () => {
+    vi.useFakeTimers();
+    const waiter = createCommitWaiter(300);
+    const first = settled(waiter.wait());
+    const second = settled(waiter.wait());
+    expect(vi.getTimerCount()).toBe(2);
+
+    waiter.dispose();
+    await Promise.resolve();
+
+    expect(vi.getTimerCount()).toBe(0);
+    expect(first()).toBe(true);
+    expect(second()).toBe(true);
+    expect(waiter.pendingCount()).toBe(0);
   });
 });
 

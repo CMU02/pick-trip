@@ -549,6 +549,37 @@ export async function applySurfaceActions(
   }
 }
 
+// 다음 렌더 커밋(notifyCommit)이나 timeoutMs 중 먼저 오는 쪽에서 wait()를 푼다.
+// 풀린 대기는 목록에서 빼고 타이머를 지운다. dispose는 남은 타이머를 지우고 대기를 모두 푼다(다시 쓸 수 있다).
+export function createCommitWaiter(timeoutMs: number) {
+  type Waiter = { resolve: () => void; timer: ReturnType<typeof setTimeout> };
+  let waiters: Waiter[] = [];
+  const notifyCommit = () => {
+    const pending = waiters;
+    waiters = [];
+    for (const w of pending) {
+      clearTimeout(w.timer);
+      w.resolve();
+    }
+  };
+  return {
+    wait: () =>
+      new Promise<void>((resolve) => {
+        const waiter: Waiter = {
+          resolve,
+          timer: setTimeout(() => {
+            waiters = waiters.filter((w) => w !== waiter);
+            resolve();
+          }, timeoutMs),
+        };
+        waiters.push(waiter);
+      }),
+    notifyCommit,
+    dispose: notifyCommit,
+    pendingCount: () => waiters.length,
+  };
+}
+
 // 채팅 카드의 ＋도 같은 확인을 쓴다.
 export const confirmRegionChange = () =>
   new Promise<boolean>((resolve) => {
@@ -569,18 +600,29 @@ export function useDamiChat() {
   // 답이 오는 동안 바구니·조건이 바뀔 수 있어, 적용할 때는 최신 컨텍스트를 읽는다.
   const appRef = useRef(app);
   // 렌더가 커밋되어 appRef가 새 값을 보게 되면 풀어 줄 대기들(waitForCommit).
-  const commitWaitersRef = useRef<(() => void)[]>([]);
+  const [commitWaiter] = useState(() => createCommitWaiter(COMMIT_WAIT_MS));
   useEffect(() => {
     appRef.current = app;
-    const waiters = commitWaitersRef.current;
-    commitWaitersRef.current = [];
-    for (const resolve of waiters) resolve();
+    commitWaiter.notifyCommit();
   });
   const [state, setState] = useState(createDamiChatState);
   // 같은 렌더에서 send가 두 번 불려도 두 번째가 pending을 보도록 상태를 ref로도 들고 있는다.
   const stateRef = useRef(state);
+  // 화면이 내려간 뒤 끝난 적용·답의 dispatch와 새 커밋 대기를 막는다.
+  // StrictMode·Fast Refresh는 cleanup 뒤 effect를 다시 돌리므로 effect 안에서 true로 되돌린다.
+  // commitWaiter는 useState로 한 번만 만들어 바뀌지 않으니 마운트·언마운트에만 돈다.
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      commitWaiter.dispose();
+    };
+  }, [commitWaiter]);
 
+  // 언마운트 뒤에는 상태를 바꾸지 않는다. 같은 상태를 돌려주므로 호출부는 "바뀌지 않음"으로 보고 멈춘다.
   const dispatch = (event: DamiChatEvent) => {
+    if (!mountedRef.current) return stateRef.current;
     const next = reduceDamiChat(stateRef.current, event);
     stateRef.current = next;
     setState(next);
@@ -594,15 +636,8 @@ export function useDamiChat() {
   }, [app.damiEpoch]);
 
   // 다음 렌더 커밋 뒤에 풀린다. 렌더가 없으면(같은 값으로 setState) COMMIT_WAIT_MS 뒤에 푼다.
-  const waitForCommit = () =>
-    new Promise<void>((resolve) => {
-      const done = () => {
-        clearTimeout(timer);
-        resolve();
-      };
-      const timer = setTimeout(done, COMMIT_WAIT_MS);
-      commitWaitersRef.current.push(done);
-    });
+  // 언마운트 뒤에는 기다릴 렌더가 없으니 타이머를 만들지 않고 바로 푼다.
+  const waitForCommit = () => (mountedRef.current ? commitWaiter.wait() : Promise.resolve());
 
   // 화면이 내려가 appRef가 멈춰도 ref로 최신 epoch를 읽는다. 리셋됐으면 action을 적용하지 않는다.
   const isLiveAt = (epoch: number) => () => appRef.current.getDamiEpoch() === epoch;
