@@ -542,7 +542,8 @@ export async function applySurfaceActions(
       });
     }
     if (bubble) deps.dispatch({ type: 'local', epoch, message: bubble });
-    await deps.waitForCommit();
+    // 바뀐 것이 없으면 새 렌더가 없어 커밋을 기다리면 대기 상한만큼 채팅이 잠긴다.
+    if (change || bubble) await deps.waitForCommit();
   } finally {
     deps.dispatch({ type: 'settle', epoch });
   }

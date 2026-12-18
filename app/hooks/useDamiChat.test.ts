@@ -1189,6 +1189,21 @@ describe('applySurfaceActions', () => {
     await running;
     expect(h.state().pending).toBe(false);
   });
+
+  it('does not wait for commit when nothing changed', async () => {
+    const r = reply({ surface: surface() });
+    const waitForCommit = vi.fn(() => new Promise<void>(() => {}));
+    const h = harness(
+      answered(r),
+      vi.fn(async () => ({ bubble: null, change: null })),
+      waitForCommit,
+    );
+
+    await applySurfaceActions(r, [dateAction], h.deps);
+
+    expect(waitForCommit).not.toHaveBeenCalled();
+    expect(h.state().pending).toBe(false);
+  });
 });
 
 describe('toSurfaceValues', () => {
