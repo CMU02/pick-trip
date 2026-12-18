@@ -403,6 +403,87 @@ describe('parseDamiSurface', () => {
       expect(kindsOf({ ...placeCompare('p'), facts: undefined })).toEqual(['PrimaryButton']);
       expect(kindsOf({ ...planPreview('p'), trip: '/trip' })).toEqual(['PrimaryButton']);
     });
+
+    it('parts whose @path is not a JSON Pointer', () => {
+      expect(kindsOf({ ...placeCard('p'), places: path('placeList') })).toEqual(['PrimaryButton']);
+      expect(kindsOf({ ...datePicker('p'), startDate: path('trip/startDate') })).toEqual([
+        'PrimaryButton',
+      ]);
+      expect(kindsOf({ ...companionPicker('p'), value: path('trip/companion') })).toEqual([
+        'PrimaryButton',
+      ]);
+      expect(kindsOf({ ...placeCompare('p'), facts: path('compare') })).toEqual(['PrimaryButton']);
+      expect(kindsOf({ ...planPreview('p'), trip: path('trip') })).toEqual(['PrimaryButton']);
+    });
+
+    it('parts whose @path does not resolve', () => {
+      expect(kindsOf({ ...placeCard('p'), places: path('/missing') })).toEqual(['PrimaryButton']);
+      expect(kindsOf({ ...datePicker('p'), nights: path('/trip/days') })).toEqual([
+        'PrimaryButton',
+      ]);
+      expect(kindsOf({ ...companionPicker('p'), value: path('/trip/who') })).toEqual([
+        'PrimaryButton',
+      ]);
+      expect(kindsOf({ ...placeCompare('p'), facts: path('/missing') })).toEqual(['PrimaryButton']);
+      expect(kindsOf({ ...planPreview('p'), trip: path('/missing') })).toEqual(['PrimaryButton']);
+    });
+
+    it('trip parts when the trip keys are absent', () => {
+      const parse = (trip: unknown) =>
+        parseDamiSurface(
+          surface(
+            withRoot(datePicker(), companionPicker(), planPreview(), primaryButton()),
+            dataModel({ trip }),
+          ),
+        )?.parts.map((p) => p.kind);
+      expect(parse({})).toEqual(['PlanPreview', 'PrimaryButton']);
+      expect(parse(undefined)).toEqual(['PrimaryButton']);
+    });
+
+    it('PlaceCard whose bound value is not a string array', () => {
+      const parse = (placeList: unknown) =>
+        parseDamiSurface(
+          surface(withRoot(placeCard(), primaryButton()), dataModel({ placeList })),
+        )?.parts.map((p) => p.kind);
+      expect(parse(['1', 2])).toEqual(['PrimaryButton']);
+      expect(parse({ 0: '1' })).toEqual(['PrimaryButton']);
+    });
+
+    it('PlaceCompare whose bound facts are not an object', () => {
+      expect(
+        parseDamiSurface(
+          surface(withRoot(placeCompare(), primaryButton()), dataModel({ compare: [] })),
+        )?.parts.map((p) => p.kind),
+      ).toEqual(['PrimaryButton']);
+    });
+  });
+
+  it('PlaceCard reads ids from its own @path', () => {
+    const result = parseDamiSurface(
+      surface(
+        withRoot({ ...placeCard(), places: path('/customList') }),
+        dataModel({ customList: ['2'] }),
+      ),
+    );
+    expect(result?.parts[0]).toEqual({ kind: 'PlaceCard', id: 'c1', placeIds: ['2'] });
+  });
+
+  it('PlaceCompare reads facts from its own @path', () => {
+    const result = parseDamiSurface(
+      surface(
+        withRoot({ ...placeCompare(), facts: path('/customCompare') }),
+        dataModel({ customCompare: { '4': ['계단 많음', 'x', 'y', 'z'] } }),
+      ),
+    );
+    expect(result?.parts.map((p) => p.kind)).toEqual(['PlaceCompare']);
+    expect(result?.compareFacts).toEqual({ '3': [], '4': ['계단 많음', 'x', 'y'] });
+  });
+
+  it('trip parts keep working when the bound trip values are null', () => {
+    const parts = parseDamiSurface(
+      surface(withRoot(datePicker(), companionPicker(), planPreview())),
+    )?.parts;
+    expect(parts?.map((p) => p.kind)).toEqual(['DatePicker', 'CompanionPicker', 'PlanPreview']);
   });
 
   it('PlaceCompare optional keys', () => {

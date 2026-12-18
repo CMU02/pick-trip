@@ -67,8 +67,15 @@ function oneLine(value: unknown, min: number, max: number): string | null {
   return text;
 }
 
-const isPath = (value: unknown): boolean =>
-  isObject(value) && typeof own(value, '@path') === 'string';
+// {"@path": 포인터}가 가리키는 dataModel 값을 읽는다. 포인터가 아니거나 없는 경로면 undefined다.
+function readBinding(binding: unknown, dataModel: JsonObject): unknown {
+  if (!isObject(binding)) return undefined;
+  const pointer = own(binding, '@path');
+  if (typeof pointer !== 'string' || (pointer !== '' && !pointer.startsWith('/'))) {
+    return undefined;
+  }
+  return readPointer(dataModel, pointer);
+}
 
 function eventOf(action: unknown): JsonObject | null {
   if (!isObject(action)) return null;
@@ -175,8 +182,24 @@ function parseTrip(value: unknown): DamiSurfaceTrip {
 
 // ③ 부품
 interface PartData {
+  dataModel: JsonObject;
   places: DamiSurface['places'];
-  placeList: unknown;
+  // 비교 부품이 자기 facts 경로에서 읽은 비교 줄을 여기에 덮어쓴다.
+  compareFacts: Record<string, string[]>;
+}
+
+// 여행 값은 surface.trip(앱 상태 초기값)으로 그리므로, 경로는 키가 있는지만 본다(값은 null이어도 된다).
+const bindsTo = (node: JsonObject, key: string, data: PartData): boolean =>
+  readBinding(own(node, key), data.dataModel) !== undefined;
+
+function setFacts(target: Record<string, string[]>, placeId: string, facts: string[]): void {
+  // __proto__ 같은 id도 자기 속성으로 둔다.
+  Object.defineProperty(target, placeId, {
+    value: facts,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
 }
 
 function parseCompanionOptions(value: unknown): CompanionType[] | null {
@@ -197,11 +220,12 @@ function parsePlaceCompare(id: string, node: JsonObject, data: PartData): DamiPa
     placeIds.length !== 2 ||
     placeIds[0] === placeIds[1] ||
     !placeIds.every((placeId) => Object.hasOwn(data.places, placeId)) ||
-    !isPath(own(node, 'facts')) ||
     !hasEvent(own(node, 'addAction'), 'add_place')
   ) {
     return null;
   }
+  const factsSource = readBinding(own(node, 'facts'), data.dataModel);
+  if (!isObject(factsSource)) return null;
   const rawReason = own(node, 'reason');
   let reason: string | null = null;
   if (rawReason !== undefined && rawReason !== null) {
@@ -214,6 +238,10 @@ function parsePlaceCompare(id: string, node: JsonObject, data: PartData): DamiPa
     }
   }
   const recommendId = own(node, 'recommendId');
+  const facts = parseCompareFacts(factsSource);
+  for (const placeId of placeIds) {
+    setFacts(data.compareFacts, placeId, Object.hasOwn(facts, placeId) ? facts[placeId] : []);
+  }
   return {
     kind: 'PlaceCompare',
     id,
@@ -227,35 +255,31 @@ function parsePlaceCompare(id: string, node: JsonObject, data: PartData): DamiPa
 function parsePart(id: string, node: JsonObject, data: PartData): DamiPart | null {
   switch (node.component) {
     case 'PlaceCard': {
+      const list = readBinding(own(node, 'places'), data.dataModel);
       if (
-        !isPath(own(node, 'places')) ||
+        !isStringArray(list) ||
         !hasEvent(own(node, 'addAction'), 'add_place') ||
         !hasEvent(own(node, 'addAllAction'), 'add_all') ||
         !hasEvent(own(node, 'planAction'), 'make_plan')
       ) {
         return null;
       }
-      const list = Array.isArray(data.placeList) ? data.placeList : [];
       const placeIds: string[] = [];
       for (const placeId of list) {
-        if (
-          typeof placeId === 'string' &&
-          Object.hasOwn(data.places, placeId) &&
-          !placeIds.includes(placeId)
-        ) {
+        if (Object.hasOwn(data.places, placeId) && !placeIds.includes(placeId)) {
           placeIds.push(placeId);
         }
       }
       return placeIds.length > 0 ? { kind: 'PlaceCard', id, placeIds } : null;
     }
     case 'DatePicker':
-      return isPath(own(node, 'startDate')) &&
-        isPath(own(node, 'nights')) &&
+      return bindsTo(node, 'startDate', data) &&
+        bindsTo(node, 'nights', data) &&
         hasEvent(own(node, 'action'), 'set_trip_date')
         ? { kind: 'DatePicker', id }
         : null;
     case 'CompanionPicker': {
-      if (!isPath(own(node, 'value')) || !hasEvent(own(node, 'action'), 'set_companion')) {
+      if (!bindsTo(node, 'value', data) || !hasEvent(own(node, 'action'), 'set_companion')) {
         return null;
       }
       const options = parseCompanionOptions(own(node, 'options'));
@@ -264,7 +288,7 @@ function parsePart(id: string, node: JsonObject, data: PartData): DamiPart | nul
     case 'PlaceCompare':
       return parsePlaceCompare(id, node, data);
     case 'PlanPreview':
-      return isPath(own(node, 'trip')) ? { kind: 'PlanPreview', id } : null;
+      return bindsTo(node, 'trip', data) ? { kind: 'PlanPreview', id } : null;
     case 'AskDami': {
       const question = oneLine(own(node, 'question'), 1, MAX_QUESTION_LENGTH);
       const action = own(node, 'action');
@@ -316,7 +340,7 @@ function parse(a2ui: unknown): DamiSurface | null {
   const trip = parseTrip(own(dataModel, 'trip'));
 
   // ③ 부품
-  const data: PartData = { places, placeList: own(dataModel, 'placeList') };
+  const data: PartData = { dataModel, places, compareFacts };
   const parts: DamiPart[] = [];
   const seen = new Set<string>();
   for (const childId of rootChildren) {
@@ -327,21 +351,6 @@ function parse(a2ui: unknown): DamiSurface | null {
     if (part) parts.push(part);
   }
   if (parts.length === 0) return null;
-
-  // 비교 부품이 비교 줄을 그대로 꺼내 쓸 수 있게 두 곳 모두 배열을 둔다.
-  for (const part of parts) {
-    if (part.kind !== 'PlaceCompare') continue;
-    for (const placeId of part.placeIds) {
-      if (!Object.hasOwn(compareFacts, placeId)) {
-        Object.defineProperty(compareFacts, placeId, {
-          value: [],
-          enumerable: true,
-          writable: true,
-          configurable: true,
-        });
-      }
-    }
-  }
 
   return { surfaceId, parts, places, compareFacts, trip };
 }
