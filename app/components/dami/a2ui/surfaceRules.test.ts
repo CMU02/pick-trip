@@ -91,6 +91,24 @@ describe('replyLayout', () => {
     expect(replyLayout(r).fixedPlaces).toEqual([]);
   });
 
+  it('keeps places the PlaceCard part does not cover in the fixed block', () => {
+    const r = reply(['1', '2', '3'], surface([placeCardPart(['1', '9'])], ['1']));
+    expect(replyLayout(r).fixedPlaces.map((p) => p.content.id)).toEqual(['2', '3']);
+  });
+
+  it('keeps compared places in the fixed block when only the compare part was dropped', () => {
+    const r = reply(['1', '2', '3'], surface([placeCardPart(['1'])], ['1', '2', '3']));
+    expect(replyLayout(r).fixedPlaces.map((p) => p.content.id)).toEqual(['2', '3']);
+  });
+
+  it('hides the fixed block when PlaceCard and compare cover every place', () => {
+    const r = reply(
+      ['1', '2', '3'],
+      surface([placeCardPart(['1']), comparePart('2', '3')], ['1', '2', '3']),
+    );
+    expect(replyLayout(r).fixedPlaces).toEqual([]);
+  });
+
   it('hides the block plan button when PrimaryButton is present', () => {
     const r = reply(['1'], surface([{ kind: 'PrimaryButton', id: 'c1' }]));
     expect(replyLayout(r).showBlockPlanButton).toBe(false);

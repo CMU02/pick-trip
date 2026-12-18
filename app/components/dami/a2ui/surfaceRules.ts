@@ -26,21 +26,25 @@ export interface ReplyLayout {
 }
 
 // 고정 화면에서 surface 부품과 겹치는 요소만 숨긴다.
-// PlaceCard 부품이 해석에서 버려졌으면 장소는 지금처럼 고정 블록에 남는다.
-// 비교 부품에 나온 두 곳은 어느 경우든 고정 목록에서 뺀다(한 장소를 두 번 그리지 않게).
+// 장소는 PlaceCard 부품이 실제로 그린 곳과 비교 부품에 나온 두 곳만 고정 목록에서 뺀다
+// (한 장소를 두 번 그리지 않되, 부품이 덮지 못한 장소는 고정 블록에 남긴다).
 export function replyLayout(reply: DamiReply): ReplyLayout {
   const { surface } = reply;
   if (!surface) {
     return { fixedPlaces: reply.places, showBlockPlanButton: true, showSuggestions: true };
   }
   const has = (kind: DamiPart['kind']) => surface.parts.some((part) => part.kind === kind);
-  const compared = new Set(
-    surface.parts.flatMap((part) => (part.kind === 'PlaceCompare' ? part.placeIds : [])),
+  const shown = new Set(
+    surface.parts.flatMap((part) => {
+      if (part.kind === 'PlaceCompare') return part.placeIds;
+      if (part.kind === 'PlaceCard') {
+        return placeCardPlaces(surface, part).map((place) => place.content.id);
+      }
+      return [];
+    }),
   );
   return {
-    fixedPlaces: has('PlaceCard')
-      ? []
-      : reply.places.filter((place) => !compared.has(place.content.id)),
+    fixedPlaces: reply.places.filter((place) => !shown.has(place.content.id)),
     showBlockPlanButton: !has('PrimaryButton'),
     showSuggestions: !has('AskDami'),
   };
