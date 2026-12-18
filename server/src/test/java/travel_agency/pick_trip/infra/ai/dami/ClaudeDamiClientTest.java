@@ -370,6 +370,12 @@ class ClaudeDamiClientTest {
     }
 
     @Test
+    void uiGuide_doesNotTellModelToEmptySuggestions() {
+        // 서버가 조립 후 AskDami 가 남았을 때만 칩을 비운다. 모델이 미리 비우면 AskDami 가 버려질 때 둘 다 사라진다.
+        assertThat(ClaudeDamiClient.UI_GUIDE).doesNotContain("suggestions는 빈 배열");
+    }
+
+    @Test
     void systemPrompt_companionAskedOnce() {
         assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("이미 물었으면 다시 묻지 않습니다");
     }

@@ -94,7 +94,7 @@ public class ClaudeDamiClient implements DamiAiClient {
             - CompanionPicker: 동행이 비어 있을 때 씁니다. 쓸 때는 text에도 누구와 가는지 묻는 문장을 씁니다. 이미 물었으면 쓰지 않습니다.
             - PlaceCompare: 사용자가 두 곳 중 고민할 때 씁니다. contentIds에 두 곳의 id, recommendId에 권하는 곳 id, reason에 권하는 이유(40자 이내)를 씁니다. 비교 내용은 서버가 데이터로 채우니 쓰지 않습니다.
             - PlanPreview와 PrimaryButton: 일정을 만들 준비가 됐을 때(지역·날짜·바구니 2곳 이상) 함께 씁니다.
-            - AskDami: 사용자가 이어서 물어볼 만한 질문을 question에 30자 이내 한 줄로 씁니다. 최대 2개입니다. AskDami를 쓰면 suggestions는 빈 배열로 둡니다.
+            - AskDami: 사용자가 이어서 물어볼 만한 질문을 question에 30자 이내 한 줄로 씁니다. 최대 2개입니다.
             """;
 
     /** [이전 대화] 글자 상한. 20턴 × 2000자를 다 실으면 매 턴 입력 토큰과 지연이 커진다. */
