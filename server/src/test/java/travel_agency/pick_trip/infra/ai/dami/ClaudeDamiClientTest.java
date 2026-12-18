@@ -7,6 +7,8 @@ import static org.mockito.Mockito.mock;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.chat.client.ChatClient;
 import travel_agency.pick_trip.domain.basket.entity.TravelCondition;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiBasketItem;
@@ -349,5 +351,100 @@ class ClaudeDamiClientTest {
                 "{\"text\":\"네\",\"actions\":[{\"type\":\"SET_DEPART_TIME\",\"departTime\":\"9:00\"}]}").actions();
 
         assertThat(actions.get(0).toAction().departTime()).isEqualTo(java.time.LocalTime.of(9, 0));
+    }
+
+    @Test
+    void systemPrompt_withUi_appendsGuide() {
+        assertThat(client.systemPrompt(true))
+                .startsWith(ClaudeDamiClient.SYSTEM_PROMPT)
+                .contains(ClaudeDamiClient.UI_GUIDE);
+        assertThat(client.systemPrompt(false)).isEqualTo(ClaudeDamiClient.SYSTEM_PROMPT);
+    }
+
+    @Test
+    void outputFormat_withoutUi_omitsUiField() {
+        // 구버전 앱·설정 꺼짐이면 부품 안내를 빼고 ui 도 요구하지 않는다.
+        assertThat(client.outputFormat(false)).doesNotContain("\"ui\"", "PlaceCard")
+                .contains("\"suggestions\"", "WITH_CHILD, WITH_PARENTS, WHOLE_FAMILY");
+        assertThat(client.outputFormat(true)).contains("\"ui\"", "PlaceCard", "\"suggestions\"");
+    }
+
+    @Test
+    void uiGuide_doesNotTellModelToEmptySuggestions() {
+        // 서버가 조립 후 AskDami 가 남았을 때만 칩을 비운다. 모델이 미리 비우면 AskDami 가 버려질 때 둘 다 사라진다.
+        assertThat(ClaudeDamiClient.UI_GUIDE).doesNotContain("suggestions는 빈 배열");
+    }
+
+    @Test
+    void systemPrompt_companionAskedOnce() {
+        assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("이미 물었으면 다시 묻지 않습니다");
+    }
+
+    @Test
+    void parse_readsUiBlocks() {
+        DamiModelReply reply = client.parse("{\"text\":\"안녕\",\"ui\":[{\"component\":\"DatePicker\"},"
+                + "{\"component\":\"AskDami\",\"question\":\"1박이면 충분해?\"},{\"component\":\"Nope\"}]}");
+
+        assertThat(reply.ui()).extracting(DamiModelReply.ModelUiBlock::component)
+                .containsExactly("DatePicker", "AskDami", "Nope");
+        assertThat(reply.ui().get(1).question()).isEqualTo("1박이면 충분해?");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"component\":\"DatePicker\"}",
+            "[\"PlaceCard\",\"DatePicker\"]",
+            "\"PlaceCard\"",
+            "\"\"",
+            "[{\"component\":\"PlaceCompare\",\"contentIds\":\"1,2\"}]",
+            "[{\"component\":\"AskDami\",\"question\":{\"x\":1}}]"})
+    void parse_malformedUi_keepsRestOfReply(String ui) {
+        // ui 형식이 어긋나도 답 전체를 502로 버리지 않는다. 어긋난 부품만 빠진다.
+        String json = "{\"text\":\"안녕하세요\",\"mood\":\"happy\",\"places\":[{\"contentId\":\"126\",\"reason\":\"가까워요\"}],"
+                + "\"actions\":[{\"type\":\"SET_REGION\",\"region\":\"HADONG\"}],\"suggestions\":[\"더 보여 줘\"],"
+                + "\"ui\":" + ui + "}";
+
+        DamiModelReply reply = client.parse(json);
+
+        assertThat(reply.text()).isEqualTo("안녕하세요");
+        assertThat(reply.mood()).isEqualTo(DamiMood.happy);
+        assertThat(reply.places()).extracting(DamiModelReply.ModelPlace::contentId).containsExactly("126");
+        assertThat(reply.actions()).extracting(DamiModelReply.ModelAction::type).containsExactly(DamiActionType.SET_REGION);
+        assertThat(reply.suggestions()).containsExactly("더 보여 줘");
+        assertThat(reply.ui()).isNullOrEmpty();
+    }
+
+    @Test
+    void parse_mixedUiArray_keepsOnlyGoodBlocks() {
+        String json = """
+                {"text":"네","ui":[
+                  "PlaceCard",
+                  {"component":"PlaceCompare","contentIds":"1,2"},
+                  {"component":"DatePicker"},
+                  {"component":"AskDami","question":{"x":1}},
+                  null,
+                  {"component":"AskDami","question":"1박이면 충분해?"}]}
+                """;
+
+        DamiModelReply reply = client.parse(json);
+
+        assertThat(reply.text()).isEqualTo("네");
+        assertThat(reply.ui()).extracting(DamiModelReply.ModelUiBlock::component)
+                .containsExactly("DatePicker", "AskDami");
+        assertThat(reply.ui().get(1).question()).isEqualTo("1박이면 충분해?");
+    }
+
+    @Test
+    void outputFormat_withUi_describesUiBlockFields() {
+        // 너그러운 해석을 붙여도 모델이 보는 ui 스키마는 그대로여야 한다.
+        assertThat(client.outputFormat(true)).contains("\"ui\"", "\"component\"", "\"recommendId\"", "\"question\"",
+                "PlaceCompare일 때 비교할 두 곳의 contentId", "AskDami일 때 사용자가 이어서 물어볼 질문(30자 이내 한 줄)");
+    }
+
+    @Test
+    void parse_withoutUi_isNull() {
+        DamiModelReply reply = client.parse("{\"text\":\"안녕\"}");
+
+        assertThat(reply.ui()).isNull();
     }
 }

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import com.anthropic.errors.AnthropicIoException;
 import java.io.InterruptedIOException;
@@ -14,6 +15,7 @@ import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.ChatClient.CallResponseSpec;
 import org.springframework.ai.chat.client.ChatClient.ChatClientRequestSpec;
@@ -33,6 +35,7 @@ class ClaudeDamiClientReplyTest {
 
     private final ChatClient chatClient = mock(ChatClient.class);
     private final CallResponseSpec call = mock(CallResponseSpec.class);
+    private final ChatClientRequestSpec spec = mock(ChatClientRequestSpec.class, RETURNS_SELF);
     private final ClaudeDamiClient client = new ClaudeDamiClient(chatClient);
     private final DamiTools tools = new DamiTools(null, null, null, null, 6);
     private final DamiMessageRequest request = new DamiMessageRequest("안녕", List.of(),
@@ -40,7 +43,6 @@ class ClaudeDamiClientReplyTest {
 
     @BeforeEach
     void setUp() {
-        ChatClientRequestSpec spec = mock(ChatClientRequestSpec.class, RETURNS_SELF);
         given(chatClient.prompt()).willReturn(spec);
         given(spec.call()).willReturn(call);
     }
@@ -115,5 +117,38 @@ class ClaudeDamiClientReplyTest {
 
         assertThat(reply.text()).isEqualTo("안녕하세요!");
         assertThat(reply.mood()).isEqualTo(DamiMood.happy);
+    }
+
+    private String sentSystem() {
+        ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
+        verify(spec).system(captor.capture());
+        return captor.getValue();
+    }
+
+    private String sentUser() {
+        ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
+        verify(spec).user(captor.capture());
+        return captor.getValue();
+    }
+
+    @Test
+    void reply_withUi_sendsUiGuideAndUiFormat() {
+        given(call.chatResponse()).willReturn(response("{\"text\":\"안녕하세요!\"}"));
+
+        client.reply(request, tools, true);
+
+        assertThat(sentSystem()).isEqualTo(ClaudeDamiClient.SYSTEM_PROMPT + ClaudeDamiClient.UI_GUIDE).contains("[ui]");
+        assertThat(sentUser()).contains("[이번 메시지]", "\"ui\"", "PlaceCard").endsWith(client.outputFormat(true));
+    }
+
+    @Test
+    void reply_withoutUi_omitsUiGuideAndUiFormat() {
+        given(call.chatResponse()).willReturn(response("{\"text\":\"안녕하세요!\"}"));
+
+        client.reply(request, tools, false);
+
+        assertThat(sentSystem()).isEqualTo(ClaudeDamiClient.SYSTEM_PROMPT).doesNotContain("[ui]");
+        assertThat(sentUser()).contains("[이번 메시지]", "\"suggestions\"").doesNotContain("\"ui\"", "PlaceCard")
+                .endsWith(client.outputFormat(false));
     }
 }

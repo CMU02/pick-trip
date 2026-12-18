@@ -150,3 +150,5 @@ pick-trip:
     global-daily-limit: ${DAMI_GLOBAL_DAILY_LIMIT:2000}
     # 기기 id를 바꿔 가며 보내는 비로그인 호출의 하루 합계 상한
     guest-global-daily-limit: ${DAMI_GUEST_GLOBAL_DAILY_LIMIT:1000}
+    # 담이 A2UI 부품 조합. 끄면 앱 배포 없이 부품을 멈춘다.
+    ui-enabled: ${DAMI_UI_ENABLED:true}
