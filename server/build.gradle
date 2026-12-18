@@ -63,6 +63,8 @@ dependencies {
     testCompileOnly 'org.projectlombok:lombok'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     testAnnotationProcessor 'org.projectlombok:lombok'
+    // A2UI v1.0 적합성 테스트 전용 JSON Schema 검증기. 버전은 MCP SDK가 이미 끌어오는 3.0.8에 맞춰 잠금 파일을 바꾸지 않는다.
+    testImplementation 'com.networknt:json-schema-validator:3.0.8'
 
     // https://mvnrepository.com/artifact/io.jsonwebtoken/jjwt-api
     implementation 'io.jsonwebtoken:jjwt-api:0.13.0'

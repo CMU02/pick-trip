@@ -1,0 +1,205 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pick-trip:dami-travel/1",
+  "catalogId": "pick-trip:dami-travel/1",
+  "protocolVersion": "1.0",
+  "title": "담이 여행 부품 카탈로그",
+  "description": "담이가 대화 중에 고르는 여행 부품이다. 담이는 부품 이름만 고르고, 서버가 검증한 뒤 데이터를 채워 A2UI 메시지로 조립한다.",
+  "instructions": "- Stack: 서버가 root로 넣는 레이아웃이다. 자식 부품을 세로로 쌓고 간격은 앱이 정한다. 담이는 직접 고르지 않는다.\n- PlaceCard: 이번 답의 장소 카드 목록과 그 아래 \"모두 바구니에 담기\"·\"이대로 일정 만들기\" 버튼을 보여 준다.\n- DatePicker: 달력에서 여행 시작일과 끝나는 날을 골라 여행 날짜를 정한다.\n- CompanionPicker: \"누구와 가세요?\"에 아이와 함께·부모님과 함께·가족 전체 중 하나를 고른다.\n- PlaceCompare: 두 장소를 서버가 만든 비교 줄로 나란히 보여 주고 추천 쪽과 이유를 표시한다.\n- PlanPreview: 날짜·동행·이동수단과 바구니 장소를 시각 없이 요약해 보여 준다.\n- AskDami: 담이에게 이어서 물어볼 질문 문장 하나를 보여 주고, 누르면 그 문장을 보낸다.\n- PrimaryButton: \"이 일정으로 만들기\" 주버튼이다. 의도는 MAKE_PLAN 하나뿐이다.",
+  "components": {
+    "Stack": {
+      "type": "object",
+      "description": "자식 부품을 세로로 쌓는 레이아웃. 서버가 항상 root로 넣는다.",
+      "properties": {
+        "component": {
+          "const": "Stack"
+        },
+        "children": {
+          "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/ChildList"
+        }
+      },
+      "required": ["component", "children"]
+    },
+    "PlaceCard": {
+      "type": "object",
+      "description": "이번 답의 장소 카드 목록과 모두 담기·일정 만들기 버튼 블록.",
+      "properties": {
+        "component": {
+          "const": "PlaceCard"
+        },
+        "places": {
+          "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding",
+          "description": "블록에 보여 줄 장소 id 목록(데이터 모델의 /placeList)."
+        },
+        "addAction": {
+          "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/Action",
+          "description": "카드의 ＋를 눌러 장소를 바구니에 담는다(add_place)."
+        },
+        "addAllAction": {
+          "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/Action",
+          "description": "블록의 장소를 모두 바구니에 담는다(add_all)."
+        },
+        "planAction": {
+          "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/Action",
+          "description": "이대로 일정을 만든다(make_plan)."
+        }
+      },
+      "required": ["component", "places", "addAction", "addAllAction", "planAction"]
+    },
+    "DatePicker": {
+      "type": "object",
+      "description": "여행 시작일과 박 수를 고르는 달력.",
+      "properties": {
+        "component": {
+          "const": "DatePicker"
+        },
+        "startDate": {
+          "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding",
+          "description": "여행 시작일(데이터 모델의 /trip/startDate)."
+        },
+        "nights": {
+          "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding",
+          "description": "박 수(데이터 모델의 /trip/nights)."
+        },
+        "action": {
+          "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/Action",
+          "description": "끝나는 날을 고르면 여행 날짜를 한 번 적용한다(set_trip_date)."
+        }
+      },
+      "required": ["component", "startDate", "nights", "action"]
+    },
+    "CompanionPicker": {
+      "type": "object",
+      "description": "동행을 고르는 선택지.",
+      "properties": {
+        "component": {
+          "const": "CompanionPicker"
+        },
+        "value": {
+          "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding",
+          "description": "지금 고른 동행(데이터 모델의 /trip/companion)."
+        },
+        "options": {
+          "type": "array",
+          "description": "보여 줄 동행 선택지.",
+          "items": {
+            "type": "string",
+            "enum": ["WITH_CHILD", "WITH_PARENTS", "WHOLE_FAMILY"]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "action": {
+          "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/Action",
+          "description": "동행을 고르면 적용한다(set_companion)."
+        }
+      },
+      "required": ["component", "value", "action"]
+    },
+    "PlaceCompare": {
+      "type": "object",
+      "description": "두 장소를 비교 줄로 나란히 보여 주고 추천 쪽을 표시한다.",
+      "properties": {
+        "component": {
+          "const": "PlaceCompare"
+        },
+        "placeIds": {
+          "type": "array",
+          "description": "비교할 두 장소의 콘텐츠 id.",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "facts": {
+          "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding",
+          "description": "서버가 데이터에서 만든 비교 줄."
+        },
+        "addAction": {
+          "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/Action",
+          "description": "장소를 바구니에 담는다(add_place)."
+        },
+        "recommendId": {
+          "type": "string",
+          "description": "추천하는 쪽의 콘텐츠 id. placeIds 중 하나다."
+        },
+        "reason": {
+          "type": "string",
+          "description": "추천 이유.",
+          "maxLength": 40
+        }
+      },
+      "required": ["component", "placeIds", "facts", "addAction"]
+    },
+    "PlanPreview": {
+      "type": "object",
+      "description": "날짜·동행·이동수단과 바구니 장소를 시각 없이 요약한다.",
+      "properties": {
+        "component": {
+          "const": "PlanPreview"
+        },
+        "trip": {
+          "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/DataBinding",
+          "description": "여행 상태(데이터 모델의 /trip)."
+        }
+      },
+      "required": ["component", "trip"]
+    },
+    "AskDami": {
+      "type": "object",
+      "description": "담이에게 이어서 물어볼 질문 문장.",
+      "properties": {
+        "component": {
+          "const": "AskDami"
+        },
+        "question": {
+          "type": "string",
+          "description": "보여 주고, 누르면 사용자 메시지로 보낼 질문.",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "action": {
+          "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/Action",
+          "description": "질문을 담이에게 보낸다(ask_dami)."
+        }
+      },
+      "required": ["component", "question", "action"]
+    },
+    "PrimaryButton": {
+      "type": "object",
+      "description": "\"이 일정으로 만들기\" 주버튼. 문구는 앱이 정한다.",
+      "properties": {
+        "component": {
+          "const": "PrimaryButton"
+        },
+        "intent": {
+          "const": "MAKE_PLAN"
+        },
+        "action": {
+          "$ref": "https://a2ui.org/specification/v1_0/common_types.json#/$defs/Action",
+          "description": "일정을 만든다(make_plan)."
+        }
+      },
+      "required": ["component", "intent", "action"]
+    }
+  },
+  "$defs": {
+    "anyComponent": {
+      "oneOf": [
+        { "$ref": "#/components/Stack" },
+        { "$ref": "#/components/PlaceCard" },
+        { "$ref": "#/components/DatePicker" },
+        { "$ref": "#/components/CompanionPicker" },
+        { "$ref": "#/components/PlaceCompare" },
+        { "$ref": "#/components/PlanPreview" },
+        { "$ref": "#/components/AskDami" },
+        { "$ref": "#/components/PrimaryButton" }
+      ],
+      "discriminator": {
+        "propertyName": "component"
+      }
+    },
+    "anyFunction": false
+  }
+}
