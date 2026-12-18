@@ -246,6 +246,20 @@ class ClaudeDamiClientTest {
     }
 
     @Test
+    void parse_strayClosersInsideCodeFence_ignored() {
+        DamiModelReply reply = client.parse("```json\n{\"text\":\"네\",\"ui\":[]}]\n```");
+
+        assertThat(reply.text()).isEqualTo("네");
+    }
+
+    @Test
+    void parse_textAfterCodeFence_throwsProviderFailed() {
+        assertThatThrownBy(() -> client.parse("```json\n{\"text\":\"네\"}]\n```\n위 형식으로 답했어요."))
+                .isInstanceOf(DamiException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.DAMI_PROVIDER_FAILED);
+    }
+
+    @Test
     void parse_strayClosersInsideStringValue_kept() {
         DamiModelReply reply = client.parse("{\"text\":\"괄호 }] 와 따옴표 \\\" 도 글자예요\"}]");
 

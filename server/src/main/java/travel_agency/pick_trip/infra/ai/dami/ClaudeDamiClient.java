@@ -224,11 +224,13 @@ public class ClaudeDamiClient implements DamiAiClient {
     /**
      * 첫 JSON 값(객체·배열)의 끝까지 자른 문자열. 그 뒤에 닫는 괄호와 공백만 남았을 때만 돌려주고,
      * 다른 것이 남았거나 남은 것이 없거나 첫 값이 닫히지 않았으면 null. 문자열 안의 괄호·이스케이프는 세지 않는다.
+     * 바깥 코드 펜스(```json … ```)는 변환기와 같이 먼저 벗긴다.
      */
-    static String withoutStrayClosers(String text) {
-        if (text == null) {
+    static String withoutStrayClosers(String raw) {
+        if (raw == null) {
             return null;
         }
+        String text = withoutCodeFence(raw);
         int depth = 0;
         boolean inString = false;
         boolean escaped = false;
@@ -265,6 +267,17 @@ public class ClaudeDamiClient implements DamiAiClient {
             return null;
         }
         return text.substring(0, end + 1);
+    }
+
+    /** 앞뒤가 ``` 인 응답에서 여는 펜스 줄과 닫는 펜스를 벗긴다. 펜스가 아니면 그대로 둔다. */
+    private static String withoutCodeFence(String text) {
+        String trimmed = text.strip();
+        if (trimmed.length() < 6 || !trimmed.startsWith("```") || !trimmed.endsWith("```")) {
+            return text;
+        }
+        String inner = trimmed.substring(3, trimmed.length() - 3);
+        int newline = inner.indexOf('\n');
+        return newline >= 0 ? inner.substring(newline + 1) : inner;
     }
 
     /** 사고 블록처럼 텍스트 없는 결과를 건너뛰고 마지막 텍스트를 고른다(ClaudeItineraryClient 와 같은 방식). */
