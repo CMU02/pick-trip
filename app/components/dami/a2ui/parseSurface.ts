@@ -5,6 +5,7 @@ import type { CompanionType } from '../../../types/companion';
 import type { Content } from '../../../types/content';
 import type { DamiPart, DamiSurface, DamiSurfaceTrip } from '../../../types/damiSurface';
 import type { TravelMode } from '../../../types/itinerary';
+import { fromDateString, toDateString } from '../../../utils/tripDate';
 
 // 담이 응답의 a2ui(A2UI v1.0 메시지 배열)를 앱이 그릴 수 있는 DamiSurface로 바꾼다.
 // 구조가 깨진 surface는 통째로 버리고(null → 고정 화면), 규칙을 어긴 부품은 그 부품만 건너뛴다.
@@ -165,6 +166,8 @@ function parseTrip(value: unknown): DamiSurfaceTrip {
   const hasDate =
     typeof startDate === 'string' &&
     /^\d{4}-\d{2}-\d{2}$/.test(startDate) &&
+    // 2027-02-31처럼 달력에 없는 날은 Date가 다음 달로 넘기므로 되돌려 같은지 본다.
+    toDateString(fromDateString(startDate)) === startDate &&
     typeof nights === 'number' &&
     Number.isInteger(nights) &&
     nights >= 0 &&

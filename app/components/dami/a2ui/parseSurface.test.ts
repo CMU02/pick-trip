@@ -203,6 +203,18 @@ describe('parseDamiSurface', () => {
     });
   });
 
+  it('trip rejects dates that do not exist on the calendar', () => {
+    const parse = (startDate: string) =>
+      parseDamiSurface(
+        surface(withRoot(primaryButton()), dataModel({ trip: { startDate, nights: 1 } })),
+      )?.trip;
+    expect(parse('2027-02-31')).toMatchObject({ startDate: null, nights: null });
+    expect(parse('2027-13-01')).toMatchObject({ startDate: null, nights: null });
+    expect(parse('2027-00-10')).toMatchObject({ startDate: null, nights: null });
+    expect(parse('2027-02-29')).toMatchObject({ startDate: null, nights: null });
+    expect(parse('2028-02-29')).toMatchObject({ startDate: '2028-02-29', nights: 1 });
+  });
+
   describe('returns null for', () => {
     it('missing or non-array a2ui', () => {
       expect(parseDamiSurface(undefined)).toBeNull();
