@@ -133,8 +133,9 @@ export function PlaceComparePart({
                 </NameRow>
               </Detail>
               <Facts>
-                {facts.map((fact) => (
-                  <Fact key={fact} numberOfLines={2}>
+                {facts.map((fact, index) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: 같은 사실 문장이 두 번 올 수 있고, 한 답의 사실 목록은 바뀌지 않는다
+                  <Fact key={`${index}-${fact}`} numberOfLines={2}>
                     · {fact}
                   </Fact>
                 ))}
