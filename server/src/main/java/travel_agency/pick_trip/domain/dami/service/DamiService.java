@@ -108,7 +108,7 @@ public class DamiService {
                         .limit(MAX_SUGGESTIONS).toList();
         DamiMood mood = reply.mood() == null ? DamiMood.neutral : reply.mood();
         return new DamiMessageResponse(reply.text(), mood, places, actions, suggestions,
-                readiness.missing(), readiness.readyToPlan());
+                readiness.missing(), readiness.readyToPlan(), List.of());
     }
 
     private static String limitKey(UUID userId, String deviceId) {
@@ -127,7 +127,8 @@ public class DamiService {
         if (request.today() != null && Math.abs(ChronoUnit.DAYS.between(serverToday, request.today())) <= 1) {
             return request;
         }
-        return new DamiMessageRequest(request.message(), request.history(), request.trip(), serverToday);
+        return new DamiMessageRequest(request.message(), request.history(), request.trip(), serverToday,
+                request.supportedCatalogIds());
     }
 
     /** 모델이 고른 순서·이유를 지키되, DB에 있고 활성이며 카드로 만들 수 있는 장소만 남긴다. */

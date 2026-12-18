@@ -35,7 +35,7 @@ class DamiAiConfigTest {
 
     private static DamiProperties props(String apiKey, String gatewayToken) {
         return new DamiProperties("http://localhost", apiKey, gatewayToken, "claude-haiku-5-5", 8000,
-                Duration.ofSeconds(20), Duration.ofSeconds(45), 20, 60, 2000, 1000);
+                Duration.ofSeconds(20), Duration.ofSeconds(45), 20, 60, 2000, 1000, true);
     }
 
     @Test
@@ -68,7 +68,7 @@ class DamiAiConfigTest {
         });
         server.start();
         var properties = new DamiProperties("http://127.0.0.1:" + server.getAddress().getPort(), "sk-ant-test",
-                "gw-test", "claude-haiku-5-5", 100, Duration.ofSeconds(10), Duration.ofSeconds(20), 1, 1, 1, 1);
+                "gw-test", "claude-haiku-5-5", 100, Duration.ofSeconds(10), Duration.ofSeconds(20), 1, 1, 1, 1, true);
 
         // when
         try {

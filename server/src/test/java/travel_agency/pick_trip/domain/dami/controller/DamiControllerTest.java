@@ -68,6 +68,31 @@ class DamiControllerTest {
     }
 
     @Test
+    void message_withoutSupportedCatalogIds_returnsEmptyA2ui() throws Exception {
+        // 지금 앱(구버전)은 supportedCatalogIds 를 보내지 않는다. 응답에는 기존 필드가 모두 있고 a2ui 는 빈 배열이다.
+        given(damiService.reply(any(), eq(null), eq("dev-1"))).willReturn(
+                new DamiMessageResponse("안녕", DamiMood.happy, List.of(), List.of(), List.of(), List.of(), false));
+        call(body("안녕", 0, 0), "dev-1").andExpect(status().isOk())
+                .andExpect(jsonPath("$.text").value("안녕"))
+                .andExpect(jsonPath("$.mood").value("happy"))
+                .andExpect(jsonPath("$.places").isArray())
+                .andExpect(jsonPath("$.actions").isArray())
+                .andExpect(jsonPath("$.suggestions").isArray())
+                .andExpect(jsonPath("$.missing").isArray())
+                .andExpect(jsonPath("$.readyToPlan").value(false))
+                .andExpect(jsonPath("$.a2ui").isArray())
+                .andExpect(jsonPath("$.a2ui").isEmpty());
+    }
+
+    @Test
+    void message_tooManyCatalogIds_returns400() throws Exception {
+        String ids = "\"c1\",\"c2\",\"c3\",\"c4\",\"c5\",\"c6\"";
+        String body = "{\"message\":\"hi\",\"history\":[],\"trip\":{\"basket\":[]},"
+                + "\"today\":\"2026-12-12\",\"supportedCatalogIds\":[" + ids + "]}";
+        call(body, "d").andExpect(status().isBadRequest());
+    }
+
+    @Test
     void guestWithoutDeviceId_returns400() throws Exception {
         given(damiService.reply(any(), eq(null), eq(null)))
                 .willThrow(new DamiException(ErrorCode.DAMI_DEVICE_ID_REQUIRED));
