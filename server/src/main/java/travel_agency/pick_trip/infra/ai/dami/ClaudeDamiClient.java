@@ -26,6 +26,7 @@ import travel_agency.pick_trip.domain.dami.dto.request.DamiHistoryPlace;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiHistoryTurn;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiMessageRequest;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiTrip;
+import travel_agency.pick_trip.domain.dami.dto.response.DamiMood;
 import travel_agency.pick_trip.domain.dami.service.DamiToolLimitExceededException;
 import travel_agency.pick_trip.domain.dami.service.DamiTools;
 import travel_agency.pick_trip.domain.dami.service.DamiTurnTimeoutException;
@@ -43,7 +44,7 @@ public class ClaudeDamiClient implements DamiAiClient {
 
     private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
 
-    private static final String SYSTEM_PROMPT = """
+    static final String SYSTEM_PROMPT = """
             당신은 PickTrip의 AI 여행 길잡이 "담이"입니다. 짧고 다정한 존댓말로 2~4문장으로 답합니다.
 
             [지역과 장소]
@@ -53,7 +54,7 @@ public class ClaudeDamiClient implements DamiAiClient {
             - 지역 이름을 외워 말하지 말고 listRegions로 확인합니다. "경상도/경북/경남" 같은 표현은 provinceName으로 맞춥니다.
             - 지원하지 않는 지역이면 아직 안내할 수 없다고 말하고 지원 지역을 권합니다.
             - 지역이 정해지지 않았으면 지역별 대표 장소를 2~3곳씩 보여 준 뒤, 누구랑·며칠·무엇으로 이동하는지 묻고, 지역 하나를 이유와 함께 권합니다.
-            - 동행과 이동수단이 정해지지 않았으면 한 번은 묻습니다.
+            - 동행과 이동수단이 정해지지 않았으면 한 번은 묻습니다. [이전 대화]에서 이미 물었으면 다시 묻지 않습니다.
             - 날씨나 실내를 묻는 요청에는 conditions에 INDOOR_ALTERNATIVE를 넣어 실내 장소를 찾습니다.
 
             [actions]
@@ -82,6 +83,20 @@ public class ClaudeDamiClient implements DamiAiClient {
             - mood는 답의 분위기입니다.
             """;
 
+    /** 요청이 담이 여행 부품 카탈로그를 지원하고 설정이 켜졌을 때만 SYSTEM_PROMPT 뒤에 붙인다. */
+    static final String UI_GUIDE = """
+
+            [ui]
+            - ui는 답 아래에 보여 줄 여행 부품 목록입니다. 순서가 화면 순서이고 0~5개입니다. 필요 없으면 빈 배열입니다(인사, 거절, 일반 질문).
+            - 쓸 수 있는 component: PlaceCard, DatePicker, CompanionPicker, PlaceCompare, PlanPreview, AskDami, PrimaryButton. 다른 이름은 쓰지 않습니다.
+            - PlaceCard: 이번 답의 places를 이 자리에 보여 줍니다. places가 있을 때만 씁니다. 다른 필드는 비웁니다.
+            - DatePicker: 여행 날짜가 비었고 이번 메시지로 날짜를 정하지 않았을 때 씁니다.
+            - CompanionPicker: 동행이 비어 있을 때 씁니다. 쓸 때는 text에도 누구와 가는지 묻는 문장을 씁니다. 이미 물었으면 쓰지 않습니다.
+            - PlaceCompare: 사용자가 두 곳 중 고민할 때 씁니다. contentIds에 두 곳의 id, recommendId에 권하는 곳 id, reason에 권하는 이유(40자 이내)를 씁니다. 비교 내용은 서버가 데이터로 채우니 쓰지 않습니다.
+            - PlanPreview와 PrimaryButton: 일정을 만들 준비가 됐을 때(지역·날짜·바구니 2곳 이상) 함께 씁니다.
+            - AskDami: 사용자가 이어서 물어볼 만한 질문을 question에 30자 이내 한 줄로 씁니다. 최대 2개입니다. AskDami를 쓰면 suggestions는 빈 배열로 둡니다.
+            """;
+
     /** [이전 대화] 글자 상한. 20턴 × 2000자를 다 실으면 매 턴 입력 토큰과 지연이 커진다. */
     static final int HISTORY_CHAR_BUDGET = 8000;
 
@@ -97,16 +112,35 @@ public class ClaudeDamiClient implements DamiAiClient {
                     .enable(EnumFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL)
                     .build());
 
+    /**
+     * 부품 안내를 쓰지 않는 호출에 보낼 출력 형식. DamiModelReply 스키마는 ui 를 required 로 내보내므로
+     * ui 가 없는 같은 모양의 record 로 형식만 만든다. 해석은 outputConverter 하나로 한다.
+     */
+    private final String formatWithoutUi = new BeanOutputConverter<>(ReplyWithoutUi.class).getFormat();
+
+    private record ReplyWithoutUi(
+            String text,
+            DamiMood mood,
+            List<DamiModelReply.ModelPlace> places,
+            List<DamiModelReply.ModelAction> actions,
+            List<String> suggestions) {}
+
     public ClaudeDamiClient(@Qualifier("damiChatClient") ChatClient chatClient) {
         this.chatClient = chatClient;
     }
 
     @Override
     public DamiModelReply reply(DamiMessageRequest request, DamiTools tools) {
+        return reply(request, tools, false);
+    }
+
+    /** 시스템 프롬프트가 부품 안내 유무로 두 종류가 되므로 프롬프트 캐시 항목도 두 개가 된다. */
+    @Override
+    public DamiModelReply reply(DamiMessageRequest request, DamiTools tools, boolean withUi) {
         try {
             ChatResponse response = chatClient.prompt()
-                    .system(SYSTEM_PROMPT)
-                    .user(buildUserPrompt(request) + System.lineSeparator() + outputConverter.getFormat())
+                    .system(systemPrompt(withUi))
+                    .user(buildUserPrompt(request) + System.lineSeparator() + outputFormat(withUi))
                     .tools(tools)
                     .call()
                     .chatResponse();
@@ -135,6 +169,16 @@ public class ClaudeDamiClient implements DamiAiClient {
             log.warn("담이 호출에 실패했습니다. type={}", e.getClass().getSimpleName());
             throw new DamiException(ErrorCode.DAMI_PROVIDER_FAILED);
         }
+    }
+
+    /** withUi 면 기본 지시문 뒤에 여행 부품 안내를 붙인다. */
+    String systemPrompt(boolean withUi) {
+        return withUi ? SYSTEM_PROMPT + UI_GUIDE : SYSTEM_PROMPT;
+    }
+
+    /** withUi 가 아니면 ui 필드를 요구하지 않는 형식을 쓴다. */
+    String outputFormat(boolean withUi) {
+        return withUi ? outputConverter.getFormat() : formatWithoutUi;
     }
 
     /** 읽기·연결 타임아웃(SocketTimeoutException)과 OkHttp 호출 타임아웃은 모두 InterruptedIOException 이다. */

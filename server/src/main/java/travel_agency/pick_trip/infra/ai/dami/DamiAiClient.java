@@ -10,4 +10,9 @@ import travel_agency.pick_trip.domain.dami.service.DamiTools;
 public interface DamiAiClient {
 
     DamiModelReply reply(DamiMessageRequest request, DamiTools tools);
+
+    /** withUi 면 지시문에 여행 부품 안내를 넣어 모델이 ui 를 고르게 한다. 부품을 모르는 구현은 기존 호출과 같다. */
+    default DamiModelReply reply(DamiMessageRequest request, DamiTools tools, boolean withUi) {
+        return reply(request, tools);
+    }
 }

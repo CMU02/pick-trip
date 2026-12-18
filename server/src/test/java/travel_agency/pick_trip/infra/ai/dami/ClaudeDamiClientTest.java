@@ -350,4 +350,42 @@ class ClaudeDamiClientTest {
 
         assertThat(actions.get(0).toAction().departTime()).isEqualTo(java.time.LocalTime.of(9, 0));
     }
+
+    @Test
+    void systemPrompt_withUi_appendsGuide() {
+        assertThat(client.systemPrompt(true))
+                .startsWith(ClaudeDamiClient.SYSTEM_PROMPT)
+                .contains(ClaudeDamiClient.UI_GUIDE);
+        assertThat(client.systemPrompt(false)).isEqualTo(ClaudeDamiClient.SYSTEM_PROMPT);
+    }
+
+    @Test
+    void outputFormat_withoutUi_omitsUiField() {
+        // 구버전 앱·설정 꺼짐이면 부품 안내를 빼고 ui 도 요구하지 않는다.
+        assertThat(client.outputFormat(false)).doesNotContain("\"ui\"", "PlaceCard")
+                .contains("\"suggestions\"", "WITH_CHILD, WITH_PARENTS, WHOLE_FAMILY");
+        assertThat(client.outputFormat(true)).contains("\"ui\"", "PlaceCard", "\"suggestions\"");
+    }
+
+    @Test
+    void systemPrompt_companionAskedOnce() {
+        assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("이미 물었으면 다시 묻지 않습니다");
+    }
+
+    @Test
+    void parse_readsUiBlocks() {
+        DamiModelReply reply = client.parse("{\"text\":\"안녕\",\"ui\":[{\"component\":\"DatePicker\"},"
+                + "{\"component\":\"AskDami\",\"question\":\"1박이면 충분해?\"},{\"component\":\"Nope\"}]}");
+
+        assertThat(reply.ui()).extracting(DamiModelReply.ModelUiBlock::component)
+                .containsExactly("DatePicker", "AskDami", "Nope");
+        assertThat(reply.ui().get(1).question()).isEqualTo("1박이면 충분해?");
+    }
+
+    @Test
+    void parse_withoutUi_isNull() {
+        DamiModelReply reply = client.parse("{\"text\":\"안녕\"}");
+
+        assertThat(reply.ui()).isNull();
+    }
 }

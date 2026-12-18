@@ -20,9 +20,33 @@ public record DamiModelReply(
         DamiMood mood,
         List<ModelPlace> places,
         List<ModelAction> actions,
-        List<String> suggestions) {
+        List<String> suggestions,
+        List<ModelUiBlock> ui) {
+
+    /** 부품 안내를 쓰지 않는 호출(구버전 앱·설정 꺼짐)과 기존 테스트용. ui 는 null 이다. */
+    public DamiModelReply(String text, DamiMood mood, List<ModelPlace> places, List<ModelAction> actions,
+            List<String> suggestions) {
+        this(text, mood, places, actions, suggestions, null);
+    }
 
     public record ModelPlace(String contentId, String reason) {}
+
+    /**
+     * 모델이 고른 여행 부품 하나. 모델이 형식을 어겨도 답 전체가 실패하지 않게 모든 필드를 문자열 그대로 받는다.
+     * 부품 이름·id·문장 규칙 검증은 조립 단계에서 하고, 어긋난 부품만 버린다.
+     */
+    public record ModelUiBlock(
+            @JsonPropertyDescription("PlaceCard, DatePicker, CompanionPicker, PlaceCompare, PlanPreview, AskDami, "
+                    + "PrimaryButton 중 하나")
+            String component,
+            @JsonPropertyDescription("PlaceCompare일 때 비교할 두 곳의 contentId. 다른 부품은 null")
+            List<String> contentIds,
+            @JsonPropertyDescription("PlaceCompare일 때 권하는 곳의 contentId(contentIds 중 하나). 다른 부품은 null")
+            String recommendId,
+            @JsonPropertyDescription("PlaceCompare일 때 권하는 이유(40자 이내 한 줄). 다른 부품은 null")
+            String reason,
+            @JsonPropertyDescription("AskDami일 때 사용자가 이어서 물어볼 질문(30자 이내 한 줄). 다른 부품은 null")
+            String question) {}
 
     /**
      * 모델이 낸 action. 모델이 형식을 어겨도 답 전체가 502로 실패하지 않게 날짜·숫자·시각·companion 은 문자열로 받는다.
