@@ -177,7 +177,7 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail, onOpenBasket 
     chat.send(text).catch((error) => console.warn('[dami] 전송 실패', error));
   };
 
-  const renderReply = (reply: DamiReply, change?: DamiChange) => (
+  const renderReply = (reply: DamiReply, changes: DamiChange[]) => (
     <DamiBubble mood={reply.mood} text={reply.text}>
       {reply.places.length > 0 && (
         <>
@@ -223,17 +223,20 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail, onOpenBasket 
           </ActionRow>
         </>
       )}
-      {change && (
+      {changes.map((change, index) => (
         <DamiChangeCard
+          // biome-ignore lint/suspicious/noArrayIndexKey: 변경 카드는 덧붙기만 하고 순서가 바뀌지 않는다
+          key={index}
           change={change}
-          isLatest={reply === latestChangeReply}
+          // 되돌리기는 최신 답의 마지막 변경에서만 된다.
+          isLatest={reply === latestChangeReply && index === changes.length - 1}
           pending={chat.pending}
           onOpenBasket={onOpenBasket}
           onUndo={() => {
             chat.undo(reply).catch((error) => console.warn('[dami] 되돌리기 실패', error));
           }}
         />
-      )}
+      ))}
       {reply === chat.lastReply && reply.suggestions.length > 0 && (
         <SuggestionRow accessibilityLabel="이렇게 말해 보세요">
           {reply.suggestions.map((suggestion) => (
@@ -261,7 +264,7 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail, onOpenBasket 
           </UserBubble>
         );
       case 'dami':
-        return renderReply(message.reply, message.change);
+        return renderReply(message.reply, message.changes);
       case 'dami-local': {
         // 다시 보내기는 가장 최근 실패 말풍선에만 둔다.
         const canRetry = message === retryBubble && retryTextOf(message) !== undefined;
