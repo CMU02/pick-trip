@@ -11,10 +11,10 @@ interface PartPhotoProps {
 }
 
 // 부품 안 장소 사진. 사진을 받는 동안만 스켈레톤을 덮고, 받았거나 실패하면 걷는다.
-// 사진 주소가 없으면 반짝임 없이 빈 바탕만 둔다(영원히 불러오는 것처럼 보이지 않게).
+// 사진 주소가 없거나 빈 문자열이면 반짝임 없이 빈 바탕만 둔다(영원히 불러오는 것처럼 보이지 않게).
 export function PartPhoto({ uri, width, height, radius }: PartPhotoProps) {
   const [loadedUri, setLoadedUri] = useState<string | null>(null);
-  const loading = uri !== null && loadedUri !== uri;
+  const loading = Boolean(uri) && loadedUri !== uri;
   const markDone = () => setLoadedUri(uri);
 
   return (

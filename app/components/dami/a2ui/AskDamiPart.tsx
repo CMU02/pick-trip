@@ -11,8 +11,12 @@ interface AskDamiPartProps {
 }
 
 // 제안 칩과 같은 알약이지만, 담이에게 다시 묻는 버튼이라 브랜드 색으로 구분한다(시안).
+// 묻기 문장은 30자까지 와서 한 줄을 넘을 수 있다. 자르지 않고 줄을 바꿔 알약이 늘어나게 한다.
 const AskButton = styled(SuggestionButton)`
   align-self: flex-start;
+  height: auto;
+  min-height: 32px;
+  padding-vertical: 6px;
   flex-direction: row;
   align-items: center;
   gap: 6px;
@@ -28,6 +32,7 @@ const AskHead = styled(Text)`
 `;
 
 const AskQuestion = styled(Text)`
+  flex-shrink: 1;
   font-family: ${FONT.semibold};
   font-size: 12px;
   color: ${COLORS.coral500};
