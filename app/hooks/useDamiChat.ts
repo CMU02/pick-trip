@@ -7,9 +7,18 @@ import { toErrorMessage } from '../services/apiError';
 import { fetchContentSummaries } from '../services/contentService';
 import { planDamiActions } from '../services/damiActions';
 import { buildDamiTrip, sendDamiMessage } from '../services/damiService';
+import type { BasketItem } from '../types/basket';
 import type { CompanionType, StylePreference } from '../types/companion';
 import type { Content } from '../types/content';
-import type { DamiHistoryTurn, DamiMissing, DamiMood, DamiReply, DamiStep } from '../types/dami';
+import type {
+  DamiAction,
+  DamiHistoryTurn,
+  DamiMissing,
+  DamiMood,
+  DamiReply,
+  DamiStep,
+} from '../types/dami';
+import type { DamiSurfaceValues } from '../types/damiSurface';
 import type { TravelMode } from '../types/itinerary';
 import type { Priority } from '../types/priority';
 import type { TripDate } from '../types/trip';
@@ -24,6 +33,11 @@ import {
 import { toDateString, toDurationType } from '../utils/tripDate';
 
 const MAX_TURNS = 20;
+// 서버에 보낼 때 턴마다 장소를 12개까지만 싣는다(damiService의 MAX_HISTORY_PLACES와 같은 값).
+// 비교한 두 곳을 앞에 두려면 자르기 전에 순서를 정해야 해서 여기서도 같은 상한을 쓴다.
+const MAX_TURN_PLACES = 12;
+// 부품 조작 뒤 다음 렌더 커밋을 기다리는 최대 시간. 같은 값으로 setState해 렌더가 없으면 이만큼 뒤에 푼다.
+const COMMIT_WAIT_MS = 300;
 const LOGIN_HINT = '로그인하면 더 대화할 수 있어요.';
 const KEEP_BASKET = '바꾸지 않았어요. 지금 바구니를 그대로 둘게요.';
 const APPLY_FAILED = '바꾸는 중에 문제가 생겼어요. 바구니에서 확인해 주세요.';
@@ -54,9 +68,11 @@ export interface DamiChange {
   undo: 'available' | 'stayLimit' | 'undone' | 'changed' | 'failed';
 }
 
+// changes: 그 답에 붙은 변경 카드(담이 action 적용, 이어서 부품 조작 순). 되돌리기는 마지막 것만 된다.
+// frozen: 그 답의 surface가 비활성이 될 때(다음 메시지를 보낼 때) 앱 상태 스냅숏. 지난 부품은 이 값으로 그린다.
 export type DamiChatMessage =
   | { role: 'user'; text: string }
-  | { role: 'dami'; reply: DamiReply; change?: DamiChange }
+  | { role: 'dami'; reply: DamiReply; changes: DamiChange[]; frozen?: DamiSurfaceValues }
   | DamiLocalMessage;
 
 export interface DamiChatState {
@@ -64,19 +80,22 @@ export interface DamiChatState {
   // 서버에 보낼 이전 턴. 답을 받은 턴만 쌓는다 — 실패한 문장을 다시 보내도 중복되지 않는다.
   turns: DamiHistoryTurn[];
   pending: boolean;
+  // 서버 답을 기다리는 중(스켈레톤 표시). pending과 달리 답이 온 뒤 action 적용·되돌리기·부품 적용 중에는 false다.
+  awaitingReply: boolean;
   lastReply: DamiReply | null;
   // 로그아웃·새 일정으로 대화를 비울 때마다 1씩 오른다. 그 전에 보낸 요청의 답은 버린다.
   epoch: number;
 }
 
 export type DamiChatEvent =
-  | { type: 'send'; text: string }
+  | { type: 'send'; text: string; freeze?: DamiSurfaceValues }
   | { type: 'reply'; epoch: number; text: string; reply: DamiReply }
   | { type: 'local'; epoch: number; message: DamiLocalMessage }
   | { type: 'retry'; message: DamiLocalMessage }
   | { type: 'change'; epoch: number; reply: DamiReply; change: DamiChange }
   | { type: 'undo-state'; epoch: number; reply: DamiReply; undo: DamiChange['undo'] }
   | { type: 'undo-start' }
+  | { type: 'surface-start' }
   | { type: 'settle'; epoch: number }
   | { type: 'reset'; epoch: number };
 
@@ -84,6 +103,7 @@ export const createDamiChatState = (): DamiChatState => ({
   messages: [],
   turns: [],
   pending: false,
+  awaitingReply: false,
   lastReply: null,
   epoch: 0,
 });
@@ -109,9 +129,48 @@ export function latestChange(
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i];
     if (m.role === 'user') return undefined;
-    if (m.role === 'dami' && m.change) return { ...m, change: m.change };
+    if (m.role === 'dami' && m.changes.length) {
+      return { role: 'dami', reply: m.reply, change: m.changes[m.changes.length - 1] };
+    }
   }
   return undefined;
+}
+
+function activeSurfaceIndex(messages: DamiChatMessage[]): number {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.role === 'user') return -1;
+    if (m.role === 'dami') return m.reply.surface ? i : -1;
+  }
+  return -1;
+}
+
+// 부품을 누를 수 있는 답. 되돌리기와 같은 기준으로, 뒤에 사용자 말이 없는 마지막 담이 답의 surface만 활성이다.
+// lastReply를 쓰지 않는 것은 전송이 실패해도 lastReply가 직전 답을 가리키기 때문이다.
+export function activeSurfaceReply(messages: DamiChatMessage[]): DamiReply | undefined {
+  const m = messages[activeSurfaceIndex(messages)];
+  return m?.role === 'dami' ? m.reply : undefined;
+}
+
+// 다음 턴 history에 실을 장소. 비교한 두 곳을 먼저 두어 "아까 왼쪽 거" 같은 말이 상한에 잘리지 않게 한다.
+function historyPlaces(reply: DamiReply): DamiHistoryTurn['places'] {
+  const { surface } = reply;
+  const compared = surface
+    ? surface.parts.flatMap((part) =>
+        part.kind === 'PlaceCompare'
+          ? part.placeIds.flatMap((id) => surface.places[id]?.content ?? [])
+          : [],
+      )
+    : [];
+  const unique = new Map<string, Content>();
+  for (const content of [...compared, ...reply.places.map((p) => p.content)]) {
+    if (!unique.has(content.id)) unique.set(content.id, content);
+  }
+  return [...unique.values()].slice(0, MAX_TURN_PLACES).map((content) => ({
+    contentId: content.id,
+    title: content.name,
+    region: content.regionId.toUpperCase(),
+  }));
 }
 
 // 'send'·'retry'가 상태를 바꾸지 않으면(같은 객체) 보내지 않는다. 답을 기다리는 중의 두 번째 전송을 막는다.
@@ -119,34 +178,40 @@ export function latestChange(
 export function reduceDamiChat(state: DamiChatState, event: DamiChatEvent): DamiChatState {
   if ('epoch' in event && event.type !== 'reset' && event.epoch !== state.epoch) return state;
   switch (event.type) {
-    case 'send':
+    // 보내는 순간 직전 활성 surface를 그때 앱 상태로 동결한다. 이미 동결된 값은 덮지 않는다.
+    case 'send': {
       if (state.pending || !event.text.trim()) return state;
+      const { freeze } = event;
+      const active = freeze ? activeSurfaceIndex(state.messages) : -1;
+      const messages = state.messages.map((m, i) =>
+        i === active && m.role === 'dami' && !m.frozen ? { ...m, frozen: freeze } : m,
+      );
       return {
         ...state,
         pending: true,
-        messages: [...state.messages, { role: 'user', text: event.text }],
+        awaitingReply: true,
+        messages: [...messages, { role: 'user', text: event.text }],
       };
+    }
     // 사용자 말풍선은 처음 보낼 때 이미 있다. 실패 말풍선만 지우고 같은 문장을 다시 보낸다.
     case 'retry':
       if (state.pending || !retryTextOf(event.message)) return state;
       return {
         ...state,
         pending: true,
+        awaitingReply: true,
         messages: state.messages.filter((m) => m !== event.message),
       };
     case 'reply': {
       const turn: DamiHistoryTurn = {
         user: event.text,
         dami: event.reply.text,
-        places: event.reply.places.map(({ content }) => ({
-          contentId: content.id,
-          title: content.name,
-          region: content.regionId.toUpperCase(),
-        })),
+        places: historyPlaces(event.reply),
       };
       return {
         ...state,
-        messages: [...state.messages, { role: 'dami', reply: event.reply }],
+        awaitingReply: false,
+        messages: [...state.messages, { role: 'dami', reply: event.reply, changes: [] }],
         turns: [...state.turns, turn].slice(-MAX_TURNS),
         lastReply: event.reply,
       };
@@ -161,23 +226,32 @@ export function reduceDamiChat(state: DamiChatState, event: DamiChatEvent): Dami
       return {
         ...state,
         messages: state.messages.map((m) =>
-          m.role === 'dami' && m.reply === event.reply ? { ...m, change: event.change } : m,
+          m.role === 'dami' && m.reply === event.reply
+            ? { ...m, changes: [...m.changes, event.change] }
+            : m,
         ),
       };
+    // 되돌리기는 그 답의 마지막 변경에만 걸린다.
     case 'undo-state':
       return {
         ...state,
         messages: state.messages.map((m) =>
-          m.role === 'dami' && m.reply === event.reply && m.change
-            ? { ...m, change: { ...m.change, undo: event.undo } }
+          m.role === 'dami' && m.reply === event.reply && m.changes.length
+            ? {
+                ...m,
+                changes: m.changes.map((c, i) =>
+                  i === m.changes.length - 1 ? { ...c, undo: event.undo } : c,
+                ),
+              }
             : m,
         ),
       };
-    // 되돌리는 동안 pending을 잡아 send·retry와 두 번째 되돌리기를 막는다. 끝은 'settle'.
+    // 되돌리거나 부품 조작을 적용하는 동안 pending을 잡아 send·retry와 두 번째 조작을 막는다. 끝은 'settle'.
     case 'undo-start':
+    case 'surface-start':
       return state.pending ? state : { ...state, pending: true };
     case 'settle':
-      return { ...state, pending: false };
+      return { ...state, pending: false, awaitingReply: false };
     case 'reset':
       return { ...createDamiChatState(), epoch: event.epoch };
   }
@@ -221,6 +295,9 @@ export async function resolveContents(
   for (const message of messages) {
     if (message.role === 'dami') {
       for (const { content } of message.reply.places) known.set(content.id, content);
+      for (const { content } of Object.values(message.reply.surface?.places ?? {})) {
+        known.set(content.id, content);
+      }
     }
   }
   const missing = ids.filter((id) => !known.has(id));
@@ -409,6 +486,100 @@ export async function undoDamiChange(reply: DamiReply, deps: DamiUndoDeps) {
   }
 }
 
+// 부품이 그리는 여행 값. 활성 surface는 이 값을 실시간으로, 다음 메시지를 보낼 때 동결 스냅숏으로 쓴다.
+export function toSurfaceValues(app: {
+  tripDate: TripDate | null;
+  companion: CompanionType | null;
+  travelModes: TravelMode[];
+  basketItems: BasketItem[];
+}): DamiSurfaceValues {
+  return {
+    tripDate: app.tripDate
+      ? { startDate: toDateString(app.tripDate.startDate), nights: app.tripDate.nights }
+      : null,
+    companion: app.companion,
+    travelModes: [...app.travelModes],
+    basket: app.basketItems.map((item) => ({
+      contentId: item.contentId,
+      title: item.title ?? '',
+      thumbnailUrl: item.thumbnailUrl ?? null,
+      desiredStayMinutes: item.desiredStayMinutes ?? null,
+    })),
+  };
+}
+
+export interface DamiSurfaceDeps {
+  getState: () => DamiChatState;
+  dispatch: (event: DamiChatEvent) => DamiChatState;
+  apply: (actions: DamiAction[], epoch: number) => Promise<DamiApplyResult>;
+  // 적용한 값이 컨텍스트(appRef)에 보일 때까지 기다린다. 그 전에 락을 풀면 다음 조작의 "이전"이 옛 값이 된다.
+  waitForCommit: () => Promise<void>;
+}
+
+// 날짜·동행 부품 조작. 담이 답과 같은 적용 경로를 타고, 변경 카드는 그 surface의 답에 덧붙는다.
+// 활성 surface가 아니거나 다른 일을 하는 중이면 아무것도 적용하지 않는다(지난 부품으로 어긋난 값 적용 방지).
+export async function applySurfaceActions(
+  reply: DamiReply,
+  actions: DamiAction[],
+  deps: DamiSurfaceDeps,
+): Promise<void> {
+  const state = deps.getState();
+  if (state.pending || activeSurfaceReply(state.messages) !== reply) return;
+  const { epoch } = state;
+  if (deps.dispatch({ type: 'surface-start' }) === state) return;
+  try {
+    const { bubble, change } = await deps.apply(actions, epoch);
+    if (change) {
+      deps.dispatch({
+        type: 'change',
+        epoch,
+        reply,
+        change: {
+          ...change,
+          rows: diffSnapshots(change.before, change.after),
+          undo: canUndo(change.before, change.after) ? 'available' : 'stayLimit',
+        },
+      });
+    }
+    if (bubble) deps.dispatch({ type: 'local', epoch, message: bubble });
+    // 바뀐 것이 없으면 새 렌더가 없어 커밋을 기다리면 대기 상한만큼 채팅이 잠긴다.
+    if (change || bubble) await deps.waitForCommit();
+  } finally {
+    deps.dispatch({ type: 'settle', epoch });
+  }
+}
+
+// 다음 렌더 커밋(notifyCommit)이나 timeoutMs 중 먼저 오는 쪽에서 wait()를 푼다.
+// 풀린 대기는 목록에서 빼고 타이머를 지운다. dispose는 남은 타이머를 지우고 대기를 모두 푼다(다시 쓸 수 있다).
+export function createCommitWaiter(timeoutMs: number) {
+  type Waiter = { resolve: () => void; timer: ReturnType<typeof setTimeout> };
+  let waiters: Waiter[] = [];
+  const notifyCommit = () => {
+    const pending = waiters;
+    waiters = [];
+    for (const w of pending) {
+      clearTimeout(w.timer);
+      w.resolve();
+    }
+  };
+  return {
+    wait: () =>
+      new Promise<void>((resolve) => {
+        const waiter: Waiter = {
+          resolve,
+          timer: setTimeout(() => {
+            waiters = waiters.filter((w) => w !== waiter);
+            resolve();
+          }, timeoutMs),
+        };
+        waiters.push(waiter);
+      }),
+    notifyCommit,
+    dispose: notifyCommit,
+    pendingCount: () => waiters.length,
+  };
+}
+
 // 채팅 카드의 ＋도 같은 확인을 쓴다.
 export const confirmRegionChange = () =>
   new Promise<boolean>((resolve) => {
@@ -428,14 +599,30 @@ export function useDamiChat() {
   const app = useAppState();
   // 답이 오는 동안 바구니·조건이 바뀔 수 있어, 적용할 때는 최신 컨텍스트를 읽는다.
   const appRef = useRef(app);
+  // 렌더가 커밋되어 appRef가 새 값을 보게 되면 풀어 줄 대기들(waitForCommit).
+  const [commitWaiter] = useState(() => createCommitWaiter(COMMIT_WAIT_MS));
   useEffect(() => {
     appRef.current = app;
+    commitWaiter.notifyCommit();
   });
   const [state, setState] = useState(createDamiChatState);
   // 같은 렌더에서 send가 두 번 불려도 두 번째가 pending을 보도록 상태를 ref로도 들고 있는다.
   const stateRef = useRef(state);
+  // 화면이 내려간 뒤 끝난 적용·답의 dispatch와 새 커밋 대기를 막는다.
+  // StrictMode·Fast Refresh는 cleanup 뒤 effect를 다시 돌리므로 effect 안에서 true로 되돌린다.
+  // commitWaiter는 useState로 한 번만 만들어 바뀌지 않으니 마운트·언마운트에만 돈다.
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      commitWaiter.dispose();
+    };
+  }, [commitWaiter]);
 
+  // 언마운트 뒤에는 상태를 바꾸지 않는다. 같은 상태를 돌려주므로 호출부는 "바뀌지 않음"으로 보고 멈춘다.
   const dispatch = (event: DamiChatEvent) => {
+    if (!mountedRef.current) return stateRef.current;
     const next = reduceDamiChat(stateRef.current, event);
     stateRef.current = next;
     setState(next);
@@ -448,13 +635,37 @@ export function useDamiChat() {
     if (stateRef.current.epoch !== app.damiEpoch) dispatch({ type: 'reset', epoch: app.damiEpoch });
   }, [app.damiEpoch]);
 
+  // 다음 렌더 커밋 뒤에 풀린다. 렌더가 없으면(같은 값으로 setState) COMMIT_WAIT_MS 뒤에 푼다.
+  // 언마운트 뒤에는 기다릴 렌더가 없으니 타이머를 만들지 않고 바로 푼다.
+  const waitForCommit = () => (mountedRef.current ? commitWaiter.wait() : Promise.resolve());
+
+  // 화면이 내려가 appRef가 멈춰도 ref로 최신 epoch를 읽는다. 리셋됐으면 action을 적용하지 않는다.
+  const isLiveAt = (epoch: number) => () => appRef.current.getDamiEpoch() === epoch;
+
+  // 담이 답과 부품 조작이 같은 적용 경로를 쓴다. 부를 때의 최신 컨텍스트를 읽는다.
+  const makeApplyDeps = (epoch: number): DamiApplyDeps => {
+    const latest = appRef.current;
+    return {
+      ...latest,
+      current: {
+        regionId: latest.selectedRegions[0] ?? null,
+        hasBasketItems: latest.hasBasketItems,
+        tripDate: latest.tripDate,
+      },
+      confirmRegionChange,
+      isLive: isLiveAt(epoch),
+      resolveContents: (ids) => resolveContents(ids, stateRef.current.messages),
+      getSnapshot: () => appRef.current.damiSnapshot,
+      getItemIdByContentId: () => appRef.current.itemIdByContentId,
+    };
+  };
+
   // send·retry 공통. 리듀서가 상태를 바꾸지 않으면(pending 등) 아무것도 보내지 않는다.
   const run = async (event: DamiChatEvent, text: string) => {
     const before = stateRef.current;
     if (dispatch(event) === before) return;
     const { epoch } = before;
-    // 화면이 내려가 appRef가 멈춰도 ref로 최신 epoch를 읽는다. 리셋됐으면 action을 적용하지 않는다.
-    const isLive = () => appRef.current.getDamiEpoch() === epoch;
+    const isLive = isLiveAt(epoch);
     try {
       const a = appRef.current;
       const reply = await sendDamiMessage({
@@ -473,20 +684,7 @@ export function useDamiChat() {
       });
       if (!isLive()) return;
       dispatch({ type: 'reply', epoch, text, reply });
-      const latest = appRef.current;
-      const { bubble, change } = await applyDamiReply(reply, {
-        ...latest,
-        current: {
-          regionId: latest.selectedRegions[0] ?? null,
-          hasBasketItems: latest.hasBasketItems,
-          tripDate: latest.tripDate,
-        },
-        confirmRegionChange,
-        isLive,
-        resolveContents: (ids) => resolveContents(ids, stateRef.current.messages),
-        getSnapshot: () => appRef.current.damiSnapshot,
-        getItemIdByContentId: () => appRef.current.itemIdByContentId,
-      });
+      const { bubble, change } = await applyDamiReply(reply, makeApplyDeps(epoch));
       if (change) {
         dispatch({
           type: 'change',
@@ -511,7 +709,9 @@ export function useDamiChat() {
     }
   };
 
-  const send = (text: string) => run({ type: 'send', text }, text);
+  // 보낼 때 지금 앱 상태로 직전 활성 surface를 동결한다.
+  const send = (text: string) =>
+    run({ type: 'send', text, freeze: toSurfaceValues(appRef.current) }, text);
 
   // 실패 말풍선의 "다시 보내기". 사용자 말풍선을 새로 붙이지 않는다.
   const retry = (message: DamiLocalMessage) =>
@@ -524,6 +724,15 @@ export function useDamiChat() {
       dispatch,
       getSnapshot: () => appRef.current.damiSnapshot,
       restore: (s) => appRef.current.restoreDamiSnapshot(s),
+    });
+
+  // 날짜·동행 부품 조작. 그 답이 활성 surface이고 다른 일을 하는 중이 아닐 때만 적용한다.
+  const applyParts = (reply: DamiReply, actions: DamiAction[]) =>
+    applySurfaceActions(reply, actions, {
+      getState: () => stateRef.current,
+      dispatch,
+      apply: (a, epoch) => applyDamiReply({ ...reply, actions: a }, makeApplyDeps(epoch)),
+      waitForCommit,
     });
 
   const showMissing = (missing: DamiMissing[]) => {
@@ -544,9 +753,11 @@ export function useDamiChat() {
   return {
     messages: state.messages,
     pending: state.pending,
+    awaitingReply: state.awaitingReply,
     send,
     retry,
     undo,
+    applyParts,
     showMissing,
     lastReply: state.lastReply,
   };

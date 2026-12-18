@@ -1,3 +1,5 @@
+import { parseDamiSurface } from '../components/dami/a2ui/parseSurface';
+import { DAMI_CATALOG_ID } from '../constants/damiCatalog';
 import type { CompanionType, StylePreference } from '../types/companion';
 import type {
   DamiAction,
@@ -33,6 +35,8 @@ interface DamiReplyResponse {
   suggestions: string[];
   missing: DamiMissing[];
   readyToPlan: boolean;
+  // A2UI v1.0 메시지 배열. 구 서버는 이 필드를 보내지 않는다.
+  a2ui?: unknown;
 }
 
 export interface DamiSendInput {
@@ -42,9 +46,13 @@ export interface DamiSendInput {
   today: string; // 'YYYY-MM-DD'
 }
 
+// 앱이 그릴 수 있는 A2UI 카탈로그를 알린다. 없으면 서버는 부품을 만들지 않는다.
+type DamiSendBody = DamiSendInput & { supportedCatalogIds: string[] };
+
 export async function sendDamiMessage(input: DamiSendInput): Promise<DamiReply> {
-  const body: DamiSendInput = {
+  const body: DamiSendBody = {
     ...input,
+    supportedCatalogIds: [DAMI_CATALOG_ID],
     message: input.message.slice(0, MAX_MESSAGE),
     history: input.history.slice(-MAX_HISTORY).map((turn) => ({
       user: turn.user.slice(0, MAX_TURN_TEXT),
@@ -61,7 +69,13 @@ export async function sendDamiMessage(input: DamiSendInput): Promise<DamiReply> 
     timeout: 70000,
     headers: { 'X-Device-Id': await getDeviceId() },
   });
-  return { ...data, places: data.places.map((p) => ({ ...p, content: toContent(p.content) })) };
+  // a2ui 원본은 답에 싣지 않는다. 해석에 실패하면 surface 없음으로 고정 화면을 그린다.
+  const { a2ui, ...rest } = data;
+  return {
+    ...rest,
+    places: rest.places.map((p) => ({ ...p, content: toContent(p.content) })),
+    surface: parseDamiSurface(a2ui),
+  };
 }
 
 export interface DamiTripState {

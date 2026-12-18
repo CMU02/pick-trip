@@ -1,5 +1,6 @@
 import type { CompanionType, StylePreference } from './companion';
 import type { Content } from './content';
+import type { DamiSurface } from './damiSurface';
 import type { TravelMode } from './itinerary';
 import type { Priority } from './priority';
 
@@ -56,6 +57,8 @@ export interface DamiReply {
   suggestions: string[];
   missing: DamiMissing[];
   readyToPlan: boolean;
+  // 담이가 고른 A2UI 부품. 없거나 해석에 실패하면 null이고, 그때는 고정 화면을 그린다.
+  surface: DamiSurface | null;
 }
 
 export type DamiStep =

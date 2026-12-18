@@ -49,10 +49,75 @@ describe('sendDamiMessage', () => {
   it('sendsDeviceIdHeaderAnd70sTimeout', async () => {
     const input = { message: '안녕', history: [], trip, today: '2026-12-12' };
     await sendDamiMessage(input);
-    expect(post).toHaveBeenCalledWith('/dami/messages', input, {
-      timeout: 70000,
-      headers: { 'X-Device-Id': 'dev-1' },
+    expect(post).toHaveBeenCalledWith(
+      '/dami/messages',
+      { ...input, supportedCatalogIds: ['pick-trip:dami-travel/1'] },
+      {
+        timeout: 70000,
+        headers: { 'X-Device-Id': 'dev-1' },
+      },
+    );
+  });
+
+  it('surfaceIsNullWithoutA2ui', async () => {
+    const reply = await sendDamiMessage({ message: 'a', history: [], trip, today: '2026-12-12' });
+    expect(reply.surface).toBeNull();
+    expect('a2ui' in reply).toBe(false);
+  });
+
+  it('parsesA2uiIntoSurface', async () => {
+    post.mockResolvedValue({
+      data: {
+        text: '안녕',
+        mood: 'happy',
+        places: [],
+        actions: [],
+        suggestions: [],
+        missing: [],
+        readyToPlan: true,
+        a2ui: [
+          {
+            version: '1.0',
+            createSurface: {
+              surfaceId: 'dami-1',
+              catalogId: 'pick-trip:dami-travel/1',
+              components: [
+                { id: 'root', component: 'Stack', children: ['c1'] },
+                {
+                  id: 'c1',
+                  component: 'PrimaryButton',
+                  intent: 'MAKE_PLAN',
+                  action: { event: { name: 'make_plan' } },
+                },
+              ],
+              dataModel: { trip: {}, places: {} },
+            },
+          },
+        ],
+      },
     });
+    const reply = await sendDamiMessage({ message: 'a', history: [], trip, today: '2026-12-12' });
+    expect(reply.surface?.parts).toHaveLength(1);
+    expect('a2ui' in reply).toBe(false);
+  });
+
+  it('brokenA2uiFallsBackToNullSurface', async () => {
+    post.mockResolvedValue({
+      data: {
+        text: '안녕',
+        mood: 'happy',
+        places: [{ content: summary('1'), reason: '좋아요' }],
+        actions: [],
+        suggestions: ['더 보여 줘'],
+        missing: [],
+        readyToPlan: false,
+        a2ui: [{ version: '1.0', createSurface: { catalogId: 'pick-trip:dami-travel/1' } }],
+      },
+    });
+    const reply = await sendDamiMessage({ message: 'a', history: [], trip, today: '2026-12-12' });
+    expect(reply.surface).toBeNull();
+    expect(reply.places).toHaveLength(1);
+    expect(reply.suggestions).toEqual(['더 보여 줘']);
   });
 
   it('mapsPlacesThroughToContent', async () => {

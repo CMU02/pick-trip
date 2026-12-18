@@ -1,12 +1,17 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BasketItem } from '../types/basket';
 import type { Content } from '../types/content';
 import type { DamiAction, DamiReply } from '../types/dami';
+import type { DamiSurface, DamiSurfaceValues } from '../types/damiSurface';
 import type { DamiSnapshot } from '../utils/damiChanges';
 import {
+  activeSurfaceReply,
   applyDamiReply,
+  applySurfaceActions,
+  createCommitWaiter,
   createDamiChatState,
   type DamiApplyDeps,
+  type DamiApplyResult,
   type DamiChange,
   type DamiChatEvent,
   type DamiChatState,
@@ -16,6 +21,7 @@ import {
   missingSentence,
   reduceDamiChat,
   resolveContents,
+  toSurfaceValues,
   undoDamiChange,
 } from './useDamiChat';
 
@@ -38,6 +44,7 @@ const reply = (over: Partial<DamiReply> = {}): DamiReply => ({
   suggestions: [],
   missing: [],
   readyToPlan: false,
+  surface: null,
   ...over,
 });
 
@@ -223,7 +230,7 @@ describe('change events', () => {
     const r = reply();
     const state = withChange(r);
 
-    expect(state.messages[1]).toEqual({ role: 'dami', reply: r, change: change() });
+    expect(state.messages[1]).toEqual({ role: 'dami', reply: r, changes: [change()] });
     const undone = reduceDamiChat(state, {
       type: 'undo-state',
       epoch: 0,
@@ -233,7 +240,7 @@ describe('change events', () => {
     expect(undone.messages[1]).toEqual({
       role: 'dami',
       reply: r,
-      change: change({ undo: 'undone' }),
+      changes: [change({ undo: 'undone' })],
     });
   });
 
@@ -286,7 +293,10 @@ describe('undoDamiChange', () => {
       state: () => s,
     };
   };
-  const undoOf = (s: DamiChatState) => (s.messages[1] as { change?: DamiChange }).change?.undo;
+  const undoOf = (s: DamiChatState) => {
+    const { changes } = s.messages[1] as { changes: DamiChange[] };
+    return changes[changes.length - 1]?.undo;
+  };
 
   it('undo_restoresBefore', async () => {
     const r = reply();
@@ -409,7 +419,7 @@ describe('lastRetryBubble', () => {
         { role: 'user', text: '첫 질문' },
         failed,
         { role: 'user', text: '다른 질문' },
-        { role: 'dami', reply: reply() },
+        { role: 'dami', reply: reply(), changes: [] },
       ]),
     ).toBeUndefined();
   });
@@ -776,5 +786,553 @@ describe('resolveContents', () => {
 
     expect(fetchContentSummaries).toHaveBeenCalledWith(['b']);
     expect(contents.map((c) => c.id)).toEqual(['b', 'a']);
+  });
+});
+
+const surface = (over: Partial<DamiSurface> = {}): DamiSurface => ({
+  surfaceId: 's1',
+  parts: [{ kind: 'DatePicker', id: 'c1' }],
+  places: {},
+  compareFacts: {},
+  trip: { startDate: null, nights: null, companion: null, travelModes: [] },
+  ...over,
+});
+
+const values = (over: Partial<DamiSurfaceValues> = {}): DamiSurfaceValues => ({
+  tripDate: { startDate: '2027-05-01', nights: 1 },
+  companion: 'with_kids',
+  travelModes: ['CAR'],
+  basket: [],
+  ...over,
+});
+
+// 답을 받고 pending이 풀린 대화
+const answered = (r: DamiReply) => {
+  let state = reduceDamiChat(createDamiChatState(), { type: 'send', text: 'q' });
+  state = reduceDamiChat(state, { type: 'reply', epoch: 0, text: 'q', reply: r });
+  return reduceDamiChat(state, { type: 'settle', epoch: 0 });
+};
+
+const changesOf = (state: DamiChatState, r: DamiReply) => {
+  const message = state.messages.find((m) => m.role === 'dami' && m.reply === r);
+  return message?.role === 'dami' ? message.changes : undefined;
+};
+
+describe('changes per reply', () => {
+  it("change appends to the reply's changes", () => {
+    const r = reply();
+    const second = change({ after: snap({ companion: 'with_kids' }) });
+
+    const state = reduceDamiChat(withChange(r), {
+      type: 'change',
+      epoch: 0,
+      reply: r,
+      change: second,
+    });
+
+    expect(changesOf(state, r)).toEqual([change(), second]);
+  });
+
+  it('undo-state updates only the last change', () => {
+    const r = reply();
+    const second = change({ after: snap({ companion: 'with_kids' }) });
+    const state = reduceDamiChat(withChange(r), {
+      type: 'change',
+      epoch: 0,
+      reply: r,
+      change: second,
+    });
+
+    const next = reduceDamiChat(state, { type: 'undo-state', epoch: 0, reply: r, undo: 'changed' });
+
+    expect(changesOf(next, r)).toEqual([change(), { ...second, undo: 'changed' }]);
+  });
+
+  it('latestChange skips replies without changes', () => {
+    const first = reply();
+    let state = withChange(first);
+    state = reduceDamiChat(state, {
+      type: 'local',
+      epoch: 0,
+      message: damiErrorBubble(null, '', false),
+    });
+    const second = reply();
+    state = reduceDamiChat(state, { type: 'reply', epoch: 0, text: 'q', reply: second });
+
+    expect(latestChange(state.messages)).toEqual({ role: 'dami', reply: first, change: change() });
+  });
+
+  it('undo targets only the last change of the latest reply', async () => {
+    const r = reply();
+    const second = change({
+      before: snap({ companion: 'whole_family' }),
+      after: snap({ companion: 'with_kids' }),
+    });
+    let s = reduceDamiChat(withChange(r), { type: 'change', epoch: 0, reply: r, change: second });
+    expect(latestChange(s.messages)?.change).toBe(second);
+    const restore = vi.fn(async () => {});
+
+    await undoDamiChange(r, {
+      getState: () => s,
+      dispatch: (e) => {
+        s = reduceDamiChat(s, e);
+        return s;
+      },
+      getSnapshot: () => snap({ companion: 'with_kids' }),
+      restore,
+    });
+
+    expect(restore).toHaveBeenCalledWith(second.before);
+    expect(changesOf(s, r)?.map((c) => c.undo)).toEqual(['available', 'undone']);
+  });
+});
+
+describe('awaitingReply', () => {
+  it('send sets it until the reply arrives', () => {
+    const sent = reduceDamiChat(createDamiChatState(), { type: 'send', text: 'q' });
+    expect(sent.awaitingReply).toBe(true);
+
+    const replied = reduceDamiChat(sent, { type: 'reply', epoch: 0, text: 'q', reply: reply() });
+    expect(replied.awaitingReply).toBe(false);
+    expect(replied.pending).toBe(true); // action 적용은 아직 이어진다
+  });
+
+  it('retry sets it, failure then settle clears it', () => {
+    let state = reduceDamiChat(createDamiChatState(), { type: 'send', text: 'q' });
+    const failed = damiErrorBubble({ code: 'NETWORK_ERROR' }, 'q', false);
+    state = reduceDamiChat(state, { type: 'local', epoch: 0, message: failed });
+    state = reduceDamiChat(state, { type: 'settle', epoch: 0 });
+    expect(state.awaitingReply).toBe(false);
+
+    state = reduceDamiChat(state, { type: 'retry', message: failed });
+    expect(state.awaitingReply).toBe(true);
+    state = reduceDamiChat(state, { type: 'local', epoch: 0, message: failed });
+    expect(state.awaitingReply).toBe(true);
+    state = reduceDamiChat(state, { type: 'settle', epoch: 0 });
+    expect(state.awaitingReply).toBe(false);
+  });
+
+  it('undo-start and surface-start leave it false', () => {
+    const idle = answered(reply());
+
+    expect(reduceDamiChat(idle, { type: 'undo-start' }).awaitingReply).toBe(false);
+    const started = reduceDamiChat(idle, { type: 'surface-start' });
+    expect(started.pending).toBe(true);
+    expect(started.awaitingReply).toBe(false);
+    expect(reduceDamiChat(started, { type: 'surface-start' })).toBe(started);
+  });
+
+  it('reset clears it', () => {
+    const sent = reduceDamiChat(createDamiChatState(), { type: 'send', text: 'q' });
+
+    expect(reduceDamiChat(sent, { type: 'reset', epoch: 1 }).awaitingReply).toBe(false);
+  });
+});
+
+describe('activeSurfaceReply', () => {
+  it('returns the last dami reply with a surface', () => {
+    const r = reply({ surface: surface() });
+
+    expect(activeSurfaceReply(answered(r).messages)).toBe(r);
+  });
+
+  it('skips local bubbles after it', () => {
+    const r = reply({ surface: surface() });
+    const bubble = {
+      role: 'dami-local' as const,
+      mood: 'neutral' as const,
+      text: 'n',
+      actions: [],
+    };
+    const state = reduceDamiChat(answered(r), { type: 'local', epoch: 0, message: bubble });
+
+    expect(activeSurfaceReply(state.messages)).toBe(r);
+  });
+
+  it('is undefined once the user spoke, even if sending failed', () => {
+    const r = reply({ surface: surface() });
+    let state = reduceDamiChat(answered(r), { type: 'send', text: '또' });
+    state = reduceDamiChat(state, {
+      type: 'local',
+      epoch: 0,
+      message: damiErrorBubble({ code: 'NETWORK_ERROR' }, '또', false),
+    });
+    state = reduceDamiChat(state, { type: 'settle', epoch: 0 });
+
+    expect(activeSurfaceReply(state.messages)).toBeUndefined();
+  });
+
+  it('is undefined when the last reply has no surface', () => {
+    let state = answered(reply({ surface: surface() }));
+    state = reduceDamiChat(state, { type: 'send', text: '또' });
+    state = reduceDamiChat(state, { type: 'reply', epoch: 0, text: '또', reply: reply() });
+
+    expect(activeSurfaceReply(state.messages)).toBeUndefined();
+  });
+});
+
+describe('send freezes the active surface', () => {
+  const frozenOf = (state: DamiChatState, r: DamiReply) => {
+    const message = state.messages.find((m) => m.role === 'dami' && m.reply === r);
+    return message?.role === 'dami' ? message.frozen : undefined;
+  };
+
+  it('attaches the snapshot to the active reply', () => {
+    const r = reply({ surface: surface() });
+
+    const state = reduceDamiChat(answered(r), { type: 'send', text: '또', freeze: values() });
+
+    expect(frozenOf(state, r)).toEqual(values());
+    expect(state.messages[state.messages.length - 1]).toEqual({ role: 'user', text: '또' });
+  });
+
+  it('does not freeze when the send is refused', () => {
+    const r = reply({ surface: surface() });
+    const idle = answered(r);
+
+    const blank = reduceDamiChat(idle, { type: 'send', text: '  ', freeze: values() });
+    expect(blank).toBe(idle);
+    const locked = reduceDamiChat(idle, { type: 'surface-start' });
+    expect(reduceDamiChat(locked, { type: 'send', text: '또', freeze: values() })).toBe(locked);
+    expect(frozenOf(locked, r)).toBeUndefined();
+  });
+
+  it('keeps an existing snapshot', () => {
+    const r = reply({ surface: surface() });
+    const first = values({ companion: 'with_parents' });
+    const state: DamiChatState = {
+      ...createDamiChatState(),
+      messages: [
+        { role: 'user', text: 'q' },
+        { role: 'dami', reply: r, changes: [], frozen: first },
+      ],
+    };
+
+    const next = reduceDamiChat(state, { type: 'send', text: '또', freeze: values() });
+
+    expect(frozenOf(next, r)).toBe(first);
+  });
+});
+
+describe('history places', () => {
+  it('history puts compared places first', () => {
+    const places = Array.from({ length: 12 }, (_, i) => ({
+      content: content(String(i + 1)),
+      reason: '',
+    }));
+    const r = reply({
+      places,
+      surface: surface({
+        parts: [
+          {
+            kind: 'PlaceCompare',
+            id: 'c1',
+            placeIds: ['20', '3'],
+            recommendId: null,
+            reason: null,
+          },
+        ],
+        places: {
+          '20': { content: content('20'), reason: '' },
+          '3': { content: content('3'), reason: '' },
+        },
+      }),
+    });
+
+    const state = answered(r);
+    const ids = state.turns[0].places.map((p) => p.contentId);
+
+    expect(ids).toEqual(['20', '3', '1', '2', '4', '5', '6', '7', '8', '9', '10', '11']);
+  });
+
+  it('resolveContents knows surface places', async () => {
+    fetchContentSummaries.mockClear();
+    const state = answered(
+      reply({ surface: surface({ places: { '5': { content: content('5'), reason: '' } } }) }),
+    );
+
+    const contents = await resolveContents(['5'], state.messages);
+
+    expect(fetchContentSummaries).not.toHaveBeenCalled();
+    expect(contents.map((c) => c.id)).toEqual(['5']);
+  });
+});
+
+describe('applySurfaceActions', () => {
+  const dateAction = act({ type: 'SET_TRIP_DATE', startDate: '2027-05-01', nights: 1 });
+  const applied: DamiApplyResult = {
+    bubble: null,
+    change: { before: snap(), after: snap({ companion: 'with_kids' }) },
+  };
+
+  const harness = (
+    state: DamiChatState,
+    apply: (actions: DamiAction[], epoch: number) => Promise<DamiApplyResult> = vi.fn(
+      async () => applied,
+    ),
+    waitForCommit: () => Promise<void> = vi.fn(async () => {}),
+  ) => {
+    let s = state;
+    const dispatch = vi.fn((e: DamiChatEvent) => {
+      s = reduceDamiChat(s, e);
+      return s;
+    });
+    return {
+      deps: { getState: () => s, dispatch, apply, waitForCommit },
+      apply,
+      dispatch,
+      state: () => s,
+    };
+  };
+
+  it('ignores inactive reply', async () => {
+    const r = reply({ surface: surface() });
+    const later = reduceDamiChat(answered(r), { type: 'send', text: '또' });
+    const h = harness(reduceDamiChat(later, { type: 'settle', epoch: 0 }));
+
+    await applySurfaceActions(r, [dateAction], h.deps);
+
+    expect(h.apply).not.toHaveBeenCalled();
+    expect(h.dispatch).not.toHaveBeenCalled();
+  });
+
+  it('ignores while pending', async () => {
+    const r = reply({ surface: surface() });
+    const h = harness(reduceDamiChat(answered(r), { type: 'surface-start' }));
+
+    await applySurfaceActions(r, [dateAction], h.deps);
+
+    expect(h.apply).not.toHaveBeenCalled();
+  });
+
+  it("appends change to the surface's reply", async () => {
+    const r = reply({ surface: surface() });
+    const h = harness(withChange(r));
+
+    await applySurfaceActions(r, [dateAction], h.deps);
+
+    expect(h.apply).toHaveBeenCalledWith([dateAction], 0);
+    const changes = changesOf(h.state(), r);
+    expect(changes).toHaveLength(2);
+    expect(changes?.[1]).toMatchObject({
+      before: applied.change?.before,
+      after: applied.change?.after,
+      undo: 'available',
+    });
+    expect(changes?.[1].rows.length).toBeGreaterThan(0);
+    expect(latestChange(h.state().messages)?.change).toBe(changes?.[1]);
+    expect(h.state().pending).toBe(false);
+  });
+
+  it('shows bubble from apply', async () => {
+    const r = reply({ surface: surface() });
+    const bubble = {
+      role: 'dami-local' as const,
+      mood: 'neutral' as const,
+      text: 'b',
+      actions: [],
+    };
+    const h = harness(
+      answered(r),
+      vi.fn(async () => ({ bubble, change: null })),
+    );
+
+    await applySurfaceActions(r, [dateAction], h.deps);
+
+    const { messages } = h.state();
+    expect(messages[messages.length - 1]).toBe(bubble);
+    expect(changesOf(h.state(), r)).toEqual([]);
+    expect(h.state().pending).toBe(false);
+  });
+
+  it('settles when apply throws', async () => {
+    const r = reply({ surface: surface() });
+    const h = harness(
+      answered(r),
+      vi.fn(async () => {
+        throw new Error('x');
+      }),
+    );
+
+    await expect(applySurfaceActions(r, [dateAction], h.deps)).rejects.toThrow('x');
+
+    expect(h.state().pending).toBe(false);
+  });
+
+  const staleBubble = {
+    role: 'dami-local' as const,
+    mood: 'neutral' as const,
+    text: '리셋 전 안내',
+    actions: [],
+  };
+
+  it('drops events after reset', async () => {
+    const r = reply({ surface: surface() });
+    let h!: ReturnType<typeof harness>;
+    h = harness(
+      answered(r),
+      vi.fn(async () => {
+        h.dispatch({ type: 'reset', epoch: 1 }); // 적용 중 로그아웃·새 일정
+        return { ...applied, bubble: staleBubble };
+      }),
+    );
+
+    await applySurfaceActions(r, [dateAction], h.deps);
+
+    expect(h.state().messages).toEqual([]);
+    expect(h.state()).toEqual({ ...createDamiChatState(), epoch: 1 });
+  });
+
+  it('drops events after reset even when the same reply comes back', async () => {
+    const r = reply({ surface: surface() });
+    let h!: ReturnType<typeof harness>;
+    h = harness(
+      answered(r),
+      vi.fn(async () => {
+        h.dispatch({ type: 'reset', epoch: 1 });
+        // 리셋 뒤 새 대화에 같은 답 객체가 다시 붙어도 리셋 전 조작 결과는 붙지 않아야 한다.
+        h.dispatch({ type: 'send', text: 'q' });
+        h.dispatch({ type: 'reply', epoch: 1, text: 'q', reply: r });
+        return { ...applied, bubble: staleBubble };
+      }),
+    );
+
+    await applySurfaceActions(r, [dateAction], h.deps);
+
+    const { messages } = h.state();
+    expect(changesOf(h.state(), r)).toEqual([]);
+    expect(messages.some((m) => m.role === 'dami-local')).toBe(false);
+    expect(messages.map((m) => m.role)).toEqual(['user', 'dami']);
+  });
+
+  it('waits for commit before releasing the lock', async () => {
+    const r = reply({ surface: surface() });
+    let release!: () => void;
+    const waitForCommit = vi.fn(() => new Promise<void>((res) => (release = res)));
+    const h = harness(answered(r), undefined, waitForCommit);
+
+    const running = applySurfaceActions(r, [dateAction], h.deps);
+    await vi.waitFor(() => expect(waitForCommit).toHaveBeenCalled());
+
+    expect(h.state().pending).toBe(true);
+    expect(changesOf(h.state(), r)).toHaveLength(1);
+    release();
+    await running;
+    expect(h.state().pending).toBe(false);
+  });
+
+  it('does not wait for commit when nothing changed', async () => {
+    const r = reply({ surface: surface() });
+    const waitForCommit = vi.fn(() => new Promise<void>(() => {}));
+    const h = harness(
+      answered(r),
+      vi.fn(async () => ({ bubble: null, change: null })),
+      waitForCommit,
+    );
+
+    await applySurfaceActions(r, [dateAction], h.deps);
+
+    expect(waitForCommit).not.toHaveBeenCalled();
+    expect(h.state().pending).toBe(false);
+  });
+});
+
+describe('createCommitWaiter', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const settled = (p: Promise<void>) => {
+    let done = false;
+    p.then(() => {
+      done = true;
+    });
+    return () => done;
+  };
+
+  it('resolves on commit and clears the timer', async () => {
+    vi.useFakeTimers();
+    const waiter = createCommitWaiter(300);
+    const isDone = settled(waiter.wait());
+    expect(vi.getTimerCount()).toBe(1);
+
+    waiter.notifyCommit();
+    await Promise.resolve();
+
+    expect(isDone()).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(waiter.pendingCount()).toBe(0);
+  });
+
+  it('resolves on timeout and forgets the waiter', async () => {
+    vi.useFakeTimers();
+    const waiter = createCommitWaiter(300);
+    const isDone = settled(waiter.wait());
+
+    await vi.advanceTimersByTimeAsync(299);
+    expect(isDone()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(isDone()).toBe(true);
+    expect(waiter.pendingCount()).toBe(0);
+  });
+
+  it('dispose clears timers and resolves waiters', async () => {
+    vi.useFakeTimers();
+    const waiter = createCommitWaiter(300);
+    const first = settled(waiter.wait());
+    const second = settled(waiter.wait());
+    expect(vi.getTimerCount()).toBe(2);
+
+    waiter.dispose();
+    await Promise.resolve();
+
+    expect(vi.getTimerCount()).toBe(0);
+    expect(first()).toBe(true);
+    expect(second()).toBe(true);
+    expect(waiter.pendingCount()).toBe(0);
+  });
+});
+
+describe('toSurfaceValues', () => {
+  it('converts app state', () => {
+    const result = toSurfaceValues({
+      tripDate: { startDate: new Date(2027, 4, 1), nights: 1, durationType: '1night' },
+      companion: 'with_kids',
+      travelModes: ['CAR'],
+      basketItems: [item('a', { title: null, thumbnailUrl: 'https://img/a.jpg' })],
+    });
+
+    expect(result).toEqual({
+      tripDate: { startDate: '2027-05-01', nights: 1 },
+      companion: 'with_kids',
+      travelModes: ['CAR'],
+      basket: [
+        { contentId: 'a', title: '', thumbnailUrl: 'https://img/a.jpg', desiredStayMinutes: null },
+      ],
+    });
+  });
+
+  it('fills missing values with null', () => {
+    const result = toSurfaceValues({
+      tripDate: null,
+      companion: null,
+      travelModes: [],
+      basketItems: [
+        {
+          ...item('a'),
+          desiredStayMinutes: undefined as unknown as null,
+          thumbnailUrl: undefined as unknown as null,
+        },
+      ],
+    });
+
+    expect(result.tripDate).toBeNull();
+    expect(result.basket[0]).toEqual({
+      contentId: 'a',
+      title: '장소a',
+      thumbnailUrl: null,
+      desiredStayMinutes: null,
+    });
   });
 });

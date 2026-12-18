@@ -11,7 +11,7 @@ import { COMPANION_TO_API, PRIORITY_TO_API, STYLE_TO_API } from './basketService
 
 const invert = <T extends string>(map: Record<T, string>) =>
   Object.fromEntries(Object.entries(map).map(([app, api]) => [api, app])) as Record<string, T>;
-const COMPANION_FROM_API = invert<CompanionType>(COMPANION_TO_API);
+export const COMPANION_FROM_API = invert<CompanionType>(COMPANION_TO_API);
 const STYLE_FROM_API = invert<StylePreference>(STYLE_TO_API);
 const PRIORITY_FROM_API = invert<Priority>(PRIORITY_TO_API);
 
