@@ -38,6 +38,7 @@ import travel_agency.pick_trip.domain.dami.dto.response.DamiActionType;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiMessageResponse;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiMissing;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiMood;
+import travel_agency.pick_trip.domain.dami.dto.response.DamiPlace;
 import travel_agency.pick_trip.domain.dami.ui.DamiUiAssembler;
 import travel_agency.pick_trip.domain.recommendation.service.RecommendationService;
 import travel_agency.pick_trip.domain.region.Region;
@@ -324,6 +325,35 @@ class DamiServiceTest {
     }
 
     @Test
+    void reply_supportedClient_assemblerGetsResponsePlacesActionsTripAndReadiness() {
+        var blocks = List.of(new ModelUiBlock("DatePicker", null, null, null, null));
+        var modelActions = List.of(new ModelAction(DamiActionType.ADD_PLACES, null, null, null, null, null, null,
+                List.of("1"), null, null, null));
+        var validated = List.of(new DamiAction(DamiActionType.ADD_PLACES, null, null, null, null, null, null,
+                List.of("1"), null, null, null));
+        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(new DamiModelReply("안녕하세요!", DamiMood.happy,
+                List.of(new ModelPlace("1", "하나")), modelActions, List.of("a"), blocks));
+        given(contents.findAllById(anyList())).willReturn(List.of(content("1", DataStatus.ACTIVE)));
+        given(validator.validate(any(), any(), any())).willReturn(validated);
+        given(uiAssembler.assemble(any(), any(), any(), any(), any())).willReturn(List.of(surface("DatePicker")));
+        DamiMessageRequest req = catalogRequest();
+
+        DamiMessageResponse res = service.reply(req, USER_ID, null);
+
+        ArgumentCaptor<List<DamiPlace>> places = ArgumentCaptor.captor();
+        ArgumentCaptor<List<DamiAction>> actions = ArgumentCaptor.captor();
+        ArgumentCaptor<DamiReadiness.Result> readiness = ArgumentCaptor.forClass(DamiReadiness.Result.class);
+        verify(uiAssembler).assemble(eq(blocks), places.capture(), eq(req.trip()), actions.capture(),
+                readiness.capture());
+        assertThat(res.places()).hasSize(1);
+        assertThat(places.getValue()).isEqualTo(res.places());
+        assertThat(actions.getValue()).isEqualTo(validated).isEqualTo(res.actions());
+        assertThat(readiness.getValue()).isNotNull();
+        assertThat(readiness.getValue().readyToPlan()).isEqualTo(res.readyToPlan());
+        assertThat(readiness.getValue().missing()).isEqualTo(res.missing());
+    }
+
+    @Test
     void reply_assemblerThrows_keepsTurnWithEmptyA2ui() {
         var validated = List.of(new DamiAction(DamiActionType.ADD_PLACES, null, null, null, null, null, null,
                 List.of("1"), null, null, null));
@@ -354,6 +384,21 @@ class DamiServiceTest {
 
         assertThat(res.a2ui()).isNotNull().isEmpty();
         assertThat(res.suggestions()).containsExactly("a");
+    }
+
+    @Test
+    void reply_farTodayReplaced_keepsSupportedCatalogIds() {
+        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(reply(null, null, null));
+        DamiMessageRequest req = new DamiMessageRequest("안녕", List.of(),
+                new DamiTrip("HADONG", null, null, null, null, null, List.of()), LocalDate.of(2020, 1, 1),
+                List.of(DamiUiAssembler.CATALOG_ID));
+
+        service.reply(req, USER_ID, null);
+
+        ArgumentCaptor<DamiMessageRequest> sent = ArgumentCaptor.forClass(DamiMessageRequest.class);
+        verify(aiClient).reply(sent.capture(), any(), eq(true));
+        assertThat(sent.getValue().today()).isEqualTo(TODAY);
+        assertThat(sent.getValue().supportedCatalogIds()).containsExactly(DamiUiAssembler.CATALOG_ID);
     }
 
     @Test
