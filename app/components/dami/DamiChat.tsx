@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
@@ -103,11 +103,8 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail, onOpenBasket 
   const { ctx, notice, toggleCard, addAll, makePlan } = useDamiPlaceActions(chat);
   const scrollRef = useRef<ScrollView>(null);
   // 탭을 오가며 다시 마운트돼도 지난 부품이 다시 등장하지 않게, 마운트 때 있던 surface를 기억한다.
-  const mountedSurfaceIdsRef = useRef<Set<string> | null>(null);
-  if (mountedSurfaceIdsRef.current === null) {
-    mountedSurfaceIdsRef.current = surfaceIdsOf(chat.messages);
-  }
-  const mountedSurfaceIds = mountedSurfaceIdsRef.current;
+  // 렌더 중에 ref를 읽고 쓰지 않도록 lazy 초기값으로 한 번만 계산한다.
+  const [mountedSurfaceIds] = useState(() => surfaceIdsOf(chat.messages));
   const retryBubble = lastRetryBubble(chat.messages);
   const latestChangeReply = latestChange(chat.messages)?.reply;
   const activeReply = activeSurfaceReply(chat.messages);
