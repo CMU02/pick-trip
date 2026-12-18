@@ -292,7 +292,7 @@ describe('parseDamiSurface', () => {
       expect(kindsOf(askDami('a', ''))).toEqual(['PrimaryButton']);
       expect(kindsOf(askDami('a', '   '))).toEqual(['PrimaryButton']);
       expect(kindsOf(askDami('a', '가\n나'))).toEqual(['PrimaryButton']);
-      expect(kindsOf(askDami('a', '가 나'))).toEqual(['PrimaryButton']);
+      expect(kindsOf(askDami('a', '가\u2028나'))).toEqual(['PrimaryButton']);
       expect(kindsOf(askDami('a', '가\u0085나'))).toEqual(['PrimaryButton']);
       expect(kindsOf(askDami('a', '가'.repeat(30)))).toEqual(['AskDami', 'PrimaryButton']);
     });

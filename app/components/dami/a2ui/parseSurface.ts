@@ -19,7 +19,7 @@ const MAX_COMPARE_FACTS = 3;
 const MAX_QUESTION_LENGTH = 30;
 const MAX_REASON_LENGTH = 40;
 // 서버 hasLineBreak와 같은 목록이다. 화면에서 줄을 나누는 유니코드 줄 구분자까지 본다.
-const LINE_BREAKS = ['\n', '\r', '\u000B', '\f', '\u0085', ' ', ' '];
+const LINE_BREAKS = ['\n', '\r', '\u000B', '\f', '\u0085', '\u2028', '\u2029'];
 
 const isObject = (value: unknown): value is JsonObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
