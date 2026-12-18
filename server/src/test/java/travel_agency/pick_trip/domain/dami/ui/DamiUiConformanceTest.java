@@ -85,6 +85,35 @@ class DamiUiConformanceTest {
         assertThat(secondErrors).isEmpty();
     }
 
+    @Test
+    @DisplayName("추천 id와 이유가 없는 두곳비교는 두 키를 null로 두지 않고 빼서 A2UI v1.0 메시지 스키마를 통과한다.")
+    void assembled_placeCompareWithoutOptionalKeys_conformsToV1Schema() {
+        // given
+        Map<String, TravelContent> contents = Map.of("A", content("A"), "B", content("B"));
+        TravelContentRepository contentRepository = mock(TravelContentRepository.class);
+        ContentDetailRepository detailRepository = mock(ContentDetailRepository.class);
+        ContentTraitService traitService = mock(ContentTraitService.class);
+        given(contentRepository.findAllById(anyIterable())).willAnswer(inv -> StreamSupport
+                .stream(((Iterable<String>) inv.getArgument(0)).spliterator(), false)
+                .filter(contents::containsKey).map(contents::get).toList());
+        given(detailRepository.findAllById(anyIterable())).willReturn(List.of());
+        given(traitService.findTraits(any())).willReturn(Map.of());
+        DamiUiAssembler assembler = new DamiUiAssembler(contentRepository, detailRepository, traitService);
+        List<ModelUiBlock> blocks = List.of(new ModelUiBlock("PlaceCompare", List.of("A", "B"), null, null, null));
+        DamiTrip trip = new DamiTrip("HADONG", null, null, null, List.of(TravelMode.CAR), null, null);
+
+        // when
+        List<Map<String, Object>> messages = assembler.assemble(blocks, List.of(), trip, List.of(),
+                new DamiReadiness.Result(List.of(), true));
+        List<String> errors = A2uiSchemas.validateMessages(MAPPER.writeValueAsString(messages));
+
+        // then
+        Map<String, Object> placeCompare = DamiUiAssemblerTest.components(messages).get(1);
+        assertThat(placeCompare.get("component")).isEqualTo("PlaceCompare");
+        assertThat(placeCompare).doesNotContainKeys("recommendId", "reason");
+        assertThat(errors).isEmpty();
+    }
+
     private static TravelContent content(String id) {
         return TravelContent.builder().sourceContentId(id).contentTypeId("12").title(id + " 장소")
                 .region(Region.HADONG).category(ContentCategory.NATURE).latitude(35.0).longitude(127.7)
