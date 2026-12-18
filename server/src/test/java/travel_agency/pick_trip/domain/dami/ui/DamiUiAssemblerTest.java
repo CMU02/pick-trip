@@ -306,6 +306,22 @@ class DamiUiAssemblerTest {
     }
 
     @Test
+    @DisplayName("담이에게묻기 질문이 앞서 남긴 질문과 같으면 중복으로 버린다.")
+    void assemble_askDami_dropsIdenticalQuestion() {
+        // given
+        List<ModelUiBlock> blocks = List.of(ask("1박이면 충분해?"), ask("  1박이면 충분해?  "), ask("2박은 어때?"));
+
+        // when
+        List<Map<String, Object>> messages = assembler.assemble(blocks, List.of(), EMPTY_TRIP, List.of(), READY);
+
+        // then
+        List<Map<String, Object>> components = components(messages);
+        assertThat(names(components)).containsExactly("Stack", "AskDami", "AskDami");
+        assertThat(components.get(1).get("question")).isEqualTo("1박이면 충분해?");
+        assertThat(components.get(2).get("question")).isEqualTo("2박은 어때?");
+    }
+
+    @Test
     @DisplayName("데이터 모델의 trip은 이번 턴 action을 적용한 뒤의 지역·날짜·동행·이동수단이다.")
     void assemble_dataModelTripReflectsActions() {
         // given

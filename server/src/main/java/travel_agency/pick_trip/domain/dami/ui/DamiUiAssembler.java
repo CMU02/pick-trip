@@ -180,7 +180,11 @@ public class DamiUiAssembler {
                 case PLAN_PREVIEW -> ready ? null : DROP_NOT_READY;
                 case ASK_DAMI -> {
                     question = validQuestion(block.question());
-                    yield question == null ? DROP_INVALID : null;
+                    if (question == null) {
+                        yield DROP_INVALID;
+                    }
+                    String asked = question;
+                    yield accepted.stream().anyMatch(a -> asked.equals(a.question())) ? DROP_DUPLICATE : null;
                 }
                 default -> null;
             };
