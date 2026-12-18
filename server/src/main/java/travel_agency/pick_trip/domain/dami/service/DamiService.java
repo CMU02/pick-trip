@@ -28,6 +28,7 @@ import travel_agency.pick_trip.domain.dami.dto.response.DamiAction;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiMessageResponse;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiMood;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiPlace;
+import travel_agency.pick_trip.domain.dami.ui.DamiUiAssembler;
 import travel_agency.pick_trip.domain.recommendation.service.RecommendationService;
 import travel_agency.pick_trip.gloal.error.ErrorCode;
 import travel_agency.pick_trip.gloal.error.exception.DamiException;
@@ -38,7 +39,7 @@ import travel_agency.pick_trip.infra.ai.dami.DamiModelReply.ModelPlace;
 import travel_agency.pick_trip.infra.ai.dami.DamiProperties;
 
 /**
- * 담이 한 턴: 하루 제한 → 모델 호출 → 장소 카드 채우기 → action 검증 → 준비 상태.
+ * 담이 한 턴: 하루 제한 → 모델 호출 → 장소 카드 채우기 → action 검증 → 준비 상태 → (지원 앱만) 여행 부품 조립.
  * 모델 호출이 길어 DB 연결을 잡고 있지 않도록 트랜잭션을 걸지 않는다.
  */
 @Service
@@ -57,6 +58,8 @@ public class DamiService {
     private final RecommendationService recommendationService;
     private final ContentDetailRepository detailRepository;
     private final ContentTraitService traitService;
+    private final DamiUiAssembler uiAssembler;
+    private final boolean uiEnabled;
     private final Duration turnTimeout;
     private final Clock clock;
 
@@ -64,15 +67,15 @@ public class DamiService {
     public DamiService(DamiAiClient aiClient, DamiActionValidator validator, DamiUsageLimiter limiter,
                        TravelContentRepository contentRepository, RecommendationService recommendationService,
                        ContentDetailRepository detailRepository, ContentTraitService traitService,
-                       DamiProperties properties) {
+                       DamiUiAssembler uiAssembler, DamiProperties properties) {
         this(aiClient, validator, limiter, contentRepository, recommendationService, detailRepository, traitService,
-                properties.turnTimeout(), Clock.system(SEOUL));
+                uiAssembler, properties.uiEnabled(), properties.turnTimeout(), Clock.system(SEOUL));
     }
 
     public DamiService(DamiAiClient aiClient, DamiActionValidator validator, DamiUsageLimiter limiter,
                        TravelContentRepository contentRepository, RecommendationService recommendationService,
                        ContentDetailRepository detailRepository, ContentTraitService traitService,
-                       Duration turnTimeout, Clock clock) {
+                       DamiUiAssembler uiAssembler, boolean uiEnabled, Duration turnTimeout, Clock clock) {
         this.aiClient = aiClient;
         this.validator = validator;
         this.limiter = limiter;
@@ -80,6 +83,8 @@ public class DamiService {
         this.recommendationService = recommendationService;
         this.detailRepository = detailRepository;
         this.traitService = traitService;
+        this.uiAssembler = uiAssembler;
+        this.uiEnabled = uiEnabled;
         this.turnTimeout = turnTimeout;
         this.clock = clock;
     }
@@ -91,7 +96,9 @@ public class DamiService {
         Instant deadline = turnTimeout == null ? Instant.MAX : clock.instant().plus(turnTimeout);
         DamiTools tools = new DamiTools(recommendationService, detailRepository, contentRepository, traitService,
                 MAX_TOOL_CALLS, clock, deadline);
-        DamiModelReply reply = aiClient.reply(req, tools);
+        // 설정이 켜져 있고 앱이 이 카탈로그를 그릴 수 있다고 알린 요청에만 부품을 고르게 한다.
+        boolean withUi = uiEnabled && req.supportsCatalog(DamiUiAssembler.CATALOG_ID);
+        DamiModelReply reply = aiClient.reply(req, tools, withUi);
         if (reply == null || !StringUtils.hasText(reply.text())) {
             throw new DamiException(ErrorCode.DAMI_PROVIDER_FAILED);
         }
@@ -106,9 +113,34 @@ public class DamiService {
         List<String> suggestions = reply.suggestions() == null ? List.of()
                 : reply.suggestions().stream().filter(StringUtils::hasText).map(String::strip).distinct()
                         .limit(MAX_SUGGESTIONS).toList();
+        List<Map<String, Object>> a2ui = withUi
+                ? uiAssembler.assemble(reply.ui(), places, req.trip(), actions, readiness)
+                : List.of();
+        // 묻기 부품과 제안 칩은 둘 다 문장을 보내는 같은 동작이라, 묻기 부품이 남으면 칩을 비운다.
+        if (hasAskDami(a2ui)) {
+            suggestions = List.of();
+        }
         DamiMood mood = reply.mood() == null ? DamiMood.neutral : reply.mood();
         return new DamiMessageResponse(reply.text(), mood, places, actions, suggestions,
-                readiness.missing(), readiness.readyToPlan(), List.of());
+                readiness.missing(), readiness.readyToPlan(), a2ui);
+    }
+
+    /** createSurface.components 에 AskDami 부품이 있는지. */
+    private static boolean hasAskDami(List<Map<String, Object>> a2ui) {
+        if (a2ui == null) {
+            return false;
+        }
+        for (Map<String, Object> message : a2ui) {
+            if (message != null && message.get("createSurface") instanceof Map<?, ?> surface
+                    && surface.get("components") instanceof List<?> components) {
+                for (Object component : components) {
+                    if (component instanceof Map<?, ?> c && "AskDami".equals(c.get("component"))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     private static String limitKey(UUID userId, String deviceId) {
