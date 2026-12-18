@@ -21,7 +21,10 @@ type PlaceCardPart = Extract<DamiPart, { kind: 'PlaceCard' }>;
 
 export interface ReplyLayout {
   fixedPlaces: DamiReply['places'];
+  // PlaceCard 부품 안 장소 블록의 일정 만들기 버튼.
   showBlockPlanButton: boolean;
+  // 말풍선 고정 장소 블록의 일정 만들기 버튼. 장소를 그린 PlaceCard가 있으면 거기에만 둬서 한 번만 보이게 한다.
+  showFixedPlanButton: boolean;
   showSuggestions: boolean;
 }
 
@@ -31,9 +34,17 @@ export interface ReplyLayout {
 export function replyLayout(reply: DamiReply): ReplyLayout {
   const { surface } = reply;
   if (!surface) {
-    return { fixedPlaces: reply.places, showBlockPlanButton: true, showSuggestions: true };
+    return {
+      fixedPlaces: reply.places,
+      showBlockPlanButton: true,
+      showFixedPlanButton: true,
+      showSuggestions: true,
+    };
   }
   const has = (kind: DamiPart['kind']) => surface.parts.some((part) => part.kind === kind);
+  const cardRendersPlace = surface.parts.some(
+    (part) => part.kind === 'PlaceCard' && placeCardPlaces(surface, part).length > 0,
+  );
   const shown = new Set(
     surface.parts.flatMap((part) => {
       if (part.kind === 'PlaceCompare') return part.placeIds;
@@ -46,6 +57,7 @@ export function replyLayout(reply: DamiReply): ReplyLayout {
   return {
     fixedPlaces: reply.places.filter((place) => !shown.has(place.content.id)),
     showBlockPlanButton: !has('PrimaryButton'),
+    showFixedPlanButton: !has('PrimaryButton') && !cardRendersPlace,
     showSuggestions: !has('AskDami'),
   };
 }
@@ -70,11 +82,12 @@ export function nextDateSelection(
   tapped: string,
   today: string,
 ): { pendingStart: string | null; apply: { startDate: string; nights: number } | null } {
-  if (tapped < today) return { pendingStart, apply: null };
-  if (pendingStart === null || pendingStart < today) return { pendingStart: tapped, apply: null };
-  const nights = daysBetween(pendingStart, tapped);
+  const start = pendingStart !== null && pendingStart >= today ? pendingStart : null;
+  if (tapped < today) return { pendingStart: start, apply: null };
+  if (start === null) return { pendingStart: tapped, apply: null };
+  const nights = daysBetween(start, tapped);
   if (nights < 0 || nights > MAX_NIGHTS) return { pendingStart: tapped, apply: null };
-  return { pendingStart: null, apply: { startDate: pendingStart, nights } };
+  return { pendingStart: null, apply: { startDate: start, nights } };
 }
 
 // 부품이 그릴 여행 값. 활성이면 앱 상태, 지난 답이면 동결 스냅숏,

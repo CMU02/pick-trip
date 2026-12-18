@@ -64,6 +64,7 @@ describe('replyLayout', () => {
     expect(replyLayout(r)).toEqual({
       fixedPlaces: r.places,
       showBlockPlanButton: true,
+      showFixedPlanButton: true,
       showSuggestions: true,
     });
   });
@@ -107,6 +108,22 @@ describe('replyLayout', () => {
       surface([placeCardPart(['1']), comparePart('2', '3')], ['1', '2', '3']),
     );
     expect(replyLayout(r).fixedPlaces).toEqual([]);
+  });
+
+  it('shows the plan button only once when the fixed block and PlaceCard both render', () => {
+    const r = reply(['1', '2', '3'], surface([placeCardPart(['1'])], ['1', '2', '3']));
+    const layout = replyLayout(r);
+    expect(layout.showBlockPlanButton).toBe(true);
+    expect(layout.showFixedPlanButton).toBe(false);
+  });
+
+  it('keeps the fixed plan button when the PlaceCard part renders no place', () => {
+    const r = reply(['1', '2'], surface([placeCardPart(['9'])], ['1']));
+    expect(replyLayout(r).showFixedPlanButton).toBe(true);
+  });
+
+  it('keeps the fixed plan button without a surface', () => {
+    expect(replyLayout(reply(['1'], null)).showFixedPlanButton).toBe(true);
   });
 
   it('hides the block plan button when PrimaryButton is present', () => {
@@ -185,6 +202,13 @@ describe('nextDateSelection', () => {
     });
     expect(nextDateSelection('2027-05-02', '2027-04-30', today)).toEqual({
       pendingStart: '2027-05-02',
+      apply: null,
+    });
+  });
+
+  it('drops a start left over from a past day even when the tap is also past', () => {
+    expect(nextDateSelection('2027-04-30', '2027-04-29', today)).toEqual({
+      pendingStart: null,
       apply: null,
     });
   });

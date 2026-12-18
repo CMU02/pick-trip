@@ -178,7 +178,7 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail, onOpenBasket 
           places={layout.fixedPlaces}
           ctx={ctx}
           disabled={chat.pending}
-          showPlanButton={layout.showBlockPlanButton}
+          showPlanButton={layout.showFixedPlanButton}
           onToggle={toggleCard}
           onAddAll={addAll}
           onPlan={() => makePlan(onPlan)}
