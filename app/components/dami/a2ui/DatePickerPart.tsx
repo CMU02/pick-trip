@@ -107,14 +107,22 @@ export function DatePickerPart({ values, today, disabled, onApply }: DatePickerP
   const [month, setMonth] = useState(() => monthStart(tripDate?.startDate ?? today));
   const [pendingStart, setPendingStart] = useState<string | null>(null);
 
-  // 막히거나(대기·지난 답) 여행 날짜가 바뀌면(적용·되돌리기·바구니 탭 수정) 임시 시작일을 버린다.
-  // values는 렌더마다 새로 만들어질 수 있어 객체가 아니라 값으로 비교한다.
+  // 막히거나(대기·지난 답), 여행 날짜가 바뀌거나(적용·되돌리기·바구니 탭 수정), 날이 넘어가면
+  // 임시 시작일을 버린다. values는 렌더마다 새로 만들어질 수 있어 객체가 아니라 값으로 비교한다.
+  // 시작일이 바뀌면 그 달을 보여 줘서, 바뀐 날짜가 화면 밖 달에 숨지 않게 한다.
   const startDate = tripDate?.startDate ?? null;
   const nights = tripDate?.nights ?? null;
-  const [seen, setSeen] = useState({ disabled, startDate, nights });
-  if (seen.disabled !== disabled || seen.startDate !== startDate || seen.nights !== nights) {
-    setSeen({ disabled, startDate, nights });
+  const [seen, setSeen] = useState({ disabled, startDate, nights, today });
+  if (
+    seen.disabled !== disabled ||
+    seen.startDate !== startDate ||
+    seen.nights !== nights ||
+    seen.today !== today
+  ) {
+    const startChanged = seen.startDate !== startDate;
+    setSeen({ disabled, startDate, nights, today });
     setPendingStart(null);
+    if (startChanged && startDate !== null) setMonth(monthStart(startDate));
   }
 
   const handleTapDay = (date: string) => {
@@ -126,6 +134,8 @@ export function DatePickerPart({ values, today, disabled, onApply }: DatePickerP
 
   const todayMonth = monthStart(today);
   const canGoBack = month > todayMonth;
+  // 막힌 부품에서는 달 넘김도 막는다(날짜 칸과 같은 기준).
+  const prevDisabled = disabled || !canGoBack;
 
   return (
     <PartCard>
@@ -138,19 +148,21 @@ export function DatePickerPart({ values, today, disabled, onApply }: DatePickerP
       <View>
         <MonthRow>
           <MonthButton
-            disabled={!canGoBack}
+            disabled={prevDisabled}
             onPress={() => setMonth(shiftMonth(month, -1))}
             accessibilityRole="button"
             accessibilityLabel="이전 달"
-            accessibilityState={{ disabled: !canGoBack }}
+            accessibilityState={{ disabled: prevDisabled }}
           >
             <Ionicons name="chevron-back" size={18} color={COLORS.ink700} />
           </MonthButton>
           <MonthTitle>{formatMonthTitle(month)}</MonthTitle>
           <MonthButton
+            disabled={disabled}
             onPress={() => setMonth(shiftMonth(month, 1))}
             accessibilityRole="button"
             accessibilityLabel="다음 달"
+            accessibilityState={{ disabled }}
           >
             <Ionicons name="chevron-forward" size={18} color={COLORS.ink700} />
           </MonthButton>
