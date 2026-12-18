@@ -77,3 +77,4 @@
 | [0021](server/0021-content-traits-rules-and-overrides.md) | 검수 필드는 규칙 값 + 보정 CSV로 채우고, 추천은 조회 메서드 한 번으로 반영 | 2026-12-11 |
 | [0022](server/0022-dami-haiku-tools-gateway.md) | 담이는 도구를 쓰는 Claude Haiku로, Cloudflare AI Gateway를 거쳐 호출 | 2026-12-12 |
 | [0023](server/0023-dami-direct-anthropic-api.md) | 담이는 Cloudflare AI Gateway 없이 Anthropic API를 직접 호출 | 2026-12-15 |
+| [0024](server/0024-dami-companion-options-existing-values.md) | 담이 동행 선택 부품은 기존 동행 값만 쓰고, 혼자·친구·연인 값은 나중에 추가 | 2026-12-18 |
