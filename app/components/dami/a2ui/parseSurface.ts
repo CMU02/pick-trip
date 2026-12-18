@@ -19,6 +19,8 @@ const MAX_NIGHTS = 30;
 const MAX_COMPARE_FACTS = 3;
 const MAX_QUESTION_LENGTH = 30;
 const MAX_REASON_LENGTH = 40;
+// 서버 규칙과 같다: 같은 부품은 한 번만, 묻기만 두 개까지.
+const MAX_ASK_DAMI = 2;
 // 서버 hasLineBreak와 같은 목록이다. 화면에서 줄을 나누는 유니코드 줄 구분자까지 본다.
 const LINE_BREAKS = ['\n', '\r', '\u000B', '\f', '\u0085', '\u2028', '\u2029'];
 
@@ -346,12 +348,16 @@ function parse(a2ui: unknown): DamiSurface | null {
   const data: PartData = { dataModel, places, compareFacts };
   const parts: DamiPart[] = [];
   const seen = new Set<string>();
+  const countOf = (kind: DamiPart['kind']) => parts.filter((part) => part.kind === kind).length;
   for (const childId of rootChildren) {
     if (seen.has(childId)) continue;
     seen.add(childId);
     const node = byId.get(childId);
     const part = node ? parsePart(childId, node, data) : null;
-    if (part) parts.push(part);
+    // 같은 부품이 여러 번 오면 앞의 것만 쓴다(일정 만들기 버튼 등이 겹쳐 그려지지 않게).
+    if (part && countOf(part.kind) < (part.kind === 'AskDami' ? MAX_ASK_DAMI : 1)) {
+      parts.push(part);
+    }
   }
   if (parts.length === 0) return null;
 

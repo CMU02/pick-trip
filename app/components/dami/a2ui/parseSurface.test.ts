@@ -605,6 +605,23 @@ describe('parseDamiSurface', () => {
     ]);
     expect(result?.parts.map((p) => p.kind)).toEqual(['PrimaryButton']);
   });
+
+  it('keeps only the first part of each kind, and up to two AskDami', () => {
+    const result = parseDamiSurface(
+      surface(
+        withRoot(
+          placeCard('p1'),
+          placeCard('p2'),
+          primaryButton('b1'),
+          primaryButton('b2'),
+          askDami('a1', '1박이면 충분해?'),
+          askDami('a2', '아이도 좋아해?'),
+          askDami('a3', '주차돼?'),
+        ),
+      ),
+    );
+    expect(result?.parts.map((p) => p.id)).toEqual(['p1', 'b1', 'a1', 'a2']);
+  });
 });
 
 describe('isTreeValid', () => {
