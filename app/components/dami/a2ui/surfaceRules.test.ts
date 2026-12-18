@@ -188,6 +188,13 @@ describe('nextDateSelection', () => {
       apply: null,
     });
   });
+
+  it('treats a start left over from a past day as absent', () => {
+    expect(nextDateSelection('2027-04-30', '2027-05-03', today)).toEqual({
+      pendingStart: '2027-05-03',
+      apply: null,
+    });
+  });
 });
 
 describe('formatDamiTripRange', () => {

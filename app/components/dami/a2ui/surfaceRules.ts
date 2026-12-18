@@ -64,13 +64,14 @@ function daysBetween(from: string, to: string): number {
 
 // 달력 탭 한 번의 결과. 첫 탭은 시작일만 잡고, 두 번째 탭에서 범위를 한 번 적용한다.
 // 지난 날은 무시하고, 시작일보다 앞 날이나 30박을 넘는 날은 새 시작일로 본다.
+// 날이 바뀌어 지난 날이 된 시작일은 없는 것으로 보고 탭한 날을 새 시작일로 잡는다.
 export function nextDateSelection(
   pendingStart: string | null,
   tapped: string,
   today: string,
 ): { pendingStart: string | null; apply: { startDate: string; nights: number } | null } {
   if (tapped < today) return { pendingStart, apply: null };
-  if (pendingStart === null) return { pendingStart: tapped, apply: null };
+  if (pendingStart === null || pendingStart < today) return { pendingStart: tapped, apply: null };
   const nights = daysBetween(pendingStart, tapped);
   if (nights < 0 || nights > MAX_NIGHTS) return { pendingStart: tapped, apply: null };
   return { pendingStart: null, apply: { startDate: pendingStart, nights } };
