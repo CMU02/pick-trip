@@ -80,7 +80,7 @@ const hasEvent = (action: unknown, name: string): boolean =>
   own(eventOf(action) ?? {}, 'name') === name;
 
 // ① 구조: root에서 모든 Stack의 자식을 깊이 우선으로 따라가며 끊긴 참조·순환·빈 Stack을 찾는다.
-function isTreeValid(rootId: string, byId: Map<string, JsonObject>): boolean {
+export function isTreeValid(rootId: string, byId: Map<string, JsonObject>): boolean {
   const done = new Set<string>();
   const onPath = new Set<string>();
   const visit = (id: string): boolean => {
@@ -269,6 +269,7 @@ function parsePart(id: string, node: JsonObject, data: PartData): DamiPart | nul
       const question = oneLine(own(node, 'question'), 1, MAX_QUESTION_LENGTH);
       const action = own(node, 'action');
       if (question === null || !hasEvent(action, 'ask_dami')) return null;
+      // 보낼 문장이 공백뿐이면 send가 거절하므로 질문 문장으로 대신 보낸다.
       const userMessage = own(eventOf(action) ?? {}, 'userMessage');
       return {
         kind: 'AskDami',

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import catalog from '../../../../server/src/main/resources/a2ui/dami-travel-catalog.json';
 import { DAMI_CATALOG_ID, DAMI_PART_KINDS } from '../../../constants/damiCatalog';
-import { parseDamiSurface, readPointer } from './parseSurface';
+import { isTreeValid, parseDamiSurface, readPointer } from './parseSurface';
 
 vi.mock('../../../services/apiClient', () => ({ apiClient: {} }));
 
@@ -117,6 +117,17 @@ const allParts = () =>
 // 기준이 되는 부품 하나(PrimaryButton)를 함께 둬서, 검사 대상만 빠지는지 본다.
 const kindsOf = (...parts: Json[]) =>
   parseDamiSurface(surface(withRoot(...parts, primaryButton('keep'))))?.parts.map((p) => p.kind);
+
+// 서버 hasLineBreak와 같은 목록이다. 구현의 목록과 따로 적어 두어야 한쪽이 빠졌을 때 잡힌다.
+const LINE_BREAK_CASES: [string, string][] = [
+  ['LF', '\n'],
+  ['CR', '\r'],
+  ['VT', '\u000B'],
+  ['FF', '\f'],
+  ['NEL', '\u0085'],
+  ['LS', '\u2028'],
+  ['PS', '\u2029'],
+];
 
 describe('parseDamiSurface', () => {
   it('parses server surface into parts in root order', () => {
@@ -255,6 +266,16 @@ describe('parseDamiSurface', () => {
       expect(parseDamiSurface(surface(withRoot({ id: 'x', component: 'Map' })))).toBeNull();
     });
 
+    it('empty or non-string surfaceId', () => {
+      expect(parseDamiSurface(surface(allParts(), dataModel(), { surfaceId: '' }))).toBeNull();
+      expect(parseDamiSurface(surface(allParts(), dataModel(), { surfaceId: 1 }))).toBeNull();
+    });
+
+    it('duplicate component id', () => {
+      const components = [...withRoot(primaryButton()), askDami('c7')];
+      expect(parseDamiSurface(surface(components))).toBeNull();
+    });
+
     it('null entry in components instead of throwing', () => {
       expect(parseDamiSurface(surface([...withRoot(primaryButton()), null]))).toBeNull();
     });
@@ -295,6 +316,14 @@ describe('parseDamiSurface', () => {
       expect(kindsOf(askDami('a', '가\u2028나'))).toEqual(['PrimaryButton']);
       expect(kindsOf(askDami('a', '가\u0085나'))).toEqual(['PrimaryButton']);
       expect(kindsOf(askDami('a', '가'.repeat(30)))).toEqual(['AskDami', 'PrimaryButton']);
+    });
+
+    it.each(LINE_BREAK_CASES)('AskDami question with %s', (_name, lineBreak) => {
+      expect(kindsOf(askDami('a', `가${lineBreak}나`))).toEqual(['PrimaryButton']);
+    });
+
+    it.each(LINE_BREAK_CASES)('PlaceCompare reason with %s', (_name, lineBreak) => {
+      expect(kindsOf(placeCompare('p', { reason: `가${lineBreak}나` }))).toEqual(['PrimaryButton']);
     });
 
     it('AskDami counts code points', () => {
@@ -426,6 +455,29 @@ describe('parseDamiSurface', () => {
     });
   });
 
+  it('AskDami uses the event user message when it differs from the question', () => {
+    const part = {
+      ...askDami('c6', '주차돼?'),
+      action: event('ask_dami', { userMessage: '거기 주차 돼?' }),
+    };
+    expect(parseDamiSurface(surface(withRoot(part)))?.parts[0]).toEqual({
+      kind: 'AskDami',
+      id: 'c6',
+      question: '주차돼?',
+      userMessage: '거기 주차 돼?',
+    });
+  });
+
+  it('AskDami blank or non-string user message falls back to the question', () => {
+    const parse = (userMessage: unknown) => {
+      const part = { ...askDami('c6', '주차돼?'), action: event('ask_dami', { userMessage }) };
+      return parseDamiSurface(surface(withRoot(part)))?.parts[0];
+    };
+    expect(parse('  ')).toMatchObject({ userMessage: '주차돼?' });
+    expect(parse('')).toMatchObject({ userMessage: '주차돼?' });
+    expect(parse(3)).toMatchObject({ userMessage: '주차돼?' });
+  });
+
   it('place entries are validated before conversion', () => {
     const places = {
       '1': { content: summary('1') },
@@ -451,6 +503,40 @@ describe('parseDamiSurface', () => {
       message,
     ]);
     expect(result?.parts.map((p) => p.kind)).toEqual(['PrimaryButton']);
+  });
+});
+
+describe('isTreeValid', () => {
+  const tree = (...nodes: Json[]) => new Map(nodes.map((n) => [n.id as string, n]));
+  const stack = (id: string, children: string[]): Json => ({ id, component: 'Stack', children });
+  const leaf = (id: string): Json => ({ id, component: 'PrimaryButton' });
+
+  it('accepts a tree and a shared child that is not a cycle', () => {
+    expect(isTreeValid('root', tree(stack('root', ['a']), leaf('a')))).toBe(true);
+    const diamond = tree(
+      stack('root', ['s1', 's2']),
+      stack('s1', ['a']),
+      stack('s2', ['a']),
+      leaf('a'),
+    );
+    expect(isTreeValid('root', diamond)).toBe(true);
+  });
+
+  it('rejects a cycle without overflowing the stack', () => {
+    expect(isTreeValid('root', tree(stack('root', ['root'])))).toBe(false);
+    const deep = tree(
+      stack('root', ['a', 's1']),
+      leaf('a'),
+      stack('s1', ['s2']),
+      stack('s2', ['s1']),
+    );
+    expect(isTreeValid('root', deep)).toBe(false);
+  });
+
+  it('rejects dangling children and empty Stacks', () => {
+    expect(isTreeValid('root', tree(stack('root', ['x'])))).toBe(false);
+    expect(isTreeValid('root', tree(stack('root', [])))).toBe(false);
+    expect(isTreeValid('missing', tree(leaf('a')))).toBe(false);
   });
 });
 
