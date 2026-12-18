@@ -185,7 +185,15 @@ describe('parseDamiSurface', () => {
     expect(parse({ companion: 'constructor' })?.companion).toBeNull();
     expect(parse({ travelModes: ['CAR', 'WALK'] })?.travelModes).toEqual(['CAR']);
     expect(parse({ travelModes: ['TRANSIT'] })?.travelModes).toEqual(['TRANSIT']);
+    expect(parse({ startDate: '2027-05-01', nights: 30 })).toMatchObject({
+      startDate: '2027-05-01',
+      nights: 30,
+    });
     expect(parse({ startDate: '2027-05-01', nights: 31 })).toMatchObject({
+      startDate: null,
+      nights: null,
+    });
+    expect(parse({ startDate: '2027-05-01', nights: -1 })).toMatchObject({
       startDate: null,
       nights: null,
     });
