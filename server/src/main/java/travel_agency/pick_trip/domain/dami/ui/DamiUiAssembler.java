@@ -261,7 +261,8 @@ public class DamiUiAssembler {
             summaries.add(summary.get());
         }
         String reason = block.reason() == null ? null : block.reason().strip();
-        if (reason != null && reason.codePointCount(0, reason.length()) > MAX_REASON_LENGTH) {
+        if (reason != null && (reason.codePointCount(0, reason.length()) > MAX_REASON_LENGTH
+                || hasLineBreak(reason))) {
             return null;
         }
         if (reason != null && reason.isEmpty()) {
@@ -281,10 +282,16 @@ public class DamiUiAssembler {
         }
         String text = question.strip();
         int length = text.codePointCount(0, text.length());
-        if (length < 1 || length > MAX_QUESTION_LENGTH || text.indexOf('\n') >= 0 || text.indexOf('\r') >= 0) {
+        if (length < 1 || length > MAX_QUESTION_LENGTH || hasLineBreak(text)) {
             return null;
         }
         return text;
+    }
+
+    /** 한 줄 문장 규칙에 쓴다. LF·CR 말고도 화면에서 줄을 나누는 유니코드 줄 구분자를 모두 줄바꿈으로 본다. */
+    private static boolean hasLineBreak(String text) {
+        return text.chars().anyMatch(c -> c == '\n' || c == '\r' || c == '\u000B' || c == '\f'
+                || c == '\u0085' || c == '\u2028' || c == '\u2029');
     }
 
     private Map<String, Object> message(List<Accepted> accepted, List<DamiPlace> cardPlaces, Compare compare,

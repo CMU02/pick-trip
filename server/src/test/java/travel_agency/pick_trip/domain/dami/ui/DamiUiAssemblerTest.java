@@ -64,6 +64,10 @@ class DamiUiAssemblerTest {
         putContent("C", Region.HADONG, DataStatus.ACTIVE);
         putContent("D", Region.YEONGJU, DataStatus.ACTIVE);
         putContent("X", Region.HADONG, DataStatus.INACTIVE);
+        // ACTIVE지만 좌표가 없어 카드 응답으로 바꿀 수 없는 콘텐츠
+        contents.put("N", TravelContent.builder().sourceContentId("N").contentTypeId("12").title("N 장소")
+                .region(Region.HADONG).category(ContentCategory.ATTRACTION).latitude(null).longitude(127.7)
+                .dataStatus(DataStatus.ACTIVE).build());
         putDetail("A", "월요일");
         putDetail("B", null);
         given(contentRepository.findAllById(anyIterable())).willAnswer(inv -> found(inv.getArgument(0), contents));
@@ -142,7 +146,7 @@ class DamiUiAssemblerTest {
     }
 
     @Test
-    @DisplayName("두곳비교의 id가 실제와 맞지 않으면 비교 부품만 버리고 나머지는 남긴다.")
+    @DisplayName("두곳비교의 id가 실제와 맞지 않거나 이유가 규칙 밖이면 비교 부품만 버리고 나머지는 남긴다.")
     void assemble_placeCompare_rejectsInvalidPairs() {
         // given
         List<ModelUiBlock> invalid = List.of(
@@ -151,7 +155,12 @@ class DamiUiAssemblerTest {
                 compare(List.of("A", "Z"), null, null),
                 compare(List.of("A", "X"), null, null),
                 compare(List.of("A", "D"), null, null),
-                compare(List.of("A", "B"), "A", "가".repeat(41)));
+                compare(List.of("A", "N"), null, null),
+                compare(Arrays.asList("A", null), null, null),
+                compare(List.of("A", "B", "C"), null, null),
+                compare(List.of("A", "B"), "A", "가".repeat(41)),
+                compare(List.of("A", "B"), "A", "주차가\n편해요"),
+                compare(List.of("A", "B"), "A", "주차가\u2028편해요"));
 
         for (ModelUiBlock compare : invalid) {
             // when
@@ -160,7 +169,7 @@ class DamiUiAssemblerTest {
 
             // then
             List<Map<String, Object>> components = components(messages);
-            assertThat(names(components)).as("contentIds=%s", compare.contentIds())
+            assertThat(names(components)).as("contentIds=%s, reason=%s", compare.contentIds(), compare.reason())
                     .containsExactly("Stack", "DatePicker");
             assertThat(dataModel(messages)).doesNotContainKey("compare");
         }
@@ -276,10 +285,11 @@ class DamiUiAssemblerTest {
     }
 
     @Test
-    @DisplayName("담이에게묻기 질문이 공백뿐이거나 줄바꿈이 있거나 30자를 넘으면 그 부품만 버린다.")
+    @DisplayName("담이에게묻기 질문이 공백뿐이거나 줄바꿈(유니코드 줄 구분자 포함)이 있거나 30자를 넘으면 그 부품만 버린다.")
     void assemble_askDami_rules() {
         // given
-        List<String> invalid = List.of(" ", "줄\n바꿈", "줄\r바꿈", "가".repeat(31));
+        List<String> invalid = List.of(" ", "줄\n바꿈", "줄\r바꿈", "줄\u2028바꿈", "줄\u2029바꿈", "줄\u0085바꿈",
+                "줄\013바꿈", "줄\f바꿈", "가".repeat(31));
 
         for (String question : invalid) {
             // when
