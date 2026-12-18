@@ -5,8 +5,15 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonParser;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ValueDeserializer;
+import tools.jackson.databind.annotation.JsonDeserialize;
 import travel_agency.pick_trip.domain.basket.entity.Priority;
 import travel_agency.pick_trip.domain.basket.entity.TravelCondition;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiAction;
@@ -21,6 +28,7 @@ public record DamiModelReply(
         List<ModelPlace> places,
         List<ModelAction> actions,
         List<String> suggestions,
+        @JsonDeserialize(using = LenientUiDeserializer.class)
         List<ModelUiBlock> ui) {
 
     /** 부품 안내를 쓰지 않는 호출(구버전 앱·설정 꺼짐)과 기존 테스트용. ui 는 null 이다. */
@@ -47,6 +55,34 @@ public record DamiModelReply(
             String reason,
             @JsonPropertyDescription("AskDami일 때 사용자가 이어서 물어볼 질문(30자 이내 한 줄). 다른 부품은 null")
             String question) {}
+
+    /**
+     * ui 는 덧붙이는 부품이라 형식이 어긋나도 text·places·actions 까지 502로 버리지 않는다.
+     * 배열이 아니면 null(부품 없음), 배열이면 ModelUiBlock 으로 바뀌는 원소만 남긴다.
+     * 역직렬화에만 쓰이므로 모델이 보는 출력 스키마는 바뀌지 않는다.
+     */
+    static class LenientUiDeserializer extends ValueDeserializer<List<ModelUiBlock>> {
+
+        @Override
+        public List<ModelUiBlock> deserialize(JsonParser p, DeserializationContext ctxt) {
+            JsonNode node = ctxt.readTree(p);
+            if (node == null || !node.isArray()) {
+                return null;
+            }
+            List<ModelUiBlock> blocks = new ArrayList<>();
+            for (JsonNode element : node) {
+                if (!element.isObject()) {
+                    continue;
+                }
+                try {
+                    blocks.add(ctxt.readTreeAsValue(element, ModelUiBlock.class));
+                } catch (JacksonException e) {
+                    // 어긋난 부품 하나만 버린다. 원문은 남기지 않는다.
+                }
+            }
+            return blocks;
+        }
+    }
 
     /**
      * 모델이 낸 action. 모델이 형식을 어겨도 답 전체가 502로 실패하지 않게 날짜·숫자·시각·companion 은 문자열로 받는다.

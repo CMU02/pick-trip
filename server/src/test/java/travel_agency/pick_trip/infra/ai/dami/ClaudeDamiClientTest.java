@@ -7,6 +7,8 @@ import static org.mockito.Mockito.mock;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.chat.client.ChatClient;
 import travel_agency.pick_trip.domain.basket.entity.TravelCondition;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiBasketItem;
@@ -380,6 +382,57 @@ class ClaudeDamiClientTest {
         assertThat(reply.ui()).extracting(DamiModelReply.ModelUiBlock::component)
                 .containsExactly("DatePicker", "AskDami", "Nope");
         assertThat(reply.ui().get(1).question()).isEqualTo("1박이면 충분해?");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"component\":\"DatePicker\"}",
+            "[\"PlaceCard\",\"DatePicker\"]",
+            "\"PlaceCard\"",
+            "\"\"",
+            "[{\"component\":\"PlaceCompare\",\"contentIds\":\"1,2\"}]",
+            "[{\"component\":\"AskDami\",\"question\":{\"x\":1}}]"})
+    void parse_malformedUi_keepsRestOfReply(String ui) {
+        // ui 형식이 어긋나도 답 전체를 502로 버리지 않는다. 어긋난 부품만 빠진다.
+        String json = "{\"text\":\"안녕하세요\",\"mood\":\"happy\",\"places\":[{\"contentId\":\"126\",\"reason\":\"가까워요\"}],"
+                + "\"actions\":[{\"type\":\"SET_REGION\",\"region\":\"HADONG\"}],\"suggestions\":[\"더 보여 줘\"],"
+                + "\"ui\":" + ui + "}";
+
+        DamiModelReply reply = client.parse(json);
+
+        assertThat(reply.text()).isEqualTo("안녕하세요");
+        assertThat(reply.mood()).isEqualTo(DamiMood.happy);
+        assertThat(reply.places()).extracting(DamiModelReply.ModelPlace::contentId).containsExactly("126");
+        assertThat(reply.actions()).extracting(DamiModelReply.ModelAction::type).containsExactly(DamiActionType.SET_REGION);
+        assertThat(reply.suggestions()).containsExactly("더 보여 줘");
+        assertThat(reply.ui()).isNullOrEmpty();
+    }
+
+    @Test
+    void parse_mixedUiArray_keepsOnlyGoodBlocks() {
+        String json = """
+                {"text":"네","ui":[
+                  "PlaceCard",
+                  {"component":"PlaceCompare","contentIds":"1,2"},
+                  {"component":"DatePicker"},
+                  {"component":"AskDami","question":{"x":1}},
+                  null,
+                  {"component":"AskDami","question":"1박이면 충분해?"}]}
+                """;
+
+        DamiModelReply reply = client.parse(json);
+
+        assertThat(reply.text()).isEqualTo("네");
+        assertThat(reply.ui()).extracting(DamiModelReply.ModelUiBlock::component)
+                .containsExactly("DatePicker", "AskDami");
+        assertThat(reply.ui().get(1).question()).isEqualTo("1박이면 충분해?");
+    }
+
+    @Test
+    void outputFormat_withUi_describesUiBlockFields() {
+        // 너그러운 해석을 붙여도 모델이 보는 ui 스키마는 그대로여야 한다.
+        assertThat(client.outputFormat(true)).contains("\"ui\"", "\"component\"", "\"recommendId\"", "\"question\"",
+                "PlaceCompare일 때 비교할 두 곳의 contentId", "AskDami일 때 사용자가 이어서 물어볼 질문(30자 이내 한 줄)");
     }
 
     @Test
