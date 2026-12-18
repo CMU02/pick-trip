@@ -122,8 +122,10 @@ public class DamiUiAssembler {
         }
         TripState state = TripState.of(trip, actions);
         boolean ready = readiness != null && readiness.readyToPlan();
+        // contentId가 없는 장소는 카드로 가리킬 수 없고, 불변 Set·List가 null을 받지 않으므로 미리 뺀다.
         List<DamiPlace> cardPlaces = places == null ? List.of()
-                : places.stream().filter(p -> p != null && p.content() != null).toList();
+                : places.stream().filter(p -> p != null && p.content() != null
+                        && p.content().contentId() != null && !p.content().contentId().isBlank()).toList();
 
         // PlaceCompare를 먼저 확정해야 목록 어디에 있든 장소카드에서 두 곳을 같은 결과로 뺄 수 있다.
         Compare compare = findCompare(blocks);

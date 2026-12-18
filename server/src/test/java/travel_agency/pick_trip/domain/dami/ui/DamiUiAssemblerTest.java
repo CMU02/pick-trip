@@ -322,6 +322,31 @@ class DamiUiAssemblerTest {
     }
 
     @Test
+    @DisplayName("contentId가 없거나 빈 장소는 예외 없이 장소카드 목록에서 건너뛴다.")
+    void assemble_placeCard_skipsPlacesWithoutContentId() {
+        // given
+        DamiPlace nullId = placeWithId(null);
+        DamiPlace blankId = placeWithId("  ");
+        List<DamiPlace> places = Arrays.asList(nullId, blankId, place("C"));
+
+        // when
+        List<Map<String, Object>> withCompare = assembler.assemble(
+                List.of(block("PlaceCard"), compare(List.of("A", "B"), null, null)), places, EMPTY_TRIP, List.of(),
+                READY);
+        List<Map<String, Object>> cardOnly = assembler.assemble(List.of(block("PlaceCard")), places, EMPTY_TRIP,
+                List.of(), READY);
+        List<Map<String, Object>> onlyInvalid = assembler.assemble(List.of(block("PlaceCard"), block("DatePicker")),
+                List.of(nullId, blankId), EMPTY_TRIP, List.of(), READY);
+
+        // then
+        assertThat(names(components(withCompare))).containsExactly("Stack", "PlaceCard", "PlaceCompare");
+        assertThat(dataModel(withCompare).get("placeList")).isEqualTo(List.of("C"));
+        assertThat(dataModel(cardOnly).get("placeList")).isEqualTo(List.of("C"));
+        assertThat(map(dataModel(cardOnly).get("places")).keySet()).containsExactly("C");
+        assertThat(names(components(onlyInvalid))).containsExactly("Stack", "DatePicker");
+    }
+
+    @Test
     @DisplayName("데이터 모델의 trip은 이번 턴 action을 적용한 뒤의 지역·날짜·동행·이동수단이다.")
     void assemble_dataModelTripReflectsActions() {
         // given
@@ -392,6 +417,13 @@ class DamiUiAssemblerTest {
 
     private DamiPlace place(String id) {
         return new DamiPlace(ContentSummaries.fromEntity(contents.get(id)).orElseThrow(), id + " 추천 이유");
+    }
+
+    private static DamiPlace placeWithId(String id) {
+        TravelContent content = TravelContent.builder().sourceContentId(id).contentTypeId("12").title("이름만 있는 장소")
+                .region(Region.HADONG).category(ContentCategory.ATTRACTION).latitude(35.0).longitude(127.7)
+                .dataStatus(DataStatus.ACTIVE).build();
+        return new DamiPlace(ContentSummaries.fromEntity(content).orElseThrow(), "이유");
     }
 
     private static ModelUiBlock block(String component) {
