@@ -324,6 +324,39 @@ class DamiServiceTest {
     }
 
     @Test
+    void reply_assemblerThrows_keepsTurnWithEmptyA2ui() {
+        var validated = List.of(new DamiAction(DamiActionType.ADD_PLACES, null, null, null, null, null, null,
+                List.of("1"), null, null, null));
+        var blocks = List.of(new ModelUiBlock("PlaceCompare", null, null, null, null));
+        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(new DamiModelReply("안녕하세요!", DamiMood.happy,
+                List.of(new ModelPlace("1", "하나")), List.of(), List.of("a", "b"), blocks));
+        given(contents.findAllById(anyList())).willReturn(List.of(content("1", DataStatus.ACTIVE)));
+        given(validator.validate(any(), any(), any())).willReturn(validated);
+        given(uiAssembler.assemble(any(), any(), any(), any(), any()))
+                .willThrow(new IllegalStateException("db down"));
+
+        DamiMessageResponse res = service.reply(catalogRequest(), USER_ID, null);
+
+        assertThat(res.text()).isEqualTo("안녕하세요!");
+        assertThat(res.mood()).isEqualTo(DamiMood.happy);
+        assertThat(res.places()).extracting(p -> p.content().contentId()).containsExactly("1");
+        assertThat(res.actions()).isEqualTo(validated);
+        assertThat(res.suggestions()).containsExactly("a", "b");
+        assertThat(res.a2ui()).isEmpty();
+    }
+
+    @Test
+    void reply_assemblerReturnsNull_emptyA2ui() {
+        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(reply(null, null, List.of("a")));
+        given(uiAssembler.assemble(any(), any(), any(), any(), any())).willReturn(null);
+
+        DamiMessageResponse res = service.reply(catalogRequest(), USER_ID, null);
+
+        assertThat(res.a2ui()).isNotNull().isEmpty();
+        assertThat(res.suggestions()).containsExactly("a");
+    }
+
+    @Test
     void reply_askDamiSurvives_clearsSuggestions() {
         given(aiClient.reply(any(), any(), anyBoolean())).willReturn(reply(null, null, List.of("a", "b")));
         given(uiAssembler.assemble(any(), any(), any(), any(), any()))

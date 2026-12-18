@@ -14,6 +14,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -42,6 +43,7 @@ import travel_agency.pick_trip.infra.ai.dami.DamiProperties;
  * 담이 한 턴: 하루 제한 → 모델 호출 → 장소 카드 채우기 → action 검증 → 준비 상태 → (지원 앱만) 여행 부품 조립.
  * 모델 호출이 길어 DB 연결을 잡고 있지 않도록 트랜잭션을 걸지 않는다.
  */
+@Slf4j
 @Service
 public class DamiService {
 
@@ -113,9 +115,7 @@ public class DamiService {
         List<String> suggestions = reply.suggestions() == null ? List.of()
                 : reply.suggestions().stream().filter(StringUtils::hasText).map(String::strip).distinct()
                         .limit(MAX_SUGGESTIONS).toList();
-        List<Map<String, Object>> a2ui = withUi
-                ? uiAssembler.assemble(reply.ui(), places, req.trip(), actions, readiness)
-                : List.of();
+        List<Map<String, Object>> a2ui = withUi ? assembleUi(reply, places, req, actions, readiness) : List.of();
         // 묻기 부품과 제안 칩은 둘 다 문장을 보내는 같은 동작이라, 묻기 부품이 남으면 칩을 비운다.
         if (hasAskDami(a2ui)) {
             suggestions = List.of();
@@ -123,6 +123,21 @@ public class DamiService {
         DamiMood mood = reply.mood() == null ? DamiMood.neutral : reply.mood();
         return new DamiMessageResponse(reply.text(), mood, places, actions, suggestions,
                 readiness.missing(), readiness.readyToPlan(), a2ui);
+    }
+
+    /**
+     * 부품은 덧붙이는 화면이라, 조립 중 DB 조회 등이 실패해도 이미 쓴 하루 횟수와 모델 답을 버리지 않고 부품 없이 답한다.
+     * 로그에는 모델이 쓴 문장이 섞이지 않도록 예외 종류만 남긴다.
+     */
+    private List<Map<String, Object>> assembleUi(DamiModelReply reply, List<DamiPlace> places, DamiMessageRequest req,
+                                                 List<DamiAction> actions, DamiReadiness.Result readiness) {
+        try {
+            List<Map<String, Object>> a2ui = uiAssembler.assemble(reply.ui(), places, req.trip(), actions, readiness);
+            return a2ui == null ? List.of() : a2ui;
+        } catch (RuntimeException e) {
+            log.warn("담이 부품 조립 실패, 부품 없이 응답: {}", e.getClass().getName());
+            return List.of();
+        }
     }
 
     /** createSurface.components 에 AskDami 부품이 있는지. */
