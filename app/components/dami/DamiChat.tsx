@@ -3,16 +3,28 @@ import { ScrollView, Text, View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { FONT } from '../../constants/typography';
+import { useAppState } from '../../contexts/AppStateContext';
 import {
-  type DamiChange,
+  activeSurfaceReply,
   type DamiChatMessage,
   lastRetryBubble,
   latestChange,
   retryTextOf,
+  toSurfaceValues,
   type useDamiChat,
 } from '../../hooks/useDamiChat';
 import { useDamiPlaceActions } from '../../hooks/useDamiPlaceActions';
-import type { DamiReply } from '../../types/dami';
+import type { DamiAction, DamiReply } from '../../types/dami';
+import { toDateString } from '../../utils/tripDate';
+import { DamiReplySkeleton } from './a2ui/DamiReplySkeleton';
+import { DamiSurfaceView } from './a2ui/DamiSurfaceView';
+import {
+  companionTapAction,
+  placeCardPlaces,
+  replyLayout,
+  surfaceDateAction,
+  surfaceValues,
+} from './a2ui/surfaceRules';
 import { DamiBubble } from './DamiBubble';
 import { DamiChangeCard } from './DamiChangeCard';
 import { DamiPlaceBlock } from './DamiPlaceBlock';
@@ -55,6 +67,22 @@ const UserText = styled(Text)`
   color: ${COLORS.white};
 `;
 
+type DamiReplyMessage = Extract<DamiChatMessage, { role: 'dami' }>;
+
+// 이 화면이 열릴 때 이미 있던 surface id. 이 답들의 부품은 다시 등장시키지 않는다.
+const surfaceIdsOf = (messages: DamiChatMessage[]) =>
+  new Set(
+    messages.flatMap((m) =>
+      m.role === 'dami' && m.reply.surface ? [m.reply.surface.surfaceId] : [],
+    ),
+  );
+
+// 장소 블록은 목록과 버튼 줄을 나란히 돌려준다. 말풍선 안에서는 말풍선 간격이 둘을 띄우므로
+// 부품 자리에서도 같은 간격을 준다.
+const PlaceCardSlot = styled(View)`
+  gap: 12px;
+`;
+
 const Notice = styled(View)`
   position: absolute;
   top: 8px;
@@ -71,58 +99,126 @@ const NoticeText = styled(Text)`
 `;
 
 export function DamiChat({ chat, onPlan, onExplore, onPressDetail, onOpenBasket }: DamiChatProps) {
+  const app = useAppState();
   const { ctx, notice, toggleCard, addAll, makePlan } = useDamiPlaceActions(chat);
   const scrollRef = useRef<ScrollView>(null);
+  // 탭을 오가며 다시 마운트돼도 지난 부품이 다시 등장하지 않게, 마운트 때 있던 surface를 기억한다.
+  const mountedSurfaceIdsRef = useRef<Set<string> | null>(null);
+  if (mountedSurfaceIdsRef.current === null) {
+    mountedSurfaceIdsRef.current = surfaceIdsOf(chat.messages);
+  }
+  const mountedSurfaceIds = mountedSurfaceIdsRef.current;
   const retryBubble = lastRetryBubble(chat.messages);
   const latestChangeReply = latestChange(chat.messages)?.reply;
+  const activeReply = activeSurfaceReply(chat.messages);
+  const liveValues = toSurfaceValues(app);
+  const today = toDateString(new Date());
 
   const send = (text: string) => {
     chat.send(text).catch((error) => console.warn('[dami] 전송 실패', error));
   };
 
-  const renderReply = (reply: DamiReply, changes: DamiChange[]) => (
-    <DamiBubble mood={reply.mood} text={reply.text}>
-      <DamiPlaceBlock
-        places={reply.places}
+  const applyParts = (reply: DamiReply, action: DamiAction) => {
+    chat.applyParts(reply, [action]).catch((error) => console.warn('[dami] 부품 적용 실패', error));
+  };
+
+  const renderSurface = (message: DamiReplyMessage, showBlockPlanButton: boolean) => {
+    const { reply } = message;
+    const { surface } = reply;
+    if (!surface) return null;
+    const active = activeReply === reply;
+    const values = surfaceValues({
+      active,
+      live: liveValues,
+      frozen: message.frozen,
+      initial: surface.trip,
+    });
+    return (
+      <DamiSurfaceView
+        key={surface.surfaceId}
+        surface={surface}
+        active={active}
+        pending={chat.pending}
+        animate={!mountedSurfaceIds.has(surface.surfaceId)}
+        values={values}
         ctx={ctx}
-        disabled={chat.pending}
-        showPlanButton={true}
-        onToggle={toggleCard}
-        onAddAll={addAll}
+        today={today}
+        renderPlaceCard={(part, disabled) => (
+          <PlaceCardSlot>
+            <DamiPlaceBlock
+              places={placeCardPlaces(surface, part)}
+              ctx={ctx}
+              disabled={disabled}
+              showPlanButton={showBlockPlanButton}
+              onToggle={toggleCard}
+              onAddAll={addAll}
+              onPlan={() => makePlan(onPlan)}
+              onPressDetail={onPressDetail}
+            />
+          </PlaceCardSlot>
+        )}
+        onApplyDate={(startDate, nights) => applyParts(reply, surfaceDateAction(startDate, nights))}
+        onTapCompanion={(companion) => {
+          const action = companionTapAction(values.companion, companion);
+          if (action) applyParts(reply, action);
+        }}
+        onAdd={toggleCard}
+        onAsk={send}
         onPlan={() => makePlan(onPlan)}
         onPressDetail={onPressDetail}
       />
-      {changes.map((change, index) => (
-        <DamiChangeCard
-          // biome-ignore lint/suspicious/noArrayIndexKey: 변경 카드는 덧붙기만 하고 순서가 바뀌지 않는다
-          key={index}
-          change={change}
-          // 되돌리기는 최신 답의 마지막 변경에서만 된다.
-          isLatest={reply === latestChangeReply && index === changes.length - 1}
-          pending={chat.pending}
-          onOpenBasket={onOpenBasket}
-          onUndo={() => {
-            chat.undo(reply).catch((error) => console.warn('[dami] 되돌리기 실패', error));
-          }}
+    );
+  };
+
+  // 말풍선 아래 순서: 고정 장소 블록 → 여행 부품 → 변경 카드 → 제안 칩.
+  const renderReply = (message: DamiReplyMessage) => {
+    const { reply, changes } = message;
+    const layout = replyLayout(reply);
+    return (
+      <DamiBubble mood={reply.mood} text={reply.text}>
+        <DamiPlaceBlock
+          places={layout.fixedPlaces}
+          ctx={ctx}
+          disabled={chat.pending}
+          showPlanButton={layout.showBlockPlanButton}
+          onToggle={toggleCard}
+          onAddAll={addAll}
+          onPlan={() => makePlan(onPlan)}
+          onPressDetail={onPressDetail}
         />
-      ))}
-      {reply === chat.lastReply && reply.suggestions.length > 0 && (
-        <SuggestionRow accessibilityLabel="이렇게 말해 보세요">
-          {reply.suggestions.map((suggestion) => (
-            <SuggestionButton
-              key={suggestion}
-              disabled={chat.pending}
-              onPress={() => send(suggestion)}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-            >
-              <SuggestionLabel>{suggestion}</SuggestionLabel>
-            </SuggestionButton>
-          ))}
-        </SuggestionRow>
-      )}
-    </DamiBubble>
-  );
+        {renderSurface(message, layout.showBlockPlanButton)}
+        {changes.map((change, index) => (
+          <DamiChangeCard
+            // biome-ignore lint/suspicious/noArrayIndexKey: 변경 카드는 덧붙기만 하고 순서가 바뀌지 않는다
+            key={index}
+            change={change}
+            // 되돌리기는 최신 답의 마지막 변경에서만 된다.
+            isLatest={reply === latestChangeReply && index === changes.length - 1}
+            pending={chat.pending}
+            onOpenBasket={onOpenBasket}
+            onUndo={() => {
+              chat.undo(reply).catch((error) => console.warn('[dami] 되돌리기 실패', error));
+            }}
+          />
+        ))}
+        {layout.showSuggestions && reply === chat.lastReply && reply.suggestions.length > 0 && (
+          <SuggestionRow accessibilityLabel="이렇게 말해 보세요">
+            {reply.suggestions.map((suggestion) => (
+              <SuggestionButton
+                key={suggestion}
+                disabled={chat.pending}
+                onPress={() => send(suggestion)}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+              >
+                <SuggestionLabel>{suggestion}</SuggestionLabel>
+              </SuggestionButton>
+            ))}
+          </SuggestionRow>
+        )}
+      </DamiBubble>
+    );
+  };
 
   const renderMessage = (message: DamiChatMessage) => {
     switch (message.role) {
@@ -133,7 +229,7 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail, onOpenBasket 
           </UserBubble>
         );
       case 'dami':
-        return renderReply(message.reply, message.changes);
+        return renderReply(message);
       case 'dami-local': {
         // 다시 보내기는 가장 최근 실패 말풍선에만 둔다.
         const canRetry = message === retryBubble && retryTextOf(message) !== undefined;
@@ -191,7 +287,7 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail, onOpenBasket 
           // biome-ignore lint/suspicious/noArrayIndexKey: 말풍선에 id가 없고 상태 없는 표시용이라 순서 키로 충분하다
           <View key={index}>{renderMessage(message)}</View>
         ))}
-        {chat.pending && <DamiBubble mood="thinking" text={null} />}
+        {chat.awaitingReply && <DamiReplySkeleton />}
       </Log>
       {notice && (
         <Notice pointerEvents="none" accessibilityLiveRegion="polite">
