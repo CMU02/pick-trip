@@ -117,7 +117,7 @@ export function DatePickerPart({
 
   // 막히거나(대기·지난 답), 여행 날짜가 바뀌거나(적용·되돌리기·바구니 탭 수정), 날이 넘어가면
   // 임시 시작일을 버린다. values는 렌더마다 새로 만들어질 수 있어 객체가 아니라 값으로 비교한다.
-  // 시작일이 바뀌면 그 달을 보여 줘서, 바뀐 날짜가 화면 밖 달에 숨지 않게 한다.
+  // 여행 날짜가 바뀌면 시작일의 달을 보여 줘서, 바뀐 날짜가 화면 밖 달에 숨지 않게 한다.
   const startDate = tripDate?.startDate ?? null;
   const nights = tripDate?.nights ?? null;
   const [seen, setSeen] = useState({ disabled, startDate, nights, today });
@@ -127,10 +127,10 @@ export function DatePickerPart({
     seen.nights !== nights ||
     seen.today !== today
   ) {
-    const startChanged = seen.startDate !== startDate;
+    const dateChanged = seen.startDate !== startDate || seen.nights !== nights;
     setSeen({ disabled, startDate, nights, today });
     setPendingStart(null);
-    if (startChanged && startDate !== null) setMonth(monthStart(startDate));
+    if (dateChanged && startDate !== null) setMonth(monthStart(startDate));
   }
 
   const handleTapDay = (date: string) => {
