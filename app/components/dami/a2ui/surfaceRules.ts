@@ -1,0 +1,157 @@
+import { COMPANIONS } from '../../../constants/companions';
+import { COMPANION_TO_API } from '../../../services/basketService';
+import type { CompanionType } from '../../../types/companion';
+import type { DamiAction, DamiReply } from '../../../types/dami';
+import type {
+  DamiPart,
+  DamiSurface,
+  DamiSurfaceTrip,
+  DamiSurfaceValues,
+} from '../../../types/damiSurface';
+import type { TravelMode } from '../../../types/itinerary';
+import { addDays, formatMinutesDuration, fromDateString } from '../../../utils/tripDate';
+
+// 담이 surface를 그릴 때 화면이 정하는 판단만 모았다. 컴포넌트는 이 결과를 그리기만 한다.
+
+const MAX_NIGHTS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+type PlaceCardPart = Extract<DamiPart, { kind: 'PlaceCard' }>;
+
+export interface ReplyLayout {
+  fixedPlaces: DamiReply['places'];
+  showBlockPlanButton: boolean;
+  showSuggestions: boolean;
+}
+
+// 고정 화면에서 surface 부품과 겹치는 요소만 숨긴다.
+// PlaceCard 부품이 해석에서 버려졌으면 장소는 지금처럼 고정 블록에 남는다.
+// 비교 부품에 나온 두 곳은 어느 경우든 고정 목록에서 뺀다(한 장소를 두 번 그리지 않게).
+export function replyLayout(reply: DamiReply): ReplyLayout {
+  const { surface } = reply;
+  if (!surface) {
+    return { fixedPlaces: reply.places, showBlockPlanButton: true, showSuggestions: true };
+  }
+  const has = (kind: DamiPart['kind']) => surface.parts.some((part) => part.kind === kind);
+  const compared = new Set(
+    surface.parts.flatMap((part) => (part.kind === 'PlaceCompare' ? part.placeIds : [])),
+  );
+  return {
+    fixedPlaces: has('PlaceCard')
+      ? []
+      : reply.places.filter((place) => !compared.has(place.content.id)),
+    showBlockPlanButton: !has('PrimaryButton'),
+    showSuggestions: !has('AskDami'),
+  };
+}
+
+// PlaceCard 부품이 가리키는 장소를 그 순서대로 꺼낸다. surface에 없는 id는 건너뛴다.
+export function placeCardPlaces(surface: DamiSurface, part: PlaceCardPart): DamiReply['places'] {
+  return part.placeIds.flatMap((id) => {
+    const place = surface.places[id];
+    return place ? [place] : [];
+  });
+}
+
+function daysBetween(from: string, to: string): number {
+  return Math.round((fromDateString(to).getTime() - fromDateString(from).getTime()) / DAY_MS);
+}
+
+// 달력 탭 한 번의 결과. 첫 탭은 시작일만 잡고, 두 번째 탭에서 범위를 한 번 적용한다.
+// 지난 날은 무시하고, 시작일보다 앞 날이나 30박을 넘는 날은 새 시작일로 본다.
+export function nextDateSelection(
+  pendingStart: string | null,
+  tapped: string,
+  today: string,
+): { pendingStart: string | null; apply: { startDate: string; nights: number } | null } {
+  if (tapped < today) return { pendingStart, apply: null };
+  if (pendingStart === null) return { pendingStart: tapped, apply: null };
+  const nights = daysBetween(pendingStart, tapped);
+  if (nights < 0 || nights > MAX_NIGHTS) return { pendingStart: tapped, apply: null };
+  return { pendingStart: null, apply: { startDate: pendingStart, nights } };
+}
+
+// 부품이 그릴 여행 값. 활성이면 앱 상태, 지난 답이면 동결 스냅숏,
+// 스냅숏도 없으면 서버가 준 초기값(바구니는 서버가 보내지 않으므로 빈 목록)을 쓴다.
+export function surfaceValues(input: {
+  active: boolean;
+  live: DamiSurfaceValues;
+  frozen?: DamiSurfaceValues;
+  initial: DamiSurfaceTrip;
+}): DamiSurfaceValues {
+  if (input.active) return input.live;
+  if (input.frozen) return input.frozen;
+  const { startDate, nights, companion, travelModes } = input.initial;
+  return {
+    tripDate: startDate !== null && nights !== null ? { startDate, nights } : null,
+    companion,
+    travelModes: [...travelModes],
+    basket: [],
+  };
+}
+
+function emptyAction(type: DamiAction['type']): DamiAction {
+  return {
+    type,
+    region: null,
+    startDate: null,
+    nights: null,
+    companion: null,
+    styles: null,
+    travelModes: null,
+    contentIds: null,
+    priority: null,
+    stayMinutes: null,
+    departTime: null,
+  };
+}
+
+// 달력 부품의 범위 선택을 담이 답과 같은 적용 경로로 보낼 액션으로 바꾼다.
+export function surfaceDateAction(startDate: string, nights: number): DamiAction {
+  return { ...emptyAction('SET_TRIP_DATE'), startDate, nights };
+}
+
+// 동행 칩 탭을 액션으로 바꾼다. 이미 고른 칩을 다시 누르면 해제하지 않고 아무것도 하지 않는다.
+export function companionTapAction(
+  current: CompanionType | null,
+  tapped: CompanionType,
+): DamiAction | null {
+  if (current === tapped) return null;
+  return { ...emptyAction('SET_COMPANION'), companion: COMPANION_TO_API[tapped] };
+}
+
+function formatDay(date: Date): string {
+  return `${date.getMonth() + 1}월 ${date.getDate()}일(${WEEKDAYS[date.getDay()]})`;
+}
+
+// "5월 1일(토) → 5월 2일(일) · 1박 2일", 당일치기는 "5월 1일(토) · 당일치기".
+export function formatDamiTripRange(startDate: string, nights: number): string {
+  const start = fromDateString(startDate);
+  if (nights <= 0) return `${formatDay(start)} · 당일치기`;
+  return `${formatDay(start)} → ${formatDay(addDays(start, nights))} · ${nights}박 ${nights + 1}일`;
+}
+
+function travelModeLabel(mode: TravelMode): string {
+  switch (mode) {
+    case 'CAR':
+      return '자동차';
+    case 'TRANSIT':
+      return '대중교통';
+  }
+}
+
+// 일정미리보기 한 줄 요약: 날짜(없으면 "날짜 미정") · 동행 · 이동수단. 정하지 않은 값은 뺀다.
+export function planPreviewSummary(values: DamiSurfaceValues): string {
+  const date = values.tripDate
+    ? formatDamiTripRange(values.tripDate.startDate, values.tripDate.nights)
+    : '날짜 미정';
+  const companion = COMPANIONS.find((option) => option.id === values.companion)?.label;
+  const modes = values.travelModes.map(travelModeLabel).join('·');
+  return [date, companion, modes].filter((part): part is string => Boolean(part)).join(' · ');
+}
+
+// 일정미리보기의 머무는 시간 문구. 정하지 않았으면 null.
+export function stayLabel(minutes: number | null): string | null {
+  return minutes === null ? null : formatMinutesDuration(minutes);
+}
