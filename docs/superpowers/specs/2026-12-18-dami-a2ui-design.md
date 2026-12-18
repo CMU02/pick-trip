@@ -201,7 +201,7 @@ ui: [                              // 0~5개, 순서 = 화면 순서
   - surface에 `PrimaryButton(MAKE_PLAN)`이 있으면 블록 안 "이대로 일정 만들기"는 숨긴다. 그래서 일정 만들기 버튼이 두 번 나오지 않고, 모델이 주버튼을 빼먹어도 블록 버튼이 남아 사라지지 않는다.
   - 어느 경우든 같은 surface의 `PlaceCompare`에 나온 두 곳은 고정 장소 목록에서도 뺀다. 한 장소가 두 번 그려지지 않게 한다. 빼고 남는 장소가 없으면 고정 장소 목록을 그리지 않는다.
   - 구버전 앱은 `a2ui`를 모르니 `places`를 지금처럼 전부 그린다.
-  - surface에 `AskDami`가 있으면 제안 칩을 숨긴다. 둘 다 누르면 문장을 보내는 같은 동작이라 겹치기 때문이다. 서버도 지시문에서 "묻기 부품을 쓰면 suggestions는 비운다"고 안내한다. 구버전 앱용 `suggestions`는 `AskDami`가 없을 때 그대로 채운다.
+  - surface에 `AskDami`가 있으면 제안 칩을 숨긴다. 둘 다 누르면 문장을 보내는 같은 동작이라 겹치기 때문이다. 모델은 suggestions를 평소처럼 채우고, 서버가 조립 후 AskDami가 남았을 때만 suggestions를 비운다(묻기 부품이 버려져도 칩이 남도록, 내 판단). 구버전 앱용 `suggestions`는 `AskDami`가 없을 때 그대로 채운다.
   - 말풍선과 변경 카드는 항상 그대로 둔다. surface가 없거나 버려지면 지금과 똑같이 그린다.
 - **활성 surface 판정**(내 판단): 되돌리기 규칙(`latestChange`)과 같은 기준을 쓴다. 즉 "뒤에 `user` 메시지가 없는 마지막 `dami` 답"의 surface만 누를 수 있다. `chat.lastReply`를 쓰지 않는다. `lastReply`는 전송이 실패해도 직전 답을 가리키지만(`reduceDamiChat`의 `send`는 `lastReply`를 바꾸지 않음), `latestChange`는 그 사이 `user` 메시지가 있으면 꺼지므로 둘이 어긋나기 때문이다. 전송이 실패하면 직전 surface는 비활성이 되고, 사용자는 "다시 보내기"나 새 문장으로 이어 간다. 지난 surface는 흐리게 보인다. 반목표 "지난 부품으로 어긋난 값 적용"을 막는다.
 - **대기 중에도 비활성**: 답을 기다리는 중(`pending`)에는 최신 surface도 누를 수 없다.
