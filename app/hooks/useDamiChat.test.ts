@@ -1159,6 +1159,13 @@ describe('applySurfaceActions', () => {
     expect(h.state().pending).toBe(false);
   });
 
+  const staleBubble = {
+    role: 'dami-local' as const,
+    mood: 'neutral' as const,
+    text: '리셋 전 안내',
+    actions: [],
+  };
+
   it('drops events after reset', async () => {
     const r = reply({ surface: surface() });
     let h!: ReturnType<typeof harness>;
@@ -1166,13 +1173,36 @@ describe('applySurfaceActions', () => {
       answered(r),
       vi.fn(async () => {
         h.dispatch({ type: 'reset', epoch: 1 }); // 적용 중 로그아웃·새 일정
-        return applied;
+        return { ...applied, bubble: staleBubble };
       }),
     );
 
     await applySurfaceActions(r, [dateAction], h.deps);
 
+    expect(h.state().messages).toEqual([]);
     expect(h.state()).toEqual({ ...createDamiChatState(), epoch: 1 });
+  });
+
+  it('drops events after reset even when the same reply comes back', async () => {
+    const r = reply({ surface: surface() });
+    let h!: ReturnType<typeof harness>;
+    h = harness(
+      answered(r),
+      vi.fn(async () => {
+        h.dispatch({ type: 'reset', epoch: 1 });
+        // 리셋 뒤 새 대화에 같은 답 객체가 다시 붙어도 리셋 전 조작 결과는 붙지 않아야 한다.
+        h.dispatch({ type: 'send', text: 'q' });
+        h.dispatch({ type: 'reply', epoch: 1, text: 'q', reply: r });
+        return { ...applied, bubble: staleBubble };
+      }),
+    );
+
+    await applySurfaceActions(r, [dateAction], h.deps);
+
+    const { messages } = h.state();
+    expect(changesOf(h.state(), r)).toEqual([]);
+    expect(messages.some((m) => m.role === 'dami-local')).toBe(false);
+    expect(messages.map((m) => m.role)).toEqual(['user', 'dami']);
   });
 
   it('waits for commit before releasing the lock', async () => {
