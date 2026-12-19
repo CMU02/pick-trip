@@ -23,9 +23,9 @@ Pick Trip App에 기여해주셔서 감사합니다!
 
 | 분류          | 기술                     |
 | ------------- | ------------------------ |
-| 언어          | TypeScript ~5.9.2        |
-| 프레임워크    | React Native 0.81.5      |
-| 플랫폼        | Expo ~54.0.33            |
+| 언어          | TypeScript ~6.0.3        |
+| 프레임워크    | React Native 0.88.2      |
+| 플랫폼        | Expo ~58.1.4             |
 | 스타일링      | styled-components ^6.4.1 |
 | 상태 관리     | Zustand ^5.0.13          |
 | 패키지 매니저 | Bun                      |
