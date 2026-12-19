@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import type { StackNavigationProp } from '@react-navigation/stack';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Text,
@@ -277,7 +277,7 @@ export function MapHomeScreen() {
     setSearchQuery('');
     navigation.navigate('Main', { screen: 'Explore', params: { query } });
   };
-  const webViewRef = useRef<WebView>(null);
+  const webViewRef = useRef<ComponentRef<typeof WebView>>(null);
   const [bounds, setBounds] = useState<MapBounds | null>(null);
   const [panelOpen, setPanelOpen] = useState(true);
   // 화면 아래 끝까지 깔린 스택 화면이라 KeyboardAvoidingView가 키보드 높이 전체만큼 올린다.

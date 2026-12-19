@@ -8,6 +8,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  type ScrollViewInstance,
   Text,
   TouchableOpacity,
   useWindowDimensions,
@@ -288,7 +289,7 @@ export function HomeContent({
   const { width } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
   const [slideIndex, setSlideIndex] = useState(0);
-  const sliderRef = useRef<ScrollView>(null);
+  const sliderRef = useRef<ScrollViewInstance>(null);
   const [autoplay, setAutoplay] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');

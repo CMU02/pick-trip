@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import {
+  Modal,
+  ScrollView,
+  type ScrollViewInstance,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { FONT } from '../../constants/typography';
@@ -120,7 +127,7 @@ interface ScrollPickerProps {
 }
 
 function ScrollPicker({ items, selectedIndex, onValueChange }: ScrollPickerProps) {
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: 초기 스크롤 위치 설정 전용
   useEffect(() => {
