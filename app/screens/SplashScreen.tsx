@@ -1,77 +1,54 @@
-import { useEffect, useRef } from 'react';
-import { Animated, Easing, Image, Text, View } from 'react-native';
+import { Image, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import styled from 'styled-components';
-import { COLORS } from '../constants/colors';
-import { FONT } from '../constants/typography';
+import { hideNativeSplash } from '../services/nativeSplash';
 
+// iOS 네이티브 스플래시 배경(app.json expo-splash-screen ios.backgroundColor)과 같은 색.
+// 이미지가 그려지기 전 한순간에도 다른 색이 비치지 않게 한다.
 const Container = styled(View)`
   flex: 1;
-  background-color: ${COLORS.white};
-  align-items: center;
-  justify-content: center;
+  background-color: #ec6a4c;
 `;
 
-const IconImage = styled(Image)`
-  width: 96px;
-  height: 96px;
-  margin-bottom: 20px;
-`;
+// require한 이미지는 원본 픽셀 크기를 기본 width/height로 받는다.
+// absoluteFill만 주면 Android에서 그 크기가 이겨 화면이 확대되므로 크기를 화면에 맞춘다.
+const styles = StyleSheet.create({
+  image: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
+});
 
-const Wordmark = styled(Text)`
-  font-size: 28px;
-  font-family: ${FONT.bold};
-`;
+// 정사각 태블릿 이미지는 가운데 75% 안에 그림을 모아 두어 세로·가로 어느 쪽으로 잘라도 담이가 보인다.
+// iOS 네이티브 스플래시는 화면 비율이 아니라 기기 종류(iPad)로 tabletImage를 고르므로, iOS에서는
+// 같은 기준을 써야 Split View처럼 좁은 창에서도 두 스플래시가 같은 이미지를 보여 준다.
+// Android 네이티브 스플래시는 가운데 마크만 쓰므로 화면 비율로 고른다(폰 세로 약 9:19.5보다 넓으면 태블릿).
+const TABLET_ASPECT = 0.6;
 
-const WordmarkPick = styled(Text)`
-  color: ${COLORS.gray900};
-`;
-
-const WordmarkTrip = styled(Text)`
-  color: ${COLORS.coral500};
-`;
-
-const Tagline = styled(Text)`
-  margin-top: 8px;
-  font-size: 14px;
-  font-family: ${FONT.regular};
-  color: ${COLORS.gray500};
-`;
-
-const LoadingBar = styled(View)`
-  position: absolute;
-  bottom: 64px;
-  width: 44px;
-  height: 3px;
-  border-radius: 2px;
-  background-color: ${COLORS.coral500};
-`;
+function useTabletSplash(): boolean {
+  const { width, height } = useWindowDimensions();
+  if (Platform.OS === 'ios') return Platform.isPad;
+  return height > 0 && width / height > TABLET_ASPECT;
+}
 
 // 앱을 처음 켤 때 로그인/바구니 복원이 끝날 때까지(RootNavigator.AuthGate) 보여주는
 // 브랜드 스플래시 화면. 최소 노출 시간은 AuthGate가 별도로 보장한다.
+// 네이티브 스플래시와 같은 이미지(app.json expo-splash-screen ios.image / tabletImage)를
+// 같은 cover로 깔고, 이미지가 그려진 뒤에 네이티브 스플래시를 내려 화면이 끊기지 않게 한다.
 export function SplashScreen() {
-  const opacity = useRef(new Animated.Value(0)).current;
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 마운트 시 1회만 페이드인
-  useEffect(() => {
-    Animated.timing(opacity, {
-      toValue: 1,
-      duration: 400,
-      easing: Easing.out(Easing.ease),
-      useNativeDriver: true,
-    }).start();
-  }, []);
+  const isTablet = useTabletSplash();
 
   return (
-    <Container>
-      <Animated.View style={{ opacity, alignItems: 'center' }}>
-        <IconImage source={require('../assets/icon.png')} resizeMode="contain" />
-        <Wordmark>
-          <WordmarkPick>Pick</WordmarkPick>
-          <WordmarkTrip>Trip</WordmarkTrip>
-        </Wordmark>
-        <Tagline>담고, 정하고, 떠나기</Tagline>
-      </Animated.View>
-      <LoadingBar />
+    <Container
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel="PickTrip, 불러오는 중"
+      accessibilityState={{ busy: true }}
+    >
+      <Image
+        source={isTablet ? require('../assets/splash-tablet.png') : require('../assets/splash.png')}
+        resizeMode="cover"
+        // Android 기본 페이드인(300ms) 동안 배경색이 비치지 않도록 끈다.
+        fadeDuration={0}
+        onLoadEnd={hideNativeSplash}
+        style={styles.image}
+      />
     </Container>
   );
 }

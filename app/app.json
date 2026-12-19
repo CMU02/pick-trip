@@ -14,8 +14,8 @@
       "package": "com.hyeonjun1968.picktrip",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "monochromeImage": "./assets/monochrome-icon.png",
-        "backgroundColor": "#FFFFFF"
+        "backgroundImage": "./assets/adaptive-icon-background.png",
+        "monochromeImage": "./assets/monochrome-icon.png"
       },
       "predictiveBackGestureEnabled": false
     },
@@ -47,11 +47,18 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/splash-icon.png",
-          "resizeMode": "contain",
-          "backgroundColor": "#ffffff",
-          "imageWidth": 200,
-          "enableFullScreenImage_legacy": true
+          "ios": {
+            "image": "./assets/splash.png",
+            "resizeMode": "cover",
+            "backgroundColor": "#EC6A4C",
+            "enableFullScreenImage_legacy": true,
+            "tabletImage": "./assets/splash-tablet.png"
+          },
+          "android": {
+            "image": "./assets/splash-android.png",
+            "imageWidth": 288,
+            "backgroundColor": "#DA4339"
+          }
         }
       ]
     ],
