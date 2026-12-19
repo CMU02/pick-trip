@@ -23,6 +23,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import styled from 'styled-components';
 import { CircleIconButton } from '../components/atoms/CircleIconButton';
+import { GlassPressable } from '../components/atoms/GlassPressable';
 import { ContentDetailSkeleton } from '../components/molecules/ContentDetailSkeleton';
 import { NearbyContentCard } from '../components/molecules/NearbyContentCard';
 import { CATEGORIES } from '../constants/categories';
@@ -35,6 +36,7 @@ import { FONT } from '../constants/typography';
 import { useNearbyContents } from '../hooks/useNearbyContents';
 import { useToast } from '../hooks/useToast';
 import { fetchContentDetail } from '../services/contentService';
+import { LIQUID_GLASS } from '../services/liquidGlass';
 import type { Content } from '../types/content';
 import type { IoniconName } from '../types/icon';
 import { getAddressArea } from '../utils/addressArea';
@@ -416,8 +418,9 @@ const TopBarBackground = styled(Animated.View)`
   left: 0;
   right: 0;
   bottom: 0;
-  background-color: ${COLORS.white};
-  border-bottom-width: 1px;
+  /* 유리 화면에서는 아래 테두리 없이 살짝 비치는 흰 띠로 둔다. 투명도 애니메이션이라 유리를 쓰지 않는다. */
+  background-color: ${LIQUID_GLASS ? 'rgba(255,255,255,0.9)' : COLORS.white};
+  border-bottom-width: ${LIQUID_GLASS ? 0 : 1}px;
   border-bottom-color: ${COLORS.line};
 `;
 
@@ -471,6 +474,23 @@ const BasketButton = styled(TouchableOpacity)<{ $added: boolean }>`
   background-color: ${({ $added }) => ($added ? COLORS.white : COLORS.coral500)};
   border-color: ${({ $added }) => ($added ? COLORS.lineStrong : COLORS.coral500)};
 `;
+
+// 유리 화면의 담김 버튼(유리)과 담기 버튼(코랄 단색) 모양. 담김 상태가 바뀌면 부품을 바꿔 끼운다.
+const GLASS_BASKET_BUTTON = {
+  height: DOCK_BUTTON_HEIGHT,
+  flexDirection: 'row',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: 7,
+} as const;
+const GLASS_BASKET_OUTER = { flex: 1 } as const;
+const GLASS_BASKET_TINT = 'rgba(255,255,255,0.58)';
+const GLASS_CTA_SHADOW = {
+  shadowColor: '#DA4339',
+  shadowOpacity: 0.28,
+  shadowRadius: 10,
+  shadowOffset: { width: 0, height: 8 },
+} as const;
 
 const BasketButtonLabel = styled(Text)<{ $added: boolean }>`
   font-family: ${FONT.semibold};
@@ -953,24 +973,41 @@ export function ContentDetailScreen({
           style={{ paddingBottom: dockBottom }}
         >
           <DockRow>
-            {onToggleBasket && (
-              <BasketButton
-                $added={inBasket}
-                onPress={handleToggleBasket}
-                activeOpacity={0.85}
-                accessibilityRole="button"
-                accessibilityState={{ selected: inBasket }}
-              >
-                <Ionicons
-                  name={inBasket ? 'checkmark' : 'add'}
-                  size={20}
-                  color={inBasket ? COLORS.ink900 : COLORS.white}
-                />
-                <BasketButtonLabel $added={inBasket}>
-                  {inBasket ? '담았어요' : '바구니에 담기'}
-                </BasketButtonLabel>
-              </BasketButton>
-            )}
+            {onToggleBasket &&
+              (LIQUID_GLASS && inBasket ? (
+                <GlassPressable
+                  radius={DOCK_BUTTON_HEIGHT / 2}
+                  tint={GLASS_BASKET_TINT}
+                  style={GLASS_BASKET_BUTTON}
+                  outerStyle={GLASS_BASKET_OUTER}
+                  fallbackStyle={null}
+                  fallbackActiveOpacity={0.85}
+                  onPress={handleToggleBasket}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: true }}
+                >
+                  <Ionicons name="checkmark" size={20} color={COLORS.ink900} />
+                  <BasketButtonLabel $added>담았어요</BasketButtonLabel>
+                </GlassPressable>
+              ) : (
+                <BasketButton
+                  $added={inBasket}
+                  onPress={handleToggleBasket}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: inBasket }}
+                  style={LIQUID_GLASS ? GLASS_CTA_SHADOW : undefined}
+                >
+                  <Ionicons
+                    name={inBasket ? 'checkmark' : 'add'}
+                    size={20}
+                    color={inBasket ? COLORS.ink900 : COLORS.white}
+                  />
+                  <BasketButtonLabel $added={inBasket}>
+                    {inBasket ? '담았어요' : '바구니에 담기'}
+                  </BasketButtonLabel>
+                </BasketButton>
+              ))}
             <CircleIconButton
               icon="navigate-outline"
               accessibilityLabel="길찾기"
