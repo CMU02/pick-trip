@@ -8,7 +8,8 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.hyeonjun1968.picktrip"
     },
     "android": {
       "package": "com.hyeonjun1968.picktrip",
@@ -47,11 +48,17 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/splash-icon.png",
-          "resizeMode": "contain",
-          "backgroundColor": "#ffffff",
-          "imageWidth": 200,
-          "enableFullScreenImage_legacy": true
+          "ios": {
+            "image": "./assets/splash.png",
+            "resizeMode": "cover",
+            "backgroundColor": "#EC6A4C",
+            "enableFullScreenImage_legacy": true
+          },
+          "android": {
+            "image": "./assets/splash-android.png",
+            "imageWidth": 200,
+            "backgroundColor": "#DA4339"
+          }
         }
       ]
     ],
