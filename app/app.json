@@ -8,8 +8,7 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "com.hyeonjun1968.picktrip"
+      "supportsTablet": true
     },
     "android": {
       "package": "com.hyeonjun1968.picktrip",
