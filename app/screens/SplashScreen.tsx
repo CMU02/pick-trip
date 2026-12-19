@@ -1,4 +1,4 @@
-import { Image, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Image, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import styled from 'styled-components';
 import { hideNativeSplash } from '../services/nativeSplash';
 
@@ -15,17 +15,24 @@ const styles = StyleSheet.create({
   image: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
 });
 
-// 폰 세로 화면(약 9:19.5)보다 눈에 띄게 넓으면 태블릿용 정사각 이미지를 쓴다.
-// 정사각 이미지는 가운데 75% 안에 그림을 모아 두어 iPad 세로·가로 어느 쪽으로 잘라도 담이가 보인다.
+// 정사각 태블릿 이미지는 가운데 75% 안에 그림을 모아 두어 세로·가로 어느 쪽으로 잘라도 담이가 보인다.
+// iOS 네이티브 스플래시는 화면 비율이 아니라 기기 종류(iPad)로 tabletImage를 고르므로, iOS에서는
+// 같은 기준을 써야 Split View처럼 좁은 창에서도 두 스플래시가 같은 이미지를 보여 준다.
+// Android 네이티브 스플래시는 가운데 마크만 쓰므로 화면 비율로 고른다(폰 세로 약 9:19.5보다 넓으면 태블릿).
 const TABLET_ASPECT = 0.6;
+
+function useTabletSplash(): boolean {
+  const { width, height } = useWindowDimensions();
+  if (Platform.OS === 'ios') return Platform.isPad;
+  return height > 0 && width / height > TABLET_ASPECT;
+}
 
 // 앱을 처음 켤 때 로그인/바구니 복원이 끝날 때까지(RootNavigator.AuthGate) 보여주는
 // 브랜드 스플래시 화면. 최소 노출 시간은 AuthGate가 별도로 보장한다.
 // 네이티브 스플래시와 같은 이미지(app.json expo-splash-screen ios.image / tabletImage)를
 // 같은 cover로 깔고, 이미지가 그려진 뒤에 네이티브 스플래시를 내려 화면이 끊기지 않게 한다.
 export function SplashScreen() {
-  const { width, height } = useWindowDimensions();
-  const isTablet = width / height > TABLET_ASPECT;
+  const isTablet = useTabletSplash();
 
   return (
     <Container
