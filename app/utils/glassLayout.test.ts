@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import {
+  floatingDockBottom,
+  floatingDockScrollBottom,
+  glassBottomClearance,
+  glassTabBarBottom,
+  glassTopContentInset,
+} from './glassLayout';
+
+describe('glassTopContentInset', () => {
+  it('상태 표시줄, 앱 바, 화면별 여백을 더해 본문이 앱 바 아래에서 시작하게 한다', () => {
+    expect(glassTopContentInset(59, 64, 6)).toBe(129);
+  });
+});
+
+describe('glassTabBarBottom', () => {
+  it('홈 인디케이터 영역 위에 탭 바를 띄운다', () => {
+    expect(glassTabBarBottom(34, 0)).toBe(34);
+  });
+});
+
+describe('glassBottomClearance', () => {
+  it('화면별 아래 여백에 홈 인디케이터 영역을 더한다', () => {
+    expect(glassBottomClearance(75, 34)).toBe(109);
+  });
+});
+
+describe('floatingDockBottom', () => {
+  it('키보드를 따라가는 입력창은 키보드 바로 위에 놓인다', () => {
+    expect(
+      floatingDockBottom({
+        keyboardHeight: 336,
+        followKeyboard: true,
+        insetBottom: 34,
+        tabBarTotal: 63,
+      }),
+    ).toBe(336);
+  });
+
+  it('키보드를 따라가지 않으면 키보드가 떠 있어도 탭 바 위에 머문다', () => {
+    expect(
+      floatingDockBottom({
+        keyboardHeight: 336,
+        followKeyboard: false,
+        insetBottom: 34,
+        tabBarTotal: 63,
+      }),
+    ).toBe(97);
+  });
+
+  it('키보드가 없으면 탭 바 위에 놓인다', () => {
+    expect(
+      floatingDockBottom({
+        keyboardHeight: 0,
+        followKeyboard: true,
+        insetBottom: 34,
+        tabBarTotal: 63,
+      }),
+    ).toBe(97);
+  });
+});
+
+describe('floatingDockScrollBottom', () => {
+  it('떠 있는 입력창의 높이와 위치에 여유를 더해 마지막 내용이 가려지지 않게 한다', () => {
+    expect(floatingDockScrollBottom(120, 97, 12)).toBe(229);
+  });
+});

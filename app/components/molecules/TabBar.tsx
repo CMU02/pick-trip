@@ -1,11 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Text, TouchableOpacity, View } from 'react-native';
+import { Pressable, Text, TouchableOpacity, View } from 'react-native';
 import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { TAB_BAR_BOTTOM, TAB_BAR_HEIGHT } from '../../constants/layout';
 import { FONT } from '../../constants/typography';
+import { LIQUID_GLASS } from '../../services/liquidGlass';
 import type { IoniconName } from '../../types/icon';
+import { glassTabBarBottom } from '../../utils/glassLayout';
+import { GlassSurface } from '../atoms/GlassSurface';
 
 export type TabKey = 'home' | 'explore' | 'basket' | 'profile';
 
@@ -68,6 +72,25 @@ const TabButton = styled(TouchableOpacity)<{ $active: boolean }>`
   border-radius: 26px;
 `;
 
+// 유리일 때의 탭 버튼. 누름에 투명도를 쓰면 유리 위 알약과 글자가 흐려져서 쓰지 않는다.
+const GlassTabButton = styled(Pressable)<{ $active: boolean }>`
+  height: 49px;
+  padding-horizontal: ${({ $active }) => ($active ? 18 : 16)}px;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border-radius: 26px;
+`;
+
+// 유리 캡슐의 배치. 테두리·바탕·그림자는 유리가 대신한다. 테두리 1px만큼 안쪽 여백을 늘려 높이를 맞춘다.
+const GLASS_BAR = {
+  height: TAB_BAR_HEIGHT,
+  flexDirection: 'row',
+  alignItems: 'center',
+  gap: 8,
+  padding: 7,
+} as const;
+
 // 배경색을 transparent ↔ rgba로 보간하면 플랫폼별로 불안정해서,
 // 알약을 따로 깔고 opacity만 애니메이션한다.
 const ActivePill = styled(Animated.View)`
@@ -107,11 +130,14 @@ const CountBadgeLabel = styled(Text)`
   color: ${COLORS.white};
 `;
 
+// 유리 위 글자는 배경이 비쳐 옅어 보이므로 비활성도 ink700으로 진하게 쓴다.
+const INACTIVE_COLOR = LIQUID_GLASS ? COLORS.ink700 : COLORS.ink500;
+
 const Label = styled(Text)<{ $active: boolean }>`
   font-size: 10px;
   line-height: 12px;
   font-family: ${FONT.medium};
-  color: ${({ $active }) => ($active ? COLORS.coral500 : COLORS.ink500)};
+  color: ${({ $active }) => ($active ? COLORS.coral500 : INACTIVE_COLOR)};
 `;
 
 interface TabItemProps {
@@ -126,18 +152,11 @@ function TabItem({ tab, active, badgeCount, onPress }: TabItemProps) {
     opacity: withTiming(active ? 1 : 0, { duration: FADE_DURATION }),
   }));
 
-  return (
-    <TabButton
-      $active={active}
-      onPress={onPress}
-      activeOpacity={0.7}
-      accessibilityRole="tab"
-      accessibilityState={{ selected: active }}
-      accessibilityLabel={badgeCount > 0 ? `${tab.label}, ${badgeCount}곳 담김` : tab.label}
-    >
+  const content = (
+    <>
       <ActivePill style={pillStyle} />
       <IconWrapper>
-        <Ionicons name={tab.icon} size={20} color={active ? COLORS.coral500 : COLORS.ink500} />
+        <Ionicons name={tab.icon} size={20} color={active ? COLORS.coral500 : INACTIVE_COLOR} />
         {badgeCount > 0 && (
           <CountBadge>
             <CountBadgeLabel>{badgeCount}</CountBadgeLabel>
@@ -147,24 +166,59 @@ function TabItem({ tab, active, badgeCount, onPress }: TabItemProps) {
       <Label $active={active} numberOfLines={1}>
         {tab.label}
       </Label>
+    </>
+  );
+  const a11y = {
+    accessibilityRole: 'tab',
+    accessibilityState: { selected: active },
+    accessibilityLabel: badgeCount > 0 ? `${tab.label}, ${badgeCount}곳 담김` : tab.label,
+  } as const;
+
+  if (LIQUID_GLASS) {
+    return (
+      <GlassTabButton $active={active} onPress={onPress} {...a11y}>
+        {content}
+      </GlassTabButton>
+    );
+  }
+  return (
+    <TabButton $active={active} onPress={onPress} activeOpacity={0.7} {...a11y}>
+      {content}
     </TabButton>
   );
 }
 
 export function TabBar({ active, onChange, basketCount }: TabBarProps) {
+  const insets = useSafeAreaInsets();
+  const items = TABS.map((tab) => (
+    <TabItem
+      key={tab.key}
+      tab={tab}
+      active={active === tab.key}
+      badgeCount={tab.key === 'basket' ? basketCount : 0}
+      onPress={() => onChange(tab.key)}
+    />
+  ));
+
+  if (LIQUID_GLASS) {
+    // 유리일 때는 탭 화면이 아래 안전 영역까지 그려지므로, 홈 인디케이터 위로 직접 띄운다.
+    return (
+      <Dock
+        pointerEvents="box-none"
+        style={{ bottom: glassTabBarBottom(insets.bottom, TAB_BAR_BOTTOM) }}
+      >
+        <View accessibilityRole="tablist">
+          <GlassSurface radius={34} style={GLASS_BAR} fallbackStyle={null}>
+            {items}
+          </GlassSurface>
+        </View>
+      </Dock>
+    );
+  }
+
   return (
     <Dock pointerEvents="box-none">
-      <Bar accessibilityRole="tablist">
-        {TABS.map((tab) => (
-          <TabItem
-            key={tab.key}
-            tab={tab}
-            active={active === tab.key}
-            badgeCount={tab.key === 'basket' ? basketCount : 0}
-            onPress={() => onChange(tab.key)}
-          />
-        ))}
-      </Bar>
+      <Bar accessibilityRole="tablist">{items}</Bar>
     </Dock>
   );
 }

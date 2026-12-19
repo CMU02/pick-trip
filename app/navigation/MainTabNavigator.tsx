@@ -4,7 +4,7 @@ import { type RouteProp, useNavigation, useRoute } from '@react-navigation/nativ
 import type { StackNavigationProp } from '@react-navigation/stack';
 import { useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { type Edge, SafeAreaView } from 'react-native-safe-area-context';
 import styled from 'styled-components';
 import { ConfirmModal } from '../components/molecules/ConfirmModal';
 import { TabBar } from '../components/molecules/TabBar';
@@ -16,6 +16,7 @@ import { BasketRefineContent } from '../screens/BasketRefineContent';
 import { ContentExploreScreen } from '../screens/ContentExploreScreen';
 import { HomeContent } from '../screens/HomeContent';
 import { ProfileContent } from '../screens/ProfileContent';
+import { LIQUID_GLASS } from '../services/liquidGlass';
 import { fetchRecommendations } from '../services/recommendationService';
 import { startNewItinerary } from '../services/startNewItinerary';
 import type { Content } from '../types/content';
@@ -27,6 +28,8 @@ const ScreenContainer = styled(SafeAreaView)`
   flex: 1;
   background-color: ${COLORS.white};
 `;
+
+const TAB_EDGES: Edge[] = LIQUID_GLASS ? ['left', 'right'] : ['bottom', 'left', 'right'];
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
@@ -315,7 +318,8 @@ function ProfileTabScreen() {
 export function MainTabNavigator() {
   return (
     // top은 각 탭 화면이 직접 처리한다 — 탭마다 상태바 뒤 배경색이 달라서다.
-    <ScreenContainer edges={['bottom', 'left', 'right']}>
+    // 유리일 때는 bottom도 뺀다. 본문이 홈 인디케이터 영역까지 그려져 떠 있는 탭 바 뒤로 비친다.
+    <ScreenContainer edges={TAB_EDGES}>
       <Tab.Navigator
         tabBar={(props) => <CustomTabBar {...props} />}
         screenOptions={{ headerShown: false }}
