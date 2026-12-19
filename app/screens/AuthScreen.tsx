@@ -194,7 +194,7 @@ export function AuthScreen({ onAuthed, onGuest, onOpenTerms, onOpenPrivacy }: Au
     <ScreenContainer edges={['bottom', 'left', 'right']}>
       <BrandSection $topInset={insets.top}>
         <BrandRow>
-          <BrandIcon source={require('../assets/icon.png')} resizeMode="contain" />
+          <BrandIcon source={require('../assets/brand-mark.png')} resizeMode="cover" />
           <BrandName>PickTrip</BrandName>
         </BrandRow>
         <HeroText>고른 콘텐츠가{'\n'}일정이 됩니다</HeroText>
