@@ -34,6 +34,8 @@ export interface GlassPressableProps
 
 // 누를 수 있는 유리 표면. 유리일 때는 투명도를 바꾸지 않고(유리가 사라진다) GlassView의
 // isInteractive로 누름을 보여 준다. 대체 모양은 지금 버튼과 같은 TouchableOpacity 한 개다.
+// Pressable을 바깥에 둔다. iPhone 16 Pro(iOS 27)에서 두 순서를 모두 시험했을 때 눌림 반응과
+// onPress(꾹 누르기, 빠른 연타 10번)가 같았고, 이 순서는 자식 배치에 absoluteFill이 필요 없다.
 export function GlassPressable({
   radius,
   glassStyle,

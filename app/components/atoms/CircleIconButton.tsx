@@ -2,7 +2,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { TouchableOpacity } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
+import { LIQUID_GLASS } from '../../services/liquidGlass';
 import type { IoniconName } from '../../types/icon';
+import { GlassPressable } from './GlassPressable';
 
 interface CircleIconButtonProps {
   icon: IoniconName;
@@ -38,6 +40,8 @@ const Button = styled(TouchableOpacity)<{
         : COLORS.lineStrong};
 `;
 
+const SOLID_GLASS_TINT = 'rgba(255,255,255,0.58)';
+
 export function CircleIconButton({
   icon,
   accessibilityLabel,
@@ -47,6 +51,27 @@ export function CircleIconButton({
   active,
   variant = 'photo',
 }: CircleIconButtonProps) {
+  // 켜짐(찜)은 유리가 아닌 브랜드색 단색이다. 켜고 끌 때 isInteractive를 바꾸지 않고 부품을 바꿔 끼운다.
+  if (LIQUID_GLASS && active !== true) {
+    return (
+      <GlassPressable
+        radius={size / 2}
+        // solid(하단 바)는 시안 --lg-fill-strong처럼 흰 틴트를 더 진하게 준다.
+        tint={variant === 'solid' ? SOLID_GLASS_TINT : undefined}
+        style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}
+        fallbackStyle={null}
+        fallbackActiveOpacity={0.7}
+        onPress={onPress}
+        hitSlop={4}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        accessibilityState={active === undefined ? undefined : { selected: active }}
+      >
+        <Ionicons name={icon} size={iconSize} color={COLORS.black} />
+      </GlassPressable>
+    );
+  }
+
   return (
     <Button
       $size={size}

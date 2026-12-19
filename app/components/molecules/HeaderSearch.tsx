@@ -1,10 +1,18 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef } from 'react';
-import { TextInput, type TextInputInstance, TouchableOpacity, View } from 'react-native';
+import {
+  StyleSheet,
+  TextInput,
+  type TextInputInstance,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import Animated, { Easing, useAnimatedStyle, withDelay, withTiming } from 'react-native-reanimated';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { FONT } from '../../constants/typography';
+import { LIQUID_GLASS } from '../../services/liquidGlass';
+import { GlassSurface } from '../atoms/GlassSurface';
 import { ROUND_ICON_BUTTON_SIZE } from '../atoms/RoundIconButton';
 
 interface HeaderSearchProps {
@@ -31,6 +39,10 @@ const Box = styled(Animated.View)`
   border-width: 1px;
   border-color: ${COLORS.roundButtonBorder};
 `;
+
+// 유리일 때는 테두리 대신 같은 두께의 패딩을 둬서 안쪽 버튼(38px) 위치를 대체 모양과 맞춘다.
+const GLASS_BOX = { borderWidth: 0, padding: 1 } as const;
+const OPEN_GLASS_TINT = 'rgba(255,255,255,0.76)';
 
 const IconButton = styled(TouchableOpacity)`
   width: ${ROUND_ICON_BUTTON_SIZE - 2}px;
@@ -122,7 +134,25 @@ export function HeaderSearch({
   };
 
   return (
-    <Box style={[boxStyle, { backgroundColor: open ? COLORS.searchOpenBg : COLORS.roundButtonBg }]}>
+    <Box
+      style={[
+        boxStyle,
+        LIQUID_GLASS
+          ? GLASS_BOX
+          : { backgroundColor: open ? COLORS.searchOpenBg : COLORS.roundButtonBg },
+      ]}
+    >
+      {LIQUID_GLASS && (
+        // 유리는 폭이 애니메이션되는 Box를 채우는 배경으로만 둔다. 누름 반응은 쓰지 않는다(열림에서는
+        // 입력창이라서). 열리면 흰 틴트를 더해 입력 글자를 읽기 쉽게 한다.
+        <GlassSurface
+          radius={ROUND_ICON_BUTTON_SIZE / 2}
+          tint={open ? OPEN_GLASS_TINT : undefined}
+          style={StyleSheet.absoluteFill}
+          fallbackStyle={null}
+          pointerEvents="none"
+        />
+      )}
       <IconButton
         onPress={handlePressSearch}
         activeOpacity={0.7}
