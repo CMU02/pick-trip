@@ -45,6 +45,10 @@ interface DamiChatProps {
   onPressDetail: (contentId: string) => void;
   // 변경 카드의 '바구니에서 보기'.
   onOpenBasket: () => void;
+  // 유리 화면에서 본문 위에 떠 있는 앱 바 높이(상태 표시줄 포함). 로그와 안내 문구를 그 아래에서 시작한다.
+  topInset?: number;
+  // 유리 화면에서 떠 있는 입력창·탭 바가 가리는 높이. 주면 로그 아래쪽 여백을 이 값으로 바꾼다.
+  bottomInset?: number;
 }
 
 const Log = styled(ScrollView)`
@@ -98,7 +102,15 @@ const NoticeText = styled(Text)`
   color: ${COLORS.white};
 `;
 
-export function DamiChat({ chat, onPlan, onExplore, onPressDetail, onOpenBasket }: DamiChatProps) {
+export function DamiChat({
+  chat,
+  onPlan,
+  onExplore,
+  onPressDetail,
+  onOpenBasket,
+  topInset = 0,
+  bottomInset,
+}: DamiChatProps) {
   const app = useAppState();
   const { ctx, notice, toggleCard, addAll, makePlan } = useDamiPlaceActions(chat);
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -273,8 +285,8 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail, onOpenBasket 
         contentContainerStyle={{
           gap: 22,
           paddingHorizontal: 14,
-          paddingTop: 14,
-          paddingBottom: 32,
+          paddingTop: 14 + topInset,
+          paddingBottom: bottomInset ?? 32,
         }}
         onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
         // 키보드가 올라와 로그 높이가 줄어도 마지막 말풍선이 보이게 한다.
@@ -288,7 +300,11 @@ export function DamiChat({ chat, onPlan, onExplore, onPressDetail, onOpenBasket 
         {chat.awaitingReply && <DamiReplySkeleton />}
       </Log>
       {notice && (
-        <Notice pointerEvents="none" accessibilityLiveRegion="polite">
+        <Notice
+          pointerEvents="none"
+          accessibilityLiveRegion="polite"
+          style={topInset > 0 ? { top: 8 + topInset } : undefined}
+        >
           <NoticeText>{notice}</NoticeText>
         </Notice>
       )}
