@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef } from 'react';
-import { TextInput, TouchableOpacity, View } from 'react-native';
+import { TextInput, type TextInputInstance, TouchableOpacity, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, withDelay, withTiming } from 'react-native-reanimated';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
@@ -70,7 +70,7 @@ export function HeaderSearch({
   placeholder,
   onSubmit,
 }: HeaderSearchProps) {
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   // 사용자가 버튼으로 펼쳤을 때만 키보드를 올린다. 다른 화면에서 검색어를 들고 펼친 채로
   // 들어온 경우에는 결과 목록을 가리지 않도록 포커스하지 않는다.
   const focusOnOpen = useRef(false);

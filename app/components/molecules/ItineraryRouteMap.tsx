@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useMemo, useRef } from 'react';
+import { type ComponentRef, useEffect, useMemo, useRef } from 'react';
 import { Linking, Text, TouchableOpacity, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import styled from 'styled-components';
@@ -202,7 +202,7 @@ export function ItineraryRouteMap({
     [mapDaysStructural, isHero, heroCoveredTop, heroCoveredBottom],
   );
 
-  const webViewRef = useRef<WebView>(null);
+  const webViewRef = useRef<ComponentRef<typeof WebView>>(null);
   const isMapReadyRef = useRef(false);
 
   // html이 바뀌면(정류지 추가/삭제/순서 변경 등 구조 자체가 바뀐 경우) WebView가 새 페이지를

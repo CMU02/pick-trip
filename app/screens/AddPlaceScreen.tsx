@@ -174,7 +174,7 @@ export function AddPlaceScreen({ regionIds, excludeIds, onSelect }: AddPlaceScre
                 <RetryLabel>다시 시도</RetryLabel>
               </RetryButton>
             </>
-          ) : hasNextPage ? null : (
+          ) : hasNextPage ? undefined : (
             // 다음 페이지가 남아 있으면 onEndReached가 계속 불러오는 중이라(하단 스피너) 아직 없다고 단정하지 않는다.
             <Empty>추가할 수 있는 장소가 없어요</Empty>
           )
@@ -182,7 +182,7 @@ export function AddPlaceScreen({ regionIds, excludeIds, onSelect }: AddPlaceScre
         ListFooterComponent={
           isFetchingNextPage ? (
             <ActivityIndicator style={{ marginVertical: 16 }} color={COLORS.coral500} />
-          ) : null
+          ) : undefined
         }
         onEndReached={() => {
           // 실패 중엔 부르지 않는다 — 하단 스피너가 사라지며 콘텐츠 높이가 바뀌면 onEndReached가 다시 불려 실패한 요청을 반복한다.

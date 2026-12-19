@@ -331,7 +331,7 @@ export function ContentExploreScreen({
                 <RetryLabel>다시 시도</RetryLabel>
               </RetryButton>
             </CenterBox>
-          ) : hasNextPage ? null : (
+          ) : hasNextPage ? undefined : (
             // 검색·카테고리에 맞는 줄이 아직 없어도 다음 페이지가 남아 있으면 onEndReached가
             // 계속 불러오는 중이다(하단 스피너) — 그때 "없어요"를 띄우면 틀린 안내가 된다.
             <CenterBox>
@@ -349,7 +349,7 @@ export function ContentExploreScreen({
             <FooterLoading>
               <ActivityIndicator color={COLORS.coral500} />
             </FooterLoading>
-          ) : null
+          ) : undefined
         }
         // 검색·필터로 받아온 페이지가 화면을 못 채워도 멈추지 않는다 — 다음 페이지를 부르는 동안
         // 하단 로딩 표시가 붙었다 빠지며 목록 길이가 바뀌어 onEndReached가 다시 불린다.

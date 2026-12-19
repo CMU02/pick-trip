@@ -8,9 +8,9 @@
 
 | 분류          | 기술                     |
 | ------------- | ------------------------ |
-| 언어          | TypeScript 5             |
+| 언어          | TypeScript 6             |
 | 프레임워크    | React Native (React 19)  |
-| 플랫폼        | Expo SDK 54              |
+| 플랫폼        | Expo SDK 58              |
 | 스타일링      | styled-components 6      |
 | 패키지 매니저 | Bun                      |
 | 린터 / 포맷터 | Biome 2                  |
