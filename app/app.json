@@ -51,11 +51,12 @@
             "image": "./assets/splash.png",
             "resizeMode": "cover",
             "backgroundColor": "#EC6A4C",
-            "enableFullScreenImage_legacy": true
+            "enableFullScreenImage_legacy": true,
+            "tabletImage": "./assets/splash-tablet.png"
           },
           "android": {
             "image": "./assets/splash-android.png",
-            "imageWidth": 200,
+            "imageWidth": 288,
             "backgroundColor": "#DA4339"
           }
         }

@@ -11,7 +11,11 @@ import { AppStateProvider, useAppState } from './contexts/AppStateContext';
 import { RootNavigator } from './navigation/RootNavigator';
 import { setOnSessionExpired } from './services/apiClient';
 import { setOnRequireLogin } from './services/authPrompt';
+import { holdNativeSplash } from './services/nativeSplash';
 import type { RootStackParamList } from './types/navigation';
+
+// 앱 안 스플래시 이미지가 그려질 때까지 네이티브 스플래시를 붙잡아 둔다 (screens/SplashScreen).
+holdNativeSplash();
 
 const queryClient = new QueryClient();
 
