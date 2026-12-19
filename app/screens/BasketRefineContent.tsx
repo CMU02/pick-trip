@@ -2,8 +2,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { type Edge, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import styled from 'styled-components';
+import { GlassBottomFade } from '../components/atoms/GlassBottomFade';
 import { RoundIconButton } from '../components/atoms/RoundIconButton';
 import {
   BasketStartCard,
@@ -15,6 +16,7 @@ import {
 } from '../components/molecules/BasketStartCard';
 import { BasketStopRow } from '../components/molecules/BasketStopRow';
 import { ConfirmModal } from '../components/molecules/ConfirmModal';
+import { FloatingAppBar } from '../components/molecules/FloatingAppBar';
 import { PriorityCardSkeleton } from '../components/molecules/PriorityCardSkeleton';
 import { ScreenHeader } from '../components/molecules/ScreenHeader';
 import { TimelineDot, TimelineRow } from '../components/molecules/TimelineRow';
@@ -34,6 +36,7 @@ import { FONT } from '../constants/typography';
 import { useContentSummaries } from '../hooks/useContentSummaries';
 import { useContentsByIds } from '../hooks/useContentsByIds';
 import { useToast } from '../hooks/useToast';
+import { LIQUID_GLASS } from '../services/liquidGlass';
 import type { CompanionType, StylePreference } from '../types/companion';
 import type { Content } from '../types/content';
 import type { TravelMode } from '../types/itinerary';
@@ -41,6 +44,7 @@ import type { Priority } from '../types/priority';
 import type { TripDate } from '../types/trip';
 import { mergeBasketCards } from '../utils/basketCards';
 import { buildBasketTimeline, formatClockWithinDay } from '../utils/basketTimeline';
+import { glassBottomClearance, glassTopContentInset } from '../utils/glassLayout';
 import { withEulReul } from '../utils/josa';
 import { defaultStayMinutes, STAY_MAX_MINUTES, STAY_MIN_MINUTES } from '../utils/stayDuration';
 import { buildTimeOptions } from '../utils/timeOptions';
@@ -90,6 +94,22 @@ const DAY_START_OPTIONS = buildTimeOptions('05:00', '18:00', DAY_START_STEP_MINU
 const CTA_HEIGHT = 52;
 const DOCK_TOP_PADDING = 22;
 const SCROLL_BOTTOM_PADDING = DOCK_TOP_PADDING + CTA_HEIGHT + TAB_BAR_GAP + TAB_BAR_TOTAL + 28;
+
+// 유리 화면의 Dock 그라데이션. 다른 탭 화면 아래쪽 흰 그라데이션(GlassBottomFade)과 같은 단계로 맞춘다.
+const GLASS_DOCK_COLORS = [
+  'rgba(255,255,255,0)',
+  'rgba(255,255,255,0.3)',
+  'rgba(255,255,255,0.8)',
+  'rgba(255,255,255,0.92)',
+] as const;
+const GLASS_DOCK_LOCATIONS = [0, 0.4, 0.75, 1] as const;
+// 유리 화면에서 흰 바탕 대신 본문이 비치는 Dock 위의 주 버튼이 떠 보이도록 코랄 그림자를 준다.
+const GLASS_CTA_SHADOW = {
+  shadowColor: '#DA4339',
+  shadowOpacity: 0.28,
+  shadowRadius: 10,
+  shadowOffset: { width: 0, height: 8 },
+} as const;
 
 function minutesToTime(totalMinutes: number): string {
   const h = Math.floor(totalMinutes / 60);
@@ -379,6 +399,11 @@ export function BasketRefineContent({
   const { contents: details, isLoading: detailsLoading } = useContentsByIds(missingIds);
   const cards = mergeBasketCards(selectedIds, summaries, details, basketTitles);
   const insets = useSafeAreaInsets();
+  // 유리 화면에서 본문 위에 떠 있는 앱 바의 실제 높이. 첫 측정 전에는 기본값을 쓴다.
+  const [barHeight, setBarHeight] = useState(APP_BAR_HEIGHT);
+  const glassTop = glassTopContentInset(insets.top, barHeight, 4);
+  // 유리 화면은 앱 바를 본문 위에 띄우고 위쪽 인셋을 직접 쓴다.
+  const containerEdges: Edge[] = LIQUID_GLASS ? [] : ['top'];
   const { showToast, toast } = useToast(insets.top + APP_BAR_HEIGHT + 8);
 
   const [showDatePicker, setShowDatePicker] = useState(false);
@@ -458,18 +483,20 @@ export function BasketRefineContent({
   ];
 
   const appBar = (
-    <ScreenHeader
-      title="바구니"
-      count={selectedIds.length}
-      actions={
-        <RoundIconButton
-          icon="add"
-          iconSize={22}
-          accessibilityLabel="탐색에서 더 담기"
-          onPress={onAddMore}
-        />
-      }
-    />
+    <FloatingAppBar onBarHeight={setBarHeight}>
+      <ScreenHeader
+        title="바구니"
+        count={selectedIds.length}
+        actions={
+          <RoundIconButton
+            icon="add"
+            iconSize={22}
+            accessibilityLabel="탐색에서 더 담기"
+            onPress={onAddMore}
+          />
+        }
+      />
+    </FloatingAppBar>
   );
 
   const conditionBar = (
@@ -587,14 +614,16 @@ export function BasketRefineContent({
 
   if (selectedIds.length === 0) {
     return (
-      <ScreenContainer edges={['top']}>
+      <ScreenContainer edges={containerEdges}>
         {appBar}
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{
-            paddingTop: 4,
+            paddingTop: LIQUID_GLASS ? glassTop : 4,
             paddingHorizontal: SCREEN_SIDE_PADDING,
-            paddingBottom: TAB_BAR_TOTAL + 40,
+            paddingBottom: LIQUID_GLASS
+              ? glassBottomClearance(TAB_BAR_TOTAL + 40, insets.bottom)
+              : TAB_BAR_TOTAL + 40,
           }}
         >
           {conditionBar}
@@ -617,6 +646,7 @@ export function BasketRefineContent({
             </EmptyActions>
           </EmptyBlock>
         </ScrollView>
+        {LIQUID_GLASS && <GlassBottomFade height={insets.bottom + TAB_BAR_TOTAL + 24} />}
         {toast}
         <TripDatePickerModal
           visible={showDatePicker}
@@ -632,14 +662,16 @@ export function BasketRefineContent({
   }
 
   return (
-    <ScreenContainer edges={['top']}>
+    <ScreenContainer edges={containerEdges}>
       {appBar}
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
-          paddingTop: 4,
+          paddingTop: LIQUID_GLASS ? glassTop : 4,
           paddingHorizontal: SCREEN_SIDE_PADDING,
-          paddingBottom: SCROLL_BOTTOM_PADDING,
+          paddingBottom: LIQUID_GLASS
+            ? glassBottomClearance(SCROLL_BOTTOM_PADDING, insets.bottom)
+            : SCROLL_BOTTOM_PADDING,
         }}
       >
         {conditionBar}
@@ -688,7 +720,14 @@ export function BasketRefineContent({
         </Section>
       </ScrollView>
 
-      <Dock colors={['rgba(255, 255, 255, 0)', COLORS.white]} locations={[0, 0.26]}>
+      {/* 유리 화면에서는 이 Dock 그라데이션이 아래쪽 흰 그라데이션 역할도 한다(겹쳐 깔지 않는다). */}
+      <Dock
+        colors={LIQUID_GLASS ? GLASS_DOCK_COLORS : ['rgba(255, 255, 255, 0)', COLORS.white]}
+        locations={LIQUID_GLASS ? GLASS_DOCK_LOCATIONS : [0, 0.26]}
+        style={
+          LIQUID_GLASS ? { paddingBottom: TAB_BAR_TOTAL + TAB_BAR_GAP + insets.bottom } : undefined
+        }
+      >
         {!ready && <DockHint>2곳 이상 담으면 일정을 만들 수 있어요</DockHint>}
         <PrimaryButton
           $disabled={!ready}
@@ -703,6 +742,7 @@ export function BasketRefineContent({
           activeOpacity={0.9}
           accessibilityRole="button"
           accessibilityState={{ disabled: !ready }}
+          style={LIQUID_GLASS && ready ? GLASS_CTA_SHADOW : undefined}
         >
           <PrimaryLabel>일정 만들기</PrimaryLabel>
           <PrimarySubLabel $disabled={!ready}>

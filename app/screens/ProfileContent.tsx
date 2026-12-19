@@ -1,9 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import styled from 'styled-components';
+import { GlassBottomFade } from '../components/atoms/GlassBottomFade';
 import { FavoritePlacesRow } from '../components/molecules/FavoritePlacesRow';
+import { FloatingAppBar } from '../components/molecules/FloatingAppBar';
 import { GuestLoginCard } from '../components/molecules/GuestLoginCard';
 import {
   ProfileMenuGroup,
@@ -18,7 +20,12 @@ import { ScreenHeader } from '../components/molecules/ScreenHeader';
 import { TravelPreferenceCard } from '../components/molecules/TravelPreferenceCard';
 import { UpcomingTripCard } from '../components/molecules/UpcomingTripCard';
 import { COLORS } from '../constants/colors';
-import { APP_BAR_HEIGHT, SCREEN_SIDE_PADDING, TAB_BAR_CLEARANCE } from '../constants/layout';
+import {
+  APP_BAR_HEIGHT,
+  SCREEN_SIDE_PADDING,
+  TAB_BAR_CLEARANCE,
+  TAB_BAR_TOTAL,
+} from '../constants/layout';
 import { PROFILE_CARD_RADIUS } from '../constants/profileTheme';
 import { FONT } from '../constants/typography';
 import { useContentsByIds } from '../hooks/useContentsByIds';
@@ -27,8 +34,10 @@ import { useInlineLogin } from '../hooks/useInlineLogin';
 import { useItineraryFirstStopPhotos } from '../hooks/useItineraryFirstStopPhotos';
 import { useToast } from '../hooks/useToast';
 import type { SavedItinerarySummary } from '../services/itineraryHistoryStorage';
+import { LIQUID_GLASS } from '../services/liquidGlass';
 import type { CompanionType, StylePreference } from '../types/companion';
 import type { CurrentUser } from '../types/user';
+import { glassBottomClearance, glassTopContentInset } from '../utils/glassLayout';
 import { pickUpcomingTrip } from '../utils/profileSummary';
 
 // 가로 카드는 앞쪽 몇 개만 보여 주고 나머지는 "전체 보기"로 넘긴다. 카드마다 사진을 찾느라
@@ -267,6 +276,8 @@ export function ProfileContent({
 }: ProfileContentProps) {
   const insets = useSafeAreaInsets();
   const { showToast, toast } = useToast(insets.top + APP_BAR_HEIGHT + 8);
+  // 유리 화면에서 본문 위에 떠 있는 앱 바의 실제 높이. 첫 측정 전에는 기본값을 쓴다.
+  const [barHeight, setBarHeight] = useState(APP_BAR_HEIGHT);
   const { user } = useCurrentUser(!isGuest);
   const loginInline = useInlineLogin();
   const displayName = isGuest ? '게스트님' : (user?.nickname ?? '불러오는 중...');
@@ -311,15 +322,20 @@ export function ProfileContent({
 
   return (
     <Root>
-      <ScreenContainer edges={['top']}>
-        <ScreenHeader title="내 정보" />
+      {/* 유리 화면은 앱 바를 본문 위에 띄우고 위쪽 인셋을 직접 쓴다. */}
+      <ScreenContainer edges={LIQUID_GLASS ? [] : ['top']}>
+        <FloatingAppBar onBarHeight={setBarHeight}>
+          <ScreenHeader title="내 정보" />
+        </FloatingAppBar>
         <Scroll
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{
-            paddingTop: 4,
+            paddingTop: LIQUID_GLASS ? glassTopContentInset(insets.top, barHeight, 4) : 4,
             paddingHorizontal: SCREEN_SIDE_PADDING,
             // 하단 여백은 플로팅 탭바가 가리는 높이에, 시안처럼 마지막 목록과 탭바 사이를 조금 더 띄운다.
-            paddingBottom: TAB_BAR_CLEARANCE + 16,
+            paddingBottom: LIQUID_GLASS
+              ? glassBottomClearance(TAB_BAR_CLEARANCE + 16, insets.bottom)
+              : TAB_BAR_CLEARANCE + 16,
           }}
         >
           <ProfileRow>
@@ -449,6 +465,7 @@ export function ProfileContent({
             )}
           </Section>
         </Scroll>
+        {LIQUID_GLASS && <GlassBottomFade height={insets.bottom + TAB_BAR_TOTAL + 24} />}
       </ScreenContainer>
       {toast}
     </Root>

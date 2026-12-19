@@ -6,6 +6,7 @@ import { COLORS } from '../../constants/colors';
 import { APP_BAR_HEIGHT, SCREEN_SIDE_PADDING } from '../../constants/layout';
 import { FONT } from '../../constants/typography';
 import { useHideWhileSearching } from '../../hooks/useHideWhileSearching';
+import { LIQUID_GLASS } from '../../services/liquidGlass';
 
 interface ScreenHeaderProps {
   title: string;
@@ -23,7 +24,8 @@ const Bar = styled(View)`
   flex-direction: row;
   align-items: center;
   padding-horizontal: ${SCREEN_SIDE_PADDING}px;
-  background-color: ${COLORS.white};
+  /* 유리 화면에서는 본문 위에 떠서(FloatingAppBar) 뒤의 흰 그라데이션이 바탕을 대신한다. */
+  background-color: ${LIQUID_GLASS ? 'transparent' : COLORS.white};
 `;
 
 const TitleRow = styled(Animated.View)`
