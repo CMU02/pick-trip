@@ -5,7 +5,8 @@
   },
   "enabledPlugins": {
     "jdtls-lsp@claude-plugins-official": true,
-    "expo@claude-plugins-official": true,
-    "claude-seo@agricidaniel-claude-seo": true
+    "claude-seo@agricidaniel-claude-seo": true,
+    "logo-design@logo-design-skill": true,
+    "expo@anthropic-plugin-directory": true
   }
 }
