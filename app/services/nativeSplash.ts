@@ -9,17 +9,25 @@ import * as NativeSplash from 'expo-splash-screen';
 export const NATIVE_SPLASH_FALLBACK_MS = 2000;
 
 let hidden = false;
+let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
 
 // 앱 진입점의 모듈 최상위에서 한 번 부른다. 컴포넌트 안에서 부르면 이미 내려간 뒤일 수 있다.
 export function holdNativeSplash(): void {
+  if (hidden) return;
   NativeSplash.preventAutoHideAsync().catch(() => {
     // 이미 내려갔거나 네이티브 스플래시가 없는 환경이면 붙잡을 것이 없다.
   });
-  setTimeout(hideNativeSplash, NATIVE_SPLASH_FALLBACK_MS);
+  // Fast Refresh 등으로 다시 불려도 대비책 타이머는 하나만 둔다.
+  if (fallbackTimer !== null) clearTimeout(fallbackTimer);
+  fallbackTimer = setTimeout(hideNativeSplash, NATIVE_SPLASH_FALLBACK_MS);
 }
 
-// 여러 곳(이미지 로드 완료, 시간 초과)에서 불려도 한 번만 내린다.
+// 여러 곳(이미지 로드 완료, 첫 화면이 스플래시가 아닐 때, 시간 초과)에서 불려도 한 번만 내린다.
 export function hideNativeSplash(): void {
+  if (fallbackTimer !== null) {
+    clearTimeout(fallbackTimer);
+    fallbackTimer = null;
+  }
   if (hidden) return;
   hidden = true;
   NativeSplash.hideAsync().catch(() => {

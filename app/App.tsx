@@ -11,7 +11,7 @@ import { AppStateProvider, useAppState } from './contexts/AppStateContext';
 import { RootNavigator } from './navigation/RootNavigator';
 import { setOnSessionExpired } from './services/apiClient';
 import { setOnRequireLogin } from './services/authPrompt';
-import { holdNativeSplash } from './services/nativeSplash';
+import { hideNativeSplash, holdNativeSplash } from './services/nativeSplash';
 import type { RootStackParamList } from './types/navigation';
 
 // 앱 안 스플래시 이미지가 그려질 때까지 네이티브 스플래시를 붙잡아 둔다 (screens/SplashScreen).
@@ -86,7 +86,15 @@ export default function App() {
           <AppStateProvider>
             <SessionExpiryHandler navigationRef={navigationRef} />
             <RequireLoginHandler navigationRef={navigationRef} />
-            <NavigationContainer ref={navigationRef} linking={linking}>
+            <NavigationContainer
+              ref={navigationRef}
+              linking={linking}
+              onReady={() => {
+                // 딥 링크(share/:token)로 바로 열리면 앱 안 스플래시(Auth)를 거치지 않는다.
+                // 그때는 이미지 로드를 기다릴 것이 없으니 네이티브 스플래시를 곧바로 내린다.
+                if (navigationRef.current?.getCurrentRoute()?.name !== 'Auth') hideNativeSplash();
+              }}
+            >
               <RootNavigator />
             </NavigationContainer>
           </AppStateProvider>
