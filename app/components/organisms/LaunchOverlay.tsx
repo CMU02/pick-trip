@@ -11,17 +11,18 @@ import {
   useSyncExternalStore,
 } from 'react';
 import {
+  Dimensions,
   Image,
   type LayoutChangeEvent,
   Platform,
   StyleSheet,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import Animated, {
   Easing,
   ReduceMotion,
   type SharedValue,
+  useAnimatedReaction,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -34,10 +35,12 @@ import {
   getLaunchPhase,
   isLaunchCovering,
   type LaunchPhase,
+  startLaunchExit,
   subscribeLaunchPhase,
 } from '../../services/launchState';
 import { hideNativeSplash } from '../../services/nativeSplash';
 import {
+  curtainUncoversTop,
   homeWordmarkRect,
   LAUNCH_CIRCLES,
   launchLayout,
@@ -119,18 +122,24 @@ const Puff = memo(function Puff({ x, y, r, s, step, clock }: PuffProps) {
   );
 });
 
+// 상태 바 아이콘을 밝게(코랄 바탕 위) 또는 어둡게(홈 위) 둔다.
+const lightStatusBar = () => setStatusBarStyle('light');
+const darkStatusBar = () => setStatusBarStyle('dark');
+
 interface LaunchOverlayProps {
   phase: LaunchPhase;
-  onExitStart: () => void;
   onDone: () => void;
 }
 
-function LaunchOverlay({ phase, onExitStart, onDone }: LaunchOverlayProps) {
+function LaunchOverlay({ phase, onDone }: LaunchOverlayProps) {
   const reduceMotion = useReducedMotion();
   const insets = useSafeAreaInsets();
-  const window = useWindowDimensions();
   // 실제로 덮는 크기. 첫 측정 전에는 창 크기를 쓴다(Android는 창 크기가 시스템 막대를 뺄 수 있다).
-  const [size, setSize] = useState({ width: window.width, height: window.height });
+  const [size, setSize] = useState(() => {
+    const { width, height } = Dimensions.get('window');
+    return { width, height };
+  });
+  const [laidOut, setLaidOut] = useState(false);
   const [stage, setStage] = useState<Stage>('loading');
   const [introDone, setIntroDone] = useState(false);
   const loaded = useRef(0);
@@ -153,6 +162,20 @@ function LaunchOverlay({ phase, onExitStart, onDone }: LaunchOverlayProps) {
     const timer = setTimeout(startIntro, IMAGE_WAIT_MS);
     return () => clearTimeout(timer);
   }, [startIntro]);
+
+  // 덮고 있는 동안 상태 바 아이콘을 밝게 둔다. 바탕이 상태 바를 벗어나면(아래 반응) 어둡게 바꾼다.
+  useEffect(() => {
+    lightStatusBar();
+    return darkStatusBar;
+  }, []);
+
+  // 첫 장면이 자리를 잡으면 네이티브 스플래시를 내린다. 평소에는 바탕만 보이는 장면이라 바로 내리고,
+  // 동작 줄이기에서는 완성 장면이 처음부터 보이므로 그림을 다 불러온 뒤(또는 기다림이 끝난 뒤) 내린다.
+  useEffect(() => {
+    if (!laidOut) return;
+    if (reduceMotion && stage === 'loading') return;
+    hideNativeSplash();
+  }, [laidOut, reduceMotion, stage]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: 시계(shared value)는 의존성이 아니다
   useEffect(() => {
@@ -183,7 +206,7 @@ function LaunchOverlay({ phase, onExitStart, onDone }: LaunchOverlayProps) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: 시계(shared value)는 의존성이 아니다
   useEffect(() => {
     if (stage !== 'exit') return;
-    onExitStart();
+    startLaunchExit();
     clock.value = LAUNCH_INTRO_MS;
     const duration = reduceMotion ? REDUCED_FADE_MS : LAUNCH_EXIT_MS;
     exitClock.value = withTiming(
@@ -261,11 +284,21 @@ function LaunchOverlay({ phase, onExitStart, onDone }: LaunchOverlayProps) {
     };
   });
 
+  // 바탕 양 끝이 상태 바를 벗어나면 상태 바 아이콘을 어둡게 바꾼다(아래가 흰 홈이다).
+  const uncoverAt = curtainUncoversTop(width, height, insets.top);
+  useAnimatedReaction(
+    () => !reduce && EXIT(stepProgress(exitClock.value, LAUNCH_EXIT.curtain)) >= uncoverAt,
+    (uncovered, previous) => {
+      if (uncovered && !previous) scheduleOnRN(darkStatusBar);
+    },
+  );
+
   const onLayout = (event: LayoutChangeEvent) => {
     const { width: w, height: h } = event.nativeEvent.layout;
-    if (w > 0 && h > 0 && (w !== width || h !== height)) setSize({ width: w, height: h });
-    // 첫 장면(네이티브 스플래시와 같은 바탕)이 자리를 잡았으니 네이티브 스플래시를 내린다.
-    hideNativeSplash();
+    if (w <= 0 || h <= 0) return;
+    // Android 소수 밀도에서 창 크기와 레이아웃 크기가 아주 조금 달라 매번 다시 그리지 않게 한다.
+    if (Math.abs(w - width) > 0.5 || Math.abs(h - height) > 0.5) setSize({ width: w, height: h });
+    setLaidOut(true);
   };
 
   const [bigDot, smallDot] = LAUNCH_CIRCLES.dots;
@@ -351,18 +384,10 @@ function LaunchOverlay({ phase, onExitStart, onDone }: LaunchOverlayProps) {
 }
 
 // 내비게이션(children)을 감싸고, 앱을 켤 때 그 위에 시작 애니메이션을 덮는다.
-// 덮고 있는 동안에는 아래 화면을 VoiceOver·TalkBack에서 숨기고 상태 바 아이콘을 밝게 둔다.
+// 덮고 있는 동안에는 아래 화면을 VoiceOver·TalkBack에서 숨긴다.
 export function LaunchGate({ children }: { children: ReactNode }) {
   const phase = useSyncExternalStore(subscribeLaunchPhase, getLaunchPhase);
-  const [exiting, setExiting] = useState(false);
-  const covering = isLaunchCovering(phase) && !exiting;
-  const onExitStart = useCallback(() => setExiting(true), []);
-
-  useEffect(() => {
-    if (!covering) return;
-    setStatusBarStyle('light');
-    return () => setStatusBarStyle('dark');
-  }, [covering]);
+  const covering = isLaunchCovering(phase);
 
   return (
     <>
@@ -374,8 +399,8 @@ export function LaunchGate({ children }: { children: ReactNode }) {
         {children}
       </View>
       {/* pending(딥 링크 확인 중)에는 네이티브 스플래시가 덮고 있으니 아직 그리지 않는다. */}
-      {(phase === 'waiting' || phase === 'ready') && (
-        <LaunchOverlay phase={phase} onExitStart={onExitStart} onDone={finishLaunch} />
+      {(phase === 'waiting' || phase === 'ready' || phase === 'exiting') && (
+        <LaunchOverlay phase={phase} onDone={finishLaunch} />
       )}
     </>
   );

@@ -92,9 +92,16 @@ export function wordmarkDock(
 // 걷히는 바탕의 아래 가장자리 높이(x 위치에서). 바탕은 화면 높이 + 반원(반지름 = 화면 폭의 절반)
 // 크기이고, progress(0~1)만큼 위로 올라간다. 가장자리는 가운데가 가장 낮고 양 끝이 높다.
 export function curtainEdgeY(x: number, progress: number, width: number, height: number): number {
-  'worklet';
   const r = width / 2;
   const bottom = (height + r) * (1 - progress);
   const dx = Math.min(Math.abs(x - r), r);
   return bottom - (r - Math.sqrt(r * r - dx * dx));
+}
+
+// 걷히는 바탕의 양 끝 가장자리가 상태 바 영역(위 인셋)을 벗어나는 진행도(0~1). 이때부터 상태 바 아래가
+// 홈이므로 상태 바 아이콘을 어둡게 바꾼다.
+export function curtainUncoversTop(width: number, height: number, insetTop: number): number {
+  const r = width / 2;
+  if (height + r <= 0) return 1;
+  return Math.min(1, Math.max(0, 1 - (insetTop + r) / (height + r)));
 }

@@ -6,6 +6,7 @@ vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 
 import {
   curtainEdgeY,
+  curtainUncoversTop,
   homeWordmarkRect,
   LAUNCH_CIRCLES,
   launchLayout,
@@ -100,5 +101,19 @@ describe('curtainEdgeY', () => {
 
   it('다 걷히면 화면 위로 사라진다', () => {
     expect(curtainEdgeY(195, 1, 390, 844)).toBeLessThanOrEqual(0);
+  });
+});
+
+describe('curtainUncoversTop', () => {
+  it('바탕 양 끝 가장자리가 상태 바 아래(위 인셋)를 지나는 진행도를 준다', () => {
+    const p = curtainUncoversTop(390, 844, 47);
+    // 그 진행도에서 왼쪽 끝 가장자리가 정확히 위 인셋 높이에 있다
+    expect(curtainEdgeY(0, p, 390, 844)).toBeCloseTo(47);
+    expect(p).toBeGreaterThan(0);
+    expect(p).toBeLessThan(1);
+  });
+
+  it('크기가 0이면 1(다 걷힌 뒤)로 둔다', () => {
+    expect(curtainUncoversTop(0, 0, 47)).toBe(1);
   });
 });

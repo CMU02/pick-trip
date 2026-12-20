@@ -50,10 +50,38 @@ describe('launchState', () => {
     expect(s.getLaunchPhase()).toBe('done');
   });
 
-  it('화면 이름을 모르면(undefined) 바꾸지 않는다', async () => {
+  it('첫 화면 이름을 모르면(undefined) Auth가 아니니 건너뛴다(아래 화면을 계속 숨기지 않게)', async () => {
     const s = await load();
     s.noteLaunchRoute(undefined, true);
+    expect(s.getLaunchPhase()).toBe('skip');
+  });
+
+  it('준비 뒤 화면 이름을 모르면(undefined) 바꾸지 않는다', async () => {
+    const s = await load();
+    s.noteLaunchRoute('Auth', true);
+    s.noteLaunchRoute(undefined, false);
+    expect(s.getLaunchPhase()).toBe('waiting');
+  });
+
+  it('걷히기 시작한 뒤(exiting)에는 Auth로 돌아가도 되돌리지 않는다', async () => {
+    const s = await load();
+    s.noteLaunchRoute('Auth', true);
+    s.noteLaunchRoute('Main', false);
+    s.startLaunchExit();
+    s.noteLaunchRoute('Auth', false);
+    expect(s.getLaunchPhase()).toBe('exiting');
+    s.finishLaunch();
+    expect(s.getLaunchPhase()).toBe('done');
+  });
+
+  it('startLaunchExit은 ready에서만, finishLaunch는 덮는 단계에서만 바꾼다', async () => {
+    const s = await load();
+    s.startLaunchExit();
+    s.finishLaunch();
     expect(s.getLaunchPhase()).toBe('pending');
+    s.noteLaunchRoute('Shared', true);
+    s.finishLaunch();
+    expect(s.getLaunchPhase()).toBe('skip');
   });
 
   it('바뀔 때만 구독자에게 알린다', async () => {
@@ -74,6 +102,7 @@ describe('launchState', () => {
     expect(isLaunchCovering('pending')).toBe(true);
     expect(isLaunchCovering('waiting')).toBe(true);
     expect(isLaunchCovering('ready')).toBe(true);
+    expect(isLaunchCovering('exiting')).toBe(false);
     expect(isLaunchCovering('skip')).toBe(false);
     expect(isLaunchCovering('done')).toBe(false);
   });
