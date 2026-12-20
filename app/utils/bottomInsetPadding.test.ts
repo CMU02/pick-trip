@@ -1,6 +1,7 @@
 import {
   itineraryBarBottomPadding,
   itineraryGlassBarEstimate,
+  mapLayerBottom,
   sheetBottomPadding,
 } from './bottomInsetPadding';
 
@@ -49,5 +50,15 @@ describe('itineraryGlassBarEstimate', () => {
 
   it('홈 인디케이터가 없는 기기는 아래 여백 최소 8을 쓴다', () => {
     expect(itineraryGlassBarEstimate(0, 'ios')).toBe(18 + 52 + 8);
+  });
+});
+
+describe('mapLayerBottom', () => {
+  it('Android에서는 지도를 3버튼 바 위에서 끝낸다(지도·로고가 시스템 버튼 뒤에 겹치지 않게)', () => {
+    expect(mapLayerBottom(48, 'android')).toBe(48);
+  });
+
+  it('iOS는 지도를 화면 맨 아래(홈 인디케이터 뒤)까지 깐다', () => {
+    expect(mapLayerBottom(34, 'ios')).toBe(0);
   });
 });

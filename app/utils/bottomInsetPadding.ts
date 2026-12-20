@@ -35,3 +35,9 @@ export function itineraryGlassBarEstimate(insetBottom: number, os: string): numb
     itineraryBarBottomPadding('white', insetBottom, os)
   );
 }
+
+// 지도 홈 지도(WebView)의 아래 끝. Android 3버튼 바는 scrim 없이 투명해 지도 타일·카카오맵 로고가
+// 시스템 버튼 뒤에 겹쳐 보이므로 바 위에서 끝낸다. iOS는 홈 인디케이터 뒤까지 깐다.
+export function mapLayerBottom(insetBottom: number, os: string): number {
+  return os === 'android' ? insetBottom : 0;
+}
