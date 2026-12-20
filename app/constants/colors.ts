@@ -45,4 +45,8 @@ export const COLORS = {
   // 하단 탭: 흐림 효과 없이 거의 불투명한 흰색(시안 Android 안), 활성 탭 알약.
   tabBarBg: 'rgba(255, 255, 255, 0.95)',
   tabActiveBg: 'rgba(0, 0, 0, 0.08)',
+  // Android 하단 내비게이션 바와 그 아래 시스템 버튼 영역의 바탕(코랄 기운의 Material 표면색).
+  navBarBg: '#FBF5F4',
+  // Android 누름 반응(물결·상태층) 색
+  pressOverlay: 'rgba(0, 0, 0, 0.08)',
 };

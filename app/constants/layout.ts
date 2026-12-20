@@ -1,12 +1,15 @@
 import { Platform } from 'react-native';
+import { tabBarMetrics } from '../utils/tabBarLayout';
 
 // 하단 탭바는 화면 위에 떠 있어서(position: absolute) 콘텐츠 흐름에서 빠진다.
 // 그래서 탭바가 가리는 만큼을 각 화면이 직접 여백으로 확보해야 한다.
 // 여러 화면이 같은 수치를 알아야 하므로 한 곳에 둔다.
-export const TAB_BAR_HEIGHT = 63; // 캡슐 높이(탭 49 + 안쪽 여백 6×2 + 테두리)
-// 화면 하단에서 띄우는 거리. 탭 화면은 하단 안전 영역 위에서 시작하므로 iOS는 그 위에 바로 앉는다.
-// Android는 제스처 막대 영역이 기기마다 얇아서 조금 띄운다.
-export const TAB_BAR_BOTTOM = Platform.OS === 'android' ? 8 : 0;
+// iOS는 떠 있는 캡슐(63), Android는 바닥에 붙은 폭 전체 Material 하단 바(80)다.
+// 탭 화면은 하단 안전 영역(시스템 버튼) 위에서 시작하므로 둘 다 그 위에 바로 앉는다.
+const TAB_BAR_METRICS = tabBarMetrics(Platform.OS);
+export const TAB_BAR_HEIGHT = TAB_BAR_METRICS.height;
+// 화면 하단(안전 영역 윗변)에서 띄우는 거리
+export const TAB_BAR_BOTTOM = TAB_BAR_METRICS.bottom;
 // 탭바 위로 올리는 입력창·CTA 버튼과 탭바 사이 간격
 export const TAB_BAR_GAP = 14;
 

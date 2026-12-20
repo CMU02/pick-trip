@@ -7,7 +7,7 @@ import {
 import { type RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import type { StackNavigationProp } from '@react-navigation/stack';
 import { type ComponentType, useEffect, useRef, useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import styled from 'styled-components';
 import { ConfirmModal } from '../components/molecules/ConfirmModal';
@@ -28,9 +28,11 @@ import type { MainTabParamList, RootStackParamList } from '../types/navigation';
 import { toDateString } from '../utils/tripDate';
 import { routeNameToTabKey, tabKeyToRouteName } from './tabRoutes';
 
+// 아래 안전 영역(시스템 버튼 자리)이 이 바탕으로 칠해진다. Android는 Material 하단 바와 같은 색으로
+// 이어서, 탭 바와 시스템 버튼이 한 덩어리로 보이게 한다.
 const ScreenContainer = styled(SafeAreaView)`
   flex: 1;
-  background-color: ${COLORS.white};
+  background-color: ${Platform.OS === 'android' ? COLORS.navBarBg : COLORS.white};
 `;
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
