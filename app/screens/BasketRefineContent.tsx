@@ -24,6 +24,7 @@ import { TimeSelectModal } from '../components/molecules/TimeSelectModal';
 import { TripDatePickerModal } from '../components/molecules/TripDatePickerModal';
 import { COLORS } from '../constants/colors';
 import { COMPANIONS, STYLE_OPTIONS } from '../constants/companions';
+import { GLASS_CTA_SHADOW, GLASS_FADE_COLORS, GLASS_FADE_LOCATIONS } from '../constants/glass';
 import {
   APP_BAR_HEIGHT,
   SCREEN_SIDE_PADDING,
@@ -97,20 +98,6 @@ const DOCK_CONTENT_PADDING = DOCK_TOP_PADDING + CTA_HEIGHT + TAB_BAR_GAP + 28;
 const SCROLL_BOTTOM_PADDING = DOCK_CONTENT_PADDING + TAB_BAR_TOTAL;
 
 // 유리 화면의 Dock 그라데이션. 다른 탭 화면 아래쪽 흰 그라데이션(GlassBottomFade)과 같은 단계로 맞춘다.
-const GLASS_DOCK_COLORS = [
-  'rgba(255,255,255,0)',
-  'rgba(255,255,255,0.3)',
-  'rgba(255,255,255,0.8)',
-  'rgba(255,255,255,0.92)',
-] as const;
-const GLASS_DOCK_LOCATIONS = [0, 0.4, 0.75, 1] as const;
-// 유리 화면에서 흰 바탕 대신 본문이 비치는 Dock 위의 주 버튼이 떠 보이도록 코랄 그림자를 준다.
-const GLASS_CTA_SHADOW = {
-  shadowColor: '#DA4339',
-  shadowOpacity: 0.28,
-  shadowRadius: 10,
-  shadowOffset: { width: 0, height: 8 },
-} as const;
 
 function minutesToTime(totalMinutes: number): string {
   const h = Math.floor(totalMinutes / 60);
@@ -723,8 +710,8 @@ export function BasketRefineContent({
 
       {/* 유리 화면에서는 이 Dock 그라데이션이 아래쪽 흰 그라데이션 역할도 한다(겹쳐 깔지 않는다). */}
       <Dock
-        colors={LIQUID_GLASS ? GLASS_DOCK_COLORS : ['rgba(255, 255, 255, 0)', COLORS.white]}
-        locations={LIQUID_GLASS ? GLASS_DOCK_LOCATIONS : [0, 0.26]}
+        colors={LIQUID_GLASS ? GLASS_FADE_COLORS : ['rgba(255, 255, 255, 0)', COLORS.white]}
+        locations={LIQUID_GLASS ? GLASS_FADE_LOCATIONS : [0, 0.26]}
         style={LIQUID_GLASS ? { paddingBottom: TAB_BAR_GAP + insets.bottom } : undefined}
       >
         {!ready && <DockHint>2곳 이상 담으면 일정을 만들 수 있어요</DockHint>}

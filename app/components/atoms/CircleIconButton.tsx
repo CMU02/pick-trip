@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
+import { GLASS_STRONG_TINT } from '../../constants/glass';
 import { LIQUID_GLASS } from '../../services/liquidGlass';
 import type { IoniconName } from '../../types/icon';
 import { FeedbackPressable } from './FeedbackPressable';
@@ -40,8 +41,6 @@ const Button = styled(FeedbackPressable)<{
         : COLORS.lineStrong};
 `;
 
-const SOLID_GLASS_TINT = 'rgba(255,255,255,0.58)';
-
 export function CircleIconButton({
   icon,
   accessibilityLabel,
@@ -57,7 +56,7 @@ export function CircleIconButton({
       <GlassPressable
         radius={size / 2}
         // solid(하단 바)는 시안 --lg-fill-strong처럼 흰 틴트를 더 진하게 준다.
-        tint={variant === 'solid' ? SOLID_GLASS_TINT : undefined}
+        tint={variant === 'solid' ? GLASS_STRONG_TINT : undefined}
         style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}
         fallbackStyle={null}
         fallbackActiveOpacity={0.7}
