@@ -20,7 +20,7 @@ iOS 27 실기기에서 보면 PickTrip의 탭 바와 상단 버튼은 불투명�
 
 **비목표**
 - Android와 iOS 26 미만은 지금 모양과 배치를 그대로 둔다. 흐림으로 흉내 내지 않는다.
-- iOS 시스템 탭 바(`UITabBar`)로 바꾸지 않는다. 지금의 캡슐 탭 바 디자인을 유지한다.
+- Android와 iOS 26 미만의 탭 바는 시스템 탭 바로 바꾸지 않는다. 지금의 캡슐 탭 바를 유지한다. (iOS 26 이상은 2026-12-20에 시스템 탭 바로 바꿨다. 4장 끝 참고)
 - 다크 모드는 다루지 않는다(`userInterfaceStyle: light`).
 - 읽어야 하는 내용은 유리로 바꾸지 않는다.
   - 본문 카드, 목록, 지도 요약 카드(`MapSummaryCard`)
@@ -69,6 +69,12 @@ iOS 27 실기기에서 보면 PickTrip의 탭 바와 상단 버튼은 불투명�
 | 3. `expo-blur`로 흉내 | 흐림과 반투명으로 비슷하게 만든다 | iOS 26 미만에서도 보인다 | 굴절, 하이라이트, 누름 반응이 없다. 시스템과 맞춘다는 목적에 맞지 않는다 |
 
 1번은 추천안이다. 사용자가 세 안을 본 뒤 설계 문서 작성을 요청해서 1번으로 진행한다.
+
+**변경 (2026-12-20): iOS 26 이상의 탭 바만 시스템 탭 바로 바꾼다.**
+- 계기: 실기기에서 유리 캡슐 탭 바를 본 사용자가 "다른 앱처럼 물방울이 움직이는 애니메이션이 없다"고 했다. 누르면 커지고, 끌면 손가락을 따라오고, 탭 사이로 늘어나듯 미끄러지는 물방울은 시스템 탭 바만 그린다. 시스템 탭 바 시험판을 기기에서 본 뒤 사용자가 이 방식으로 정했다.
+- 방법: 2번 안의 외부 라이브러리 대신, 이미 쓰는 `@react-navigation/bottom-tabs`의 `createNativeBottomTabNavigator`(`/unstable`, 내부는 `react-native-screens`의 `Tabs`)를 쓴다. 새 네이티브 코드가 없어서 앱을 다시 빌드하지 않아도 되고, 유리 모듈이 없는 옛 앱은 지금처럼 캡슐 탭 바를 쓴다.
+- 범위: `LIQUID_GLASS`일 때만 쓴다. Android와 iOS 26 미만은 지금 캡슐 탭 바(`TabBar`) 그대로다. 앱 바, 버튼, Dock 같은 나머지 유리는 1번 방식 그대로다.
+- 대가: 탭 아이콘은 SF Symbol(고른 탭은 채운 모양)이고, 안 고른 탭의 글자색은 시스템 값이다. 고른 탭 색과 바구니 배지는 코랄로 맞춘다. `unstable` API라서 React Navigation을 올릴 때 다시 맞춰야 할 수 있다.
 
 ## 5. 설계
 
@@ -122,7 +128,7 @@ iOS 27 실기기에서 보면 PickTrip의 탭 바와 상단 버튼은 불투명�
 | `CircleIconButton` `active` (찜 켜짐) | 유리를 쓰지 않고 브랜드색 단색. 켜짐 ↔ 꺼짐을 바꿀 때 유리 부품과 단색 부품을 바꿔 끼운다(`interactive`를 토글하지 않는다) | 지금 그대로 |
 | `HeaderSearch` | 닫힘과 열림 모두 같은 `GlassSurface` 하나(`interactive` 고정 `false`). 열림일 때 흰 틴트를 더 진하게(시안 0.76). 폭 애니메이션은 유지하고, 유리를 품은 뷰의 투명도는 애니메이션하지 않는다. 폭 애니메이션 중 모서리가 깨지거나 깜빡이면, 유리를 폭이 애니메이션되는 뷰의 절대 채움 자식으로 두는 구조를 먼저 시도한다 | 지금 그대로(테두리 1px 유지. 안쪽 아이콘 버튼 크기가 그 1px에 맞춰져 있다) |
 | `SharingIndicator` (일정 공유 중) | `RoundIconButton`과 같은 유리 | 지금 그대로 |
-| `TabBar` `Bar` | 캡슐 전체를 `GlassSurface`(`regular`, 반지름 34, `interactive` 아님). 활성 알약(`ActivePill`)은 지금처럼 유리의 자식으로 두고 그 투명도만 애니메이션한다. 탭 버튼은 `Pressable`로 바꾸고, 유리일 때는 투명도 대신 활성 알약으로만 상태를 보여 준다. 배지의 흰 테두리는 유지한다 | 지금 그대로 |
+| `TabBar` `Bar` | 쓰지 않는다. 시스템 탭 바(`createNativeBottomTabNavigator`)가 대신한다(4장 끝의 변경 참고) | 지금 그대로 |
 | 홈 Dock 칩, 지도 질문 Dock 칩 | `GlassSurface`(`regular`, `interactive`). 눌린 칩은 브랜드색 단색(부품 교체). `disabled` 상태는 `interactive`를 바꾸지 않고 누름만 막는다 | 지금 그대로 |
 | 홈 Dock·지도 질문 Dock 입력창(`Composer`) | `GlassSurface`(`regular`, 흰 틴트를 조금 더해 글자 대비 확보). 보낼 글이 없을 때의 보내기 버튼 바탕(`bgSoft`)은 유리 위에서 반투명(예: `rgba(0,0,0,0.06)`)으로 바꾼다 | 지금 그대로 |
 | 지도 `DistrictPill`, `TripPill`, `MapControlButton`, `PanelToggle` | `GlassSurface`(`regular`) | 지금 그대로 |
@@ -143,16 +149,18 @@ iOS 27 실기기에서 보면 PickTrip의 탭 바와 상단 버튼은 불투명�
 
 **공통: 아래쪽 (네 탭 화면 모두)**
 - 시안처럼 아래쪽 그라데이션이 탭 바와 홈 인디케이터 영역을 지나 화면 맨 아래까지 이어진다. 유리 탭 바 뒤로도 본문이 비쳐야 유리가 의미가 있다.
-- `MainTabNavigator`의 `ScreenContainer`(`SafeAreaView edges={['bottom','left','right']}`, 흰 바탕)는 유리일 때 아래쪽 안전 영역을 처리하지 않는다. 그러면 탭 화면은 화면 맨 아래까지 그려지고, 탭 바는 `insets.bottom + TAB_BAR_BOTTOM` 위에 놓인다.
+- 유리일 때 `MainTabNavigator`는 시스템 탭 바 내비게이터를 쓰고, 탭 화면은 화면 맨 아래까지 그려진다. 시스템 탭 바가 그 위에 뜬다.
+- 탭 화면마다 `SafeAreaProvider`를 새로 두면 그 안의 `insets.bottom`은 홈 인디케이터와 탭 바를 합한 값이 된다(iPhone 16 Pro, iOS 27에서 83). 그래서 유리일 때 아래쪽 계산에는 `TAB_BAR_TOTAL`을 더하지 않고 이 `insets.bottom`만 쓴다.
+- 스크롤 뷰 인셋 자동 조정(`overrideScrollViewContentInsetAdjustmentBehavior`)은 끄고, 지금처럼 각 화면이 여백을 직접 준다. 탭 바 축소(`tabBarMinimizeBehavior`)는 켜지 않는다. 축소하면 탭 바 높이가 바뀌어 홈 Dock과 바구니 버튼이 따라 움직여야 해서다.
 - **아래쪽 그라데이션은 각 탭 화면 안에 둔다.** 그리는 순서는 본문 스크롤, 그라데이션, Dock 순이다. 탭 바는 지금처럼 모든 탭 화면 위에 있다. `MainTabNavigator`에 두면 화면별 Dock(홈, 바구니)을 덮거나 흰 화면 바탕에 가려지기 때문이다. 공통 부품 하나(예: `GlassBottomFade`)로 만들어 네 화면이 같이 쓴다. 단계는 시안 4번(0 → 0.3 → 0.8 → 0.92)을 따르고, 터치를 막지 않는다.
-- 아래쪽 안전 영역이 화면 안으로 들어온 만큼(`insets.bottom`), 다음 값에 모두 `insets.bottom`을 더한다.
+- 아래쪽 안전 영역이 화면 안으로 들어온 만큼(`insets.bottom`, 유리일 때는 탭 바 포함), 다음 값에 모두 `insets.bottom`을 더한다.
   - 탐색, 내 정보, 바구니(빈 상태와 채운 상태 모두) 스크롤의 아래쪽 여백
   - 바구니 `Dock`의 아래쪽 패딩
   - 홈 `HomeDock`의 아래쪽 위치
 
 **홈 (`HomeContent`, `HomeDock`, `DamiChat`)**
 - `HomeDock`을 흐름에서 빼서 본문 위에 띄우고, 흰 바탕과 18px 페이드를 걷는다. 홈에서는 공통 아래쪽 그라데이션이 Dock 윗변까지 올라와, 하나의 층으로 이어져 보인다.
-- 본문 스크롤의 아래쪽 여백은 `HomeDock`의 실제 높이(측정값) + 탭 바 + `insets.bottom`이다. 마지막 항목은 Dock 위에서 끝난다.
+- 본문 스크롤의 아래쪽 여백은 `HomeDock`의 실제 높이(측정값) + `insets.bottom`(탭 바 포함)이다. 마지막 항목은 Dock 위에서 끝난다.
 - **채팅 모드(`DamiChat`)**
   - 로그 스크롤의 위쪽 여백에 `insets.top + APP_BAR_HEIGHT`를 더하고, 아래쪽 여백은 위와 같은 규칙을 따른다.
   - 위쪽에 뜨는 안내(`Notice`, 지금 `top: 8`)는 앱 바 아래로 내린다. 그래서 `DamiChat`은 위쪽 오프셋을 받는다.
@@ -229,7 +237,7 @@ iOS 27 실기기에서 보면 PickTrip의 탭 바와 상단 버튼은 불투명�
 
 1. `expo-glass-effect` 설치, 빌드 환경 확인, `resolveLiquidGlass`와 테스트, `services/liquidGlass.ts`, `GlassSurface`, `Pressable`과 유리 겹침 순서 확인
 2. 원형 버튼, 검색창, `SharingIndicator`
-3. 탭 바, `MainTabNavigator` 아래쪽 안전 영역, `GlassBottomFade`, 유리 배치 여백 함수와 테스트
+3. 탭 바, `MainTabNavigator` 아래쪽 안전 영역, `GlassBottomFade`, 유리 배치 여백 함수와 테스트 (2026-12-20: 탭 바는 시스템 탭 바로 바꿈)
 4. 홈: 앱 바 띄우기, Dock 띄우기, 키보드, 채팅 모드
 5. 탐색·바구니·내 정보: 앱 바 띄우기, 아래쪽 여백, 바구니 Dock
 6. 상세: 상단 띠, 하단 버튼

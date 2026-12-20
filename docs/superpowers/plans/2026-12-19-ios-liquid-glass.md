@@ -254,6 +254,16 @@
   - 담기 ↔ 담김 전환이 자연스럽다.
 - [ ] **Step 5: 커밋** — `feat(app): 상세 화면 상단 띠와 하단 버튼을 Liquid Glass에 맞춤`
 
+### 변경 (2026-12-20): 시스템 탭 바
+
+설계 문서 4장 끝의 변경을 따른다. Task 3의 유리 캡슐 탭 바를 되돌리고 iOS 26 이상에서 시스템 탭 바를 쓴다.
+
+- `MainTabNavigator`: `LIQUID_GLASS`일 때 `createNativeBottomTabNavigator`(`@react-navigation/bottom-tabs/unstable`). 탭 화면마다 `SafeAreaProvider`로 감싼다. `overrideScrollViewContentInsetAdjustmentBehavior: false`. 아이콘은 SF Symbol(`house`, `magnifyingglass`, `basket`, `person`, 고른 탭은 `.fill`), 고른 탭 색과 배지 바탕은 `COLORS.coral500`. 대체 경로는 main과 같다.
+- `TabBar`: main으로 되돌린다(유리 분기 삭제).
+- `utils/glassLayout.ts`: `glassTabBarBottom` 삭제. `floatingDockBottom`은 `tabBarTotal`을 받지 않고, 키보드가 없으면 `insetBottom`(탭 바 포함)을 돌려준다.
+- 홈·탐색·바구니·내 정보의 유리 분기에서 `TAB_BAR_TOTAL`(`TAB_BAR_CLEARANCE` 포함)을 뺀다. 아래 그라데이션 높이는 `insets.bottom + 24`.
+- 확인: 실기기 E2E로 네 탭 화면 위·아래 끝, 홈 키보드, 바구니 채운 상태 버튼과 배지.
+
 ### Task 7: 일정 결과
 
 **Files:**
