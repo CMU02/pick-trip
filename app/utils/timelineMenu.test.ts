@@ -67,4 +67,52 @@ describe('timelineMenuTop', () => {
       }),
     ).toBe(470 - GAP - MENU);
   });
+
+  it('바 근처(경계 아래)를 눌러 위로 올려도 메뉴 아래 끝은 바 경계를 넘지 않는다', () => {
+    // 3버튼 바 경계 854 바로 아래(페이드 띠)를 누른 경우
+    const top = timelineMenuTop({ anchorY: 880, menuHeight: MENU, gap: GAP, ...GALAXY });
+    expect(top + MENU).toBeLessThanOrEqual(854);
+  });
+
+  it('상태 바 위쪽을 눌러 아래로 띄워도 상태 바 아래에서 시작한다', () => {
+    expect(timelineMenuTop({ anchorY: 0, menuHeight: MENU, gap: GAP, ...GALAXY })).toBe(40);
+    expect(
+      timelineMenuTop({
+        anchorY: 10,
+        menuHeight: MENU,
+        gap: GAP,
+        windowHeight: 874,
+        insetTop: 59,
+        insetBottom: 34,
+      }),
+    ).toBe(67);
+  });
+
+  it('아래 끝이 바 경계와 딱 맞으면 아래에 띄운다', () => {
+    expect(
+      timelineMenuTop({ anchorY: 854 - MENU - GAP, menuHeight: MENU, gap: GAP, ...GALAXY }),
+    ).toBe(854 - MENU);
+  });
+
+  it('Android 제스처 막대(24)처럼 얇은 안전 영역에서도 아래 40은 비운다', () => {
+    const top = timelineMenuTop({
+      anchorY: 700,
+      menuHeight: MENU,
+      gap: GAP,
+      windowHeight: 914,
+      insetTop: 24,
+      insetBottom: 24,
+    });
+    expect(top).toBe(700 - GAP - MENU);
+    expect(
+      timelineMenuTop({
+        anchorY: 670,
+        menuHeight: MENU,
+        gap: GAP,
+        windowHeight: 914,
+        insetTop: 24,
+        insetBottom: 24,
+      }),
+    ).toBe(688);
+  });
 });

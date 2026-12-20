@@ -331,6 +331,8 @@ export function ItineraryTimeline({
   const insets = useSafeAreaInsets();
   const [activeId, setActiveId] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
+  // 메뉴 카드 실제 높이. 빼기 확인 단계·큰 글씨·긴 장소명으로 달라진다. 0이면 아직 재지 못한 것이다.
+  const [measuredMenuHeight, setMeasuredMenuHeight] = useState(0);
 
   const dayStops = stops.filter((stop) => stop.day === activeDay);
   const isRoad = route?.distanceBasis === 'ROAD';
@@ -343,11 +345,13 @@ export function ItineraryTimeline({
   const isCar = travelMode === 'CAR';
 
   const openMenu = (stop: ItineraryStop, pageY: number) => {
+    setMeasuredMenuHeight(0);
     setMenu({ stop, anchorY: pageY, confirming: false });
   };
   const closeMenu = () => setMenu(null);
 
-  const menuHeight = MENU_ITEM_HEIGHT * (onPressDetail ? 4 : 3);
+  const menuHeight =
+    measuredMenuHeight > 0 ? measuredMenuHeight : MENU_ITEM_HEIGHT * (onPressDetail ? 4 : 3);
   const menuIndex = menu ? dayStops.findIndex((s) => s.contentId === menu.stop.contentId) : -1;
   // 누른 지점 아래에 띄우고, 화면 아래가 모자라면 위로 올린다(위아래는 안전 영역 기준).
   const menuTop = menu
@@ -511,7 +515,11 @@ export function ItineraryTimeline({
       >
         <MenuDim onPress={closeMenu} accessibilityRole="button" accessibilityLabel="메뉴 닫기" />
         {menu && (
-          <MenuCard style={{ top: menuTop }} accessibilityRole="menu">
+          <MenuCard
+            style={{ top: menuTop }}
+            accessibilityRole="menu"
+            onLayout={(e) => setMeasuredMenuHeight(Math.ceil(e.nativeEvent.layout.height))}
+          >
             {menu.confirming ? (
               <>
                 <ConfirmTitle>

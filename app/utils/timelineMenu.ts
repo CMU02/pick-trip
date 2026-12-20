@@ -25,7 +25,8 @@ export function timelineMenuTop({
 }: TimelineMenuInput): number {
   const minTop = Math.max(insetTop + TOP_MARGIN, EDGE_MIN);
   const maxBottom = windowHeight - Math.max(insetBottom + BOTTOM_MARGIN, EDGE_MIN);
-  const below = anchorY + gap;
+  // 아래로 띄워도 상태 바 아래에서 시작하고, 위로 올려도 아래 끝이 바 경계를 넘지 않게 한다.
+  const below = Math.max(minTop, anchorY + gap);
   if (below + menuHeight <= maxBottom) return below;
-  return Math.max(minTop, anchorY - gap - menuHeight);
+  return Math.max(minTop, Math.min(anchorY - gap - menuHeight, maxBottom - menuHeight));
 }
