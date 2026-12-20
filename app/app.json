@@ -8,7 +8,8 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.hyeonjun1968.picktrip"
     },
     "android": {
       "package": "com.hyeonjun1968.picktrip",
@@ -72,6 +73,10 @@
     "extra": {
       "eas": {
         "projectId": "e67f3138-1f7b-4831-880f-b9852baafabb"
+      },
+      "expo-navigation-bar": {
+        "enforceContrast": false,
+        "style": "dark"
       }
     },
     "owner": "hyeonjun1968",

@@ -9,6 +9,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import styled from 'styled-components';
 import { CATEGORIES } from '../../constants/categories';
 import { COLORS } from '../../constants/colors';
@@ -24,6 +25,12 @@ import type { DayRoute } from '../../types/route';
 import { computeDayHops } from '../../utils/geoDistance';
 import { formatLegLabel } from '../../utils/itineraryLegLabel';
 import { withEulReul } from '../../utils/josa';
+import {
+  nextMenuHeight,
+  type TimelineMenuPlacement,
+  timelineMenuPlacement,
+  timelineMenuTop,
+} from '../../utils/timelineMenu';
 import { formatStayDuration } from '../../utils/tripDate';
 import { TimelineNumber, TimelineRow } from '../molecules/TimelineRow';
 
@@ -49,11 +56,15 @@ interface MenuState {
   // 메뉴를 띄울 화면 y 위치(누른 지점 아래).
   anchorY: number;
   confirming: boolean;
+  // 처음 열린 방향. 위로 열린 메뉴는 빼기 확인으로 작아져도 위에 남긴다.
+  placement: TimelineMenuPlacement;
 }
 
 const MENU_WIDTH = 216;
 const MENU_ITEM_HEIGHT = 46;
 const MENU_GAP = 18;
+// 빼기 확인 카드 추정 높이(실제 높이를 재기 전 첫 프레임용): 제목 위아래 여백 28 + 두 줄 40 + 버튼 47.
+const CONFIRM_ESTIMATED_HEIGHT = 115;
 
 const LegContent = styled(View)`
   flex-direction: row;
@@ -326,8 +337,11 @@ export function ItineraryTimeline({
   onPressDetail,
 }: ItineraryTimelineProps) {
   const { height: windowHeight } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const [activeId, setActiveId] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
+  // 메뉴 카드 실제 높이. 빼기 확인 단계·큰 글씨·긴 장소명으로 달라진다. 0이면 아직 재지 못한 것이다.
+  const [measuredMenuHeight, setMeasuredMenuHeight] = useState(0);
 
   const dayStops = stops.filter((stop) => stop.day === activeDay);
   const isRoad = route?.distanceBasis === 'ROAD';
@@ -339,18 +353,40 @@ export function ItineraryTimeline({
     }));
   const isCar = travelMode === 'CAR';
 
+  const listMenuHeight = MENU_ITEM_HEIGHT * (onPressDetail ? 4 : 3);
+  const menuBounds = {
+    gap: MENU_GAP,
+    windowHeight,
+    insetTop: insets.top,
+    insetBottom: insets.bottom,
+  };
   const openMenu = (stop: ItineraryStop, pageY: number) => {
-    setMenu({ stop, anchorY: pageY, confirming: false });
+    setMeasuredMenuHeight(0);
+    const top = timelineMenuTop({ anchorY: pageY, menuHeight: listMenuHeight, ...menuBounds });
+    setMenu({
+      stop,
+      anchorY: pageY,
+      confirming: false,
+      placement: timelineMenuPlacement(top, pageY),
+    });
   };
   const closeMenu = () => setMenu(null);
+  const confirmRemove = (current: MenuState) => {
+    setMeasuredMenuHeight(0);
+    setMenu({ ...current, confirming: true });
+  };
 
-  const menuHeight = MENU_ITEM_HEIGHT * (onPressDetail ? 4 : 3);
+  const estimatedMenuHeight = menu?.confirming ? CONFIRM_ESTIMATED_HEIGHT : listMenuHeight;
+  const menuHeight = measuredMenuHeight > 0 ? measuredMenuHeight : estimatedMenuHeight;
   const menuIndex = menu ? dayStops.findIndex((s) => s.contentId === menu.stop.contentId) : -1;
-  // 누른 지점 아래에 띄우고, 화면 아래가 모자라면 위로 올린다.
+  // 누른 지점 아래에 띄우고, 화면 아래가 모자라면 위로 올린다(위아래는 안전 영역 기준).
   const menuTop = menu
-    ? menu.anchorY + MENU_GAP + menuHeight < windowHeight - 40
-      ? menu.anchorY + MENU_GAP
-      : Math.max(40, menu.anchorY - MENU_GAP - menuHeight)
+    ? timelineMenuTop({
+        anchorY: menu.anchorY,
+        menuHeight,
+        placement: menu.placement,
+        ...menuBounds,
+      })
     : 0;
 
   const legLabel = (distanceKm: number, durationMinutes: number | null) =>
@@ -503,7 +539,14 @@ export function ItineraryTimeline({
       >
         <MenuDim onPress={closeMenu} accessibilityRole="button" accessibilityLabel="메뉴 닫기" />
         {menu && (
-          <MenuCard style={{ top: menuTop }} accessibilityRole="menu">
+          <MenuCard
+            style={{ top: menuTop }}
+            accessibilityRole="menu"
+            onLayout={(e) => {
+              const measured = Math.ceil(e.nativeEvent.layout.height);
+              setMeasuredMenuHeight((prev) => nextMenuHeight(prev, measured));
+            }}
+          >
             {menu.confirming ? (
               <>
                 <ConfirmTitle>
@@ -566,7 +609,7 @@ export function ItineraryTimeline({
                   danger
                   label="일정에서 빼기"
                   icon="trash-outline"
-                  onPress={() => setMenu({ ...menu, confirming: true })}
+                  onPress={() => confirmRemove(menu)}
                 />
               </>
             )}

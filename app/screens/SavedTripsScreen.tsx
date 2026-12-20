@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import styled from 'styled-components';
 import { SavedTripCard } from '../components/molecules/SavedTripCard';
 import { COLORS } from '../constants/colors';
-import { TAB_BAR_CLEARANCE } from '../constants/layout';
+import { STACK_SCROLL_END_PADDING } from '../constants/layout';
 import { FONT } from '../constants/typography';
 import { useItineraryFirstStopPhotos } from '../hooks/useItineraryFirstStopPhotos';
 import { useItineraryShare } from '../hooks/useItineraryShare';
@@ -143,7 +143,7 @@ export function SavedTripsScreen({
       </SummaryRow>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 24 + TAB_BAR_CLEARANCE }}
+        contentContainerStyle={{ paddingBottom: STACK_SCROLL_END_PADDING }}
       >
         {visibleTrips.length === 0 ? (
           <EmptyBox>

@@ -10,7 +10,10 @@ export function itineraryBarBottomPadding(
   insetBottom: number,
   os: string,
 ): number {
-  if (tone === 'white') return Math.max(insetBottom, 8);
+  if (tone === 'white') {
+    // Android 3버튼 바는 scrim 없이 투명해서, 안전 영역만 비우면 버튼 아래 끝이 바 경계에 붙는다.
+    return os === 'android' ? insetBottom + 8 : Math.max(insetBottom, 8);
+  }
   if (os === 'android') return Math.max(insetBottom + 12, 28);
   return 28;
 }
@@ -31,4 +34,22 @@ export function itineraryGlassBarEstimate(insetBottom: number, os: string): numb
     ITINERARY_BUTTON_MIN_HEIGHT +
     itineraryBarBottomPadding('white', insetBottom, os)
   );
+}
+
+// 지도 홈 지도(WebView)의 아래 끝. Android 3버튼 바는 scrim 없이 투명해 지도 타일·카카오맵 로고가
+// 시스템 버튼 뒤에 겹쳐 보이므로 바 위에서 끝낸다. iOS는 홈 인디케이터 뒤까지 깐다.
+export function mapLayerBottom(insetBottom: number, os: string): number {
+  return os === 'android' ? insetBottom : 0;
+}
+
+// 콘텐츠 상세 하단 고정 Dock(바구니에 담기·길찾기)의 아래 여백. 일정 결과 흰 바와 같은 이유로
+// Android에서는 투명 3버튼 바 위로 8을 더 띄운다. 안전 영역이 없으면 최소 14다.
+export function detailDockBottom(insetBottom: number, os: string): number {
+  return os === 'android' ? Math.max(insetBottom + 8, 14) : Math.max(insetBottom, 14);
+}
+
+// 지도 홈에서 처음 장소를 맞출 때의 아래 여백(지도 안 기준). 지도가 화면 맨 아래까지 깔리면(iOS)
+// 안전 영역만큼 더하고, 바 위에서 끝나면(Android) 기본 여백만 둔다.
+export function mapFitBottom(insetBottom: number, os: string, base: number): number {
+  return insetBottom - mapLayerBottom(insetBottom, os) + base;
 }
