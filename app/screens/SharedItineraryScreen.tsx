@@ -5,6 +5,7 @@ import styled from 'styled-components';
 import { SkeletonBox } from '../components/atoms/SkeletonBox';
 import { ItineraryStopSkeleton } from '../components/molecules/ItineraryStopSkeleton';
 import { COLORS } from '../constants/colors';
+import { STACK_SCROLL_END_PADDING } from '../constants/layout';
 import { FONT } from '../constants/typography';
 import { fetchSharedItinerary, type SharedItinerary } from '../services/shareService';
 
@@ -94,7 +95,7 @@ export function SharedItineraryScreen({ token, onTitleReady }: SharedItinerarySc
         <Header>
           <SkeletonBox width="70%" height={15} radius={4} />
         </Header>
-        <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
+        <ScrollView contentContainerStyle={{ paddingBottom: STACK_SCROLL_END_PADDING }}>
           <ItineraryStopSkeleton />
         </ScrollView>
       </ScreenContainer>
@@ -118,7 +119,7 @@ export function SharedItineraryScreen({ token, onTitleReady }: SharedItinerarySc
       <Header>
         <Subtitle>다른 사람이 공유한 여행 일정이에요</Subtitle>
       </Header>
-      <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: STACK_SCROLL_END_PADDING }}>
         {dayIndexes.map((dayIndex) => (
           <View key={dayIndex}>
             <DayLabel>{dayIndex}일차</DayLabel>
