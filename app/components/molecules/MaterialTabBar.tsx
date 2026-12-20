@@ -30,12 +30,13 @@ const Dock = styled(View)`
   bottom: 0;
   height: ${TAB_BAR_HEIGHT}px;
   flex-direction: row;
-  padding-top: 12px;
   background-color: ${COLORS.navBarBg};
 `;
 
+// 위 여백을 바가 아니라 버튼에 둬서, 바 80 높이 전체가 눌린다.
 const TabButton = styled(Pressable)`
   flex: 1;
+  padding-top: 12px;
   align-items: center;
   gap: 4px;
 `;
@@ -49,14 +50,24 @@ const Indicator = styled(View)`
   overflow: hidden;
 `;
 
-// 알약과 누름 상태층은 따로 깔고 opacity만 바꾼다(배경색 보간은 플랫폼별로 불안정하다).
-const Fill = styled(Animated.View)<{ $color: string }>`
+// 고른 탭 알약은 따로 깔고 opacity만 바꾼다(배경색 보간은 플랫폼별로 불안정하다).
+const ActiveFill = styled(Animated.View)`
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
   bottom: 0;
-  background-color: ${({ $color }) => $color};
+  background-color: ${COLORS.coral50};
+`;
+
+// Material 누름 상태층: 탭 어디를 눌러도 알약 자리에 옅은 회색이 깔린다.
+const PressedFill = styled(View)`
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: ${COLORS.pressOverlay};
 `;
 
 // 아이콘 가운데에서 오른쪽으로 걸치는 개수 배지. 테두리는 바 바탕색으로 잘라 보이게 한다.
@@ -113,9 +124,8 @@ function TabItem({ tabKey, label, active, badgeCount, onPress }: TabItemProps) {
         <>
           <View>
             <Indicator>
-              <Fill $color={COLORS.coral50} style={activeStyle} />
-              {/* Material 누름 상태층: 탭 어디를 눌러도 알약 자리에 옅은 회색이 깔린다. */}
-              {pressed && <Fill $color={COLORS.pressOverlay} />}
+              <ActiveFill style={activeStyle} />
+              {pressed && <PressedFill />}
               <Ionicons
                 name={tabBarIcon(tabKey, active, 'android')}
                 size={24}
@@ -124,11 +134,13 @@ function TabItem({ tabKey, label, active, badgeCount, onPress }: TabItemProps) {
             </Indicator>
             {badgeCount > 0 && (
               <CountBadge>
-                <CountBadgeLabel>{badgeCount}</CountBadgeLabel>
+                {/* 배지는 높이 18 고정이라 큰 글씨 설정에서도 키우지 않는다(숫자는 라벨이 읽어 준다). */}
+                <CountBadgeLabel allowFontScaling={false}>{badgeCount}</CountBadgeLabel>
               </CountBadge>
             )}
           </View>
-          <Label $active={active} numberOfLines={1}>
+          {/* 바 높이가 80으로 정해져 있어 큰 글씨 설정에서 1.3배까지만 키운다. */}
+          <Label $active={active} numberOfLines={1} maxFontSizeMultiplier={1.3}>
             {label}
           </Label>
         </>

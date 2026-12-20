@@ -28,3 +28,14 @@ describe('tabBarIcon', () => {
     expect(tabBarIcon('profile', true, 'ios')).toBe('person-outline');
   });
 });
+
+describe('tabBarIcon 나머지 경우', () => {
+  it('iOS에서 고르지 않은 탭도 선 아이콘이다', () => {
+    expect(tabBarIcon('explore', false, 'ios')).toBe('search-outline');
+  });
+
+  it('Android·iOS가 아닌 플랫폼은 iOS처럼 선 아이콘과 캡슐 수치를 쓴다', () => {
+    expect(tabBarIcon('home', true, 'web')).toBe('home-outline');
+    expect(tabBarMetrics('web')).toEqual({ height: 63, bottom: 0 });
+  });
+});
