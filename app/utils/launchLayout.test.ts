@@ -4,7 +4,13 @@ import { describe, expect, it, vi } from 'vitest';
 // biome-ignore lint/style/useNamingConvention: react-native의 실제 이름(Platform.OS)을 그대로 흉내 낸다
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 
-import { homeWordmarkRect, LAUNCH_CIRCLES, launchLayout, wordmarkDock } from './launchLayout';
+import {
+  curtainEdgeY,
+  homeWordmarkRect,
+  LAUNCH_CIRCLES,
+  launchLayout,
+  wordmarkDock,
+} from './launchLayout';
 
 describe('launchLayout', () => {
   it('390x844(시안 기준 화면)에서는 스플래시 시안 좌표 그대로 놓는다', () => {
@@ -60,5 +66,39 @@ describe('wordmarkDock', () => {
     // 옮긴 뒤 가운데 = 목표 가운데
     expect(from.left + from.width / 2 + d.translateX).toBeCloseTo(to.left + to.width / 2);
     expect(from.top + from.height / 2 + d.translateY).toBeCloseTo(to.top + to.height / 2);
+  });
+});
+
+describe('wordmarkDock 경계', () => {
+  it('크기가 0인 순간(첫 측정 전)에도 NaN·Infinity가 나오지 않는다', () => {
+    const d = wordmarkDock(
+      { left: 0, top: 0, width: 0, height: 0 },
+      { left: 14, top: 15, width: 117, height: 34 },
+    );
+    expect(d.scale).toBe(1);
+    expect(Number.isFinite(d.translateX)).toBe(true);
+  });
+});
+
+describe('launchLayout 경계', () => {
+  it('크기가 0이면 배율 0으로 모두 0 크기다(NaN 없음)', () => {
+    const l = launchLayout(0, 0);
+    expect(l.scale).toBe(0);
+    expect(Number.isNaN(l.word.top)).toBe(false);
+  });
+});
+
+describe('curtainEdgeY', () => {
+  it('걷히기 전에는 둥근 가장자리가 화면 아래 밖에 있다', () => {
+    expect(curtainEdgeY(14, 0, 390, 844)).toBeGreaterThan(844);
+    expect(curtainEdgeY(195, 0, 390, 844)).toBeCloseTo(844 + 195);
+  });
+
+  it('가운데가 가장 낮고 가장자리로 갈수록 높다(아래로 볼록한 반원)', () => {
+    expect(curtainEdgeY(14, 0.5, 390, 844)).toBeLessThan(curtainEdgeY(195, 0.5, 390, 844));
+  });
+
+  it('다 걷히면 화면 위로 사라진다', () => {
+    expect(curtainEdgeY(195, 1, 390, 844)).toBeLessThanOrEqual(0);
   });
 });

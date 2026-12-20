@@ -1,11 +1,35 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// constants/layout이 react-native Platform을 읽는다(vitest는 node 환경).
+// biome-ignore lint/style/useNamingConvention: react-native의 실제 이름(Platform.OS)을 그대로 흉내 낸다
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
+
+import { HOME_WORDMARK_HEIGHT } from '../constants/layout';
+import { curtainEdgeY, homeWordmarkRect } from './launchLayout';
 import {
+  LAUNCH_EASE,
   LAUNCH_EXIT,
   LAUNCH_EXIT_MS,
   LAUNCH_INTRO,
   LAUNCH_INTRO_MS,
   stepProgress,
 } from './launchTimeline';
+
+// CSS cubic-bezier와 같은 곡선(Reanimated Easing.bezierFn이 쓰는 것). x에 대한 y를 이분 탐색으로 구한다.
+function cubicBezier([x1, y1, x2, y2]: readonly [number, number, number, number]) {
+  const at = (t: number, a: number, b: number) =>
+    3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3;
+  return (x: number) => {
+    let lo = 0;
+    let hi = 1;
+    for (let i = 0; i < 50; i++) {
+      const mid = (lo + hi) / 2;
+      if (at(mid, x1, x2) < x) lo = mid;
+      else hi = mid;
+    }
+    return at((lo + hi) / 2, y1, y2);
+  };
+}
 
 describe('stepProgress', () => {
   it('시작 전 0, 끝난 뒤 1, 그 사이는 비율', () => {
@@ -42,9 +66,28 @@ describe('시작 애니메이션 시간표', () => {
     expect(big.start).toBeLessThan(LAUNCH_INTRO.puffs[0].start);
   });
 
-  it('워드마크가 홈 로고 자리에 닿은 뒤에 바탕이 다 걷힌다(홈 로고와 겹쳐 두 개로 보이지 않게)', () => {
-    const dockEnd = LAUNCH_EXIT.word.start + LAUNCH_EXIT.word.duration;
-    const curtainEnd = LAUNCH_EXIT.curtain.start + LAUNCH_EXIT.curtain.duration;
-    expect(dockEnd).toBeLessThanOrEqual(curtainEnd);
-  });
+  it.each([
+    [390, 844, 47],
+    [375, 667, 20],
+    [430, 932, 59],
+    [834, 1194, 24],
+  ])(
+    '%ix%i(위 인셋 %i): 걷히는 바탕이 홈 로고를 드러내기 전에 워드마크가 그 자리에 닿는다',
+    (w, h, inset) => {
+      // 바탕 아래 가장자리는 둥글어서 로고 왼쪽 끝(가장 높은 곳)이 먼저 로고 아래쪽을 지난다.
+      const logo = homeWordmarkRect(inset);
+      const logoBottom = logo.top + HOME_WORDMARK_HEIGHT;
+      const ease = cubicBezier(LAUNCH_EASE.exit);
+      let revealAt = Number.POSITIVE_INFINITY;
+      for (let t = 0; t <= LAUNCH_EXIT_MS; t++) {
+        const p = ease(stepProgress(t, LAUNCH_EXIT.curtain));
+        if (curtainEdgeY(logo.left, p, w, h) <= logoBottom) {
+          revealAt = t;
+          break;
+        }
+      }
+      const dockEnd = LAUNCH_EXIT.word.start + LAUNCH_EXIT.word.duration;
+      expect(dockEnd).toBeLessThan(revealAt);
+    },
+  );
 });

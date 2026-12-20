@@ -77,6 +77,7 @@ export function homeWordmarkRect(barTopInset: number): Rect {
 }
 
 // RN 변환은 가운데를 기준으로 확대한다. from을 to에 겹치는 이동량과 배율.
+// 크기를 재기 전(폭 0)에는 배율을 1로 둬 NaN·Infinity가 변환에 들어가지 않게 한다.
 export function wordmarkDock(
   from: Rect,
   to: Rect,
@@ -84,6 +85,16 @@ export function wordmarkDock(
   return {
     translateX: to.left + to.width / 2 - (from.left + from.width / 2),
     translateY: to.top + to.height / 2 - (from.top + from.height / 2),
-    scale: to.width / from.width,
+    scale: from.width > 0 ? to.width / from.width : 1,
   };
+}
+
+// 걷히는 바탕의 아래 가장자리 높이(x 위치에서). 바탕은 화면 높이 + 반원(반지름 = 화면 폭의 절반)
+// 크기이고, progress(0~1)만큼 위로 올라간다. 가장자리는 가운데가 가장 낮고 양 끝이 높다.
+export function curtainEdgeY(x: number, progress: number, width: number, height: number): number {
+  'worklet';
+  const r = width / 2;
+  const bottom = (height + r) * (1 - progress);
+  const dx = Math.min(Math.abs(x - r), r);
+  return bottom - (r - Math.sqrt(r * r - dx * dx));
 }

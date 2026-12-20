@@ -10,7 +10,7 @@ export interface LaunchStep {
 // 여기서 바로 걷어 내고, 아직이면 마지막 장면에 머문다.
 export const LAUNCH_INTRO_MS = 2150;
 // 걷어 내는 데 걸리는 시간. 끝나면 오버레이를 없앤다.
-export const LAUNCH_EXIT_MS = 760;
+export const LAUNCH_EXIT_MS = 800;
 
 export const LAUNCH_INTRO = {
   // Android 시스템 스플래시는 단색이라 그 색에서 그라데이션으로 스며들게 한다.
@@ -27,11 +27,22 @@ export const LAUNCH_INTRO = {
   bob: { start: 1450, duration: 700 },
 } as const;
 
+// 워드마크는 걷히는 바탕이 홈 로고를 드러내기 전에 그 자리에 닿아야 한다. 먼저 드러나면 로고가
+// 두 개로 겹쳐 보인다(utils/launchTimeline.test.ts가 화면 크기별로 확인한다).
 export const LAUNCH_EXIT = {
-  word: { start: 0, duration: 620 },
+  word: { start: 0, duration: 480 },
   cloud: { start: 0, duration: 520 },
   dami: { start: 0, duration: 480 },
-  curtain: { start: 100, duration: 650 },
+  curtain: { start: 200, duration: 600 },
+} as const;
+
+// cubic-bezier 곡선 값(x1, y1, x2, y2). 오버레이는 Easing.bezierFn에 그대로 넘긴다.
+export const LAUNCH_EASE = {
+  // 담이·방울·구름이 살짝 넘치게 튀어 오른다
+  overshoot: [0.34, 1.56, 0.64, 1],
+  smooth: [0.4, 0, 0.2, 1],
+  exit: [0.7, 0, 0.2, 1],
+  sink: [0.5, 0, 0.8, 0.4],
 } as const;
 
 // t(ms)에서 그 동작이 얼마나 진행됐는지(0~1). UI 스레드에서도 부른다.
