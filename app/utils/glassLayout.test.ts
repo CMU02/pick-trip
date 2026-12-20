@@ -5,6 +5,7 @@ import {
   glassBottomClearance,
   glassTopContentInset,
   measuredScrollBottom,
+  scrollBottomAboveDock,
 } from './glassLayout';
 
 describe('glassTopContentInset', () => {
@@ -82,5 +83,19 @@ describe('measuredScrollBottom', () => {
 
   it('첫 화면에서 아직 재지 못했으면 어림값을 쓴다', () => {
     expect(measuredScrollBottom(0, 110, 32)).toBe(142);
+  });
+});
+
+describe('scrollBottomAboveDock', () => {
+  it('기본 글씨에서는 지금 여백을 그대로 쓴다(잰 Dock + 여유가 더 작을 때)', () => {
+    expect(scrollBottomAboveDock(148, 120, 28)).toBe(148);
+  });
+
+  it('큰 글씨로 Dock이 커지면 잰 높이 + 여유를 쓴다', () => {
+    expect(scrollBottomAboveDock(148, 210, 28)).toBe(238);
+  });
+
+  it('아직 재지 못했으면(0) 지금 여백을 쓴다', () => {
+    expect(scrollBottomAboveDock(148, 0, 28)).toBe(148);
   });
 });

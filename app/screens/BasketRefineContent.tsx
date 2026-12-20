@@ -45,7 +45,11 @@ import type { Priority } from '../types/priority';
 import type { TripDate } from '../types/trip';
 import { mergeBasketCards } from '../utils/basketCards';
 import { buildBasketTimeline, formatClockWithinDay } from '../utils/basketTimeline';
-import { glassBottomClearance, glassTopContentInset } from '../utils/glassLayout';
+import {
+  glassBottomClearance,
+  glassTopContentInset,
+  scrollBottomAboveDock,
+} from '../utils/glassLayout';
 import { withEulReul } from '../utils/josa';
 import { defaultStayMinutes, STAY_MAX_MINUTES, STAY_MIN_MINUTES } from '../utils/stayDuration';
 import { buildTimeOptions } from '../utils/timeOptions';
@@ -96,6 +100,8 @@ const CTA_HEIGHT = 52;
 const DOCK_TOP_PADDING = 22;
 const DOCK_CONTENT_PADDING = DOCK_TOP_PADDING + CTA_HEIGHT + TAB_BAR_GAP + 28;
 const SCROLL_BOTTOM_PADDING = DOCK_CONTENT_PADDING + TAB_BAR_TOTAL;
+// 큰 글씨로 Dock(안내 문구·버튼)이 커졌을 때 마지막 줄과 Dock 사이에 둘 여유.
+const DOCK_SCROLL_EXTRA = 28;
 
 function minutesToTime(totalMinutes: number): string {
   const h = Math.floor(totalMinutes / 60);
@@ -387,6 +393,8 @@ export function BasketRefineContent({
   const insets = useSafeAreaInsets();
   // 유리 화면에서 본문 위에 떠 있는 앱 바의 실제 높이. 첫 측정 전에는 기본값을 쓴다.
   const [barHeight, setBarHeight] = useState(APP_BAR_HEIGHT);
+  // 하단 Dock 실제 높이(큰 글씨에서 안내 문구가 여러 줄이 되면 커진다). 0이면 아직 재지 못한 것이다.
+  const [dockHeight, setDockHeight] = useState(0);
   const glassTop = glassTopContentInset(insets.top, barHeight, 4);
   // 유리 화면은 앱 바를 본문 위에 띄우고 위쪽 인셋을 직접 쓴다.
   const containerEdges: Edge[] = LIQUID_GLASS ? [] : ['top'];
@@ -655,9 +663,13 @@ export function BasketRefineContent({
         contentContainerStyle={{
           paddingTop: LIQUID_GLASS ? glassTop : 4,
           paddingHorizontal: SCREEN_SIDE_PADDING,
-          paddingBottom: LIQUID_GLASS
-            ? glassBottomClearance(DOCK_CONTENT_PADDING, insets.bottom)
-            : SCROLL_BOTTOM_PADDING,
+          paddingBottom: scrollBottomAboveDock(
+            LIQUID_GLASS
+              ? glassBottomClearance(DOCK_CONTENT_PADDING, insets.bottom)
+              : SCROLL_BOTTOM_PADDING,
+            dockHeight,
+            DOCK_SCROLL_EXTRA,
+          ),
         }}
       >
         {conditionBar}
@@ -711,6 +723,7 @@ export function BasketRefineContent({
         colors={LIQUID_GLASS ? GLASS_FADE_COLORS : ['rgba(255, 255, 255, 0)', COLORS.white]}
         locations={LIQUID_GLASS ? GLASS_FADE_LOCATIONS : [0, 0.26]}
         style={LIQUID_GLASS ? { paddingBottom: TAB_BAR_GAP + insets.bottom } : undefined}
+        onLayout={(e) => setDockHeight(Math.ceil(e.nativeEvent.layout.height))}
       >
         {!ready && <DockHint>2곳 이상 담으면 일정을 만들 수 있어요</DockHint>}
         <PrimaryButton
