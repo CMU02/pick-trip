@@ -1,9 +1,7 @@
 import { Image, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import styled from 'styled-components';
-import { hideNativeSplash } from '../services/nativeSplash';
 
-// iOS 네이티브 스플래시 배경(app.json expo-splash-screen ios.backgroundColor)과 같은 색.
-// 이미지가 그려지기 전 한순간에도 다른 색이 비치지 않게 한다.
+// 그림과 같은 바탕색. 이미지가 그려지기 전 한순간에도 다른 색이 비치지 않게 한다.
 const Container = styled(View)`
   flex: 1;
   background-color: #ec6a4c;
@@ -16,9 +14,7 @@ const styles = StyleSheet.create({
 });
 
 // 정사각 태블릿 이미지는 가운데 75% 안에 그림을 모아 두어 세로·가로 어느 쪽으로 잘라도 담이가 보인다.
-// iOS 네이티브 스플래시는 화면 비율이 아니라 기기 종류(iPad)로 tabletImage를 고르므로, iOS에서는
-// 같은 기준을 써야 Split View처럼 좁은 창에서도 두 스플래시가 같은 이미지를 보여 준다.
-// Android 네이티브 스플래시는 가운데 마크만 쓰므로 화면 비율로 고른다(폰 세로 약 9:19.5보다 넓으면 태블릿).
+// iOS는 기기 종류(iPad)로, Android는 화면 비율로 고른다(폰 세로 약 9:19.5보다 넓으면 태블릿).
 const TABLET_ASPECT = 0.6;
 
 function useTabletSplash(): boolean {
@@ -46,7 +42,6 @@ export function SplashScreen() {
         resizeMode="cover"
         // Android 기본 페이드인(300ms) 동안 배경색이 비치지 않도록 끈다.
         fadeDuration={0}
-        onLoadEnd={hideNativeSplash}
         style={styles.image}
       />
     </Container>

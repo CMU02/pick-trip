@@ -7,7 +7,7 @@ import { Alert } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ConfirmModal } from './components/molecules/ConfirmModal';
-import { LaunchOverlay } from './components/organisms/LaunchOverlay';
+import { LaunchGate } from './components/organisms/LaunchOverlay';
 import { AppStateProvider, useAppState } from './contexts/AppStateContext';
 import { RootNavigator } from './navigation/RootNavigator';
 import { setOnSessionExpired } from './services/apiClient';
@@ -88,24 +88,26 @@ export default function App() {
           <AppStateProvider>
             <SessionExpiryHandler navigationRef={navigationRef} />
             <RequireLoginHandler navigationRef={navigationRef} />
-            <NavigationContainer
-              ref={navigationRef}
-              linking={linking}
-              onReady={() => {
-                // 딥 링크(share/:token)로 바로 열리면 앱 안 스플래시(Auth)를 거치지 않는다.
-                // 그때는 시작 애니메이션을 건너뛰고 네이티브 스플래시를 곧바로 내린다.
-                const route = navigationRef.current?.getCurrentRoute()?.name;
-                noteLaunchRoute(route, true);
-                if (route !== 'Auth') hideNativeSplash();
-              }}
-              onStateChange={() => {
-                // Auth가 홈으로 넘어가면 시작 애니메이션이 걷힌다(services/launchState).
-                noteLaunchRoute(navigationRef.current?.getCurrentRoute()?.name, false);
-              }}
-            >
-              <RootNavigator />
-            </NavigationContainer>
-            <LaunchOverlay />
+            <LaunchGate>
+              <NavigationContainer
+                ref={navigationRef}
+                linking={linking}
+                onReady={() => {
+                  // 딥 링크(share/:token)로 바로 열리면 앱 안 스플래시(Auth)를 거치지 않는다.
+                  // 그때는 시작 애니메이션을 건너뛰고 네이티브 스플래시를 곧바로 내린다.
+                  // Auth로 시작하면 시작 애니메이션이 첫 장면을 그린 뒤 내린다(LaunchOverlay).
+                  const route = navigationRef.current?.getCurrentRoute()?.name;
+                  noteLaunchRoute(route, true);
+                  if (route !== 'Auth') hideNativeSplash();
+                }}
+                onStateChange={() => {
+                  // Auth가 홈으로 넘어가면 시작 애니메이션이 걷힌다(services/launchState).
+                  noteLaunchRoute(navigationRef.current?.getCurrentRoute()?.name, false);
+                }}
+              >
+                <RootNavigator />
+              </NavigationContainer>
+            </LaunchGate>
           </AppStateProvider>
         </QueryClientProvider>
       </SafeAreaProvider>
