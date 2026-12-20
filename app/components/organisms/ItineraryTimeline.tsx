@@ -25,7 +25,12 @@ import type { DayRoute } from '../../types/route';
 import { computeDayHops } from '../../utils/geoDistance';
 import { formatLegLabel } from '../../utils/itineraryLegLabel';
 import { withEulReul } from '../../utils/josa';
-import { timelineMenuTop } from '../../utils/timelineMenu';
+import {
+  nextMenuHeight,
+  type TimelineMenuPlacement,
+  timelineMenuPlacement,
+  timelineMenuTop,
+} from '../../utils/timelineMenu';
 import { formatStayDuration } from '../../utils/tripDate';
 import { TimelineNumber, TimelineRow } from '../molecules/TimelineRow';
 
@@ -51,11 +56,15 @@ interface MenuState {
   // 메뉴를 띄울 화면 y 위치(누른 지점 아래).
   anchorY: number;
   confirming: boolean;
+  // 처음 열린 방향. 위로 열린 메뉴는 빼기 확인으로 작아져도 위에 남긴다.
+  placement: TimelineMenuPlacement;
 }
 
 const MENU_WIDTH = 216;
 const MENU_ITEM_HEIGHT = 46;
 const MENU_GAP = 18;
+// 빼기 확인 카드 추정 높이(실제 높이를 재기 전 첫 프레임용): 제목 위아래 여백 28 + 두 줄 40 + 버튼 47.
+const CONFIRM_ESTIMATED_HEIGHT = 115;
 
 const LegContent = styled(View)`
   flex-direction: row;
@@ -344,24 +353,39 @@ export function ItineraryTimeline({
     }));
   const isCar = travelMode === 'CAR';
 
+  const listMenuHeight = MENU_ITEM_HEIGHT * (onPressDetail ? 4 : 3);
+  const menuBounds = {
+    gap: MENU_GAP,
+    windowHeight,
+    insetTop: insets.top,
+    insetBottom: insets.bottom,
+  };
   const openMenu = (stop: ItineraryStop, pageY: number) => {
     setMeasuredMenuHeight(0);
-    setMenu({ stop, anchorY: pageY, confirming: false });
+    const top = timelineMenuTop({ anchorY: pageY, menuHeight: listMenuHeight, ...menuBounds });
+    setMenu({
+      stop,
+      anchorY: pageY,
+      confirming: false,
+      placement: timelineMenuPlacement(top, pageY),
+    });
   };
   const closeMenu = () => setMenu(null);
+  const confirmRemove = (current: MenuState) => {
+    setMeasuredMenuHeight(0);
+    setMenu({ ...current, confirming: true });
+  };
 
-  const menuHeight =
-    measuredMenuHeight > 0 ? measuredMenuHeight : MENU_ITEM_HEIGHT * (onPressDetail ? 4 : 3);
+  const estimatedMenuHeight = menu?.confirming ? CONFIRM_ESTIMATED_HEIGHT : listMenuHeight;
+  const menuHeight = measuredMenuHeight > 0 ? measuredMenuHeight : estimatedMenuHeight;
   const menuIndex = menu ? dayStops.findIndex((s) => s.contentId === menu.stop.contentId) : -1;
   // 누른 지점 아래에 띄우고, 화면 아래가 모자라면 위로 올린다(위아래는 안전 영역 기준).
   const menuTop = menu
     ? timelineMenuTop({
         anchorY: menu.anchorY,
         menuHeight,
-        gap: MENU_GAP,
-        windowHeight,
-        insetTop: insets.top,
-        insetBottom: insets.bottom,
+        placement: menu.placement,
+        ...menuBounds,
       })
     : 0;
 
@@ -518,7 +542,10 @@ export function ItineraryTimeline({
           <MenuCard
             style={{ top: menuTop }}
             accessibilityRole="menu"
-            onLayout={(e) => setMeasuredMenuHeight(Math.ceil(e.nativeEvent.layout.height))}
+            onLayout={(e) => {
+              const measured = Math.ceil(e.nativeEvent.layout.height);
+              setMeasuredMenuHeight((prev) => nextMenuHeight(prev, measured));
+            }}
           >
             {menu.confirming ? (
               <>
@@ -582,7 +609,7 @@ export function ItineraryTimeline({
                   danger
                   label="일정에서 빼기"
                   icon="trash-outline"
-                  onPress={() => setMenu({ ...menu, confirming: true })}
+                  onPress={() => confirmRemove(menu)}
                 />
               </>
             )}

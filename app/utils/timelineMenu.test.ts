@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { timelineMenuTop } from './timelineMenu';
+import { nextMenuHeight, timelineMenuPlacement, timelineMenuTop } from './timelineMenu';
 
 // Galaxy(1080x2400, 2.625배): 화면 높이 약 914dp, 상태 바 약 24, 3버튼 바 48
 const GALAXY = { windowHeight: 914, insetTop: 24, insetBottom: 48 };
@@ -70,8 +70,9 @@ describe('timelineMenuTop', () => {
 
   it('바 근처(경계 아래)를 눌러 위로 올려도 메뉴 아래 끝은 바 경계를 넘지 않는다', () => {
     // 3버튼 바 경계 854 바로 아래(페이드 띠)를 누른 경우
-    const top = timelineMenuTop({ anchorY: 880, menuHeight: MENU, gap: GAP, ...GALAXY });
-    expect(top + MENU).toBeLessThanOrEqual(854);
+    expect(timelineMenuTop({ anchorY: 880, menuHeight: MENU, gap: GAP, ...GALAXY })).toBe(
+      854 - MENU,
+    );
   });
 
   it('상태 바 위쪽을 눌러 아래로 띄워도 상태 바 아래에서 시작한다', () => {
@@ -114,5 +115,66 @@ describe('timelineMenuTop', () => {
         insetBottom: 24,
       }),
     ).toBe(688);
+  });
+
+  it('제스처 막대(24)에서는 아래 40을 비운다(24 + 12 = 36이 아니라)', () => {
+    // 아래 끝 674 + 18 + 184 = 876: 36 기준(878)으로는 들어가지만 40 기준(874)으로는 넘는다
+    const thin = { windowHeight: 914, insetTop: 24, insetBottom: 24 };
+    expect(timelineMenuTop({ anchorY: 674, menuHeight: MENU, gap: GAP, ...thin })).toBe(
+      674 - GAP - MENU,
+    );
+  });
+
+  it('위로 열린 메뉴는 빼기 확인으로 작아져도 위에 남는다(누른 자리 아래로 뛰지 않게)', () => {
+    const confirm = 116;
+    // 그냥 계산하면 아래 자리가 생겨 아래로 간다
+    expect(timelineMenuTop({ anchorY: 700, menuHeight: confirm, gap: GAP, ...GALAXY })).toBe(718);
+    // 위로 열렸던 메뉴라면 아래 끝을 누른 곳 위에 그대로 둔다
+    expect(
+      timelineMenuTop({
+        anchorY: 700,
+        menuHeight: confirm,
+        gap: GAP,
+        placement: 'above',
+        ...GALAXY,
+      }),
+    ).toBe(700 - GAP - confirm);
+  });
+
+  it('위로 고정해도 상태 바·바 경계는 넘지 않는다', () => {
+    expect(
+      timelineMenuTop({ anchorY: 100, menuHeight: 116, gap: GAP, placement: 'above', ...GALAXY }),
+    ).toBe(40);
+    expect(
+      timelineMenuTop({ anchorY: 900, menuHeight: 116, gap: GAP, placement: 'above', ...GALAXY }),
+    ).toBe(854 - 116);
+  });
+
+  it('아래로 열렸던 메뉴는 커져서 바와 겹치면 위로 올린다', () => {
+    expect(
+      timelineMenuTop({ anchorY: 640, menuHeight: 300, gap: GAP, placement: 'below', ...GALAXY }),
+    ).toBe(640 - GAP - 300);
+  });
+});
+
+describe('timelineMenuPlacement', () => {
+  it('누른 곳 아래에서 시작하면 below, 아니면 above', () => {
+    expect(timelineMenuPlacement(318, 300)).toBe('below');
+    expect(timelineMenuPlacement(478, 680)).toBe('above');
+  });
+});
+
+describe('nextMenuHeight', () => {
+  it('처음 잰 높이는 그대로 쓴다', () => {
+    expect(nextMenuHeight(0, 115)).toBe(115);
+  });
+
+  it('픽셀 반올림으로 1 차이만 나면 이전 값을 유지한다(위치↔높이 되먹임으로 떨리지 않게)', () => {
+    expect(nextMenuHeight(116, 115)).toBe(116);
+    expect(nextMenuHeight(115, 116)).toBe(115);
+  });
+
+  it('내용이 바뀌어 크게 달라지면 새 높이를 쓴다', () => {
+    expect(nextMenuHeight(184, 116)).toBe(116);
   });
 });
