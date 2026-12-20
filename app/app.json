@@ -59,11 +59,10 @@
             "image": "./assets/launch/splash-ios.png",
             "resizeMode": "cover",
             "backgroundColor": "#EC6A4C",
-            "enableFullScreenImage_legacy": true
+            "enableFullScreenImage_legacy": true,
+            "tabletImage": "./assets/launch/splash-ios-tablet.png"
           },
           "android": {
-            "image": "./assets/launch/splash-android-blank.png",
-            "imageWidth": 288,
             "backgroundColor": "#DA4339"
           }
         }
