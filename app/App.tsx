@@ -7,14 +7,16 @@ import { Alert } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ConfirmModal } from './components/molecules/ConfirmModal';
+import { LaunchOverlay } from './components/organisms/LaunchOverlay';
 import { AppStateProvider, useAppState } from './contexts/AppStateContext';
 import { RootNavigator } from './navigation/RootNavigator';
 import { setOnSessionExpired } from './services/apiClient';
 import { setOnRequireLogin } from './services/authPrompt';
+import { noteLaunchRoute } from './services/launchState';
 import { hideNativeSplash, holdNativeSplash } from './services/nativeSplash';
 import type { RootStackParamList } from './types/navigation';
 
-// 앱 안 스플래시 이미지가 그려질 때까지 네이티브 스플래시를 붙잡아 둔다 (screens/SplashScreen).
+// 시작 애니메이션(LaunchOverlay)의 첫 장면이 그려질 때까지 네이티브 스플래시를 붙잡아 둔다.
 holdNativeSplash();
 
 const queryClient = new QueryClient();
@@ -91,12 +93,19 @@ export default function App() {
               linking={linking}
               onReady={() => {
                 // 딥 링크(share/:token)로 바로 열리면 앱 안 스플래시(Auth)를 거치지 않는다.
-                // 그때는 이미지 로드를 기다릴 것이 없으니 네이티브 스플래시를 곧바로 내린다.
-                if (navigationRef.current?.getCurrentRoute()?.name !== 'Auth') hideNativeSplash();
+                // 그때는 시작 애니메이션을 건너뛰고 네이티브 스플래시를 곧바로 내린다.
+                const route = navigationRef.current?.getCurrentRoute()?.name;
+                noteLaunchRoute(route, true);
+                if (route !== 'Auth') hideNativeSplash();
+              }}
+              onStateChange={() => {
+                // Auth가 홈으로 넘어가면 시작 애니메이션이 걷힌다(services/launchState).
+                noteLaunchRoute(navigationRef.current?.getCurrentRoute()?.name, false);
               }}
             >
               <RootNavigator />
             </NavigationContainer>
+            <LaunchOverlay />
           </AppStateProvider>
         </QueryClientProvider>
       </SafeAreaProvider>

@@ -27,10 +27,10 @@ function useTabletSplash(): boolean {
   return height > 0 && width / height > TABLET_ASPECT;
 }
 
-// 앱을 처음 켤 때 로그인/바구니 복원이 끝날 때까지(RootNavigator.AuthGate) 보여주는
-// 브랜드 스플래시 화면. 최소 노출 시간은 AuthGate가 별도로 보장한다.
-// 네이티브 스플래시와 같은 이미지(app.json expo-splash-screen ios.image / tabletImage)를
-// 같은 cover로 깔고, 이미지가 그려진 뒤에 네이티브 스플래시를 내려 화면이 끊기지 않게 한다.
+// 로그인/바구니 복원이 끝날 때까지(RootNavigator.AuthGate) 보여주는 브랜드 스플래시 화면.
+// 앱을 켤 때는 시작 애니메이션(components/organisms/LaunchOverlay)이 위를 덮고 있어, 이 화면은
+// 세션 만료로 Auth에 다시 왔을 때 보인다. 최소 노출 시간은 AuthGate가 별도로 보장한다.
+// 그림은 시작 애니메이션의 마지막 장면과 같은 구성(구름 속 PickTrip + 담이)이다.
 export function SplashScreen() {
   const isTablet = useTabletSplash();
 
