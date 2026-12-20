@@ -13,8 +13,9 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { type Edge, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import styled from 'styled-components';
+import { GlassPressable } from '../components/atoms/GlassPressable';
 import { GlassSurface } from '../components/atoms/GlassSurface';
 import {
   GLASS_SURFACE,
@@ -34,6 +35,7 @@ import { ItineraryTitleModal } from '../components/molecules/ItineraryTitleModal
 import { ItineraryTimeline } from '../components/organisms/ItineraryTimeline';
 import { COLORS } from '../constants/colors';
 import { COMPANIONS } from '../constants/companions';
+import { GLASS_CTA_SHADOW, GLASS_STRONG_TINT } from '../constants/glass';
 import { KAKAO_MAP_JS_KEY } from '../constants/kakao';
 import { APP_BAR_HEIGHT, SCREEN_SIDE_PADDING } from '../constants/layout';
 import { REGIONS } from '../constants/regions';
@@ -66,7 +68,9 @@ import type {
 } from '../types/itinerary';
 import type { RootStackParamList } from '../types/navigation';
 import type { Priority } from '../types/priority';
+import { itineraryGlassBarEstimate } from '../utils/bottomInsetPadding';
 import { computeDayHops } from '../utils/geoDistance';
+import { measuredScrollBottom } from '../utils/glassLayout';
 import { formatDayDistance, hasDayWithRoute } from '../utils/itineraryLegLabel';
 import { buildKakaoRouteLink } from '../utils/kakaoDirectionsLink';
 import { formatDateRange, formatMinutesDuration } from '../utils/tripDate';
@@ -128,6 +132,22 @@ const SHEET_RADIUS = 30;
 const CHIP_HIT_SLOP = { top: 7, bottom: 7 };
 // 하단 고정 바(페이드 18 + 버튼 52 + 아래 여백. 아래 여백은 SafeAreaView가 이미 비운 만큼 겹치지 않는다) 위로 마지막 줄이 올라오게 한다.
 const SCROLL_BOTTOM_PADDING = 18 + 52 + 8 + 32;
+// 유리일 때 마지막 줄과 하단 바 사이 여유. 바 높이(안전 영역 포함)는 onLayout으로 잰다.
+const GLASS_SCROLL_EXTRA = 32;
+// 유리 본 화면은 아래쪽 안전 영역을 비우지 않아 시트가 화면 맨 아래까지 이어지고, 하단 바 그라데이션 뒤로 비친다.
+const MAIN_EDGES: Edge[] = LIQUID_GLASS ? ['left', 'right'] : ['bottom', 'left', 'right'];
+// 다시 만들기(보조 버튼) 유리: 바깥 배치는 지금 RegenerateButton 값, 안쪽은 내용 배치다.
+const GLASS_REGENERATE_OUTER = { minWidth: 132, maxWidth: '50%', minHeight: 52 } as const;
+// flexGrow: 큰 글씨로 저장 버튼이 52보다 커지면 같은 줄 높이까지 유리도 늘어나게 한다.
+const GLASS_REGENERATE_INNER = {
+  flexGrow: 1,
+  minHeight: 52,
+  paddingHorizontal: 12,
+  flexDirection: 'row',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: 6,
+} as const;
 
 // 상태바 아래 영역은 지도(또는 앱 바)가 직접 채우므로 top은 비워 둔다.
 const ScreenContainer = styled(SafeAreaView)`
@@ -532,6 +552,8 @@ export function ItineraryResultScreen({
   // 일차 세그먼트 하나로 지도·타임라인이 함께 갱신된다.
   const [selectedDay, setSelectedDay] = useState(1);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  // 유리일 때 하단 바 실제 높이(큰 글씨·안전 영역 포함). 0이면 아직 재지 못한 것이다.
+  const [bottomBarHeight, setBottomBarHeight] = useState(0);
   const [showSaveModal, setShowSaveModal] = useState(false);
   // 다시 만들기는 지금 일정(바꾼 순서 포함)을 버리고 1~2분 걸리는 생성을 다시 하므로 한 번 묻는다.
   const [showRegenerateModal, setShowRegenerateModal] = useState(false);
@@ -964,7 +986,7 @@ export function ItineraryResultScreen({
   );
 
   return (
-    <ScreenContainer edges={['bottom', 'left', 'right']}>
+    <ScreenContainer edges={MAIN_EDGES}>
       {showMap ? (
         <Hero style={{ height: heroHeight }}>
           <ItineraryRouteMap
@@ -1002,7 +1024,13 @@ export function ItineraryResultScreen({
             contentContainerStyle={{
               paddingTop: showMap ? 10 : 4,
               paddingHorizontal: SCREEN_SIDE_PADDING,
-              paddingBottom: SCROLL_BOTTOM_PADDING,
+              paddingBottom: LIQUID_GLASS
+                ? measuredScrollBottom(
+                    bottomBarHeight,
+                    itineraryGlassBarEstimate(insets.bottom, Platform.OS),
+                    GLASS_SCROLL_EXTRA,
+                  )
+                : SCROLL_BOTTOM_PADDING,
             }}
           >
             <View>
@@ -1157,14 +1185,15 @@ export function ItineraryResultScreen({
         </SheetClip>
       </Sheet>
 
-      <ItineraryBottomBar tone="white">
-        <ActionRow>
+      <ItineraryBottomBar tone="white" onHeightChange={setBottomBarHeight}>
+        <ActionRow pointerEvents="box-none">
           <SaveButton
             onPress={handleSaveButtonPress}
             activeOpacity={0.85}
             disabled={saveState === 'saving' || stops.length === 0}
             $disabled={stops.length === 0}
             accessibilityRole="button"
+            style={LIQUID_GLASS && stops.length > 0 ? GLASS_CTA_SHADOW : undefined}
           >
             {stops.length > 0 && saveState !== 'saving' && (
               <Ionicons
@@ -1187,15 +1216,32 @@ export function ItineraryResultScreen({
                         : '일정 저장'}
             </SaveLabel>
           </SaveButton>
-          <RegenerateButton
-            onPress={() => setShowRegenerateModal(true)}
-            disabled={saveState === 'saving'}
-            activeOpacity={0.8}
-            accessibilityRole="button"
-          >
-            <Ionicons name="refresh" size={19} color={COLORS.ink900} />
-            <RegenerateLabel numberOfLines={1}>다시 만들기</RegenerateLabel>
-          </RegenerateButton>
+          {LIQUID_GLASS ? (
+            <GlassPressable
+              radius={26}
+              tint={GLASS_STRONG_TINT}
+              style={GLASS_REGENERATE_INNER}
+              outerStyle={GLASS_REGENERATE_OUTER}
+              fallbackStyle={null}
+              fallbackActiveOpacity={0.8}
+              onPress={() => setShowRegenerateModal(true)}
+              disabled={saveState === 'saving'}
+              accessibilityRole="button"
+            >
+              <Ionicons name="refresh" size={19} color={COLORS.ink900} />
+              <RegenerateLabel numberOfLines={1}>다시 만들기</RegenerateLabel>
+            </GlassPressable>
+          ) : (
+            <RegenerateButton
+              onPress={() => setShowRegenerateModal(true)}
+              disabled={saveState === 'saving'}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+            >
+              <Ionicons name="refresh" size={19} color={COLORS.ink900} />
+              <RegenerateLabel numberOfLines={1}>다시 만들기</RegenerateLabel>
+            </RegenerateButton>
+          )}
         </ActionRow>
       </ItineraryBottomBar>
 

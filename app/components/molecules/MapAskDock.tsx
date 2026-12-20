@@ -8,6 +8,9 @@ import { HOME_THEME } from '../../constants/homeTheme';
 import { SCREEN_SIDE_PADDING } from '../../constants/layout';
 import { FONT } from '../../constants/typography';
 import { useRotatingPlaceholder } from '../../hooks/useRotatingPlaceholder';
+import { LIQUID_GLASS } from '../../services/liquidGlass';
+import { GlassPressable } from '../atoms/GlassPressable';
+import { GlassSurface } from '../atoms/GlassSurface';
 
 export interface MapQuestion {
   label: string;
@@ -47,12 +50,25 @@ const Chip = styled(TouchableOpacity)`
   background-color: ${COLORS.white};
 `;
 
+// 유리 위 글자는 최소 ink700이다(지도가 비쳐도 읽히게).
 const ChipLabel = styled(Text)`
   font-family: ${FONT.regular};
   font-size: 12px;
   line-height: 16px;
-  color: ${COLORS.ink500};
+  color: ${LIQUID_GLASS ? COLORS.ink700 : COLORS.ink500};
 `;
+
+// 유리(iOS 26 이상): 칩과 입력창을 유리로 그린다. 크기·여백은 지금 값과 같다.
+const GLASS_CHIP = { paddingVertical: 7, paddingHorizontal: 12 } as const;
+const GLASS_CHIP_OUTER = { marginRight: 8 } as const;
+const GLASS_COMPOSER = {
+  flexDirection: 'row',
+  alignItems: 'center',
+  gap: 10,
+  paddingVertical: 11,
+  paddingHorizontal: 14,
+} as const;
+const GLASS_COMPOSER_TINT = 'rgba(255,255,255,0.5)';
 
 const Composer = styled(View)`
   flex-direction: row;
@@ -99,6 +115,40 @@ export function MapAskDock({ questions, onSend, bottomInset, onFocusChange }: Ma
     if (onSend(text.trim())) setText('');
   };
 
+  const composerContent = (
+    <>
+      <Input
+        value={text}
+        onChangeText={setText}
+        onFocus={() => {
+          setFocused(true);
+          onFocusChange?.(true);
+        }}
+        onBlur={() => {
+          setFocused(false);
+          onFocusChange?.(false);
+        }}
+        placeholder={placeholder}
+        accessibilityLabel="지도에 보이는 곳에 대해 질문"
+        // 서버 검증(message 500자)과 맞춘다(HomeDock과 같다).
+        maxLength={500}
+        returnKeyType="send"
+        onSubmitEditing={submit}
+      />
+      <SendButton
+        disabled={!ready}
+        onPress={submit}
+        activeOpacity={0.6}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel="질문 보내기"
+        accessibilityState={{ disabled: !ready }}
+      >
+        <Ionicons name="arrow-up" size={18} color={ready ? COLORS.ink900 : HOME_THEME.sendIdle} />
+      </SendButton>
+    </>
+  );
+
   return (
     <Dock $bottom={bottomInset + BOTTOM_GAP}>
       <ScrollView
@@ -109,49 +159,46 @@ export function MapAskDock({ questions, onSend, bottomInset, onFocusChange }: Ma
         style={{ marginBottom: 10, marginHorizontal: -SCREEN_SIDE_PADDING }}
         contentContainerStyle={{ paddingHorizontal: SCREEN_SIDE_PADDING }}
       >
-        {questions.map((question) => (
-          <Chip
-            key={question.label}
-            onPress={() => setText(question.prompt)}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityHint="입력창에 이 질문을 채워요"
-          >
-            <ChipLabel>{question.label}</ChipLabel>
-          </Chip>
-        ))}
+        {questions.map((question) =>
+          LIQUID_GLASS ? (
+            <GlassPressable
+              key={question.label}
+              radius={30}
+              style={GLASS_CHIP}
+              outerStyle={GLASS_CHIP_OUTER}
+              fallbackStyle={null}
+              fallbackActiveOpacity={0.7}
+              onPress={() => setText(question.prompt)}
+              accessibilityRole="button"
+              accessibilityHint="입력창에 이 질문을 채워요"
+            >
+              <ChipLabel>{question.label}</ChipLabel>
+            </GlassPressable>
+          ) : (
+            <Chip
+              key={question.label}
+              onPress={() => setText(question.prompt)}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityHint="입력창에 이 질문을 채워요"
+            >
+              <ChipLabel>{question.label}</ChipLabel>
+            </Chip>
+          ),
+        )}
       </ScrollView>
-      <Composer>
-        <Input
-          value={text}
-          onChangeText={setText}
-          onFocus={() => {
-            setFocused(true);
-            onFocusChange?.(true);
-          }}
-          onBlur={() => {
-            setFocused(false);
-            onFocusChange?.(false);
-          }}
-          placeholder={placeholder}
-          accessibilityLabel="지도에 보이는 곳에 대해 질문"
-          // 서버 검증(message 500자)과 맞춘다(HomeDock과 같다).
-          maxLength={500}
-          returnKeyType="send"
-          onSubmitEditing={submit}
-        />
-        <SendButton
-          disabled={!ready}
-          onPress={submit}
-          activeOpacity={0.6}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="질문 보내기"
-          accessibilityState={{ disabled: !ready }}
+      {LIQUID_GLASS ? (
+        <GlassSurface
+          radius={30}
+          tint={GLASS_COMPOSER_TINT}
+          style={GLASS_COMPOSER}
+          fallbackStyle={null}
         >
-          <Ionicons name="arrow-up" size={18} color={ready ? COLORS.ink900 : HOME_THEME.sendIdle} />
-        </SendButton>
-      </Composer>
+          {composerContent}
+        </GlassSurface>
+      ) : (
+        <Composer>{composerContent}</Composer>
+      )}
     </Dock>
   );
 }

@@ -35,3 +35,21 @@ export function floatingDockScrollBottom(
 ): number {
   return dockHeight + dockBottom + extra;
 }
+
+// 높이를 onLayout으로 재는 하단 바 위로 스크롤 본문이 끝나게 하는 여백.
+// 첫 렌더에서는 아직 재지 못했으므로(0) 어림값을 쓰고, 잰 뒤에는 실제 높이를 쓴다(큰 글씨로 커진 바 포함).
+export function measuredScrollBottom(measured: number, estimate: number, extra: number): number {
+  return (measured > 0 ? measured : estimate) + extra;
+}
+
+// 높이가 글씨 크기·안내 문구에 따라 커지는 하단 Dock 위로 스크롤 본문이 끝나게 하는 여백.
+// 잰 Dock 높이 + 여유가 지금 여백(current)보다 크면(큰 글씨, 안내 문구가 보일 때) 그 값을 쓰고,
+// 아니거나 아직 재지 못했으면(0 이하) 지금 여백 그대로다.
+export function scrollBottomAboveDock(
+  current: number,
+  measuredDock: number,
+  extra: number,
+): number {
+  if (measuredDock <= 0) return current;
+  return Math.max(current, measuredDock + extra);
+}

@@ -29,6 +29,7 @@ import { NearbyContentCard } from '../components/molecules/NearbyContentCard';
 import { CATEGORIES } from '../constants/categories';
 import { COLORS } from '../constants/colors';
 import { CONTENT_THEME } from '../constants/contentTheme';
+import { GLASS_CTA_SHADOW, GLASS_STRONG_TINT } from '../constants/glass';
 import { KAKAO_MAP_JS_KEY } from '../constants/kakao';
 import { APP_BAR_HEIGHT, SCREEN_SIDE_PADDING } from '../constants/layout';
 import { REGIONS } from '../constants/regions';
@@ -484,13 +485,6 @@ const GLASS_BASKET_BUTTON = {
   gap: 7,
 } as const;
 const GLASS_BASKET_OUTER = { flex: 1 } as const;
-const GLASS_BASKET_TINT = 'rgba(255,255,255,0.58)';
-const GLASS_CTA_SHADOW = {
-  shadowColor: '#DA4339',
-  shadowOpacity: 0.28,
-  shadowRadius: 10,
-  shadowOffset: { width: 0, height: 8 },
-} as const;
 
 const BasketButtonLabel = styled(Text)<{ $added: boolean }>`
   font-family: ${FONT.semibold};
@@ -977,7 +971,7 @@ export function ContentDetailScreen({
               (LIQUID_GLASS && inBasket ? (
                 <GlassPressable
                   radius={DOCK_BUTTON_HEIGHT / 2}
-                  tint={GLASS_BASKET_TINT}
+                  tint={GLASS_STRONG_TINT}
                   style={GLASS_BASKET_BUTTON}
                   outerStyle={GLASS_BASKET_OUTER}
                   fallbackStyle={null}
