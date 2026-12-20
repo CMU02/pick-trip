@@ -3,8 +3,8 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { StackNavigationProp } from '@react-navigation/stack';
 import { createStackNavigator } from '@react-navigation/stack';
 import { setStatusBarStyle } from 'expo-status-bar';
-import { useCallback, useEffect, useState } from 'react';
-import { TouchableOpacity } from 'react-native';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { TouchableOpacity, View } from 'react-native';
 import { COLORS } from '../constants/colors';
 import {
   PRIVACY_LAST_UPDATED,
@@ -27,6 +27,7 @@ import { SavedTripsScreen } from '../screens/SavedTripsScreen';
 import { SharedItineraryScreen } from '../screens/SharedItineraryScreen';
 import { SplashScreen } from '../screens/SplashScreen';
 import { consumeAddPlace } from '../services/addPlaceBridge';
+import { getLaunchPhase, isLaunchCovering, subscribeLaunchPhase } from '../services/launchState';
 import { completeLogin } from '../services/loginTransition';
 import type { RootStackParamList } from '../types/navigation';
 import { toDateString } from '../utils/tripDate';
@@ -82,14 +83,16 @@ const headerScreenOptions = {
 type Nav = StackNavigationProp<RootStackParamList>;
 
 // 온보딩 단계 없이, 앱을 열면 바로 메인보드로 진입한다.
-// 브랜드 스플래시가 너무 빨리 사라지면(로그인·바구니 복원이 순식간에 끝나는 경우)
-// 깜빡였다 사라지는 것처럼 보인다. 실제 로딩이 더 빨라도 최소 이 시간만큼은 보여준다.
-const MIN_SPLASH_MS = 3000;
+// 앱을 켤 때는 시작 애니메이션(LaunchOverlay)이 위를 덮고 있으니, 그동안 홈을 미리 그려 두도록
+// 빨리 넘어간다. 세션 만료로 다시 올 때는 이 화면이 그대로 보이므로, 깜빡였다 사라지지 않게
+// 최소 이 시간만큼은 보여준다.
+const MIN_SPLASH_MS = 1000;
 
 function AuthGate() {
   const navigation = useNavigation<Nav>();
   const { isAuthLoading, isBasketLoading } = useAppState();
   const [minTimeElapsed, setMinTimeElapsed] = useState(false);
+  const launching = isLaunchCovering(useSyncExternalStore(subscribeLaunchPhase, getLaunchPhase));
 
   useEffect(() => {
     const timer = setTimeout(() => setMinTimeElapsed(true), MIN_SPLASH_MS);
@@ -105,8 +108,12 @@ function AuthGate() {
     navigation.reset({ index: 0, routes: [{ name: 'Main' }] });
   }, [isAuthLoading, isBasketLoading, minTimeElapsed]);
 
+  // 앱을 켤 때는 시작 애니메이션이 이 화면을 덮고 있으니, 보이지 않는 큰 그림을 불러오지 않고 바탕만 둔다.
+  if (launching) return <View style={launchBackdrop} />;
   return <SplashScreen />;
 }
+
+const launchBackdrop = { flex: 1, backgroundColor: '#DA4339' } as const;
 
 function ItineraryGate() {
   const navigation = useNavigation<Nav>();

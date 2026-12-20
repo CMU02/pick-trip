@@ -28,6 +28,10 @@ export const TAB_BAR_CLEARANCE = TAB_BAR_TOTAL + SCROLL_END_GAP;
 export const APP_BAR_HEIGHT = 64;
 export const SCREEN_SIDE_PADDING = 14;
 
+// 홈 머리 막대의 워드마크 크기. 시작 애니메이션(LaunchOverlay)이 스플래시 워드마크를 이 자리로 옮긴다.
+export const HOME_WORDMARK_WIDTH = 117;
+export const HOME_WORDMARK_HEIGHT = 34;
+
 // 탭 바가 없는 스택 화면(찜, 저장한 여행, 약관 등)의 스크롤 아래 여백. 시스템 바는 SafeAreaView가
 // 이미 비우므로 탭 바 높이(TAB_BAR_CLEARANCE)를 더하지 않는다.
 export const STACK_SCROLL_END_PADDING = 40;

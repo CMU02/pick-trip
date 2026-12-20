@@ -26,7 +26,13 @@ import { HeaderSearch } from '../components/molecules/HeaderSearch';
 import { CATEGORIES } from '../constants/categories';
 import { COLORS } from '../constants/colors';
 import { HOME_THEME } from '../constants/homeTheme';
-import { APP_BAR_HEIGHT, SCREEN_SIDE_PADDING, TAB_BAR_TOTAL } from '../constants/layout';
+import {
+  APP_BAR_HEIGHT,
+  HOME_WORDMARK_HEIGHT,
+  HOME_WORDMARK_WIDTH,
+  SCREEN_SIDE_PADDING,
+  TAB_BAR_TOTAL,
+} from '../constants/layout';
 import { REGIONS } from '../constants/regions';
 import { FONT } from '../constants/typography';
 import { useContents } from '../hooks/useContents';
@@ -92,8 +98,8 @@ const GLASS_BAR_INSET = 0;
 const Wordmark = styled(Animated.Image)`
   position: absolute;
   left: ${SCREEN_SIDE_PADDING}px;
-  width: 117px;
-  height: 34px;
+  width: ${HOME_WORDMARK_WIDTH}px;
+  height: ${HOME_WORDMARK_HEIGHT}px;
 `;
 
 const BarActions = styled(View)`
@@ -444,7 +450,10 @@ export function HomeContent({
                 accessible={!searchOpen}
                 accessibilityRole="header"
                 accessibilityLabel="PickTrip"
-                style={[{ top: barTopInset + (APP_BAR_HEIGHT - 34) / 2 }, wordmarkStyle]}
+                style={[
+                  { top: barTopInset + (APP_BAR_HEIGHT - HOME_WORDMARK_HEIGHT) / 2 },
+                  wordmarkStyle,
+                ]}
                 {...wordmarkA11y}
               />
               <BarActions>
