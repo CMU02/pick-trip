@@ -19,3 +19,16 @@ export function sheetBottomPadding(insetBottom: number, os: string): number {
   if (os === 'android') return Math.max(insetBottom + 20, 40);
   return 40;
 }
+
+// 유리 일정 하단 바(흰 tone)의 위 페이드 띠와 버튼 최소 높이. ItineraryBottomBar와 화면이 같이 쓴다.
+export const ITINERARY_GLASS_FADE = 18;
+export const ITINERARY_BUTTON_MIN_HEIGHT = 52;
+
+// 유리 일정 하단 바를 onLayout으로 재기 전에 쓰는 어림 높이(기본 글씨 기준).
+export function itineraryGlassBarEstimate(insetBottom: number, os: string): number {
+  return (
+    ITINERARY_GLASS_FADE +
+    ITINERARY_BUTTON_MIN_HEIGHT +
+    itineraryBarBottomPadding('white', insetBottom, os)
+  );
+}

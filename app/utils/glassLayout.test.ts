@@ -72,15 +72,15 @@ describe('floatingDockScrollBottom', () => {
 
 describe('measuredScrollBottom', () => {
   it('바 높이를 잰 뒤에는 잰 높이에 여유를 더한다', () => {
-    // 일정 하단 바: 페이드 18 + 버튼 52 + 안전 영역 34 = 104, 여유 32
-    expect(measuredScrollBottom(104, 112, 32)).toBe(136);
+    // 일정 하단 바: 페이드 18 + 버튼 52 + 안전 영역 34 = 104, 여유 32. 어림값(110)은 쓰지 않는다.
+    expect(measuredScrollBottom(104, 110, 32)).toBe(136);
   });
 
   it('큰 글씨로 바가 커지면 그만큼 여백도 커진다', () => {
-    expect(measuredScrollBottom(150, 112, 32)).toBe(182);
+    expect(measuredScrollBottom(150, 110, 32)).toBe(182);
   });
 
   it('첫 화면에서 아직 재지 못했으면 어림값을 쓴다', () => {
-    expect(measuredScrollBottom(0, 112, 32)).toBe(144);
+    expect(measuredScrollBottom(0, 110, 32)).toBe(142);
   });
 });

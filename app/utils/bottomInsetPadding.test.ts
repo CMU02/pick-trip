@@ -1,4 +1,8 @@
-import { itineraryBarBottomPadding, sheetBottomPadding } from './bottomInsetPadding';
+import {
+  itineraryBarBottomPadding,
+  itineraryGlassBarEstimate,
+  sheetBottomPadding,
+} from './bottomInsetPadding';
 
 describe('itineraryBarBottomPadding', () => {
   it('흰 바는 플랫폼과 관계없이 안전 영역만큼(최소 8) 띄운다', () => {
@@ -30,5 +34,15 @@ describe('sheetBottomPadding', () => {
 
   it('Android 바닥 시트는 안전 영역이 얇아도 최소 40은 둔다', () => {
     expect(sheetBottomPadding(0, 'android')).toBe(40);
+  });
+});
+
+describe('itineraryGlassBarEstimate', () => {
+  it('유리 일정 하단 바는 위 페이드 18 + 버튼 52 + 아래 여백이다(홈 인디케이터 34)', () => {
+    expect(itineraryGlassBarEstimate(34, 'ios')).toBe(18 + 52 + 34);
+  });
+
+  it('홈 인디케이터가 없는 기기는 아래 여백 최소 8을 쓴다', () => {
+    expect(itineraryGlassBarEstimate(0, 'ios')).toBe(18 + 52 + 8);
   });
 });

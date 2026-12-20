@@ -97,8 +97,6 @@ const DOCK_TOP_PADDING = 22;
 const DOCK_CONTENT_PADDING = DOCK_TOP_PADDING + CTA_HEIGHT + TAB_BAR_GAP + 28;
 const SCROLL_BOTTOM_PADDING = DOCK_CONTENT_PADDING + TAB_BAR_TOTAL;
 
-// 유리 화면의 Dock 그라데이션. 다른 탭 화면 아래쪽 흰 그라데이션(GlassBottomFade)과 같은 단계로 맞춘다.
-
 function minutesToTime(totalMinutes: number): string {
   const h = Math.floor(totalMinutes / 60);
   const m = totalMinutes % 60;

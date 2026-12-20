@@ -68,6 +68,7 @@ import type {
 } from '../types/itinerary';
 import type { RootStackParamList } from '../types/navigation';
 import type { Priority } from '../types/priority';
+import { itineraryGlassBarEstimate } from '../utils/bottomInsetPadding';
 import { computeDayHops } from '../utils/geoDistance';
 import { measuredScrollBottom } from '../utils/glassLayout';
 import { formatDayDistance, hasDayWithRoute } from '../utils/itineraryLegLabel';
@@ -137,7 +138,9 @@ const GLASS_SCROLL_EXTRA = 32;
 const MAIN_EDGES: Edge[] = LIQUID_GLASS ? ['left', 'right'] : ['bottom', 'left', 'right'];
 // 다시 만들기(보조 버튼) 유리: 바깥 배치는 지금 RegenerateButton 값, 안쪽은 내용 배치다.
 const GLASS_REGENERATE_OUTER = { minWidth: 132, maxWidth: '50%', minHeight: 52 } as const;
+// flexGrow: 큰 글씨로 저장 버튼이 52보다 커지면 같은 줄 높이까지 유리도 늘어나게 한다.
 const GLASS_REGENERATE_INNER = {
+  flexGrow: 1,
   minHeight: 52,
   paddingHorizontal: 12,
   flexDirection: 'row',
@@ -1024,7 +1027,7 @@ export function ItineraryResultScreen({
               paddingBottom: LIQUID_GLASS
                 ? measuredScrollBottom(
                     bottomBarHeight,
-                    18 + 52 + Math.max(insets.bottom, 8),
+                    itineraryGlassBarEstimate(insets.bottom, Platform.OS),
                     GLASS_SCROLL_EXTRA,
                   )
                 : SCROLL_BOTTOM_PADDING,
@@ -1183,7 +1186,7 @@ export function ItineraryResultScreen({
       </Sheet>
 
       <ItineraryBottomBar tone="white" onHeightChange={setBottomBarHeight}>
-        <ActionRow>
+        <ActionRow pointerEvents="box-none">
           <SaveButton
             onPress={handleSaveButtonPress}
             activeOpacity={0.85}

@@ -1,13 +1,13 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import type { ReactNode } from 'react';
-import { type LayoutChangeEvent, Platform, View } from 'react-native';
+import { type LayoutChangeEvent, Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { GLASS_FADE_COLORS, GLASS_FADE_LOCATIONS } from '../../constants/glass';
 import { SCREEN_SIDE_PADDING } from '../../constants/layout';
 import { LIQUID_GLASS } from '../../services/liquidGlass';
-import { itineraryBarBottomPadding } from '../../utils/bottomInsetPadding';
+import { ITINERARY_GLASS_FADE, itineraryBarBottomPadding } from '../../utils/bottomInsetPadding';
 
 interface ItineraryBottomBarProps {
   children: ReactNode;
@@ -44,12 +44,14 @@ const BottomBar = styled(View)<{ $tone: 'gray' | 'white'; $bottomInset: number }
 
 // 유리(iOS 26 이상) 일정 결과: 흰 판을 걷고 바 전체에 아래로 진해지는 흰 그라데이션을 깐다.
 // 시트 스크롤이 바 뒤로 비쳐 지나간다. 위 18px은 지금의 페이드 띠 자리다.
-const GlassBar = styled(LinearGradient)`
+// 바깥 뷰는 box-none, 그라데이션은 none이라 버튼 밖(페이드 띠·버튼 사이·안전 영역)을 누르거나 끌면
+// 뒤의 시트가 받는다.
+const GlassBar = styled(View)`
   position: absolute;
   bottom: 0;
   left: 0;
   right: 0;
-  padding-top: 18px;
+  padding-top: ${ITINERARY_GLASS_FADE}px;
   padding-horizontal: ${SCREEN_SIDE_PADDING}px;
 `;
 
@@ -62,14 +64,19 @@ export function ItineraryBottomBar({
   const insets = useSafeAreaInsets();
   if (LIQUID_GLASS && tone === 'white') {
     const handleLayout = (e: LayoutChangeEvent) =>
-      onHeightChange?.(Math.round(e.nativeEvent.layout.height));
+      onHeightChange?.(Math.ceil(e.nativeEvent.layout.height));
     return (
       <GlassBar
-        colors={GLASS_FADE_COLORS}
-        locations={GLASS_FADE_LOCATIONS}
+        pointerEvents="box-none"
         style={{ paddingBottom: itineraryBarBottomPadding('white', insets.bottom, Platform.OS) }}
         onLayout={handleLayout}
       >
+        <LinearGradient
+          colors={GLASS_FADE_COLORS}
+          locations={GLASS_FADE_LOCATIONS}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
         {children}
       </GlassBar>
     );
