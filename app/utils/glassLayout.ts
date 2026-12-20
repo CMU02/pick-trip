@@ -35,3 +35,9 @@ export function floatingDockScrollBottom(
 ): number {
   return dockHeight + dockBottom + extra;
 }
+
+// 높이를 onLayout으로 재는 하단 바 위로 스크롤 본문이 끝나게 하는 여백.
+// 첫 렌더에서는 아직 재지 못했으므로(0) 어림값을 쓰고, 잰 뒤에는 실제 높이를 쓴다(큰 글씨로 커진 바 포함).
+export function measuredScrollBottom(measured: number, estimate: number, extra: number): number {
+  return (measured > 0 ? measured : estimate) + extra;
+}

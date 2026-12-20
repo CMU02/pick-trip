@@ -1,16 +1,20 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import type { ReactNode } from 'react';
-import { Platform, View } from 'react-native';
+import { type LayoutChangeEvent, Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
+import { GLASS_FADE_COLORS, GLASS_FADE_LOCATIONS } from '../../constants/glass';
 import { SCREEN_SIDE_PADDING } from '../../constants/layout';
+import { LIQUID_GLASS } from '../../services/liquidGlass';
 import { itineraryBarBottomPadding } from '../../utils/bottomInsetPadding';
 
 interface ItineraryBottomBarProps {
   children: ReactNode;
   // gray: 회색 바탕 화면(저장한 일정). white: 일정 결과 시안 — 흰 바탕, 좌우 14px. 기본값은 gray.
   tone?: 'gray' | 'white';
+  // 유리(white)일 때 바 전체 높이를 알린다. 화면이 스크롤 아래쪽 여백을 실제 높이로 잡는 데 쓴다.
+  onHeightChange?: (height: number) => void;
 }
 
 // 하단 고정 바 위에 18px 페이드 스트립을 얹어, 스크롤되는 카드가 불투명 바 경계에서
@@ -38,9 +42,38 @@ const BottomBar = styled(View)<{ $tone: 'gray' | 'white'; $bottomInset: number }
   background-color: ${({ $tone }) => ($tone === 'white' ? COLORS.white : COLORS.gray50)};
 `;
 
-export function ItineraryBottomBar({ children, tone = 'gray' }: ItineraryBottomBarProps) {
+// 유리(iOS 26 이상) 일정 결과: 흰 판을 걷고 바 전체에 아래로 진해지는 흰 그라데이션을 깐다.
+// 시트 스크롤이 바 뒤로 비쳐 지나간다. 위 18px은 지금의 페이드 띠 자리다.
+const GlassBar = styled(LinearGradient)`
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding-top: 18px;
+  padding-horizontal: ${SCREEN_SIDE_PADDING}px;
+`;
+
+export function ItineraryBottomBar({
+  children,
+  tone = 'gray',
+  onHeightChange,
+}: ItineraryBottomBarProps) {
   const background = tone === 'white' ? COLORS.white : COLORS.gray50;
   const insets = useSafeAreaInsets();
+  if (LIQUID_GLASS && tone === 'white') {
+    const handleLayout = (e: LayoutChangeEvent) =>
+      onHeightChange?.(Math.round(e.nativeEvent.layout.height));
+    return (
+      <GlassBar
+        colors={GLASS_FADE_COLORS}
+        locations={GLASS_FADE_LOCATIONS}
+        style={{ paddingBottom: itineraryBarBottomPadding('white', insets.bottom, Platform.OS) }}
+        onLayout={handleLayout}
+      >
+        {children}
+      </GlassBar>
+    );
+  }
   return (
     <BottomBarWrap>
       <FadeStrip

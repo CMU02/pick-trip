@@ -4,6 +4,7 @@ import {
   floatingDockScrollBottom,
   glassBottomClearance,
   glassTopContentInset,
+  measuredScrollBottom,
 } from './glassLayout';
 
 describe('glassTopContentInset', () => {
@@ -66,5 +67,20 @@ describe('floatingDockBottom — 하드웨어 키보드', () => {
 describe('floatingDockScrollBottom', () => {
   it('떠 있는 입력창의 높이와 위치에 여유를 더해 마지막 내용이 가려지지 않게 한다', () => {
     expect(floatingDockScrollBottom(120, 97, 12)).toBe(229);
+  });
+});
+
+describe('measuredScrollBottom', () => {
+  it('바 높이를 잰 뒤에는 잰 높이에 여유를 더한다', () => {
+    // 일정 하단 바: 페이드 18 + 버튼 52 + 안전 영역 34 = 104, 여유 32
+    expect(measuredScrollBottom(104, 112, 32)).toBe(136);
+  });
+
+  it('큰 글씨로 바가 커지면 그만큼 여백도 커진다', () => {
+    expect(measuredScrollBottom(150, 112, 32)).toBe(182);
+  });
+
+  it('첫 화면에서 아직 재지 못했으면 어림값을 쓴다', () => {
+    expect(measuredScrollBottom(0, 112, 32)).toBe(144);
   });
 });
