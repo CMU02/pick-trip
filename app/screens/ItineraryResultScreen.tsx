@@ -15,7 +15,12 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import styled from 'styled-components';
-import { ROUND_ICON_BUTTON_SIZE, RoundIconButton } from '../components/atoms/RoundIconButton';
+import { GlassSurface } from '../components/atoms/GlassSurface';
+import {
+  GLASS_SURFACE,
+  ROUND_ICON_BUTTON_SIZE,
+  RoundIconButton,
+} from '../components/atoms/RoundIconButton';
 import { TRAVEL_MODE_OPTIONS } from '../components/molecules/BasketStartCard';
 import { ConfirmModal } from '../components/molecules/ConfirmModal';
 import {
@@ -46,6 +51,7 @@ import {
   saveItineraryPlan,
   updateItineraryPlan,
 } from '../services/itineraryService';
+import { LIQUID_GLASS } from '../services/liquidGlass';
 import { swapStops } from '../services/scheduleActions';
 import { shareItinerary } from '../services/shareItinerary';
 import { createShareLink } from '../services/shareService';
@@ -932,9 +938,21 @@ export function ItineraryResultScreen({
     <>
       <RoundIconButton icon={BACK_ICON} accessibilityLabel="뒤로 가기" onPress={handleBack} />
       {isSharing ? (
-        <SharingIndicator accessible accessibilityLabel="공유 링크 만드는 중">
-          <ActivityIndicator size="small" color={COLORS.ink900} />
-        </SharingIndicator>
+        LIQUID_GLASS ? (
+          <View accessible accessibilityLabel="공유 링크 만드는 중">
+            <GlassSurface
+              radius={ROUND_ICON_BUTTON_SIZE / 2}
+              style={GLASS_SURFACE}
+              fallbackStyle={null}
+            >
+              <ActivityIndicator size="small" color={COLORS.ink900} />
+            </GlassSurface>
+          </View>
+        ) : (
+          <SharingIndicator accessible accessibilityLabel="공유 링크 만드는 중">
+            <ActivityIndicator size="small" color={COLORS.ink900} />
+          </SharingIndicator>
+        )
       ) : (
         <RoundIconButton
           icon={SHARE_ICON}

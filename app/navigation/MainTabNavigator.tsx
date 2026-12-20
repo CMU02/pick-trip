@@ -1,10 +1,14 @@
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import {
+  createNativeBottomTabNavigator,
+  type NativeBottomTabIcon,
+} from '@react-navigation/bottom-tabs/unstable';
 import { type RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import type { StackNavigationProp } from '@react-navigation/stack';
-import { useEffect, useRef, useState } from 'react';
+import { type ComponentType, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import styled from 'styled-components';
 import { ConfirmModal } from '../components/molecules/ConfirmModal';
 import { TabBar } from '../components/molecules/TabBar';
@@ -16,6 +20,7 @@ import { BasketRefineContent } from '../screens/BasketRefineContent';
 import { ContentExploreScreen } from '../screens/ContentExploreScreen';
 import { HomeContent } from '../screens/HomeContent';
 import { ProfileContent } from '../screens/ProfileContent';
+import { LIQUID_GLASS } from '../services/liquidGlass';
 import { fetchRecommendations } from '../services/recommendationService';
 import { startNewItinerary } from '../services/startNewItinerary';
 import type { Content } from '../types/content';
@@ -312,7 +317,85 @@ function ProfileTabScreen() {
   );
 }
 
+// iOS 26 이상(유리)에서는 시스템 탭 바를 쓴다. 누르면 커지고 끌면 손가락을 따라오며
+// 탭 사이로 미끄러지는 유리 물방울은 시스템 탭 바만 그리기 때문이다.
+// Android와 iOS 26 미만은 위의 캡슐 탭 바(TabBar)를 그대로 쓴다.
+const NativeTab = createNativeBottomTabNavigator<MainTabParamList>();
+
+type SfSymbolName = Extract<NativeBottomTabIcon, { type: 'sfSymbol' }>['name'];
+
+// 고른 탭은 채운 아이콘으로 바꾼다. 시스템 앱들과 같은 방식이다.
+function sfSymbolIcon(name: SfSymbolName, selectedName: SfSymbolName = name) {
+  return ({ focused }: { focused: boolean }): NativeBottomTabIcon => ({
+    type: 'sfSymbol',
+    name: focused ? selectedName : name,
+  });
+}
+
+// 탭 화면마다 안전 영역을 새로 잰다. 시스템 탭 바 안에서는 아래 안전 영역에 탭 바 높이가
+// 들어 있어서(iPhone 16 Pro에서 34 → 83), 화면들은 insets.bottom만으로 탭 바 위 여백을 잡는다.
+// 탭 화면 안에서 띄우는 Modal도 이 값을 물려받는다. Modal은 탭 바가 없는 별도 창이므로
+// Modal 안에서는 useSafeAreaInsets의 bottom을 쓰지 말고 고정 여백을 쓴다.
+function withTabBarInsets(Screen: ComponentType) {
+  return function TabBarInsetsScreen() {
+    return (
+      <SafeAreaProvider>
+        <Screen />
+      </SafeAreaProvider>
+    );
+  };
+}
+
+const NativeHomeScreen = withTabBarInsets(HomeTabScreen);
+const NativeExploreScreen = withTabBarInsets(ExploreTabScreen);
+const NativeBasketScreen = withTabBarInsets(BasketTabScreen);
+const NativeProfileScreen = withTabBarInsets(ProfileTabScreen);
+
+function NativeTabNavigator() {
+  const { selectedIds } = useAppState();
+
+  return (
+    <NativeTab.Navigator
+      screenOptions={{
+        headerShown: false,
+        tabBarActiveTintColor: COLORS.coral500,
+        tabBarBadgeStyle: { backgroundColor: COLORS.coral500 },
+        // 각 화면이 떠 있는 앱 바와 탭 바만큼 여백을 직접 준다. 시스템이 한 번 더 더하지 않게 끈다.
+        overrideScrollViewContentInsetAdjustmentBehavior: false,
+        // 탭 바가 줄어들면 높이가 바뀌어 홈 입력창·바구니 버튼이 어긋난다. 설계대로 줄이지 않는다.
+        tabBarMinimizeBehavior: 'none',
+      }}
+    >
+      <NativeTab.Screen
+        name="Home"
+        component={NativeHomeScreen}
+        options={{ title: '홈', tabBarIcon: sfSymbolIcon('house', 'house.fill') }}
+      />
+      <NativeTab.Screen
+        name="Explore"
+        component={NativeExploreScreen}
+        options={{ title: '탐색', tabBarIcon: sfSymbolIcon('magnifyingglass') }}
+      />
+      <NativeTab.Screen
+        name="Basket"
+        component={NativeBasketScreen}
+        options={{
+          title: '바구니',
+          tabBarIcon: sfSymbolIcon('basket', 'basket.fill'),
+          tabBarBadge: selectedIds.length > 0 ? selectedIds.length : undefined,
+        }}
+      />
+      <NativeTab.Screen
+        name="Profile"
+        component={NativeProfileScreen}
+        options={{ title: '내 정보', tabBarIcon: sfSymbolIcon('person', 'person.fill') }}
+      />
+    </NativeTab.Navigator>
+  );
+}
+
 export function MainTabNavigator() {
+  if (LIQUID_GLASS) return <NativeTabNavigator />;
   return (
     // top은 각 탭 화면이 직접 처리한다 — 탭마다 상태바 뒤 배경색이 달라서다.
     <ScreenContainer edges={['bottom', 'left', 'right']}>

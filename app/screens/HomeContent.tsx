@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -17,9 +17,11 @@ import {
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import styled from 'styled-components';
+import { GlassBottomFade } from '../components/atoms/GlassBottomFade';
 import { ROUND_ICON_BUTTON_SIZE, RoundIconButton } from '../components/atoms/RoundIconButton';
 import { DamiChat } from '../components/dami/DamiChat';
 import { HomeDock } from '../components/dami/HomeDock';
+import { FloatingAppBar } from '../components/molecules/FloatingAppBar';
 import { HeaderSearch } from '../components/molecules/HeaderSearch';
 import { CATEGORIES } from '../constants/categories';
 import { COLORS } from '../constants/colors';
@@ -30,8 +32,15 @@ import { FONT } from '../constants/typography';
 import { useContents } from '../hooks/useContents';
 import type { useDamiChat } from '../hooks/useDamiChat';
 import { useHideWhileSearching } from '../hooks/useHideWhileSearching';
+import { useKeyboardHeight } from '../hooks/useKeyboardHeight';
 import { useToast } from '../hooks/useToast';
 import { setDamiAskHandler } from '../services/damiAskBridge';
+import { LIQUID_GLASS } from '../services/liquidGlass';
+import {
+  floatingDockBottom,
+  floatingDockScrollBottom,
+  glassTopContentInset,
+} from '../utils/glassLayout';
 import { shuffle } from '../utils/shuffle';
 
 const WORDMARK = require('../assets/brand/wordmark.png');
@@ -73,8 +82,11 @@ const AppBar = styled(View)<{ $topInset: number }>`
   padding: ${({ $topInset }) => $topInset}px ${SCREEN_SIDE_PADDING}px 0;
   flex-direction: row;
   align-items: center;
-  background-color: ${COLORS.white};
+  background-color: ${LIQUID_GLASS ? 'transparent' : COLORS.white};
 `;
+
+// 유리 화면은 앱 바가 상단 안전 영역 아래에 떠 있으므로(FloatingAppBar) 앱 바 자체는 인셋을 갖지 않는다.
+const GLASS_BAR_INSET = 0;
 
 // 시안 로고(심볼 + 워드마크)를 그대로 쓴 그림. 앱에 SVG 렌더러가 없어 PNG로 넣었다.
 const Wordmark = styled(Animated.Image)`
@@ -287,6 +299,19 @@ export function HomeContent({
 }: HomeContentProps) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  // 유리 화면에서 본문 위에 떠 있는 앱 바·입력창의 실제 높이. 첫 측정 전에는 기본값을 쓴다.
+  const [barHeight, setBarHeight] = useState(APP_BAR_HEIGHT);
+  const [dockHeight, setDockHeight] = useState(0);
+  const isFocused = useIsFocused();
+  // 유리 화면에서만, 홈이 보일 때만 키보드를 듣는다. 다른 탭·화면의 키보드에 홈이 다시 그려지지 않게 한다.
+  const keyboardHeight = useKeyboardHeight(LIQUID_GLASS && isFocused);
+  // 지금처럼 어느 입력창의 키보드든 입력창 묶음이 키보드 바로 위로 따라 올라온다.
+  const dockBottom = floatingDockBottom({
+    keyboardHeight,
+    followKeyboard: true,
+    insetBottom: insets.bottom,
+  });
+  const barTopInset = LIQUID_GLASS ? GLASS_BAR_INSET : insets.top;
   const reduceMotion = useReducedMotion();
   const [slideIndex, setSlideIndex] = useState(0);
   const sliderRef = useRef<ScrollViewInstance>(null);
@@ -389,59 +414,64 @@ export function HomeContent({
 
   return (
     // 입력창이 키보드에 가리지 않게 올린다. 키보드가 탭 바를 덮으므로 그 높이만큼은 덜 올린다.
-    <Screen behavior="padding" keyboardVerticalOffset={-TAB_BAR_TOTAL}>
-      <AppBar $topInset={insets.top}>
-        {showChat ? (
-          <ChatHead>
-            <ChatBack
-              onPress={() => setChatOpen(false)}
-              accessibilityRole="button"
-              accessibilityLabel="홈으로 돌아가기"
-              activeOpacity={0.6}
-            >
-              <Ionicons
-                name={Platform.OS === 'android' ? 'arrow-back' : 'chevron-back'}
-                size={22}
-                color={COLORS.black}
+    // 유리 화면은 입력창을 키보드 높이로 직접 띄우므로 회피를 끈다.
+    <Screen behavior="padding" keyboardVerticalOffset={-TAB_BAR_TOTAL} enabled={!LIQUID_GLASS}>
+      {/* 앱 바는 JSX에서 본문보다 앞에 둔다. 유리일 때 본문 위에 떠도 VoiceOver가 먼저 읽는다. */}
+      <FloatingAppBar onBarHeight={setBarHeight}>
+        {/* 유리일 때 앱 바의 빈 곳은 터치를 본문으로 넘겨 거기서 시작한 드래그로도 스크롤된다. */}
+        <AppBar $topInset={barTopInset} pointerEvents={LIQUID_GLASS ? 'box-none' : undefined}>
+          {showChat ? (
+            <ChatHead>
+              <ChatBack
+                onPress={() => setChatOpen(false)}
+                accessibilityRole="button"
+                accessibilityLabel="홈으로 돌아가기"
+                activeOpacity={0.6}
+              >
+                <Ionicons
+                  name={Platform.OS === 'android' ? 'arrow-back' : 'chevron-back'}
+                  size={22}
+                  color={COLORS.black}
+                />
+              </ChatBack>
+              <ChatTitle accessibilityRole="header">담이</ChatTitle>
+            </ChatHead>
+          ) : (
+            <>
+              <Wordmark
+                source={WORDMARK}
+                resizeMode="contain"
+                accessible={!searchOpen}
+                accessibilityRole="header"
+                accessibilityLabel="PickTrip"
+                style={[{ top: barTopInset + (APP_BAR_HEIGHT - 34) / 2 }, wordmarkStyle]}
+                {...wordmarkA11y}
               />
-            </ChatBack>
-            <ChatTitle accessibilityRole="header">담이</ChatTitle>
-          </ChatHead>
-        ) : (
-          <>
-            <Wordmark
-              source={WORDMARK}
-              resizeMode="contain"
-              accessible={!searchOpen}
-              accessibilityRole="header"
-              accessibilityLabel="PickTrip"
-              style={[{ top: insets.top + (APP_BAR_HEIGHT - 34) / 2 }, wordmarkStyle]}
-              {...wordmarkA11y}
-            />
-            <BarActions>
-              <HeaderSearch
-                open={searchOpen}
-                onOpenChange={setSearchOpen}
-                expandedWidth={searchExpandedWidth}
-                value={searchQuery}
-                onChangeText={setSearchQuery}
-                placeholder="장소, 지역, 축제 검색"
-                onSubmit={handleSearch}
-              />
-              <RoundIconButton
-                icon="notifications-outline"
-                accessibilityLabel="알림"
-                onPress={() => showToast('새 알림이 없어요')}
-              />
-              <RoundIconButton
-                icon="map-outline"
-                accessibilityLabel="지도로 보기"
-                onPress={onOpenMap}
-              />
-            </BarActions>
-          </>
-        )}
-      </AppBar>
+              <BarActions>
+                <HeaderSearch
+                  open={searchOpen}
+                  onOpenChange={setSearchOpen}
+                  expandedWidth={searchExpandedWidth}
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                  placeholder="장소, 지역, 축제 검색"
+                  onSubmit={handleSearch}
+                />
+                <RoundIconButton
+                  icon="notifications-outline"
+                  accessibilityLabel="알림"
+                  onPress={() => showToast('새 알림이 없어요')}
+                />
+                <RoundIconButton
+                  icon="map-outline"
+                  accessibilityLabel="지도로 보기"
+                  onPress={onOpenMap}
+                />
+              </BarActions>
+            </>
+          )}
+        </AppBar>
+      </FloatingAppBar>
       {toast}
 
       {showChat ? (
@@ -451,11 +481,22 @@ export function HomeContent({
           onExplore={onBrowse}
           onPressDetail={onPressDetail}
           onOpenBasket={onOpenBasket}
+          topInset={LIQUID_GLASS ? insets.top + barHeight : undefined}
+          bottomInset={
+            LIQUID_GLASS ? floatingDockScrollBottom(dockHeight, dockBottom, 32) : undefined
+          }
         />
       ) : (
         <Body
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingTop: 6, paddingBottom: 24 }}
+          contentContainerStyle={
+            LIQUID_GLASS
+              ? {
+                  paddingTop: glassTopContentInset(insets.top, barHeight, 6),
+                  paddingBottom: floatingDockScrollBottom(dockHeight, dockBottom, 24),
+                }
+              : { paddingTop: 6, paddingBottom: 24 }
+          }
         >
           <View style={{ paddingHorizontal: SCREEN_SIDE_PADDING }}>
             <Headline accessibilityRole="header">어떤 여행을 떠날까요?</Headline>
@@ -566,11 +607,14 @@ export function HomeContent({
           </Section>
         </Body>
       )}
+      {LIQUID_GLASS && <GlassBottomFade height={dockBottom + dockHeight} />}
       <HomeDock
         pending={chat.pending}
         onSend={send}
         showExamples={!showChat}
         onResume={!showChat && chat.messages.length > 0 ? () => setChatOpen(true) : undefined}
+        floatingBottom={LIQUID_GLASS ? dockBottom : undefined}
+        onHeightChange={setDockHeight}
       />
     </Screen>
   );

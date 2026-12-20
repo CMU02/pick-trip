@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import styled from 'styled-components';
+import { GlassBottomFade } from '../components/atoms/GlassBottomFade';
 import { ExploreCategoryChips } from '../components/molecules/ExploreCategoryChips';
 import { ExploreContentRow } from '../components/molecules/ExploreContentRow';
 import {
@@ -17,17 +18,25 @@ import {
   FESTIVAL_CARD_WIDTH,
 } from '../components/molecules/ExploreFestivalCard';
 import { ExploreRowSkeleton } from '../components/molecules/ExploreRowSkeleton';
+import { FloatingAppBar } from '../components/molecules/FloatingAppBar';
 import { HeaderSearch } from '../components/molecules/HeaderSearch';
 import { RegionSegment } from '../components/molecules/RegionSegment';
 import { ScreenHeader } from '../components/molecules/ScreenHeader';
 import { COLORS } from '../constants/colors';
-import { APP_BAR_HEIGHT, SCREEN_SIDE_PADDING, TAB_BAR_CLEARANCE } from '../constants/layout';
+import {
+  APP_BAR_HEIGHT,
+  SCREEN_SIDE_PADDING,
+  SCROLL_END_GAP,
+  TAB_BAR_CLEARANCE,
+} from '../constants/layout';
 import { REGIONS } from '../constants/regions';
 import { FONT } from '../constants/typography';
 import { useContents } from '../hooks/useContents';
 import { useToast } from '../hooks/useToast';
+import { LIQUID_GLASS } from '../services/liquidGlass';
 import type { Content, ContentCategory } from '../types/content';
 import { planExploreRegionChange, shouldRecordRegionOnAdd } from '../utils/exploreRegion';
+import { glassBottomClearance, glassTopContentInset } from '../utils/glassLayout';
 
 interface ContentExploreScreenProps {
   selectedRegions: string[];
@@ -146,6 +155,8 @@ export function ContentExploreScreen({
   initialQuery,
 }: ContentExploreScreenProps) {
   const insets = useSafeAreaInsets();
+  // 유리 화면에서 본문 위에 떠 있는 앱 바의 실제 높이. 첫 측정 전에는 기본값을 쓴다.
+  const [barHeight, setBarHeight] = useState(APP_BAR_HEIGHT);
   const { width } = useWindowDimensions();
   const { showToast, toast } = useToast(insets.top + APP_BAR_HEIGHT + 8);
   const [selectedCategory, setSelectedCategory] = useState<ContentCategory | 'all'>('all');
@@ -282,21 +293,24 @@ export function ContentExploreScreen({
   );
 
   return (
-    <ScreenContainer edges={['top']}>
-      <ScreenHeader
-        title="탐색"
-        hideTitle={searchOpen}
-        actions={
-          <HeaderSearch
-            open={searchOpen}
-            onOpenChange={setSearchOpen}
-            expandedWidth={width - SCREEN_SIDE_PADDING * 2}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            placeholder="장소 이름이나 주소로 검색"
-          />
-        }
-      />
+    // 유리 화면은 앱 바를 본문 위에 띄우고 위쪽 인셋을 직접 쓴다.
+    <ScreenContainer edges={LIQUID_GLASS ? [] : ['top']}>
+      <FloatingAppBar onBarHeight={setBarHeight}>
+        <ScreenHeader
+          title="탐색"
+          hideTitle={searchOpen}
+          actions={
+            <HeaderSearch
+              open={searchOpen}
+              onOpenChange={setSearchOpen}
+              expandedWidth={width - SCREEN_SIDE_PADDING * 2}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder="장소 이름이나 주소로 검색"
+            />
+          }
+        />
+      </FloatingAppBar>
       {/* FlatList는 화면 근처 줄만 그리고, 끝에 닿으면 다음 페이지를 자동으로 부른다. */}
       <FlatList
         data={isLoading || isError ? [] : filtered}
@@ -363,8 +377,16 @@ export function ContentExploreScreen({
         windowSize={7}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 40 + TAB_BAR_CLEARANCE }}
+        contentContainerStyle={
+          LIQUID_GLASS
+            ? {
+                paddingTop: glassTopContentInset(insets.top, barHeight, 0),
+                paddingBottom: glassBottomClearance(40 + SCROLL_END_GAP, insets.bottom),
+              }
+            : { paddingBottom: 40 + TAB_BAR_CLEARANCE }
+        }
       />
+      {LIQUID_GLASS && <GlassBottomFade height={insets.bottom + 24} />}
       {toast}
     </ScreenContainer>
   );

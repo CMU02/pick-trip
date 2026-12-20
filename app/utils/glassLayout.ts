@@ -1,0 +1,37 @@
+// Liquid Glass 화면에서 본문이 떠 있는 앱 바·탭 바·입력창 밑으로 들어갈 때 쓰는 여백 계산.
+// 유리를 쓰면 탭 화면이 안전 영역 밖까지 그려지므로, 안전 영역 값을 여기서 직접 더한다.
+// 유리 탭 화면의 insetBottom은 홈 인디케이터와 시스템 탭 바를 합한 값이다(MainTabNavigator 참고).
+// RN에 기대지 않는 순수 함수라 상수는 호출하는 쪽에서 넘긴다.
+
+export function glassTopContentInset(insetTop: number, appBarHeight: number, base: number): number {
+  return insetTop + appBarHeight + base;
+}
+
+export function glassBottomClearance(base: number, insetBottom: number): number {
+  return base + insetBottom;
+}
+
+export interface FloatingDockInput {
+  keyboardHeight: number;
+  followKeyboard: boolean;
+  insetBottom: number;
+}
+
+// 키보드를 따라가는 입력창은 키보드 바로 위에, 아니면 탭 바 위에 놓인다.
+export function floatingDockBottom({
+  keyboardHeight,
+  followKeyboard,
+  insetBottom,
+}: FloatingDockInput): number {
+  // 단축키 막대만 뜨는 하드웨어 키보드는 탭 바보다 낮아서, 탭 바 위보다 내려가지 않게 한다.
+  if (followKeyboard && keyboardHeight > 0) return Math.max(keyboardHeight, insetBottom);
+  return insetBottom;
+}
+
+export function floatingDockScrollBottom(
+  dockHeight: number,
+  dockBottom: number,
+  extra: number,
+): number {
+  return dockHeight + dockBottom + extra;
+}

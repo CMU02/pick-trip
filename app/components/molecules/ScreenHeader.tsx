@@ -6,6 +6,7 @@ import { COLORS } from '../../constants/colors';
 import { APP_BAR_HEIGHT, SCREEN_SIDE_PADDING } from '../../constants/layout';
 import { FONT } from '../../constants/typography';
 import { useHideWhileSearching } from '../../hooks/useHideWhileSearching';
+import { LIQUID_GLASS } from '../../services/liquidGlass';
 
 interface ScreenHeaderProps {
   title: string;
@@ -23,7 +24,8 @@ const Bar = styled(View)`
   flex-direction: row;
   align-items: center;
   padding-horizontal: ${SCREEN_SIDE_PADDING}px;
-  background-color: ${COLORS.white};
+  /* 유리 화면에서는 본문 위에 떠서(FloatingAppBar) 뒤의 흰 그라데이션이 바탕을 대신한다. */
+  background-color: ${LIQUID_GLASS ? 'transparent' : COLORS.white};
 `;
 
 const TitleRow = styled(Animated.View)`
@@ -54,7 +56,8 @@ const Actions = styled(View)`
 export function ScreenHeader({ title, count, actions, hideTitle = false }: ScreenHeaderProps) {
   const { style: titleStyle, a11yProps } = useHideWhileSearching(hideTitle);
   return (
-    <Bar>
+    // 유리일 때 앱 바의 빈 곳은 터치를 본문으로 넘겨 거기서 시작한 드래그로도 스크롤된다.
+    <Bar pointerEvents={LIQUID_GLASS ? 'box-none' : undefined}>
       {/* 제목과 개수를 한 요소로 묶어 스크린리더가 "바구니 5곳"으로 한 번만 읽게 한다. */}
       <TitleRow
         style={titleStyle}
