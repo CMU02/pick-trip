@@ -43,6 +43,8 @@ const Box = styled(Animated.View)`
 // 유리일 때는 테두리 대신 같은 두께의 패딩을 둬서 안쪽 버튼(38px) 위치를 대체 모양과 맞춘다.
 const GLASS_BOX = { borderWidth: 0, padding: 1 } as const;
 const OPEN_GLASS_TINT = 'rgba(255,255,255,0.76)';
+// 닫기는 누르는 버튼이라 유리 위에서는 설계의 최소 글자색(ink700)으로 진하게 쓴다.
+const CLOSE_ICON_COLOR = LIQUID_GLASS ? COLORS.ink700 : COLORS.ink500;
 
 const IconButton = styled(TouchableOpacity)`
   width: ${ROUND_ICON_BUTTON_SIZE - 2}px;
@@ -188,7 +190,7 @@ export function HeaderSearch({
           accessibilityRole="button"
           accessibilityLabel="검색 닫기"
         >
-          <Ionicons name="close" size={18} color={COLORS.ink500} />
+          <Ionicons name="close" size={18} color={CLOSE_ICON_COLOR} />
         </CloseButton>
       )}
     </Box>

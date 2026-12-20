@@ -74,7 +74,7 @@ iOS 27 실기기에서 보면 PickTrip의 탭 바와 상단 버튼은 불투명�
 - 계기: 실기기에서 유리 캡슐 탭 바를 본 사용자가 "다른 앱처럼 물방울이 움직이는 애니메이션이 없다"고 했다. 누르면 커지고, 끌면 손가락을 따라오고, 탭 사이로 늘어나듯 미끄러지는 물방울은 시스템 탭 바만 그린다. 시스템 탭 바 시험판을 기기에서 본 뒤 사용자가 이 방식으로 정했다.
 - 방법: 2번 안의 외부 라이브러리 대신, 이미 쓰는 `@react-navigation/bottom-tabs`의 `createNativeBottomTabNavigator`(`/unstable`, 내부는 `react-native-screens`의 `Tabs`)를 쓴다. 새 네이티브 코드가 없어서 앱을 다시 빌드하지 않아도 되고, 유리 모듈이 없는 옛 앱은 지금처럼 캡슐 탭 바를 쓴다.
 - 범위: `LIQUID_GLASS`일 때만 쓴다. Android와 iOS 26 미만은 지금 캡슐 탭 바(`TabBar`) 그대로다. 앱 바, 버튼, Dock 같은 나머지 유리는 1번 방식 그대로다.
-- 대가: 탭 아이콘은 SF Symbol(고른 탭은 채운 모양)이고, 안 고른 탭의 글자색은 시스템 값이다. 고른 탭 색과 바구니 배지는 코랄로 맞춘다. `unstable` API라서 React Navigation을 올릴 때 다시 맞춰야 할 수 있다.
+- 대가: 탭 아이콘은 SF Symbol(고른 탭은 채운 모양)이고, 안 고른 탭의 글자색은 시스템 값이다. 고른 탭 색과 바구니 배지는 코랄로 맞춘다. `unstable` API라서 React Navigation을 올릴 때 다시 맞춰야 할 수 있다. 바구니 탭을 VoiceOver가 "바구니, N곳 담김" 대신 시스템 배지 읽기로 읽는다(React Navigation이 탭 접근성 레이블을 넘겨주지 않는다). 시스템 탭 바는 네 탭 화면을 앱 시작 때 함께 그린다(`lazy` 기본값 `false`, `true`는 라이브러리가 깜빡임을 경고한다). 탭 바 축소(`tabBarMinimizeBehavior`)는 `'none'`으로 끈다.
 
 ## 5. 설계
 
@@ -168,7 +168,7 @@ iOS 27 실기기에서 보면 PickTrip의 탭 바와 상단 버튼은 불투명�
   - 지금은 `KeyboardAvoidingView`(`behavior="padding"`, `keyboardVerticalOffset={-TAB_BAR_TOTAL}`)가 흐름 안의 Dock을 밀어 올린다. 절대 배치된 자식은 부모 패딩을 무시하므로(`ItineraryBottomBar` 주석 참고), Dock을 띄우면 이 방식은 더는 통하지 않는다.
   - 유리일 때는 키보드 높이를 직접 받아 Dock의 아래쪽 위치를 올린다(예: `MapHomeScreen`의 `bottomAvoidsKeyboard`·키보드 표시 훅 패턴).
   - 채팅 로그의 아래쪽 여백도 키보드 높이만큼 늘려서, 키보드가 열려도 마지막 말풍선이 보이고 자동 스크롤이 지금처럼 동작하게 한다.
-  - 앱 바의 `HeaderSearch`에 입력할 때는 Dock이 키보드를 따라 올라오지 않아야 한다. 지금 동작과 같아야 한다.
+  - 앱 바의 `HeaderSearch`에 입력할 때도 Dock이 키보드를 따라 올라온다. 지금 앱은 화면 전체를 감싼 `KeyboardAvoidingView`라서 어느 입력창의 키보드든 Dock이 올라가고, 이 동작을 그대로 지킨다(구현 중 확인해 고친 문장). Dock은 키보드와 같은 시간·곡선으로 움직인다.
 - 대체 모양에서는 지금의 `KeyboardAvoidingView` 구조를 그대로 둔다.
 
 **탐색 (`ContentExploreScreen`)**: 공통 규칙만 적용한다.

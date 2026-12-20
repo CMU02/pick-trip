@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -302,7 +302,9 @@ export function HomeContent({
   // 유리 화면에서 본문 위에 떠 있는 앱 바·입력창의 실제 높이. 첫 측정 전에는 기본값을 쓴다.
   const [barHeight, setBarHeight] = useState(APP_BAR_HEIGHT);
   const [dockHeight, setDockHeight] = useState(0);
-  const keyboardHeight = useKeyboardHeight();
+  const isFocused = useIsFocused();
+  // 유리 화면에서만, 홈이 보일 때만 키보드를 듣는다. 다른 탭·화면의 키보드에 홈이 다시 그려지지 않게 한다.
+  const keyboardHeight = useKeyboardHeight(LIQUID_GLASS && isFocused);
   // 지금처럼 어느 입력창의 키보드든 입력창 묶음이 키보드 바로 위로 따라 올라온다.
   const dockBottom = floatingDockBottom({
     keyboardHeight,
@@ -416,7 +418,8 @@ export function HomeContent({
     <Screen behavior="padding" keyboardVerticalOffset={-TAB_BAR_TOTAL} enabled={!LIQUID_GLASS}>
       {/* 앱 바는 JSX에서 본문보다 앞에 둔다. 유리일 때 본문 위에 떠도 VoiceOver가 먼저 읽는다. */}
       <FloatingAppBar onBarHeight={setBarHeight}>
-        <AppBar $topInset={barTopInset}>
+        {/* 유리일 때 앱 바의 빈 곳은 터치를 본문으로 넘겨 거기서 시작한 드래그로도 스크롤된다. */}
+        <AppBar $topInset={barTopInset} pointerEvents={LIQUID_GLASS ? 'box-none' : undefined}>
           {showChat ? (
             <ChatHead>
               <ChatBack

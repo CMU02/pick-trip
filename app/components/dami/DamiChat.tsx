@@ -87,8 +87,10 @@ const PlaceCardSlot = styled(View)`
   gap: 12px;
 `;
 
+// 유리 화면에서 떠 있는 앱 바(z-index 10)의 흰 그라데이션 위에 놓는다. 토스트(50)보다는 아래다.
 const Notice = styled(View)`
   position: absolute;
+  z-index: 20;
   top: 8px;
   align-self: center;
   padding: 9px 16px;

@@ -334,6 +334,8 @@ function sfSymbolIcon(name: SfSymbolName, selectedName: SfSymbolName = name) {
 
 // 탭 화면마다 안전 영역을 새로 잰다. 시스템 탭 바 안에서는 아래 안전 영역에 탭 바 높이가
 // 들어 있어서(iPhone 16 Pro에서 34 → 83), 화면들은 insets.bottom만으로 탭 바 위 여백을 잡는다.
+// 탭 화면 안에서 띄우는 Modal도 이 값을 물려받는다. Modal은 탭 바가 없는 별도 창이므로
+// Modal 안에서는 useSafeAreaInsets의 bottom을 쓰지 말고 고정 여백을 쓴다.
 function withTabBarInsets(Screen: ComponentType) {
   return function TabBarInsetsScreen() {
     return (
@@ -360,6 +362,8 @@ function NativeTabNavigator() {
         tabBarBadgeStyle: { backgroundColor: COLORS.coral500 },
         // 각 화면이 떠 있는 앱 바와 탭 바만큼 여백을 직접 준다. 시스템이 한 번 더 더하지 않게 끈다.
         overrideScrollViewContentInsetAdjustmentBehavior: false,
+        // 탭 바가 줄어들면 높이가 바뀌어 홈 입력창·바구니 버튼이 어긋난다. 설계대로 줄이지 않는다.
+        tabBarMinimizeBehavior: 'none',
       }}
     >
       <NativeTab.Screen

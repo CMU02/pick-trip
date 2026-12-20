@@ -51,6 +51,18 @@ describe('floatingDockBottom', () => {
   });
 });
 
+describe('floatingDockBottom — 하드웨어 키보드', () => {
+  it('키보드가 탭 바보다 낮게 올라와도(단축키 막대만 뜨는 하드웨어 키보드) 탭 바 아래로 내려가지 않는다', () => {
+    expect(
+      floatingDockBottom({
+        keyboardHeight: 55,
+        followKeyboard: true,
+        insetBottom: 83,
+      }),
+    ).toBe(83);
+  });
+});
+
 describe('floatingDockScrollBottom', () => {
   it('떠 있는 입력창의 높이와 위치에 여유를 더해 마지막 내용이 가려지지 않게 한다', () => {
     expect(floatingDockScrollBottom(120, 97, 12)).toBe(229);

@@ -23,7 +23,8 @@ export function floatingDockBottom({
   followKeyboard,
   insetBottom,
 }: FloatingDockInput): number {
-  if (followKeyboard && keyboardHeight > 0) return keyboardHeight;
+  // 단축키 막대만 뜨는 하드웨어 키보드는 탭 바보다 낮아서, 탭 바 위보다 내려가지 않게 한다.
+  if (followKeyboard && keyboardHeight > 0) return Math.max(keyboardHeight, insetBottom);
   return insetBottom;
 }
 
