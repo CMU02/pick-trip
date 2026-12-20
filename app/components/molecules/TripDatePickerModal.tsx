@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Modal,
+  Platform,
   ScrollView,
   type ScrollViewInstance,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { FONT } from '../../constants/typography';
 import type { DurationType } from '../../types/trip';
+import { sheetBottomPadding } from '../../utils/bottomInsetPadding';
 import { DurationSelector } from './DurationSelector';
 
 export interface TripDateValue {
@@ -57,11 +60,14 @@ const ModalOverlay = styled(View)`
   justify-content: flex-end;
 `;
 
-const ModalSheet = styled(View)`
+// 시트는 화면 바닥에 붙는다. Android는 모달 창도 시스템 버튼 뒤까지 깔리므로(edge-to-edge)
+// 그 높이만큼 아래 여백을 더한다. iOS는 기존 40을 둔다 — iOS 26 이상 탭 화면 안에서는
+// insets.bottom에 시스템 탭 바 높이가 섞여 있어서 쓰지 않는다.
+const ModalSheet = styled(View)<{ $bottomPadding: number }>`
   background-color: ${COLORS.white};
   border-top-left-radius: 20px;
   border-top-right-radius: 20px;
-  padding: 24px 20px 40px;
+  padding: 24px 20px ${({ $bottomPadding }) => $bottomPadding}px;
 `;
 
 const ModalTitle = styled(Text)`
@@ -193,6 +199,7 @@ export function TripDatePickerModal({
   onConfirm,
   onClose,
 }: TripDatePickerModalProps) {
+  const insets = useSafeAreaInsets();
   const today = new Date();
   const currentYear = today.getFullYear();
   const currentMonthNum = today.getMonth() + 1; // 1-indexed
@@ -258,7 +265,7 @@ export function TripDatePickerModal({
       <ModalOverlay>
         {/* 배경 탭하면 닫힘 */}
         <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={onClose} />
-        <ModalSheet>
+        <ModalSheet $bottomPadding={sheetBottomPadding(insets.bottom, Platform.OS)}>
           <ModalTitle>언제 떠나볼까요?</ModalTitle>
           <ModalSubtitle>여행 날짜와 기간을 선택하세요</ModalSubtitle>
 

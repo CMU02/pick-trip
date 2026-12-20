@@ -1,26 +1,26 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Text, TouchableOpacity, View } from 'react-native';
+import { Platform, Text, TouchableOpacity, View } from 'react-native';
 import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { TAB_BAR_BOTTOM, TAB_BAR_HEIGHT } from '../../constants/layout';
 import { FONT } from '../../constants/typography';
-import type { IoniconName } from '../../types/icon';
+import { type TabKey, tabBarIcon } from '../../utils/tabBarLayout';
+import { MaterialTabBar } from './MaterialTabBar';
 
-export type TabKey = 'home' | 'explore' | 'basket' | 'profile';
+export type { TabKey };
 
 interface Tab {
   key: TabKey;
   label: string;
-  icon: IoniconName;
 }
 
 // 시안은 활성·비활성 모두 같은 선 아이콘을 쓰고 색과 알약 배경으로만 구분한다.
 const TABS: Tab[] = [
-  { key: 'home', label: '홈', icon: 'home-outline' },
-  { key: 'explore', label: '탐색', icon: 'search-outline' },
-  { key: 'basket', label: '바구니', icon: 'basket-outline' },
-  { key: 'profile', label: '내 정보', icon: 'person-outline' },
+  { key: 'home', label: '홈' },
+  { key: 'explore', label: '탐색' },
+  { key: 'basket', label: '바구니' },
+  { key: 'profile', label: '내 정보' },
 ];
 
 const FADE_DURATION = 200;
@@ -137,7 +137,11 @@ function TabItem({ tab, active, badgeCount, onPress }: TabItemProps) {
     >
       <ActivePill style={pillStyle} />
       <IconWrapper>
-        <Ionicons name={tab.icon} size={20} color={active ? COLORS.coral500 : COLORS.ink500} />
+        <Ionicons
+          name={tabBarIcon(tab.key, active, 'ios')}
+          size={20}
+          color={active ? COLORS.coral500 : COLORS.ink500}
+        />
         {badgeCount > 0 && (
           <CountBadge>
             <CountBadgeLabel>{badgeCount}</CountBadgeLabel>
@@ -151,7 +155,11 @@ function TabItem({ tab, active, badgeCount, onPress }: TabItemProps) {
   );
 }
 
+// iOS(26 미만)는 떠 있는 캡슐, Android는 Material 3 하단 내비게이션 바를 그린다.
 export function TabBar({ active, onChange, basketCount }: TabBarProps) {
+  if (Platform.OS === 'android') {
+    return <MaterialTabBar active={active} onChange={onChange} basketCount={basketCount} />;
+  }
   return (
     <Dock pointerEvents="box-none">
       <Bar accessibilityRole="tablist">

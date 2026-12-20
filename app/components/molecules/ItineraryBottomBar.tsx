@@ -1,10 +1,11 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import type { ReactNode } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { SCREEN_SIDE_PADDING } from '../../constants/layout';
+import { itineraryBarBottomPadding } from '../../utils/bottomInsetPadding';
 
 interface ItineraryBottomBarProps {
   children: ReactNode;
@@ -28,10 +29,12 @@ const FadeStrip = styled(LinearGradient)`
 
 // position: absolute + bottom: 0 인 자식은 부모 SafeAreaView의 padding-bottom을 무시한다(Yoga는
 // 인셋이 있는 절대 배치에서 부모 테두리만 뺀다). 그래서 white는 홈 인디케이터·내비게이션 바 높이를
-// 직접 더한다(시안 .home-indicator-wrap 34px). gray는 기존 고정 28px을 그대로 둔다.
+// 직접 더한다(시안 .home-indicator-wrap 34px). gray는 iOS에서 기존 고정 28px을 두고, Android에서는
+// 3버튼 내비게이션 바 뒤로 버튼이 들어가지 않게 그 높이를 더한다.
 const BottomBar = styled(View)<{ $tone: 'gray' | 'white'; $bottomInset: number }>`
   padding-horizontal: ${({ $tone }) => ($tone === 'white' ? SCREEN_SIDE_PADDING : 20)}px;
-  padding-bottom: ${({ $tone, $bottomInset }) => ($tone === 'white' ? Math.max($bottomInset, 8) : 28)}px;
+  padding-bottom: ${({ $tone, $bottomInset }) =>
+    itineraryBarBottomPadding($tone, $bottomInset, Platform.OS)}px;
   background-color: ${({ $tone }) => ($tone === 'white' ? COLORS.white : COLORS.gray50)};
 `;
 

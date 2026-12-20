@@ -17,6 +17,7 @@ import { SCREEN_SIDE_PADDING, TAB_BAR_GAP, TAB_BAR_TOTAL } from '../../constants
 import { FONT } from '../../constants/typography';
 import { useRotatingPlaceholder } from '../../hooks/useRotatingPlaceholder';
 import { LIQUID_GLASS } from '../../services/liquidGlass';
+import { FeedbackPressable } from '../atoms/FeedbackPressable';
 import { GlassPressable } from '../atoms/GlassPressable';
 import { GlassSurface } from '../atoms/GlassSurface';
 
@@ -64,7 +65,7 @@ const Fade = styled(LinearGradient)`
   height: ${FADE_HEIGHT}px;
 `;
 
-const Chip = styled(TouchableOpacity)<{ $pressed: boolean }>`
+const Chip = styled(FeedbackPressable)<{ $pressed: boolean }>`
   height: 34px;
   padding-horizontal: 14px;
   margin-right: 8px;

@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { TouchableOpacity } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { LIQUID_GLASS } from '../../services/liquidGlass';
 import type { IoniconName } from '../../types/icon';
+import { FeedbackPressable } from './FeedbackPressable';
 import { GlassPressable } from './GlassPressable';
 
 interface CircleIconButtonProps {
@@ -19,7 +19,7 @@ interface CircleIconButtonProps {
 }
 
 // 콘텐츠 상세의 원형 버튼. 공용 RoundIconButton(앱 바용)은 켜짐 상태·크기를 받지 않아서 따로 둔다.
-const Button = styled(TouchableOpacity)<{
+const Button = styled(FeedbackPressable)<{
   $size: number;
   $active: boolean;
   $variant: 'photo' | 'solid';
