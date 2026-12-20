@@ -36,7 +36,7 @@ import { askDami } from '../services/damiAskBridge';
 import { LIQUID_GLASS } from '../services/liquidGlass';
 import type { IoniconName } from '../types/icon';
 import type { RootStackParamList } from '../types/navigation';
-import { mapLayerBottom } from '../utils/bottomInsetPadding';
+import { mapFitBottom, mapLayerBottom } from '../utils/bottomInsetPadding';
 import {
   buildKakaoMapHomeHtml,
   type MapHomePlace,
@@ -389,7 +389,7 @@ export function MapHomeScreen() {
   const fitTop = insets.top + FIT_PADDING_TOP;
   // 지도가 Android 3버튼 바 위에서 끝나면 그만큼은 이미 지도 밖이다.
   const mapBottom = mapLayerBottom(insets.bottom, Platform.OS);
-  const fitBottom = insets.bottom - mapBottom + FIT_PADDING_BOTTOM;
+  const fitBottom = mapFitBottom(insets.bottom, Platform.OS, FIT_PADDING_BOTTOM);
   // biome-ignore lint/correctness/useExhaustiveDependencies: places는 매 렌더 새 배열이라 id 목록이 바뀔 때만 HTML을 다시 만든다
   const html = useMemo(
     () =>

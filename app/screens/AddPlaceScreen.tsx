@@ -14,6 +14,7 @@ import styled from 'styled-components';
 import { CategoryFilter } from '../components/molecules/CategoryFilter';
 import { CATEGORIES } from '../constants/categories';
 import { COLORS } from '../constants/colors';
+import { STACK_SCROLL_END_PADDING } from '../constants/layout';
 import { FONT } from '../constants/typography';
 import { useContents } from '../hooks/useContents';
 import type { ContentCategory } from '../types/content';
@@ -151,6 +152,7 @@ export function AddPlaceScreen({ regionIds, excludeIds, onSelect }: AddPlaceScre
         // 실패했을 때도 목록만 남아 있으면 더 불러올 방법이 없다.
         data={isError ? [] : candidates}
         keyExtractor={(c) => c.id}
+        contentContainerStyle={{ paddingBottom: STACK_SCROLL_END_PADDING }}
         renderItem={({ item }) => (
           <Row onPress={() => onSelect(item.id)} activeOpacity={0.7}>
             <Thumb source={item.imageUrl ? { uri: item.imageUrl } : undefined} />

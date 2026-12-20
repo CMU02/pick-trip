@@ -1,6 +1,8 @@
 import {
+  detailDockBottom,
   itineraryBarBottomPadding,
   itineraryGlassBarEstimate,
+  mapFitBottom,
   mapLayerBottom,
   sheetBottomPadding,
 } from './bottomInsetPadding';
@@ -60,5 +62,29 @@ describe('mapLayerBottom', () => {
 
   it('iOS는 지도를 화면 맨 아래(홈 인디케이터 뒤)까지 깐다', () => {
     expect(mapLayerBottom(34, 'ios')).toBe(0);
+  });
+});
+
+describe('detailDockBottom', () => {
+  it('iOS는 안전 영역만큼(최소 14) 띄운다', () => {
+    expect(detailDockBottom(34, 'ios')).toBe(34);
+    expect(detailDockBottom(0, 'ios')).toBe(14);
+  });
+
+  it('Android는 3버튼 바(48) 위로 8을 더 띄운다(버튼이 바 경계에 붙지 않게)', () => {
+    expect(detailDockBottom(48, 'android')).toBe(56);
+    expect(detailDockBottom(24, 'android')).toBe(32);
+    expect(detailDockBottom(0, 'android')).toBe(14);
+  });
+});
+
+describe('mapFitBottom', () => {
+  it('Android는 지도가 이미 3버튼 바 위에서 끝나므로 기본 여백만 둔다', () => {
+    expect(mapFitBottom(48, 'android', 330)).toBe(330);
+    expect(mapFitBottom(0, 'android', 330)).toBe(330);
+  });
+
+  it('iOS는 지도가 홈 인디케이터 뒤까지 깔리므로 안전 영역을 더한다', () => {
+    expect(mapFitBottom(34, 'ios', 330)).toBe(364);
   });
 });

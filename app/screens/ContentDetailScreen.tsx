@@ -41,6 +41,7 @@ import { LIQUID_GLASS } from '../services/liquidGlass';
 import type { Content } from '../types/content';
 import type { IoniconName } from '../types/icon';
 import { getAddressArea } from '../utils/addressArea';
+import { detailDockBottom } from '../utils/bottomInsetPadding';
 import { buildKakaoMapHtml } from '../utils/kakaoMapHtml';
 import { buildKakaoDirectionsToLink, buildKakaoMapLink } from '../utils/kakaoPlaceLink';
 import { toUseTimeLines } from '../utils/useTimeLines';
@@ -668,7 +669,7 @@ export function ContentDetailScreen({
     showToast(`${content.name} ${wasAdded ? '바구니에서 뺐어요' : '바구니에 담았어요'}`);
   };
 
-  const dockBottom = Math.max(insets.bottom, 14);
+  const dockBottom = detailDockBottom(insets.bottom, Platform.OS);
   const dockHeight = DOCK_PADDING_TOP + DOCK_BUTTON_HEIGHT + dockBottom;
 
   return (
