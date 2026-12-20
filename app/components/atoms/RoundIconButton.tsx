@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { TouchableOpacity } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { LIQUID_GLASS } from '../../services/liquidGlass';
 import type { IoniconName } from '../../types/icon';
+import { FeedbackPressable } from './FeedbackPressable';
 import { GlassPressable } from './GlassPressable';
 
 export const ROUND_ICON_BUTTON_SIZE = 40;
@@ -16,7 +16,7 @@ interface RoundIconButtonProps {
 }
 
 // 앱 바 오른쪽의 원형 버튼. 사진·지도 위에 올라가도 읽히도록 반투명 흰 바탕에 진한 테두리를 쓴다.
-const Button = styled(TouchableOpacity)`
+const Button = styled(FeedbackPressable)`
   width: ${ROUND_ICON_BUTTON_SIZE}px;
   height: ${ROUND_ICON_BUTTON_SIZE}px;
   border-radius: ${ROUND_ICON_BUTTON_SIZE / 2}px;
