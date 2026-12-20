@@ -83,6 +83,7 @@ describe('measuredScrollBottom', () => {
 
   it('첫 화면에서 아직 재지 못했으면 어림값을 쓴다', () => {
     expect(measuredScrollBottom(0, 110, 32)).toBe(142);
+    expect(measuredScrollBottom(-1, 110, 32)).toBe(142);
   });
 });
 
@@ -97,5 +98,11 @@ describe('scrollBottomAboveDock', () => {
 
   it('아직 재지 못했으면(0) 지금 여백을 쓴다', () => {
     expect(scrollBottomAboveDock(148, 0, 28)).toBe(148);
+    // 지금 여백이 여유보다 작아도 재기 전에는 지금 여백 그대로다.
+    expect(scrollBottomAboveDock(16, 0, 28)).toBe(16);
+  });
+
+  it('잰 Dock + 여유가 지금 여백과 같으면 그대로다', () => {
+    expect(scrollBottomAboveDock(196, 168, 28)).toBe(196);
   });
 });

@@ -42,12 +42,14 @@ export function measuredScrollBottom(measured: number, estimate: number, extra: 
   return (measured > 0 ? measured : estimate) + extra;
 }
 
-// 높이가 글씨 크기에 따라 커지는 하단 Dock 위로 스크롤 본문이 끝나게 하는 여백.
-// 기본 글씨에서는 지금 여백(current)을 그대로 두고, 잰 Dock 높이 + 여유가 더 크면(큰 글씨) 그 값을 쓴다.
+// 높이가 글씨 크기·안내 문구에 따라 커지는 하단 Dock 위로 스크롤 본문이 끝나게 하는 여백.
+// 잰 Dock 높이 + 여유가 지금 여백(current)보다 크면(큰 글씨, 안내 문구가 보일 때) 그 값을 쓰고,
+// 아니거나 아직 재지 못했으면(0 이하) 지금 여백 그대로다.
 export function scrollBottomAboveDock(
   current: number,
   measuredDock: number,
   extra: number,
 ): number {
+  if (measuredDock <= 0) return current;
   return Math.max(current, measuredDock + extra);
 }
