@@ -14,6 +14,8 @@ import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import styled from 'styled-components';
+import { GlassPressable } from '../components/atoms/GlassPressable';
+import { GlassSurface } from '../components/atoms/GlassSurface';
 import { ROUND_ICON_BUTTON_SIZE, RoundIconButton } from '../components/atoms/RoundIconButton';
 import { HeaderSearch } from '../components/molecules/HeaderSearch';
 import { MapAskDock, type MapQuestion } from '../components/molecules/MapAskDock';
@@ -30,6 +32,8 @@ import { useKeyboardVisible } from '../hooks/useKeyboardVisible';
 import { useMapContents } from '../hooks/useMapContents';
 import { useToast } from '../hooks/useToast';
 import { askDami } from '../services/damiAskBridge';
+import { LIQUID_GLASS } from '../services/liquidGlass';
+import type { IoniconName } from '../types/icon';
 import type { RootStackParamList } from '../types/navigation';
 import {
   buildKakaoMapHomeHtml,
@@ -254,6 +258,71 @@ const PanelToggle = styled(TouchableOpacity)`
   elevation: 2;
 `;
 
+// 유리(iOS 26 이상): 지도 위 알약·컨트롤·패널 토글을 유리로 그린다. 크기·여백은 지금 값과 같다.
+const GLASS_DISTRICT = {
+  flexDirection: 'row',
+  alignItems: 'center',
+  gap: 6,
+  paddingVertical: 8,
+  paddingHorizontal: 13,
+} as const;
+const GLASS_TRIP = {
+  flexDirection: 'row',
+  alignItems: 'center',
+  gap: 8,
+  height: 36,
+  paddingLeft: 14,
+  paddingRight: 6,
+} as const;
+const GLASS_ROUND_36 = {
+  width: 36,
+  height: 36,
+  alignItems: 'center',
+  justifyContent: 'center',
+} as const;
+const GLASS_PANEL_TOGGLE_OUTER = { alignSelf: 'center', marginBottom: 8 } as const;
+// 유리 위 아이콘은 최소 ink700이다(지금 #777777은 지도가 비치면 흐려진다).
+const MAP_CONTROL_ICON = LIQUID_GLASS ? COLORS.ink700 : HOME_THEME.mapControlIcon;
+
+interface MapControlProps {
+  icon: IoniconName;
+  iconSize: number;
+  accessibilityLabel: string;
+  onPress: () => void;
+}
+
+// 지도 확대·축소·전체 보기 버튼 하나. 유리가 아니면 지금 버튼 그대로다.
+function MapControl({ icon, iconSize, accessibilityLabel, onPress }: MapControlProps) {
+  const iconNode = <Ionicons name={icon} size={iconSize} color={MAP_CONTROL_ICON} />;
+  if (LIQUID_GLASS) {
+    return (
+      <GlassPressable
+        radius={18}
+        style={GLASS_ROUND_36}
+        fallbackStyle={null}
+        fallbackActiveOpacity={0.7}
+        onPress={onPress}
+        hitSlop={4}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+      >
+        {iconNode}
+      </GlassPressable>
+    );
+  }
+  return (
+    <MapControlButton
+      onPress={onPress}
+      activeOpacity={0.7}
+      hitSlop={4}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+    >
+      {iconNode}
+    </MapControlButton>
+  );
+}
+
 type Nav = StackNavigationProp<RootStackParamList>;
 
 // 홈의 지도 버튼으로 여는 "지도 홈". 여행 지역의 장소를 지도에 올리고, 지도 기준으로 담이에게 묻는다.
@@ -377,6 +446,29 @@ export function MapHomeScreen() {
   const barTop = insets.top;
   const overlayTop = insets.top + APP_BAR_HEIGHT;
 
+  const districtContent = (
+    <>
+      <DistrictDot />
+      <DistrictLabel numberOfLines={1}>{region.name} 보는 중</DistrictLabel>
+    </>
+  );
+  const tripA11yLabel = `이번 여행 ${tripLabel}${tripDday ? `, ${tripDday}` : ''}`;
+  const tripContent = (
+    <>
+      <TripLabel>{tripLabel}</TripLabel>
+      {tripDday && (
+        <DdayBadge>
+          <DdayLabel>{tripDday}</DdayLabel>
+        </DdayBadge>
+      )}
+    </>
+  );
+  const togglePanel = () => setPanelOpen((open) => !open);
+  const panelToggleLabel = panelOpen ? '담이 요약 접기' : '담이 요약 펼치기';
+  const panelToggleIcon = (
+    <Ionicons name={panelOpen ? 'chevron-down' : 'chevron-up'} size={18} color={COLORS.ink900} />
+  );
+
   return (
     <Screen>
       <MapLayer>
@@ -441,73 +533,87 @@ export function MapHomeScreen() {
       {toast}
 
       <PillRow style={{ top: overlayTop + 12 }} pointerEvents="none">
-        <DistrictPill accessible accessibilityLabel={`${region.name} 지도를 보는 중`}>
-          <DistrictDot />
-          <DistrictLabel numberOfLines={1}>{region.name} 보는 중</DistrictLabel>
-        </DistrictPill>
-        {tripLabel && (
-          <TripPill
+        {LIQUID_GLASS ? (
+          <View
             accessible
-            accessibilityLabel={`이번 여행 ${tripLabel}${tripDday ? `, ${tripDday}` : ''}`}
+            accessibilityLabel={`${region.name} 지도를 보는 중`}
+            style={{ flexShrink: 1 }}
           >
-            <TripLabel>{tripLabel}</TripLabel>
-            {tripDday && (
-              <DdayBadge>
-                <DdayLabel>{tripDday}</DdayLabel>
-              </DdayBadge>
-            )}
-          </TripPill>
+            <GlassSurface radius={24} style={GLASS_DISTRICT} fallbackStyle={null}>
+              {districtContent}
+            </GlassSurface>
+          </View>
+        ) : (
+          <DistrictPill accessible accessibilityLabel={`${region.name} 지도를 보는 중`}>
+            {districtContent}
+          </DistrictPill>
         )}
+        {tripLabel &&
+          (LIQUID_GLASS ? (
+            <View accessible accessibilityLabel={tripA11yLabel}>
+              <GlassSurface radius={18} style={GLASS_TRIP} fallbackStyle={null}>
+                {tripContent}
+              </GlassSurface>
+            </View>
+          ) : (
+            <TripPill accessible accessibilityLabel={tripA11yLabel}>
+              {tripContent}
+            </TripPill>
+          ))}
       </PillRow>
 
       {showMap && (
         <MapControls style={{ top: overlayTop + 70 }}>
-          <MapControlButton
-            onPress={() => runOnMap('fitAll')}
-            activeOpacity={0.7}
-            hitSlop={4}
-            accessibilityRole="button"
+          <MapControl
+            icon="scan-outline"
+            iconSize={17}
             accessibilityLabel="모든 장소 보기"
-          >
-            <Ionicons name="scan-outline" size={17} color={HOME_THEME.mapControlIcon} />
-          </MapControlButton>
-          <MapControlButton
-            onPress={() => runOnMap('zoomIn')}
-            activeOpacity={0.7}
-            hitSlop={4}
-            accessibilityRole="button"
+            onPress={() => runOnMap('fitAll')}
+          />
+          <MapControl
+            icon="add"
+            iconSize={19}
             accessibilityLabel="지도 확대"
-          >
-            <Ionicons name="add" size={19} color={HOME_THEME.mapControlIcon} />
-          </MapControlButton>
-          <MapControlButton
-            onPress={() => runOnMap('zoomOut')}
-            activeOpacity={0.7}
-            hitSlop={4}
-            accessibilityRole="button"
+            onPress={() => runOnMap('zoomIn')}
+          />
+          <MapControl
+            icon="remove"
+            iconSize={19}
             accessibilityLabel="지도 축소"
-          >
-            <Ionicons name="remove" size={19} color={HOME_THEME.mapControlIcon} />
-          </MapControlButton>
+            onPress={() => runOnMap('zoomOut')}
+          />
         </MapControls>
       )}
 
       <BottomArea behavior="padding" enabled={avoidKeyboard} pointerEvents="box-none">
         <ChatPanel pointerEvents="box-none">
-          <PanelToggle
-            onPress={() => setPanelOpen((open) => !open)}
-            activeOpacity={0.7}
-            hitSlop={4}
-            accessibilityRole="button"
-            accessibilityLabel={panelOpen ? '담이 요약 접기' : '담이 요약 펼치기'}
-            accessibilityState={{ expanded: panelOpen }}
-          >
-            <Ionicons
-              name={panelOpen ? 'chevron-down' : 'chevron-up'}
-              size={18}
-              color={COLORS.ink900}
-            />
-          </PanelToggle>
+          {LIQUID_GLASS ? (
+            <GlassPressable
+              radius={18}
+              style={GLASS_ROUND_36}
+              outerStyle={GLASS_PANEL_TOGGLE_OUTER}
+              fallbackStyle={null}
+              fallbackActiveOpacity={0.7}
+              onPress={togglePanel}
+              hitSlop={4}
+              accessibilityRole="button"
+              accessibilityLabel={panelToggleLabel}
+              accessibilityState={{ expanded: panelOpen }}
+            >
+              {panelToggleIcon}
+            </GlassPressable>
+          ) : (
+            <PanelToggle
+              onPress={togglePanel}
+              activeOpacity={0.7}
+              hitSlop={4}
+              accessibilityRole="button"
+              accessibilityLabel={panelToggleLabel}
+              accessibilityState={{ expanded: panelOpen }}
+            >
+              {panelToggleIcon}
+            </PanelToggle>
+          )}
           {panelOpen && (
             <MapSummaryCard
               summary={summary}
