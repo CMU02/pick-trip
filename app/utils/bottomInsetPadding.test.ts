@@ -5,8 +5,13 @@ import {
 } from './bottomInsetPadding';
 
 describe('itineraryBarBottomPadding', () => {
-  it('흰 바는 플랫폼과 관계없이 안전 영역만큼(최소 8) 띄운다', () => {
+  it('흰 바는 iOS에서 안전 영역만큼(최소 8) 띄운다', () => {
     expect(itineraryBarBottomPadding('white', 34, 'ios')).toBe(34);
+    expect(itineraryBarBottomPadding('white', 0, 'ios')).toBe(8);
+  });
+
+  it('흰 바는 Android에서 시스템 버튼(48) 위로 8만큼 더 띄운다(버튼이 바 경계에 붙지 않게)', () => {
+    expect(itineraryBarBottomPadding('white', 48, 'android')).toBe(56);
     expect(itineraryBarBottomPadding('white', 0, 'android')).toBe(8);
   });
 

@@ -10,7 +10,10 @@ export function itineraryBarBottomPadding(
   insetBottom: number,
   os: string,
 ): number {
-  if (tone === 'white') return Math.max(insetBottom, 8);
+  if (tone === 'white') {
+    // Android 3버튼 바는 scrim 없이 투명해서, 안전 영역만 비우면 버튼 아래 끝이 바 경계에 붙는다.
+    return os === 'android' ? insetBottom + 8 : Math.max(insetBottom, 8);
+  }
   if (os === 'android') return Math.max(insetBottom + 12, 28);
   return 28;
 }
