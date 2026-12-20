@@ -27,3 +27,7 @@ export const TAB_BAR_CLEARANCE = TAB_BAR_TOTAL + SCROLL_END_GAP;
 // 탭 화면 상단 앱 바(제목·원형 버튼 줄)
 export const APP_BAR_HEIGHT = 64;
 export const SCREEN_SIDE_PADDING = 14;
+
+// 탭 바가 없는 스택 화면(찜, 저장한 여행, 약관 등)의 스크롤 아래 여백. 시스템 바는 SafeAreaView가
+// 이미 비우므로 탭 바 높이(TAB_BAR_CLEARANCE)를 더하지 않는다.
+export const STACK_SCROLL_END_PADDING = 40;

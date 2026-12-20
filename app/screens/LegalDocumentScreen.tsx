@@ -2,7 +2,7 @@ import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import styled from 'styled-components';
 import { COLORS } from '../constants/colors';
-import { TAB_BAR_CLEARANCE } from '../constants/layout';
+import { STACK_SCROLL_END_PADDING } from '../constants/layout';
 import type { LegalSection } from '../constants/legalDocuments';
 import { FONT } from '../constants/typography';
 
@@ -23,7 +23,7 @@ const Scroll = styled(ScrollView)`
 // 이 화면은 네이티브 스택 헤더(RootNavigator의 headerScreenOptions)가 이미 위에 떠 있다.
 // 그 아래에 상단 패딩을 또 주면 헤더와 본문 사이가 붕 떠 보여서, 상단은 0으로 둔다.
 const Content = styled(View)`
-  padding: 0 20px ${TAB_BAR_CLEARANCE}px;
+  padding: 0 20px ${STACK_SCROLL_END_PADDING}px;
 `;
 
 const UpdatedAt = styled(Text)`

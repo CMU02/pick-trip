@@ -25,3 +25,12 @@ describe('탭 바 여백 상수', () => {
     expect(layout.TAB_BAR_CLEARANCE).toBe(75);
   });
 });
+
+describe('탭 바 없는 스택 화면 아래 여백', () => {
+  it('플랫폼과 관계없이 탭 바 높이를 더하지 않은 고정값이다', async () => {
+    for (const os of ['android', 'ios'] as const) {
+      const layout = await loadLayout(os);
+      expect(layout.STACK_SCROLL_END_PADDING).toBe(40);
+    }
+  });
+});

@@ -4,7 +4,7 @@ import styled from 'styled-components';
 import { ContentCard } from '../components/molecules/ContentCard';
 import { ContentCardSkeleton } from '../components/molecules/ContentCardSkeleton';
 import { COLORS } from '../constants/colors';
-import { TAB_BAR_CLEARANCE } from '../constants/layout';
+import { STACK_SCROLL_END_PADDING } from '../constants/layout';
 import { FONT } from '../constants/typography';
 import { useContentsByIds } from '../hooks/useContentsByIds';
 import type { Content } from '../types/content';
@@ -78,7 +78,7 @@ export function FavoritesScreen({
       </Header>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 24 + TAB_BAR_CLEARANCE }}
+        contentContainerStyle={{ paddingBottom: STACK_SCROLL_END_PADDING }}
       >
         <CardList>
           {isLoading ? (
