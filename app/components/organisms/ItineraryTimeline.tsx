@@ -9,6 +9,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import styled from 'styled-components';
 import { CATEGORIES } from '../../constants/categories';
 import { COLORS } from '../../constants/colors';
@@ -24,6 +25,7 @@ import type { DayRoute } from '../../types/route';
 import { computeDayHops } from '../../utils/geoDistance';
 import { formatLegLabel } from '../../utils/itineraryLegLabel';
 import { withEulReul } from '../../utils/josa';
+import { timelineMenuTop } from '../../utils/timelineMenu';
 import { formatStayDuration } from '../../utils/tripDate';
 import { TimelineNumber, TimelineRow } from '../molecules/TimelineRow';
 
@@ -326,6 +328,7 @@ export function ItineraryTimeline({
   onPressDetail,
 }: ItineraryTimelineProps) {
   const { height: windowHeight } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const [activeId, setActiveId] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
 
@@ -346,11 +349,16 @@ export function ItineraryTimeline({
 
   const menuHeight = MENU_ITEM_HEIGHT * (onPressDetail ? 4 : 3);
   const menuIndex = menu ? dayStops.findIndex((s) => s.contentId === menu.stop.contentId) : -1;
-  // 누른 지점 아래에 띄우고, 화면 아래가 모자라면 위로 올린다.
+  // 누른 지점 아래에 띄우고, 화면 아래가 모자라면 위로 올린다(위아래는 안전 영역 기준).
   const menuTop = menu
-    ? menu.anchorY + MENU_GAP + menuHeight < windowHeight - 40
-      ? menu.anchorY + MENU_GAP
-      : Math.max(40, menu.anchorY - MENU_GAP - menuHeight)
+    ? timelineMenuTop({
+        anchorY: menu.anchorY,
+        menuHeight,
+        gap: MENU_GAP,
+        windowHeight,
+        insetTop: insets.top,
+        insetBottom: insets.bottom,
+      })
     : 0;
 
   const legLabel = (distanceKm: number, durationMinutes: number | null) =>
