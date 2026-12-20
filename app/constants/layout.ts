@@ -14,8 +14,12 @@ export const TAB_BAR_GAP = 14;
 // 탭바와 띄워야 하는 요소는 여기에 TAB_BAR_GAP을 더한다.
 export const TAB_BAR_TOTAL = TAB_BAR_HEIGHT + TAB_BAR_BOTTOM;
 
-// 스크롤 콘텐츠가 확보할 여백. 마지막 항목이 캡슐에 딱 붙지 않도록 조금 더 준다.
-export const TAB_BAR_CLEARANCE = TAB_BAR_TOTAL + 12;
+// 마지막 항목이 탭 바에 딱 붙지 않도록 조금 더 주는 여백.
+// 유리(iOS 26 이상)에서는 시스템 탭 바 높이가 insets.bottom에 들어 있어서 이 값만 더한다.
+export const SCROLL_END_GAP = 12;
+
+// 스크롤 콘텐츠가 확보할 여백(캡슐 탭 바).
+export const TAB_BAR_CLEARANCE = TAB_BAR_TOTAL + SCROLL_END_GAP;
 
 // 탭 화면 상단 앱 바(제목·원형 버튼 줄)
 export const APP_BAR_HEIGHT = 64;

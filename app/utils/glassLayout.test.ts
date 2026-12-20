@@ -3,19 +3,12 @@ import {
   floatingDockBottom,
   floatingDockScrollBottom,
   glassBottomClearance,
-  glassTabBarBottom,
   glassTopContentInset,
 } from './glassLayout';
 
 describe('glassTopContentInset', () => {
   it('상태 표시줄, 앱 바, 화면별 여백을 더해 본문이 앱 바 아래에서 시작하게 한다', () => {
     expect(glassTopContentInset(59, 64, 6)).toBe(129);
-  });
-});
-
-describe('glassTabBarBottom', () => {
-  it('홈 인디케이터 영역 위에 탭 바를 띄운다', () => {
-    expect(glassTabBarBottom(34, 0)).toBe(34);
   });
 });
 
@@ -31,21 +24,20 @@ describe('floatingDockBottom', () => {
       floatingDockBottom({
         keyboardHeight: 336,
         followKeyboard: true,
-        insetBottom: 34,
-        tabBarTotal: 63,
+        insetBottom: 83,
       }),
     ).toBe(336);
   });
 
   it('키보드를 따라가지 않으면 키보드가 떠 있어도 탭 바 위에 머문다', () => {
+    // 유리 탭 화면의 insetBottom은 홈 인디케이터와 시스템 탭 바를 합한 값이다.
     expect(
       floatingDockBottom({
         keyboardHeight: 336,
         followKeyboard: false,
-        insetBottom: 34,
-        tabBarTotal: 63,
+        insetBottom: 83,
       }),
-    ).toBe(97);
+    ).toBe(83);
   });
 
   it('키보드가 없으면 탭 바 위에 놓인다', () => {
@@ -53,10 +45,9 @@ describe('floatingDockBottom', () => {
       floatingDockBottom({
         keyboardHeight: 0,
         followKeyboard: true,
-        insetBottom: 34,
-        tabBarTotal: 63,
+        insetBottom: 83,
       }),
-    ).toBe(97);
+    ).toBe(83);
   });
 });
 

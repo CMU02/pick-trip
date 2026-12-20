@@ -23,8 +23,8 @@ import { COLORS } from '../constants/colors';
 import {
   APP_BAR_HEIGHT,
   SCREEN_SIDE_PADDING,
+  SCROLL_END_GAP,
   TAB_BAR_CLEARANCE,
-  TAB_BAR_TOTAL,
 } from '../constants/layout';
 import { PROFILE_CARD_RADIUS } from '../constants/profileTheme';
 import { FONT } from '../constants/typography';
@@ -334,7 +334,7 @@ export function ProfileContent({
             paddingHorizontal: SCREEN_SIDE_PADDING,
             // 하단 여백은 플로팅 탭바가 가리는 높이에, 시안처럼 마지막 목록과 탭바 사이를 조금 더 띄운다.
             paddingBottom: LIQUID_GLASS
-              ? glassBottomClearance(TAB_BAR_CLEARANCE + 16, insets.bottom)
+              ? glassBottomClearance(SCROLL_END_GAP + 16, insets.bottom)
               : TAB_BAR_CLEARANCE + 16,
           }}
         >
@@ -465,7 +465,7 @@ export function ProfileContent({
             )}
           </Section>
         </Scroll>
-        {LIQUID_GLASS && <GlassBottomFade height={insets.bottom + TAB_BAR_TOTAL + 24} />}
+        {LIQUID_GLASS && <GlassBottomFade height={insets.bottom + 24} />}
       </ScreenContainer>
       {toast}
     </Root>

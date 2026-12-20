@@ -93,7 +93,8 @@ const DAY_START_OPTIONS = buildTimeOptions('05:00', '18:00', DAY_START_STEP_MINU
 // 하단 주 버튼(52) + 위 여백(22) + 탭바와의 간격·탭바. 스크롤 끝 항목이 버튼에 가리지 않게 한다.
 const CTA_HEIGHT = 52;
 const DOCK_TOP_PADDING = 22;
-const SCROLL_BOTTOM_PADDING = DOCK_TOP_PADDING + CTA_HEIGHT + TAB_BAR_GAP + TAB_BAR_TOTAL + 28;
+const DOCK_CONTENT_PADDING = DOCK_TOP_PADDING + CTA_HEIGHT + TAB_BAR_GAP + 28;
+const SCROLL_BOTTOM_PADDING = DOCK_CONTENT_PADDING + TAB_BAR_TOTAL;
 
 // 유리 화면의 Dock 그라데이션. 다른 탭 화면 아래쪽 흰 그라데이션(GlassBottomFade)과 같은 단계로 맞춘다.
 const GLASS_DOCK_COLORS = [
@@ -622,7 +623,7 @@ export function BasketRefineContent({
             paddingTop: LIQUID_GLASS ? glassTop : 4,
             paddingHorizontal: SCREEN_SIDE_PADDING,
             paddingBottom: LIQUID_GLASS
-              ? glassBottomClearance(TAB_BAR_TOTAL + 40, insets.bottom)
+              ? glassBottomClearance(40, insets.bottom)
               : TAB_BAR_TOTAL + 40,
           }}
         >
@@ -646,7 +647,7 @@ export function BasketRefineContent({
             </EmptyActions>
           </EmptyBlock>
         </ScrollView>
-        {LIQUID_GLASS && <GlassBottomFade height={insets.bottom + TAB_BAR_TOTAL + 24} />}
+        {LIQUID_GLASS && <GlassBottomFade height={insets.bottom + 24} />}
         {toast}
         <TripDatePickerModal
           visible={showDatePicker}
@@ -670,7 +671,7 @@ export function BasketRefineContent({
           paddingTop: LIQUID_GLASS ? glassTop : 4,
           paddingHorizontal: SCREEN_SIDE_PADDING,
           paddingBottom: LIQUID_GLASS
-            ? glassBottomClearance(SCROLL_BOTTOM_PADDING, insets.bottom)
+            ? glassBottomClearance(DOCK_CONTENT_PADDING, insets.bottom)
             : SCROLL_BOTTOM_PADDING,
         }}
       >
@@ -724,9 +725,7 @@ export function BasketRefineContent({
       <Dock
         colors={LIQUID_GLASS ? GLASS_DOCK_COLORS : ['rgba(255, 255, 255, 0)', COLORS.white]}
         locations={LIQUID_GLASS ? GLASS_DOCK_LOCATIONS : [0, 0.26]}
-        style={
-          LIQUID_GLASS ? { paddingBottom: TAB_BAR_TOTAL + TAB_BAR_GAP + insets.bottom } : undefined
-        }
+        style={LIQUID_GLASS ? { paddingBottom: TAB_BAR_GAP + insets.bottom } : undefined}
       >
         {!ready && <DockHint>2곳 이상 담으면 일정을 만들 수 있어요</DockHint>}
         <PrimaryButton

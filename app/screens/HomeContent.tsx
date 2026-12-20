@@ -308,7 +308,6 @@ export function HomeContent({
     keyboardHeight,
     followKeyboard: true,
     insetBottom: insets.bottom,
-    tabBarTotal: TAB_BAR_TOTAL,
   });
   const barTopInset = LIQUID_GLASS ? GLASS_BAR_INSET : insets.top;
   const reduceMotion = useReducedMotion();

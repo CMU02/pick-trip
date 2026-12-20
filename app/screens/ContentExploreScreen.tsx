@@ -26,8 +26,8 @@ import { COLORS } from '../constants/colors';
 import {
   APP_BAR_HEIGHT,
   SCREEN_SIDE_PADDING,
+  SCROLL_END_GAP,
   TAB_BAR_CLEARANCE,
-  TAB_BAR_TOTAL,
 } from '../constants/layout';
 import { REGIONS } from '../constants/regions';
 import { FONT } from '../constants/typography';
@@ -381,12 +381,12 @@ export function ContentExploreScreen({
           LIQUID_GLASS
             ? {
                 paddingTop: glassTopContentInset(insets.top, barHeight, 0),
-                paddingBottom: glassBottomClearance(40 + TAB_BAR_CLEARANCE, insets.bottom),
+                paddingBottom: glassBottomClearance(40 + SCROLL_END_GAP, insets.bottom),
               }
             : { paddingBottom: 40 + TAB_BAR_CLEARANCE }
         }
       />
-      {LIQUID_GLASS && <GlassBottomFade height={insets.bottom + TAB_BAR_TOTAL + 24} />}
+      {LIQUID_GLASS && <GlassBottomFade height={insets.bottom + 24} />}
       {toast}
     </ScreenContainer>
   );
