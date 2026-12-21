@@ -3,9 +3,6 @@ import { APP_BAR_HEIGHT, ROUND_ICON_BUTTON_SIZE, SCREEN_SIDE_PADDING } from '../
 // 홈 대시보드 ↔ 지도 홈 원형 전환의 수치. mautils.com 테마 토글(View Transition)과 같은 시간·곡선이다.
 export const REVEAL_DURATION_MS = 600;
 export const REVEAL_EASING = [0.65, 0, 0.35, 1] as const;
-// 버튼 주변에 번지는 코랄 빛의 반지름과, 가장 밝아지는 지점(전환 시간 대비 비율).
-export const GLOW_RADIUS = 160;
-export const GLOW_PEAK = 0.4;
 
 export interface Point {
   x: number;
