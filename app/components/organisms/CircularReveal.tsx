@@ -11,10 +11,10 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import {
+  closeDuration,
   REVEAL_DURATION_MS,
   REVEAL_EASING,
   revealMaxRadius,
-  reverseDuration,
 } from '../../utils/circularReveal';
 
 export type RevealPhase = 'opening' | 'open' | 'closing';
@@ -77,6 +77,8 @@ export function CircularReveal({
   onEndRef.current = onTransitionEnd;
   // 전환마다 번호를 매겨, 늦게 도착한 이전 전환의 완료 신호(UI 스레드·타이머)는 버린다.
   const transitionId = useRef(0);
+  // 직전 단계가 'open'(다 열림)이었는지. 닫기를 어디서 시작할지 정한다.
+  const wasOpenRef = useRef(false);
   const finishedId = useRef(0);
   const finish = useCallback((id: number, ended: TransitionPhase) => {
     if (id !== transitionId.current || finishedId.current === id) return;
@@ -92,16 +94,25 @@ export function CircularReveal({
     if (phase === 'open') {
       progress.value = 1;
       isOpen.value = 1;
+      wasOpenRef.current = true;
       return;
     }
 
     const target = phase === 'opening' ? 1 : 0;
-    if (phase === 'closing' && isOpen.value === 1) {
-      progress.value = 1;
+    // 다 열렸는지는 JS ref로 판단한다. 공유값을 JS에서 읽으면 'open' 직후 UI 스레드 반영 전의
+    // 옛 값이 나와, 원이 안 줄어든 채 멈췄다가 사라질 수 있다. 쓰기는 UI 스레드에 순서대로 간다.
+    const fromOpen = phase === 'closing' && wasOpenRef.current;
+    wasOpenRef.current = false;
+    if (fromOpen) {
       isOpen.value = 0;
+      progress.value = 1;
+    } else {
+      cancelAnimation(progress);
     }
-    cancelAnimation(progress);
-    const duration = phase === 'opening' ? REVEAL_DURATION_MS : reverseDuration(progress.value);
+    const duration =
+      phase === 'opening'
+        ? REVEAL_DURATION_MS
+        : closeDuration(fromOpen, fromOpen ? 1 : progress.value);
 
     if (reduceMotion || duration === 0) {
       progress.value = target;

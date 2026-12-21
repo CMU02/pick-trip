@@ -40,7 +40,7 @@ import { LIQUID_GLASS } from '../services/liquidGlass';
 import type { IoniconName } from '../types/icon';
 import type { RootStackParamList } from '../types/navigation';
 import { mapFitBottom, mapLayerBottom } from '../utils/bottomInsetPadding';
-import { toggleButtonCenter } from '../utils/circularReveal';
+import { popSelfAction, toggleButtonCenter } from '../utils/circularReveal';
 import {
   buildKakaoMapHomeHtml,
   type MapHomePlace,
@@ -356,19 +356,22 @@ export function MapHomeScreen() {
   // 대시보드 아이콘·질문 전송·Android 뒤로가기·VoiceOver 닫기 제스처가 모두 이 닫기를 탄다.
   // 원이 다 줄어든 뒤 handleRevealEnd가 이 화면을 스택에서 뺀다.
   const close = useCallback(() => {
-    if (closingRef.current) return;
+    // 위에 다른 화면(상세 등)이 막 올라온 순간이면 닫지 않는다 — 지도 홈이 맨 위일 때만 닫는다.
+    if (closingRef.current || !navigation.isFocused()) return;
     closingRef.current = true;
     setSearchOpen(false);
     Keyboard.dismiss();
     setPhase('closing');
-  }, []);
+  }, [navigation]);
   const handleRevealEnd = (ended: 'opening' | 'closing') => {
     if (ended === 'opening') {
       if (!closingRef.current) setPhase('open');
       return;
     }
     // 세션 만료 reset 등으로 이미 스택에서 빠졌으면 아무것도 하지 않는다.
-    if (navigation.getState().routes.some((r) => r.key === route.key)) navigation.goBack();
+    const state = navigation.getState();
+    if (state.routes.some((r) => r.key === route.key))
+      navigation.dispatch(popSelfAction(state.key));
   };
   useFocusEffect(
     useCallback(() => {
