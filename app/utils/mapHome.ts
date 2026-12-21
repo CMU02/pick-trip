@@ -68,14 +68,18 @@ export function dDayLabel(startDate: Date, today: Date): string | null {
 // 하단(요약 카드·질문 입력창)을 키보드 위로 올릴지. 질문 입력창이 띄운 키보드에만 올린다.
 // 앱 바 검색이 띄운 키보드에 함께 올라가면 펼친 요약 카드가 지도 컨트롤과 검색창까지 가린다.
 // 검색을 닫은 뒤에도 그 키보드가 내려갈 때까지(searchKeyboardLingering)는 올리지 않아야 한 번 튀어 오르지 않는다.
+// 지도는 홈 탭 안에 남아 있으므로, 홈 탭이 안 보일 때(다른 탭의 키보드)는 올리지 않는다.
 export function bottomAvoidsKeyboard({
+  screenFocused,
   askFocused,
   searchOpen,
   searchKeyboardLingering,
 }: {
+  screenFocused: boolean;
   askFocused: boolean;
   searchOpen: boolean;
   searchKeyboardLingering: boolean;
 }): boolean {
+  if (!screenFocused) return false;
   return askFocused || (!searchOpen && !searchKeyboardLingering);
 }

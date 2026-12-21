@@ -105,9 +105,21 @@ describe('dDayLabel', () => {
 });
 
 describe('bottomAvoidsKeyboard', () => {
+  it('홈 탭이 안 보일 때(다른 탭에서 키보드를 띄움)는 지도 하단을 올리지 않는다', () => {
+    expect(
+      bottomAvoidsKeyboard({
+        screenFocused: false,
+        askFocused: false,
+        searchOpen: false,
+        searchKeyboardLingering: false,
+      }),
+    ).toBe(false);
+  });
+
   it('검색을 쓰지 않을 때는 키보드를 피한다', () => {
     expect(
       bottomAvoidsKeyboard({
+        screenFocused: true,
         askFocused: false,
         searchOpen: false,
         searchKeyboardLingering: false,
@@ -117,19 +129,34 @@ describe('bottomAvoidsKeyboard', () => {
 
   it('앱 바 검색이 열려 있으면 피하지 않는다', () => {
     expect(
-      bottomAvoidsKeyboard({ askFocused: false, searchOpen: true, searchKeyboardLingering: true }),
+      bottomAvoidsKeyboard({
+        screenFocused: true,
+        askFocused: false,
+        searchOpen: true,
+        searchKeyboardLingering: true,
+      }),
     ).toBe(false);
   });
 
   it('검색을 닫았어도 그 키보드가 남아 있으면 피하지 않는다', () => {
     expect(
-      bottomAvoidsKeyboard({ askFocused: false, searchOpen: false, searchKeyboardLingering: true }),
+      bottomAvoidsKeyboard({
+        screenFocused: true,
+        askFocused: false,
+        searchOpen: false,
+        searchKeyboardLingering: true,
+      }),
     ).toBe(false);
   });
 
   it('질문 입력창에 포커스하면 검색이 열려 있어도 피한다', () => {
     expect(
-      bottomAvoidsKeyboard({ askFocused: true, searchOpen: true, searchKeyboardLingering: true }),
+      bottomAvoidsKeyboard({
+        screenFocused: true,
+        askFocused: true,
+        searchOpen: true,
+        searchKeyboardLingering: true,
+      }),
     ).toBe(true);
   });
 });

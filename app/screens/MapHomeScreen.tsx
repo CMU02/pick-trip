@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -414,7 +414,13 @@ export function MapHomeScreen({
     if (searchOpen) setSearchKeyboardLingering(true);
     else if (!keyboardVisible) setSearchKeyboardLingering(false);
   }, [searchOpen, keyboardVisible]);
-  const avoidKeyboard = bottomAvoidsKeyboard({ askFocused, searchOpen, searchKeyboardLingering });
+  const screenFocused = useIsFocused();
+  const avoidKeyboard = bottomAvoidsKeyboard({
+    screenFocused,
+    askFocused,
+    searchOpen,
+    searchKeyboardLingering,
+  });
 
   // 지원 지역끼리는 200km 넘게 떨어져 있어 한 지역만 본다. 여행 지역이 없으면 첫 지역을 보여 준다.
   const tripRegion = REGIONS.find((r) => r.id === selectedRegions[0]);
