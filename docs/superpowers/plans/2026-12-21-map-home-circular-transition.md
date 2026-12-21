@@ -171,3 +171,48 @@ describe('reverseDuration', () => {
 ## 교차검증 기록
 
 - 2026-12-21 agy `gemini-4-neon-high` 계획 리뷰: layout.ts의 RN 의존(테스트 mock), React 19 `JSX` 타입, 열기 완료·닫기 경쟁(transitionId·가드), progress 기반 반지름·콜백 ref, 스택 잔존 확인 후 goBack, 클리핑 게이트 앞당김·유리 대안 범위, RadialGradientValue 필드(`positions` 배열), 빛·폴백 시간 맞춤, 동작 줄이기 초기값, useFocusEffect·닫는 중 입력 가드를 반영함.
+
+---
+
+## 추가 계획 — 지도 홈을 홈 탭 안으로 (하단 탭 유지)
+
+설계: 위 spec의 "추가 결정 — 지도 홈에도 하단 탭".
+
+### Task 6: 지도 모드 상태 전이와 하단 여백 계산 (순수 함수, TDD)
+
+**Files:** Create `app/utils/mapHomeMode.ts`, `app/utils/mapHomeMode.test.ts`; Modify `app/utils/circularReveal.ts`·`.test.ts`(쓰지 않게 되는 `popSelfAction` 삭제)
+
+- `type MapMode = 'closed' | RevealPhase`, `type MapModeEvent = { type: 'open' } | { type: 'close' } | { type: 'revealEnd'; phase: 'opening' | 'closing' }`
+- `mapModeReducer(mode, event): MapMode` — 테스트:
+  closed+open→opening, opening+revealEnd(opening)→open, open+close→closing, opening+close→closing,
+  closing+close→closing, closed+close→closed, closing+revealEnd(opening)→closing(늦게 온 신호),
+  closing+revealEnd(closing)→closed, open+open→open, closing+open→closing.
+- `mapHomeBottomInset({ glass, insetBottom, tabBarTotal }): number` — 유리면 insetBottom(탭 바 포함), 아니면 tabBarTotal.
+  테스트: (true, 83, 80)→83, (false, 48, 80)→80.
+
+### Task 7: 홈 탭이 지도를 오버레이로 열고 닫기
+
+**Files:** `app/navigation/MainTabNavigator.tsx`, `app/navigation/RootNavigator.tsx`, `app/types/navigation.ts`, `app/screens/MapHomeScreen.tsx`
+
+- `MapHomeScreen` props: `{ phase: RevealPhase; onClose: () => void; onRevealEnd: (p: 'opening'|'closing') => void }`. 스택·popSelf 코드 제거.
+  닫는 중 입력 차단은 `phase === 'closing'`으로. 닫기 시작 시 검색 닫기·키보드 내리기.
+  아래 여백은 `mapHomeBottomInset`, 지도 레이어 bottom은 0(탭 화면이 이미 시스템 버튼 위에서 끝남 / 유리는 탭 바 뒤까지).
+  검색 → `navigate('Main', { screen: 'Explore', params: { query } })` 유지(탭 이동, 지도는 남음).
+- `HomeTabScreen`: `useReducer(mapModeReducer, 'closed')`. 대시보드 지도 버튼 → open. `mode !== 'closed'`면 `MapHomeScreen`을 절대 위치로 덮고,
+  대시보드는 `accessibilityElementsHidden`/`importantForAccessibility="no-hide-descendants"`.
+  `tabPress` 리스너: 홈 탭이 이미 포커스이고 지도가 열려 있으면 close.
+- `CustomTabBar`: 누르면 `navigation.emit({ type: 'tabPress', target, canPreventDefault: true })` 후 막히지 않았으면 navigate.
+- `MapHome` 경로·타입 삭제.
+- 검증: tsc·lint·테스트.
+
+### Task 8: 실기기 확인
+
+아이폰(유리) E2E + Android 에뮬레이터: 열기/닫기, 다른 탭 다녀와도 지도 유지, 홈 탭 재탭으로 닫기, Android 뒤로가기,
+핀 → 상세 → 뒤로(지도 유지), 질문 입력 키보드 위치, 질문 보내기 → 홈 담이 대화.
+
+### Review Focus (추가)
+
+1. 지도 여는/닫는 도중 다른 탭으로 이동 → 돌아왔을 때 멈춘 상태 없음(전환이 끝나 있어야 함).
+2. 홈 탭 재탭이 지도 닫힘 중·여는 중일 때 두 번 처리되지 않음.
+3. Android 키보드: 지도 질문 입력창이 키보드 위에, 탭 바와 겹치지 않음.
+4. 지도가 열린 동안 아래 대시보드 입력창의 키보드 리스너가 지도 입력에 반응해 레이아웃이 튀지 않음.
