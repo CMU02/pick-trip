@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BackHandler,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -59,6 +60,9 @@ interface HomeContentProps {
   onSearch: (query: string) => void;
   // 헤더의 지도 버튼: 지도 홈을 연다.
   onOpenMap: () => void;
+  // 홈 탭이 지도 홈을 위에 덮고 있는지. 덮인 동안은 키보드·뒤로가기·자동 넘김에 반응하지 않는다
+  // — 지도 입력창의 키보드에 대시보드가 다시 그려지거나, 뒤로가기를 가로채지 않게 한다.
+  covered?: boolean;
   onPressDetail: (contentId: string) => void;
   onOpenBasket: () => void;
   // 지역 바로가기를 누르면 그 지역 하나로 선택을 바꾼다(단일 선택).
@@ -297,6 +301,7 @@ export function HomeContent({
   onBrowse,
   onSearch,
   onOpenMap,
+  covered = false,
   onPressDetail,
   onOpenBasket,
   onSelectRegion,
@@ -310,7 +315,7 @@ export function HomeContent({
   const [dockHeight, setDockHeight] = useState(0);
   const isFocused = useIsFocused();
   // 유리 화면에서만, 홈이 보일 때만 키보드를 듣는다. 다른 탭·화면의 키보드에 홈이 다시 그려지지 않게 한다.
-  const keyboardHeight = useKeyboardHeight(LIQUID_GLASS && isFocused);
+  const keyboardHeight = useKeyboardHeight(LIQUID_GLASS && isFocused && !covered);
   // 지금처럼 어느 입력창의 키보드든 입력창 묶음이 키보드 바로 위로 따라 올라온다.
   const dockBottom = floatingDockBottom({
     keyboardHeight,
@@ -331,6 +336,13 @@ export function HomeContent({
     SEARCH_MAX_WIDTH,
   );
 
+  // 지도를 덮기 전에 펼친 검색을 접고 키보드를 내린다. 남아 있으면 지도 입력창이 그 키보드 위로 뜬다.
+  const openMap = () => {
+    setSearchOpen(false);
+    Keyboard.dismiss();
+    onOpenMap();
+  };
+
   const handleSearch = (query: string) => {
     setSearchOpen(false);
     setSearchQuery('');
@@ -343,13 +355,13 @@ export function HomeContent({
   // 안드로이드 뒤로 가기도 ‹와 같이 홈 본문으로 돌아간다. 홈 탭이 보일 때만 가로챈다.
   useFocusEffect(
     useCallback(() => {
-      if (!showChat) return;
+      if (!showChat || covered) return;
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
         setChatOpen(false);
         return true;
       });
       return () => subscription.remove();
-    }, [showChat]),
+    }, [showChat, covered]),
   );
 
   const send = (text: string) => {
@@ -405,7 +417,8 @@ export function HomeContent({
   };
 
   // 화면을 보고 있고 채팅·검색 중이 아닐 때만 자동으로 넘긴다.
-  const canAutoplay = autoplay && !reduceMotion && !showChat && !searchOpen && slides.length > 1;
+  const canAutoplay =
+    autoplay && !covered && !reduceMotion && !showChat && !searchOpen && slides.length > 1;
   const goToSlideRef = useRef(goToSlide);
   goToSlideRef.current = goToSlide;
   const nextSlideRef = useRef(0);
@@ -421,7 +434,11 @@ export function HomeContent({
   return (
     // 입력창이 키보드에 가리지 않게 올린다. 키보드가 탭 바를 덮으므로 그 높이만큼은 덜 올린다.
     // 유리 화면은 입력창을 키보드 높이로 직접 띄우므로 회피를 끈다.
-    <Screen behavior="padding" keyboardVerticalOffset={-TAB_BAR_TOTAL} enabled={!LIQUID_GLASS}>
+    <Screen
+      behavior="padding"
+      keyboardVerticalOffset={-TAB_BAR_TOTAL}
+      enabled={!LIQUID_GLASS && !covered}
+    >
       {/* 앱 바는 JSX에서 본문보다 앞에 둔다. 유리일 때 본문 위에 떠도 VoiceOver가 먼저 읽는다. */}
       <FloatingAppBar onBarHeight={setBarHeight}>
         {/* 유리일 때 앱 바의 빈 곳은 터치를 본문으로 넘겨 거기서 시작한 드래그로도 스크롤된다. */}
@@ -474,7 +491,7 @@ export function HomeContent({
                 <RoundIconButton
                   icon="map-outline"
                   accessibilityLabel="지도로 보기"
-                  onPress={onOpenMap}
+                  onPress={openMap}
                 />
               </BarActions>
             </>
@@ -623,6 +640,7 @@ export function HomeContent({
         showExamples={!showChat}
         onResume={!showChat && chat.messages.length > 0 ? () => setChatOpen(true) : undefined}
         floatingBottom={LIQUID_GLASS ? dockBottom : undefined}
+        paused={covered}
         onHeightChange={setDockHeight}
       />
     </Screen>

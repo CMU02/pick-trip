@@ -6,7 +6,6 @@ vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 
 import {
   closeDuration,
-  popSelfAction,
   revealMaxRadius,
   reverseDuration,
   toggleButtonCenter,
@@ -45,16 +44,5 @@ describe('closeDuration', () => {
 
   it('여는 도중 닫으면 열린 만큼만 되돌아간다', () => {
     expect(closeDuration(false, 0.5)).toBe(300);
-  });
-});
-
-describe('popSelfAction', () => {
-  it('스택 key를 target으로 지정해, 위에 다른 화면이 있어도 지도 홈 자신만 뺀다', () => {
-    // target이 없으면 StackRouter는 source를 무시하고 맨 위 화면을 pop한다.
-    expect(popSelfAction('stack-1')).toEqual({
-      type: 'POP',
-      payload: { count: 1 },
-      target: 'stack-1',
-    });
   });
 });

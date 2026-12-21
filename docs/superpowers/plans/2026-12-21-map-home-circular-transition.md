@@ -216,3 +216,17 @@ describe('reverseDuration', () => {
 2. 홈 탭 재탭이 지도 닫힘 중·여는 중일 때 두 번 처리되지 않음.
 3. Android 키보드: 지도 질문 입력창이 키보드 위에, 탭 바와 겹치지 않음.
 4. 지도가 열린 동안 아래 대시보드 입력창의 키보드 리스너가 지도 입력에 반응해 레이아웃이 튀지 않음.
+
+### agy 계획 검토 반영 (Task 7 보강)
+
+- `accessibilityViewIsModal` 제거(형제인 탭 바까지 VoiceOver에서 가림). 대시보드 숨김은 `opening`·`open`일 때만.
+- `HomeContent`에 `covered` prop: 덮인 동안 유리 키보드 높이 리스너·KeyboardAvoidingView·채팅 뒤로가기·자동 넘김을 끄고,
+  `HomeDock` 예시 문구 순환도 멈춘다. 지도를 열 때 대시보드 검색을 접고 키보드를 내린다.
+- 지도 하단 키보드 회피는 홈과 같이 `keyboardVerticalOffset={-bottomInset}` + 고정 `bottomInset`(Android resize·하드웨어 키보드 대응).
+- 처음 맞출 아래 여백 = `FIT_PADDING_BOTTOM + bottomInset`. 지도 레이어는 bottom 0. `mapLayerBottom`·`mapFitBottom` 삭제.
+- `MapHomeScreen`은 내비게이션을 쓰지 않고 `onSearch`·`onPressDetail`을 props로 받는다. 연타 방지 ref 유지,
+  `phase === 'closing'`이 되면(홈 탭 재탭 포함) 검색 접기·키보드 내리기.
+- `tabPress`: 홈 탭 navigation 타입을 BottomTab 합성 타입으로. `preventDefault` 호출 안 함(시스템 탭 바는 지원 안 함).
+  캡슐 탭 바는 `route.key`로 emit하고, 포커스 아닌 탭이며 막히지 않았을 때만 navigate.
+- Android 탭 왕복 시 WebView 분리·재부착 확인(문제면 `detachInactiveScreens={false}`).
+- 알려진 제약: iOS 26+ 시스템 탭 바는 홈 탭 재탭 때 대시보드 스크롤을 맨 위로 올린다(옵션 없음).

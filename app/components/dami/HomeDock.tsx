@@ -31,6 +31,8 @@ interface HomeDockProps {
   showExamples?: boolean;
   // 유리 화면에서 주면 입력창 묶음을 화면 아래에서 이만큼 띄워 본문 위에 놓는다(탭 바 위 또는 키보드 위).
   floatingBottom?: number;
+  // 지도 홈이 위를 덮는 동안처럼 보이지 않을 때 예시 문구를 돌리지 않는다.
+  paused?: boolean;
   // 떠 있을 때 입력창 묶음의 높이. 화면은 이 값으로 본문 아래쪽 여백과 그라데이션 높이를 잡는다.
   onHeightChange?: (height: number) => void;
 }
@@ -146,6 +148,7 @@ export function HomeDock({
   onResume,
   showExamples = true,
   floatingBottom,
+  paused = false,
   onHeightChange,
 }: HomeDockProps) {
   // 유리 화면이 위치를 주면 떠 있는 유리 묶음으로, 아니면 지금 모양 그대로 그린다.
@@ -156,7 +159,10 @@ export function HomeDock({
   const [pressedExample, setPressedExample] = useState<string | null>(null);
   // 다른 탭이나 지도 홈이 위에 있을 때는 홈이 안 보이므로 예시 문구를 돌리지 않는다.
   const screenFocused = useIsFocused();
-  const placeholder = useRotatingPlaceholder(HINTS, !screenFocused || focused || text.length > 0);
+  const placeholder = useRotatingPlaceholder(
+    HINTS,
+    paused || !screenFocused || focused || text.length > 0,
+  );
   const ready = !pending && text.trim().length > 0;
 
   const submit = () => {

@@ -21,7 +21,6 @@ import { ContentDetailScreen } from '../screens/ContentDetailScreen';
 import { FavoritesScreen } from '../screens/FavoritesScreen';
 import { ItineraryResultScreen } from '../screens/ItineraryResultScreen';
 import { LegalDocumentScreen } from '../screens/LegalDocumentScreen';
-import { MapHomeScreen } from '../screens/MapHomeScreen';
 import { SavedItineraryScreen } from '../screens/SavedItineraryScreen';
 import { SavedTripsScreen } from '../screens/SavedTripsScreen';
 import { SharedItineraryScreen } from '../screens/SharedItineraryScreen';
@@ -333,23 +332,6 @@ export function RootNavigator() {
         }}
       />
       <Stack.Screen name="Main" component={MainTabNavigator} options={{ headerShown: false }} />
-      <Stack.Screen
-        name="MapHome"
-        component={MapHomeScreen}
-        options={{
-          headerShown: false,
-          // 대시보드 ↔ 지도는 다른 화면으로 가는 게 아니라 같은 자리에서 바뀌는 모드다. 스택 슬라이드·
-          // 스와이프 뒤로가기를 끄고, 지도 홈이 스스로 원으로 펼쳐지고 접힌다(CircularReveal).
-          // 원 바깥으로 대시보드가 보여야 하므로 카드는 투명하게, 아래 화면은 떼어 내지 않는다.
-          // transparentModal은 쓰지 않는다 — 그 위에 여는 상세 등이 모달 전환으로 바뀐다.
-          animation: 'none',
-          gestureEnabled: false,
-          detachPreviousScreen: false,
-          cardStyle: { backgroundColor: 'transparent' },
-          cardOverlayEnabled: false,
-          cardShadowEnabled: false,
-        }}
-      />
       <Stack.Screen
         name="Itinerary"
         component={ItineraryGate}

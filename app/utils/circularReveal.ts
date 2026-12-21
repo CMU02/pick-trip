@@ -35,12 +35,3 @@ export function reverseDuration(progress: number): number {
 export function closeDuration(fromOpen: boolean, progress: number): number {
   return fromOpen ? REVEAL_DURATION_MS : reverseDuration(progress);
 }
-
-// 지도 홈 자신만 스택에서 빼는 동작. 화면의 navigation.goBack()은 target 없이 가서
-// StackRouter가 source를 무시하고 맨 위 화면을 뺀다 — 닫는 사이 위에 화면(딥링크 등)이
-// 올라오면 엉뚱한 화면이 닫히고 지도 홈은 닫는 중인 채(터치 차단)로 남는다.
-// target을 스택 key로 주면 source(이 화면 route.key)만 정확히 뺀다. 화면 navigation.dispatch가
-// source를 채운다.
-export function popSelfAction(stackKey: string) {
-  return { type: 'POP', payload: { count: 1 }, target: stackKey } as const;
-}

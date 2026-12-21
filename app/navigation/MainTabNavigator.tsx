@@ -1,13 +1,18 @@
-import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import type { BottomTabBarProps, BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import {
   createNativeBottomTabNavigator,
   type NativeBottomTabIcon,
 } from '@react-navigation/bottom-tabs/unstable';
-import { type RouteProp, useNavigation, useRoute } from '@react-navigation/native';
+import {
+  type CompositeNavigationProp,
+  type RouteProp,
+  useNavigation,
+  useRoute,
+} from '@react-navigation/native';
 import type { StackNavigationProp } from '@react-navigation/stack';
-import { type ComponentType, useEffect, useRef, useState } from 'react';
-import { Alert, Platform } from 'react-native';
+import { type ComponentType, useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { Alert, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import styled from 'styled-components';
 import { ConfirmModal } from '../components/molecules/ConfirmModal';
@@ -19,12 +24,14 @@ import { useOpenSavedItinerary } from '../hooks/useOpenSavedItinerary';
 import { BasketRefineContent } from '../screens/BasketRefineContent';
 import { ContentExploreScreen } from '../screens/ContentExploreScreen';
 import { HomeContent } from '../screens/HomeContent';
+import { MapHomeScreen } from '../screens/MapHomeScreen';
 import { ProfileContent } from '../screens/ProfileContent';
 import { LIQUID_GLASS } from '../services/liquidGlass';
 import { fetchRecommendations } from '../services/recommendationService';
 import { startNewItinerary } from '../services/startNewItinerary';
 import type { Content } from '../types/content';
 import type { MainTabParamList, RootStackParamList } from '../types/navigation';
+import { mapModeReducer } from '../utils/mapHomeMode';
 import { toDateString } from '../utils/tripDate';
 import { routeNameToTabKey, tabKeyToRouteName } from './tabRoutes';
 
@@ -44,7 +51,18 @@ function CustomTabBar({ state, navigation }: BottomTabBarProps) {
   return (
     <TabBar
       active={routeNameToTabKey(activeRouteName)}
-      onChange={(key) => navigation.navigate(tabKeyToRouteName(key))}
+      onChange={(key) => {
+        // 시스템 탭 바(유리)처럼 tabPress를 먼저 알린다. 홈 탭은 이걸로 지도 홈을 닫는다.
+        const route = state.routes.find((r) => r.name === tabKeyToRouteName(key));
+        if (!route) return;
+        const focused = state.routes[state.index].key === route.key;
+        const event = navigation.emit({
+          type: 'tabPress',
+          target: route.key,
+          canPreventDefault: true,
+        });
+        if (!focused && !event.defaultPrevented) navigation.navigate(route.name);
+      }}
       basketCount={selectedIds.length}
     />
   );
@@ -60,33 +78,85 @@ function HomeTabScreen() {
     setInitialItineraryTitle,
     resetDamiChat,
   } = useAppState();
-  const navigation = useNavigation<StackNavigationProp<RootStackParamList & MainTabParamList>>();
+  const navigation =
+    useNavigation<
+      CompositeNavigationProp<
+        BottomTabNavigationProp<MainTabParamList, 'Home'>,
+        StackNavigationProp<RootStackParamList>
+      >
+    >();
   // 홈 탭 수준에서 한 번만 만든다. 채팅에서 홈 본문으로 돌아가거나 다른 탭에 다녀와도 대화가 남는다.
   const chat = useDamiChat();
 
+  // 대시보드 위에 원형으로 펼치는 지도 홈. 홈 탭 안의 모드라 하단 탭은 그대로 남고,
+  // 다른 탭에 다녀와도 보던 지도가 남는다(탭 화면은 내려가지 않는다).
+  const [mapMode, dispatchMap] = useReducer(mapModeReducer, 'closed');
+  const openMap = useCallback(() => dispatchMap({ type: 'open' }), []);
+  const closeMap = useCallback(() => dispatchMap({ type: 'close' }), []);
+  const handleMapRevealEnd = useCallback(
+    (phase: 'opening' | 'closing') => dispatchMap({ type: 'revealEnd', phase }),
+    [],
+  );
+  // 지도를 보는 중 하단 '홈'을 다시 누르면 대시보드로 돌아간다. 다른 탭에서 홈으로 올 때는
+  // 아직 홈이 포커스가 아니라 지도가 남는다. 시스템 탭 바는 preventDefault를 지원하지 않아 부르지 않는다.
+  useEffect(
+    () =>
+      navigation.addListener('tabPress', () => {
+        if (navigation.isFocused()) dispatchMap({ type: 'close' });
+      }),
+    [navigation],
+  );
+  const handleSearch = (query: string) => navigation.navigate('Explore', { query });
+  const handlePressDetail = (contentId: string) =>
+    navigation.navigate('ContentDetail', { contentId });
+  // 지도가 덮는 동안(닫히는 중 제외) 아래 대시보드를 보조 기술에서 숨긴다.
+  const mapCovers = mapMode === 'opening' || mapMode === 'open';
+
   return (
-    <HomeContent
-      selectedRegions={selectedRegions}
-      selectedIds={selectedIds}
-      onBrowse={() => navigation.navigate('Explore')}
-      onSearch={(query) => navigation.navigate('Explore', { query })}
-      onOpenMap={() => navigation.navigate('MapHome')}
-      onPressDetail={(contentId) => navigation.navigate('ContentDetail', { contentId })}
-      onOpenBasket={() => navigation.navigate('Basket')}
-      onSelectRegion={handleSelectRegion}
-      chat={chat}
-      onPlan={() =>
-        startNewItinerary({
-          setInitialStops,
-          setInitialItineraryId,
-          setInitialItineraryTitle,
-          resetDamiChat,
-          navigate: () => navigation.navigate('Itinerary'),
-        })
-      }
-    />
+    <View style={styles.fill}>
+      <View
+        style={styles.fill}
+        accessibilityElementsHidden={mapCovers}
+        importantForAccessibility={mapCovers ? 'no-hide-descendants' : 'auto'}
+      >
+        <HomeContent
+          selectedRegions={selectedRegions}
+          selectedIds={selectedIds}
+          onBrowse={() => navigation.navigate('Explore')}
+          onSearch={handleSearch}
+          onOpenMap={openMap}
+          covered={mapMode !== 'closed'}
+          onPressDetail={handlePressDetail}
+          onOpenBasket={() => navigation.navigate('Basket')}
+          onSelectRegion={handleSelectRegion}
+          chat={chat}
+          onPlan={() =>
+            startNewItinerary({
+              setInitialStops,
+              setInitialItineraryId,
+              setInitialItineraryTitle,
+              resetDamiChat,
+              navigate: () => navigation.navigate('Itinerary'),
+            })
+          }
+        />
+      </View>
+      {mapMode !== 'closed' && (
+        <View style={StyleSheet.absoluteFill}>
+          <MapHomeScreen
+            phase={mapMode}
+            onClose={closeMap}
+            onRevealEnd={handleMapRevealEnd}
+            onSearch={handleSearch}
+            onPressDetail={handlePressDetail}
+          />
+        </View>
+      )}
+    </View>
   );
 }
+
+const styles = StyleSheet.create({ fill: { flex: 1 } });
 
 function ExploreTabScreen() {
   const { selectedRegions, handleSelectRegion, setTripRegion, selectedIds, handleToggleContent } =
