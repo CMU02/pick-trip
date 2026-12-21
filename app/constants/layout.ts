@@ -26,6 +26,8 @@ export const TAB_BAR_CLEARANCE = TAB_BAR_TOTAL + SCROLL_END_GAP;
 
 // 탭 화면 상단 앱 바(제목·원형 버튼 줄)
 export const APP_BAR_HEIGHT = 64;
+// 앱 바 오른쪽 원형 버튼(RoundIconButton) 지름. 지도 홈 원형 전환이 버튼 중심을 계산할 때도 쓴다.
+export const ROUND_ICON_BUTTON_SIZE = 40;
 export const SCREEN_SIDE_PADDING = 14;
 
 // 홈 머리 막대의 워드마크 크기. 시작 애니메이션(LaunchOverlay)이 스플래시 워드마크를 이 자리로 옮긴다.
