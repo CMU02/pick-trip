@@ -1,4 +1,8 @@
+"use client";
+
 import { Roboto } from "next/font/google";
+
+import { markLoginPending } from "@/lib/memberHint";
 
 import "./google-login-button.css";
 
@@ -20,7 +24,11 @@ interface GoogleLoginButtonProps {
 // https://developers.google.com/identity/branding-guidelines
 export function GoogleLoginButton({ href }: GoogleLoginButtonProps) {
   return (
-    <a href={href} className={`gsi-material-button ${roboto.variable}`}>
+    <a
+      href={href}
+      onClick={markLoginPending}
+      className={`gsi-material-button ${roboto.variable}`}
+    >
       <span className="gsi-material-button-state" />
       <span className="gsi-material-button-content-wrapper">
         <span className="gsi-material-button-icon">

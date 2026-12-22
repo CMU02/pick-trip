@@ -4,7 +4,7 @@ import {
   OAUTH_NONCE_COOKIE,
   oauthRoundTripCookieOptions,
 } from "@/lib/authCookies";
-import { isSafeNextPath, oauthAuthorizationUrl } from "@/lib/authRedirect";
+import { oauthAuthorizationUrl, postLoginPath } from "@/lib/authRedirect";
 
 // 인가 코드 처리는 전부 백엔드 oauth2Login이 맡는다. 프론트는 로그인 후
 // 돌아갈 next와 함께, 이 브라우저가 개시한 로그인임을 증명할 nonce를 쿠키에
@@ -12,8 +12,7 @@ import { isSafeNextPath, oauthAuthorizationUrl } from "@/lib/authRedirect";
 // 쿠키의 nonce와 대조해 맨링크로 시작한 로그인 CSRF를 막는다.
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
-  const rawNext = searchParams.get("next");
-  const next = isSafeNextPath(rawNext) ? rawNext : "/";
+  const next = postLoginPath(searchParams.get("next"));
 
   const nonce = crypto.randomUUID();
   const response = NextResponse.redirect(oauthAuthorizationUrl("kakao", nonce));

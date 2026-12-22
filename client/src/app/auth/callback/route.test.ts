@@ -56,9 +56,10 @@ describe("GET /auth/callback", () => {
   });
 
   it.each([
-    ["/\\evil.example.com", "http://localhost/"],
-    ["/\t/evil.example.com", "http://localhost/"],
-    ["//evil.example.com", "http://localhost/"],
+    ["/\\evil.example.com", "http://localhost/dashboard"],
+    ["/\t/evil.example.com", "http://localhost/dashboard"],
+    ["//evil.example.com", "http://localhost/dashboard"],
+    ["/", "http://localhost/dashboard"],
     ["/itinerary?x=https://a.b", "http://localhost/itinerary?x=https://a.b"],
   ])("next 쿠키가 %j이면 %s로 이동한다", async (next, expected) => {
     mockExchange.mockResolvedValue({

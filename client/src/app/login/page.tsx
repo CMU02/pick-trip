@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { isSafeNextPath } from "@/lib/authRedirect";
+import { postLoginPath } from "@/lib/authRedirect";
 
 import { DamiTalk } from "./_components/DamiTalk";
 import { GoogleLoginButton } from "./_components/GoogleLoginButton";
 import { KakaoLoginButton } from "./_components/KakaoLoginButton";
+import { LoginPendingReset } from "./_components/LoginPendingReset";
 
 export const metadata: Metadata = {
   title: "로그인",
@@ -18,10 +19,11 @@ interface LoginPageProps {
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
   const { next: rawNext, error } = await searchParams;
-  const next = isSafeNextPath(rawNext) ? rawNext : "/";
+  const next = postLoginPath(rawNext);
 
   return (
     <main className="grid min-h-screen break-keep text-[#0a0a0a] grid-cols-1 grid-rows-[auto_1fr] lg:grid-cols-[1.15fr_1fr] lg:grid-rows-1">
+      <LoginPendingReset />
       <DamiTalk />
 
       <div className="flex flex-col gap-10 px-4 pt-6 pb-8 lg:px-12 lg:py-9">

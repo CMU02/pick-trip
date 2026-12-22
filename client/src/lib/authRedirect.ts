@@ -1,3 +1,5 @@
+import { MEMBER_HOME } from "@/lib/memberHint";
+
 // 해석 기준으로만 쓰는 가짜 origin. `.invalid`는 등록될 수 없는 도메인이다.
 const NEXT_PATH_BASE_ORIGIN = "https://next-path.invalid";
 // `/` 바로 뒤에 오면 URL 파서가 도메인의 시작(`//`)으로 읽을 수 있는 글자.
@@ -22,6 +24,11 @@ export function isSafeNextPath(
   } catch {
     return false;
   }
+}
+
+// 로그인한 뒤 갈 곳. 랜딩은 비로그인 화면이라 홈으로 보낸다.
+export function postLoginPath(raw: string | null | undefined): string {
+  return isSafeNextPath(raw) && raw !== "/" ? raw : MEMBER_HOME;
 }
 
 export const OAUTH_PROVIDERS = ["kakao", "google"] as const;
