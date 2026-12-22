@@ -64,6 +64,19 @@ function sessionData(body: {
   return { data: body };
 }
 
+const basketItem = {
+  content: {
+    id: "c1",
+    name: "쌍계사",
+    region: "HADONG" as const,
+    imageUrl: null,
+    address: "경남 하동군",
+  },
+  addedAt: 1,
+  priority: "MUST" as const,
+  desiredStayMinutes: 90,
+};
+
 describe("useAuth", () => {
   beforeEach(() => {
     mockPost.mockReset();
@@ -74,19 +87,6 @@ describe("useAuth", () => {
   });
 
   describe("담은 바구니", () => {
-    const basketItem = {
-      content: {
-        id: "c1",
-        name: "쌍계사",
-        region: "HADONG" as const,
-        imageUrl: null,
-        address: "경남 하동군",
-      },
-      addedAt: 1,
-      priority: "MUST" as const,
-      desiredStayMinutes: 90,
-    };
-
     beforeEach(() => {
       useBasketStore.getState().save([basketItem]);
       mockPost.mockResolvedValueOnce(
@@ -460,11 +460,52 @@ describe("useAuth", () => {
       await change(mockUser.uid);
       expect(mockPost).toHaveBeenCalledTimes(1);
 
-      mockPost.mockReturnValueOnce(guest());
-      await change(null);
+      const other = { ...mockUser, uid: "uid-other" };
+      mockPost.mockResolvedValueOnce(
+        sessionData({ accessToken: "access-2", user: other }),
+      );
+      await change(other.uid);
+      await waitFor(() => expect(result.current.user).toEqual(other));
+    });
+
+    it("다른 탭에서 로그아웃하면 서버에 묻지 않고 앞 회원의 것을 뺀다", async () => {
+      const result = await renderWithSession(member());
+      useBasketStore.getState().save([basketItem]);
+      useDamiStore.getState().say({ mood: "happy", text: "안녕", actions: [] });
+      // 다른 탭의 로그아웃이 저장소를 비웠다.
+      localStorage.clear();
+
+      await act(async () => {
+        window.dispatchEvent(
+          new StorageEvent("storage", {
+            key: MEMBER_HINT_KEY,
+            newValue: null,
+          }),
+        );
+      });
+
       await waitFor(() =>
         expect(result.current.status).toBe("unauthenticated"),
       );
+      expect(mockPost).toHaveBeenCalledTimes(1);
+      expect(useBasketStore.getState().items).toEqual([]);
+      expect(useDamiStore.getState().messages).toEqual([]);
+    });
+
+    it("로그아웃하면 저장소를 비운 뒤에 다른 탭에 알린다", async () => {
+      const result = await renderWithSession(member());
+      useBasketStore.getState().save([basketItem]);
+      mockPost.mockResolvedValueOnce({ data: { ok: true } });
+      const removed = vi.spyOn(Storage.prototype, "removeItem");
+
+      await act(async () => {
+        await result.current.logout();
+      });
+
+      const keys = removed.mock.calls.map(([key]) => key);
+      expect(keys).toContain("pick-trip-basket");
+      expect(keys.at(-1)).toBe(MEMBER_HINT_KEY);
+      removed.mockRestore();
     });
 
     it("탈퇴가 거절되면 표시와 기록을 유지한다", async () => {

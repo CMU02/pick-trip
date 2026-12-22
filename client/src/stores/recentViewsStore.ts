@@ -22,6 +22,8 @@ interface RecentViewsState {
   claim: (uid: string) => void;
   // 로그아웃·탈퇴 때 기록과 주인을 지운다.
   release: () => void;
+  // 바구니와 같다. 이 탭이 들고 있던 것을 버리고 저장소에 남은 것을 다시 읽는다.
+  resync: () => void;
 }
 
 // 이 페이지에서 로그인이 확인된 회원. 볼 때 주인을 남기는 데 쓴다.
@@ -97,6 +99,11 @@ export const useRecentViewsStore = create<RecentViewsState>((set, get) => {
     release: () => {
       memberUid = null;
       clear();
+    },
+
+    resync: () => {
+      memberUid = null;
+      set({ items: readItems(), hydrated: true });
     },
   };
 });

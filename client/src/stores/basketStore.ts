@@ -23,6 +23,9 @@ interface BasketState {
   claim: (uid: string) => void;
   // 로그아웃·탈퇴 때 바구니를 비우고 주인 기록도 지운다.
   release: () => void;
+  // 다른 탭에서 로그인 상태가 바뀌었을 때, 이 탭이 들고 있던 것을 버리고 저장소에
+  // 남은 것을 다시 읽는다.
+  resync: () => void;
   // 외부에서 계산한 다음 배열로 통째로 교체한다.
   save: (next: BasketItem[]) => void;
 }
@@ -130,6 +133,12 @@ export const useBasketStore = create<BasketState>((set, get) => ({
   release: () => {
     memberUid = null;
     get().clear();
+  },
+
+  resync: () => {
+    memberUid = null;
+    set({ items: [], hydrated: false });
+    get().hydrate();
   },
 
   save: (next) => {

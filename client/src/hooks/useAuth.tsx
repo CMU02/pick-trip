@@ -1,6 +1,11 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   createContext,
   useContext,
@@ -11,6 +16,7 @@ import {
 import { parseApiError } from "@/lib/errors";
 import { MEMBER_HINT_KEY, saveMemberHint } from "@/lib/memberHint";
 import { FAVORITES_QUERY_KEY, SESSION_QUERY_KEY } from "@/lib/queryKeys";
+import { withSessionLock } from "@/lib/sessionLock";
 import { apiClient } from "@/services/apiClient";
 import { useBasketStore } from "@/stores/basketStore";
 import { useDamiStore } from "@/stores/damiStore";
@@ -42,6 +48,15 @@ interface AuthProviderProps {
   children: React.ReactNode;
 }
 
+// 만료되거나 다른 탭에서 바뀐 앞 회원의 것을 화면에서 뺀다. 저장한 일정은 회원별로
+// 보관돼 있어 다시 로그인하면 돌아온다.
+function dropPreviousMember(queryClient: QueryClient) {
+  queryClient.removeQueries({ queryKey: FAVORITES_QUERY_KEY });
+  useSavedItinerariesStore.getState().release();
+  useBasketStore.getState().resync();
+  useRecentViewsStore.getState().resync();
+}
+
 export function AuthProvider({ children }: AuthProviderProps) {
   const queryClient = useQueryClient();
 
@@ -50,17 +65,16 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const sessionQuery = useQuery({
     queryKey: SESSION_QUERY_KEY,
     queryFn: async () => {
-      const { data } = await apiClient.post<SessionResponse>("/auth/session");
+      const { data } = await withSessionLock(() =>
+        apiClient.post<SessionResponse>("/auth/session"),
+      );
       // 요청 자체가 실패하면 여기까지 오지 않아 지난 표시가 남는다. 연결이
       // 끊긴 것만으로 회원을 비회원으로 기억하지 않기 위해서다.
       saveMemberHint(data.user?.uid ?? null);
-      // 만료되거나 다른 탭에서 바뀐 세션이면 앞 회원의 것을 화면에서 뺀다. 저장한
-      // 일정은 회원별로 보관돼 있어 다시 로그인하면 돌아온다.
       const previous =
         queryClient.getQueryData<SessionResponse>(SESSION_QUERY_KEY)?.user;
       if (previous && previous.uid !== data.user?.uid) {
-        queryClient.removeQueries({ queryKey: FAVORITES_QUERY_KEY });
-        useSavedItinerariesStore.getState().release();
+        dropPreviousMember(queryClient);
       }
       // 로그인 상태가 화면에 알려지기 전에 이 기기에 남은 것의 주인을 먼저
       // 맞춘다. 그래야 다른 회원의 것이 잠깐이라도 보이거나 쓰이지 않는다.
@@ -102,28 +116,38 @@ export function AuthProvider({ children }: AuthProviderProps) {
     return data?.accessToken ?? null;
   };
 
-  // 다른 탭에서 로그인·로그아웃하면 이 탭도 다시 확인한다. 새로 고치지 않아 작성하던
+  // 다른 탭에서 로그인·로그아웃하면 이 탭도 따라간다. 새로 고치지 않아 작성하던
   // 조건이나 저장하지 않은 일정이 남는다.
   const uid = user?.uid ?? null;
   const { refetch } = sessionQuery;
   useEffect(() => {
     const handleStorage = (event: StorageEvent) => {
-      if (event.key === MEMBER_HINT_KEY && event.newValue !== uid) {
+      if (event.key !== MEMBER_HINT_KEY || event.newValue === uid) return;
+      if (event.newValue) {
         void refetch();
+        return;
       }
+      // 로그아웃은 서버에 묻지 않고 비운다. 다시 물으면 그 답이 또 다른 탭을 부른다.
+      queryClient.setQueryData<SessionResponse>(SESSION_QUERY_KEY, {
+        accessToken: null,
+        user: null,
+      });
+      useDamiStore.getState().release();
+      dropPreviousMember(queryClient);
     };
     window.addEventListener("storage", handleStorage);
     return () => window.removeEventListener("storage", handleStorage);
-  }, [uid, refetch]);
+  }, [uid, refetch, queryClient]);
 
   // 비회원이 남긴 것은 로그인해도 이어지고, 로그아웃·탈퇴하면 화면에서 비운다.
   // 같은 기기의 다음 사람에게 앞사람의 것이 보이지 않게 하기 위해서다.
   const releaseMember = async () => {
-    saveMemberHint(null);
     useDamiStore.getState().release();
     useBasketStore.getState().release();
     useSavedItinerariesStore.getState().release();
     useRecentViewsStore.getState().release();
+    // 다른 탭은 이 표시를 보고 저장소를 다시 읽으므로 모두 비운 뒤에 지운다.
+    saveMemberHint(null);
     // React Query는 바뀐 세션을 다음 태스크에 알린다. 그 전에 끝내면 부른 쪽이 "/"로
     // 옮길 때 아직 로그인한 상태라 AppShell이 다시 홈으로 보낸다.
     await new Promise((resolve) => setTimeout(resolve));
