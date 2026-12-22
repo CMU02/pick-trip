@@ -1736,7 +1736,7 @@ describe("ItineraryClient", () => {
     ).toBeInTheDocument();
   });
 
-  it("생성 미리보기(저장 전) 화면에 대시보드로 이동하는 링크가 있다", async () => {
+  it("생성 미리보기(저장 전) 화면에 홈으로 이동하는 링크가 있다", async () => {
     mockUpdateBasketConditions.mockResolvedValue({
       basketId: "basket-1",
       conditions: {
@@ -1769,11 +1769,11 @@ describe("ItineraryClient", () => {
     );
     await screen.findByRole("button", { name: "저장" });
 
-    const dashboardLink = screen.getByRole("link", { name: /대시보드/ });
-    expect(dashboardLink).toHaveAttribute("href", "/dashboard");
+    const homeLink = screen.getByRole("link", { name: /홈으로 가기/ });
+    expect(homeLink).toHaveAttribute("href", "/dashboard");
   });
 
-  it("저장 완료 화면에 대시보드로 이동하는 링크가 있다", async () => {
+  it("저장 완료 화면에 홈으로 이동하는 링크가 있다", async () => {
     mockUpdateBasketConditions.mockResolvedValue({
       basketId: "basket-1",
       conditions: {
@@ -1811,11 +1811,11 @@ describe("ItineraryClient", () => {
     );
     await screen.findByText(/저장되었습니다/);
 
-    const dashboardLink = screen.getByRole("link", { name: /대시보드/ });
-    expect(dashboardLink).toHaveAttribute("href", "/dashboard");
+    const homeLink = screen.getByRole("link", { name: /홈으로 가기/ });
+    expect(homeLink).toHaveAttribute("href", "/dashboard");
   });
 
-  it("로그인 전 미리보기 화면에는 대시보드로 이동하는 링크가 없다", async () => {
+  it("로그인 전 미리보기 화면에는 홈으로 이동하는 링크가 없다", async () => {
     mockUpdateBasketConditions.mockResolvedValue({
       basketId: "basket-1",
       conditions: {
@@ -1852,7 +1852,7 @@ describe("ItineraryClient", () => {
     await screen.findByRole("link", { name: "로그인하고 계속하기" });
 
     expect(
-      screen.queryByRole("link", { name: /대시보드/ }),
+      screen.queryByRole("link", { name: /홈으로 가기/ }),
     ).not.toBeInTheDocument();
   });
 });

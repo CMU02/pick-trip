@@ -421,7 +421,7 @@ function SavedItineraryPanel({ data }: { data: ItineraryResponse }) {
             linkBoxClassName="w-full sm:w-[28rem]"
           />
           <Button variant="outline" asChild>
-            <Link href="/dashboard">대시보드로 가기</Link>
+            <Link href="/dashboard">홈으로 가기</Link>
           </Button>
         </>
       }
@@ -999,7 +999,7 @@ export function ItineraryClient({
               </form>
             )}
             <Button variant="outline" asChild>
-              <Link href="/dashboard">대시보드로 가기</Link>
+              <Link href="/dashboard">홈으로 가기</Link>
             </Button>
           </>
         }
