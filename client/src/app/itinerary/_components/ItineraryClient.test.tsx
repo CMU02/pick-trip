@@ -1197,7 +1197,7 @@ describe("ItineraryClient", () => {
     );
 
     expect(
-      await screen.findByText(/로그인하면 실제로 저장할 수 있어요/),
+      await screen.findByText(/로그인하면 만들 수 있어요/),
     ).toBeInTheDocument();
     // 로그인 전 결과 화면도 preview와 동일한 여행 요약 카드를 보여준다.
     expect(screen.getByText("여행 요약")).toBeInTheDocument();
