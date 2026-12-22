@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import {
   afterEach,
   beforeEach,
@@ -170,5 +171,38 @@ describe("ItineraryClient — 로그인하고 돌아온 경우", () => {
     // 세션을 기다렸다가 시작하므로 토큰 없이 나가 거절되는 요청이 없다.
     expect(basketService.updateBasketConditions).toHaveBeenCalledTimes(1);
     expect(mockPost).toHaveBeenCalledTimes(1);
+  });
+
+  it("비로그인으로 예시 일정을 본 뒤에도 담은 장소가 남아 있다", async () => {
+    mockPost.mockResolvedValue({ data: { accessToken: null, user: null } });
+    vi.mocked(basketService.updateBasketConditions).mockRejectedValue(
+      new ApiError(401, "인증 필요", "AUTH_REQUIRED"),
+    );
+
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AuthProvider>
+          <ItineraryClient
+            regions="HADONG"
+            startDate="2026-08-01"
+            nights="1"
+            companions=""
+          />
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "일정 생성하기" }),
+    );
+
+    expect(
+      await screen.findByRole("link", { name: "로그인하고 계속하기" }),
+    ).toBeInTheDocument();
+    expect(
+      useBasketStore.getState().items.map((item) => item.content.id),
+    ).toEqual(["content-1", "content-2"]);
+    expect(
+      JSON.parse(localStorage.getItem("pick-trip-basket") ?? "[]"),
+    ).toHaveLength(2);
   });
 });

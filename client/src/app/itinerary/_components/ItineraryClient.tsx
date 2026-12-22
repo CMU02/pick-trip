@@ -683,8 +683,8 @@ export function ItineraryClient({
             parsedNights,
             options?.dayStartTimes,
           );
-          // 로그인 이후 흐름과 동일하게 로컬 바구니를 비운다. 스냅샷은 ref에
-          // 남겨 로그인/다시 생성으로 흐름을 이어갈 때만 복원한다.
+          // 아직 일정을 만든 것이 아니므로 바구니는 비우지 않는다. 어디서
+          // 로그인하든, 화면을 벗어나든 담은 곳이 남아 있어야 이어 갈 수 있다.
           basketSnapshotRef.current = items;
           // 로그인 왕복은 전체 페이지 이동이라 이 컴포넌트의 state가 모두
           // 사라진다 — 이번 시도에 쓴 옵션(mode·startContentId 등)을
@@ -699,7 +699,6 @@ export function ItineraryClient({
           } catch {
             // 저장 실패는 무시 — autoResume이 기본 옵션으로 대체한다.
           }
-          clearBasket();
           setChosenVariantIndex(data.variants.length <= 1 ? 0 : null);
           setDismissedAiItemIds(new Set());
           setAcceptedSuggestionKeys(new Set());
@@ -865,15 +864,10 @@ export function ItineraryClient({
         actions={
           <>
             <Button asChild>
-              <Link
-                href={`/login?next=${encodeURIComponent(loginNext)}`}
-                onClick={() => saveBasket(basketSnapshotRef.current)}
-              >
+              <Link href={`/login?next=${encodeURIComponent(loginNext)}`}>
                 로그인하고 계속하기
               </Link>
             </Button>
-            {/* "다시 생성"은 바구니를 복원하지 않는다(로그인 버튼을 누를
-                때만 복원). 로그인 후 성공 시와 동일하게 비운 상태로 둔다. */}
             <Button
               variant="outline"
               onClick={() => setPhase({ status: "idle" })}

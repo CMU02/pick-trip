@@ -1221,8 +1221,8 @@ describe("ItineraryClient", () => {
     expect(
       screen.getByRole("button", { name: "다시 생성" }),
     ).toBeInTheDocument();
-    // 생성 성공 때와 동일하게 로컬 바구니를 비운다(로그인 버튼을 누를 때만 복원).
-    expect(mockClearBasket).toHaveBeenCalled();
+    // 예시일 뿐 일정을 만든 것이 아니므로 담은 곳은 그대로 남는다.
+    expect(mockClearBasket).not.toHaveBeenCalled();
   });
 
   it("v3: 일차 시작 시각을 지정했는데 AUTH_REQUIRED로 실패해도, 로컬 미리보기에 그 시각이 가짜로 반영된다", async () => {
@@ -1355,7 +1355,7 @@ describe("ItineraryClient", () => {
     expect(screen.queryByText("출발")).not.toBeInTheDocument();
   });
 
-  it("로그인 미리보기에서 '로그인하고 계속하기'를 누르면 바구니를 복원한다", async () => {
+  it("로그인 미리보기의 '로그인하고 계속하기'는 돌아와 생성을 이어 가는 주소로 보낸다", async () => {
     mockUpdateBasketConditions.mockRejectedValue(
       new ApiError(401, "로그인이 필요합니다.", "AUTH_REQUIRED"),
     );
@@ -1376,13 +1376,6 @@ describe("ItineraryClient", () => {
     const loginLink = await screen.findByRole("link", {
       name: "로그인하고 계속하기",
     });
-    expect(mockSaveBasket).not.toHaveBeenCalled();
-
-    await userEvent.click(loginLink);
-
-    expect(mockSaveBasket).toHaveBeenCalledTimes(1);
-    // 비우기 전 스냅샷(2개)을 그대로 복원한다.
-    expect(mockSaveBasket.mock.calls[0][0]).toHaveLength(2);
     // 로그인 복귀용 링크에 resume 표시가 붙는다.
     expect(decodeURIComponent(loginLink.getAttribute("href") ?? "")).toContain(
       "resume=1",
