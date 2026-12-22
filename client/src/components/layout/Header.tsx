@@ -2,24 +2,11 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Icon } from "@/components/ui/icon";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { useAuth } from "@/hooks/useAuth";
 import { useBasket } from "@/hooks/useBasket";
-import { useFavorites } from "@/hooks/useFavorites";
+import { MEMBER_HOME } from "@/lib/memberHint";
 import { cn } from "@/lib/utils";
 import { ALL_REGIONS_QUERY } from "@/types/region";
 
@@ -37,10 +24,6 @@ const NAV_ITEMS = [
   },
 ] as const;
 
-const DASHBOARD_NAV_ITEMS = [
-  { href: "/dashboard", matchPath: "/dashboard", label: "대시보드" },
-] as const;
-
 // 랜딩("/")에서는 둘러보기에 필요한 것만 남긴다. AI 일정은 표지 버튼이 맡는다.
 const LANDING_NAV_ITEMS = [
   { href: "/explore", matchPath: "/explore", label: "탐색" },
@@ -52,42 +35,28 @@ function isNavActive(pathname: string, matchPath: string) {
   return pathname === matchPath || pathname.startsWith(`${matchPath}/`);
 }
 
-// 콘텐츠 탐색(/explore)이나 AI일정 생성 흐름(/select, /itinerary)에서 로그인하면
-// 원래 있던 페이지로 되돌리지 않고 대시보드로 보낸다.
-const DASHBOARD_REDIRECT_PATH_PREFIXES = ["/explore", "/select", "/itinerary"];
+// 랜딩은 비로그인 화면이고, 콘텐츠 탐색(/explore)이나 AI일정 생성 흐름(/select, /itinerary)에서 로그인하면
+// 원래 있던 페이지로 되돌리지 않고 홈으로 보낸다.
+const HOME_REDIRECT_PATH_PREFIXES = ["/explore", "/select", "/itinerary"];
 
 function loginNextPath(pathname: string) {
-  const shouldGoToDashboard = DASHBOARD_REDIRECT_PATH_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-  );
-  return shouldGoToDashboard ? "/dashboard" : pathname;
+  const shouldGoHome =
+    pathname === "/" ||
+    HOME_REDIRECT_PATH_PREFIXES.some(
+      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+    );
+  return shouldGoHome ? MEMBER_HOME : pathname;
 }
 
+// 비로그인 화면의 헤더. 세션을 확인하는 동안에도 그려진다(AppShell).
 export function Header() {
-  const { status, user, logout } = useAuth();
+  const { status } = useAuth();
   const pathname = usePathname();
-  const router = useRouter();
-
-  // 로그인 상태 전용 화면(대시보드 등)에 남아있으면 로그아웃 직후 어색하게
-  // 비어 보이거나 재로그인을 유도하게 되므로, 로그아웃하면 홈으로 보낸다.
-  async function handleLogout() {
-    await logout();
-    router.push("/");
-  }
   const { items: basketItems } = useBasket();
-  const { items: favoriteItems } = useFavorites();
   const isChat = pathname === "/chat";
   // 랜딩과 담이 채팅은 메뉴가 짧은 같은 헤더를 쓴다.
   const isLanding = pathname === "/" || isChat;
-  const baseNavItems = isLanding ? LANDING_NAV_ITEMS : NAV_ITEMS;
-  const navItems =
-    status === "authenticated"
-      ? [...baseNavItems, ...DASHBOARD_NAV_ITEMS]
-      : baseNavItems;
-
-  // 일정 공유 페이지와 로그인 페이지는 헤더 없는 화면이다. 로그인 페이지는
-  // 자체적으로 좌측에 브랜드 영역을 갖고 있어 헤더가 중복으로 보인다.
-  if (pathname.startsWith("/share/") || pathname === "/login") return null;
+  const navItems = isLanding ? LANDING_NAV_ITEMS : NAV_ITEMS;
 
   // 랜딩의 "하루 따라가기"가 화면 맨 위에 붙어 움직이므로, 랜딩에서는 헤더를
   // 고정하지 않는다.
@@ -148,8 +117,6 @@ export function Header() {
                       : "text-muted-foreground hover:text-foreground",
                     isLanding &&
                       "px-2 whitespace-nowrap text-foreground hover:bg-muted md:px-3.5 md:text-[15px]",
-                    // 좁은 화면에서는 자리가 모자라 사용자 메뉴 안에서 보여 준다.
-                    isLanding && item.href === "/dashboard" && "max-md:hidden",
                   )}
                 >
                   {item.label}
@@ -170,88 +137,6 @@ export function Header() {
             isLanding && "ml-1.5 md:ml-3",
           )}
         >
-          {status === "authenticated" && !isLanding && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Link
-                  href="/basket"
-                  aria-label={`바구니 ${basketItems.length}개`}
-                  className="flex h-11 w-11 items-center justify-center text-primary transition-colors hover:text-primary/80"
-                >
-                  {/* 링크는 44x44 히트 영역을 갖되, 개수 뱃지는 커진 링크가
-                      아니라 아이콘 모서리에 붙어야 해서 한 겹 더 감싼다. */}
-                  <span className="relative flex h-7 w-7 items-center justify-center">
-                    <Icon name="bookmark" size={20} />
-                    {basketItems.length > 0 && (
-                      <span className="absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
-                        {basketItems.length}
-                      </span>
-                    )}
-                  </span>
-                </Link>
-              </TooltipTrigger>
-              <TooltipContent>장바구니</TooltipContent>
-            </Tooltip>
-          )}
-
-          {status === "authenticated" && user && (
-            <DropdownMenu>
-              <DropdownMenuTrigger className="flex min-h-11 items-center gap-2 rounded-full border border-border py-1 pr-3 pl-1 text-sm text-foreground outline-none transition-colors hover:border-[oklch(0.82_0.06_30)]">
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-[oklch(0.63_0.2_30)] to-[oklch(0.53_0.2_16)] text-xs font-semibold text-white">
-                  {user.nickname[0]}
-                </span>
-                {/* 랜딩은 바구니·대시보드까지 한 줄에 놓여 좁은 화면에서 이름을 숨긴다. */}
-                <span className={cn(isLanding && "max-md:sr-only")}>
-                  {user.nickname}
-                </span>
-                <Icon
-                  name="chevron-down"
-                  size={16}
-                  className="text-muted-foreground"
-                />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {isLanding && (
-                  <DropdownMenuItem asChild className="md:hidden">
-                    <Link href="/dashboard">
-                      <Icon name="compass-outline" size={17} />
-                      대시보드
-                    </Link>
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem asChild>
-                  <Link href="/mypage">
-                    {/* user 아이콘은 24x24 grid 안에서 실제 그림이 차지하는
-                        영역(16x16)이 heart(20x18.35)보다 작아, 같은 size 값을
-                        줘도 눈에는 더 작아 보인다. 체감 크기를 맞추려고
-                        살짝 키운다. */}
-                    <Icon name="user" size={19} />
-                    마이페이지
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link href="/favorites">
-                    <Icon name="heart" size={16} />
-                    찜한 콘텐츠
-                    {favoriteItems.length > 0 && (
-                      <span className="ml-auto flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
-                        {favoriteItems.length}
-                      </span>
-                    )}
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  variant="destructive"
-                  onSelect={() => handleLogout()}
-                >
-                  <Icon name="logout" size={16} />
-                  로그아웃
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-
           {status === "unauthenticated" && (
             <Button
               asChild

@@ -1,0 +1,410 @@
+import { act, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useEffect } from "react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { MEMBER_HOME, SIDEBAR_KEY, saveMemberHint } from "@/lib/memberHint";
+import { mockViewport } from "@/test/viewport";
+
+const { nav, auth } = vi.hoisted(() => ({
+  nav: { pathname: "/explore", replace: vi.fn(), push: vi.fn() },
+  auth: { status: "loading", user: null as object | null, logout: vi.fn() },
+}));
+const router = { push: nav.push, replace: nav.replace };
+vi.mock("next/navigation", () => ({
+  usePathname: () => nav.pathname,
+  useRouter: () => router,
+}));
+vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ ...auth }) }));
+
+import { AppShell } from "./AppShell";
+
+const onMount = vi.fn();
+const onUnmount = vi.fn();
+function Body() {
+  useEffect(() => {
+    onMount();
+    return () => onUnmount();
+  }, []);
+  return <main>본문</main>;
+}
+
+const shell = () => (
+  <AppShell
+    header={<header>비로그인 헤더</header>}
+    footer={<footer>비로그인 푸터</footer>}
+  >
+    <Body />
+  </AppShell>
+);
+
+type Status = "loading" | "authenticated" | "unauthenticated";
+function setStatus(status: Status) {
+  auth.status = status;
+  auth.user =
+    status === "authenticated" ? { uid: "u1", nickname: "김여행" } : null;
+}
+
+const guestHeader = () => screen.queryByText("비로그인 헤더");
+const guestFooter = () => screen.queryByText("비로그인 푸터");
+const sidebar = () => screen.queryByRole("complementary", { name: "사이드바" });
+const topBar = () => screen.queryByRole("button", { name: "메뉴 열기" });
+const memberFooter = () =>
+  screen.queryByRole("navigation", { name: "고객 지원과 약관" });
+
+let setWidth: (width: number) => void;
+
+beforeEach(() => {
+  setWidth = mockViewport(1440);
+  nav.pathname = "/explore";
+  setStatus("loading");
+  localStorage.clear();
+  delete document.documentElement.dataset.sidebar;
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("AppShell 본문", () => {
+  it.each<[Status, Status]>([
+    ["loading", "authenticated"],
+    ["loading", "unauthenticated"],
+    ["authenticated", "unauthenticated"],
+  ])("%s에서 %s로 바뀌어도 본문이 다시 마운트되지 않는다", (from, to) => {
+    setStatus(from);
+    const { rerender } = render(shell());
+    const body = screen.getByText("본문");
+
+    setStatus(to);
+    rerender(shell());
+
+    expect(screen.getByText("본문")).toBe(body);
+    expect(onMount).toHaveBeenCalledTimes(1);
+    expect(onUnmount).not.toHaveBeenCalled();
+  });
+
+  it("틀이 없는 화면과 푸터가 없는 화면으로 옮겨도 본문 자리는 같다", () => {
+    setStatus("authenticated");
+    const { rerender } = render(shell());
+
+    for (const pathname of ["/share/abc", "/chat", "/login", "/basket"]) {
+      nav.pathname = pathname;
+      rerender(shell());
+    }
+
+    expect(onMount).toHaveBeenCalledTimes(1);
+    expect(onUnmount).not.toHaveBeenCalled();
+  });
+
+  it("서버가 그린 화면을 오류 없이 이어받고, 접힌 상태도 그대로 이어받는다", async () => {
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(shell());
+    document.body.append(container);
+    document.documentElement.dataset.sidebar = "collapsed";
+    const onRecoverableError = vi.fn();
+    const consoleError = vi.spyOn(console, "error");
+
+    const root = await act(async () =>
+      hydrateRoot(container, shell(), { onRecoverableError }),
+    );
+
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(consoleError).not.toHaveBeenCalled();
+    expect(onMount).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.dataset.sidebar).toBe("collapsed");
+    expect(
+      screen.getByRole("button", { name: "사이드바 펼치기" }),
+    ).toHaveAttribute("aria-expanded", "false");
+    await act(async () => root.unmount());
+    container.remove();
+  });
+});
+
+describe("AppShell 틀", () => {
+  it("세션을 확인하는 동안에는 두 틀을 모두 그리고 CSS로 하나만 보이게 한다", () => {
+    render(shell());
+
+    for (const element of [guestHeader(), guestFooter()]) {
+      expect(element?.closest(".guest-only")).not.toBeNull();
+    }
+    for (const element of [sidebar(), topBar(), memberFooter()]) {
+      expect(element?.closest(".member-only")).not.toBeNull();
+    }
+    expect(screen.getByText("본문").closest(".guest-only")).toBeNull();
+    expect(screen.getByText("본문").closest(".member-only")).toBeNull();
+  });
+
+  it("비로그인이면 헤더와 푸터만 있다", () => {
+    setStatus("unauthenticated");
+    render(shell());
+
+    expect(guestHeader()).toBeInTheDocument();
+    expect(guestFooter()).toBeInTheDocument();
+    expect(sidebar()).not.toBeInTheDocument();
+    expect(topBar()).not.toBeInTheDocument();
+    expect(memberFooter()).not.toBeInTheDocument();
+  });
+
+  it("로그인했으면 사이드바와 상단 바, 짧은 푸터만 있다", () => {
+    setStatus("authenticated");
+    render(shell());
+
+    expect(guestHeader()).not.toBeInTheDocument();
+    expect(guestFooter()).not.toBeInTheDocument();
+    expect(sidebar()).toBeInTheDocument();
+    expect(topBar()).toBeInTheDocument();
+    const footer = within(memberFooter() as HTMLElement);
+    for (const [name, href] of [
+      ["자주 묻는 질문", "/faq"],
+      ["서비스 문의", "mailto:support@pick-trip.app"],
+      ["이용약관", "/terms"],
+      ["개인정보처리방침", "/privacy"],
+      ["계정 삭제 안내", "/account-deletion"],
+    ]) {
+      expect(footer.getByRole("link", { name })).toHaveAttribute("href", href);
+    }
+  });
+
+  it.each(["/login", "/share/abc"])("%s에는 틀이 없다", (pathname) => {
+    nav.pathname = pathname;
+    for (const status of [
+      "loading",
+      "authenticated",
+      "unauthenticated",
+    ] as const) {
+      setStatus(status);
+      const { unmount } = render(shell());
+      expect(screen.getByText("본문")).toBeVisible();
+      for (const element of [
+        guestHeader(),
+        guestFooter(),
+        sidebar(),
+        topBar(),
+        memberFooter(),
+      ]) {
+        expect(element).not.toBeInTheDocument();
+      }
+      unmount();
+    }
+  });
+
+  it.each(["/chat", MEMBER_HOME])("%s에는 푸터가 없다", (pathname) => {
+    nav.pathname = pathname;
+    for (const status of ["authenticated", "unauthenticated"] as const) {
+      setStatus(status);
+      const { unmount } = render(shell());
+      expect(guestFooter()).not.toBeInTheDocument();
+      expect(memberFooter()).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+});
+
+describe('AppShell 랜딩("/")', () => {
+  beforeEach(() => {
+    nav.pathname = "/";
+  });
+
+  it("로그인했으면 랜딩을 숨기고 홈으로 보낸다", () => {
+    setStatus("authenticated");
+    render(shell());
+
+    expect(screen.getByText("본문")).not.toBeVisible();
+    expect(nav.replace).toHaveBeenCalledExactlyOnceWith(MEMBER_HOME);
+  });
+
+  it("비로그인이면 그대로 보여 준다", () => {
+    setStatus("unauthenticated");
+    render(shell());
+
+    expect(screen.getByText("본문")).toBeVisible();
+    expect(nav.replace).not.toHaveBeenCalled();
+  });
+
+  it("확인하는 동안에는 회원 표시가 있을 때만 랜딩이 숨는다", () => {
+    render(shell());
+
+    expect(screen.getByText("본문").closest(".guest-only")).not.toBeNull();
+    expect(nav.replace).not.toHaveBeenCalled();
+  });
+});
+
+describe("AppShell 뒤로 가기로 되살아난 화면", () => {
+  const reload = vi.fn();
+  const show = (persisted: boolean) =>
+    window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted }));
+
+  beforeEach(() => {
+    vi.stubGlobal("location", { href: "http://localhost/", reload });
+  });
+
+  it("떠난 뒤 로그인·로그아웃했거나 다른 회원이면 새로 고친다", () => {
+    setStatus("unauthenticated");
+    const { rerender } = render(shell());
+    saveMemberHint("u1");
+    show(true);
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    setStatus("authenticated");
+    rerender(shell());
+    saveMemberHint(null);
+    show(true);
+    expect(reload).toHaveBeenCalledTimes(2);
+
+    saveMemberHint("다른 회원");
+    show(true);
+    expect(reload).toHaveBeenCalledTimes(3);
+  });
+
+  it("상태가 같거나 새로 연 화면이면 그대로 둔다", () => {
+    setStatus("authenticated");
+    render(shell());
+    saveMemberHint("u1");
+    show(true);
+    saveMemberHint(null);
+    show(false);
+
+    expect(reload).not.toHaveBeenCalled();
+  });
+});
+
+describe("AppShell 사이드바 접기", () => {
+  const toggle = () =>
+    screen.getByRole("button", { name: /사이드바 (접기|펼치기)/ });
+  const collapsed = () => document.documentElement.dataset.sidebar;
+
+  beforeEach(() => setStatus("authenticated"));
+
+  it("넓은 화면에서 접으면 기억하고, 펼치면 지운다", async () => {
+    render(shell());
+    expect(toggle()).toHaveAttribute("aria-expanded", "true");
+
+    await userEvent.click(toggle());
+    expect(collapsed()).toBe("collapsed");
+    expect(toggle()).toHaveAttribute("aria-expanded", "false");
+    expect(localStorage.getItem(SIDEBAR_KEY)).toBe("collapsed");
+
+    await userEvent.click(toggle());
+    expect(collapsed()).toBeUndefined();
+    expect(localStorage.getItem(SIDEBAR_KEY)).toBeNull();
+  });
+
+  it("좁은 화면에서 펼친 것은 기억하지 않는다", async () => {
+    localStorage.setItem(SIDEBAR_KEY, "collapsed");
+    document.documentElement.dataset.sidebar = "collapsed";
+    setWidth(1024);
+    render(shell());
+
+    await userEvent.click(toggle());
+
+    expect(collapsed()).toBeUndefined();
+    expect(localStorage.getItem(SIDEBAR_KEY)).toBe("collapsed");
+  });
+
+  it("창이 좁아지면 접고, 다시 넓어지면 기억한 대로 돌아온다", () => {
+    render(shell());
+
+    act(() => setWidth(1024));
+    expect(collapsed()).toBe("collapsed");
+    expect(toggle()).toHaveAttribute("aria-expanded", "false");
+
+    act(() => setWidth(1440));
+    expect(collapsed()).toBeUndefined();
+  });
+
+  it("저장소를 쓸 수 없어도 접고 펼 수 있다", async () => {
+    vi.stubGlobal("localStorage", {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+      setItem: () => {
+        throw new Error("blocked");
+      },
+    });
+    render(shell());
+
+    await userEvent.click(toggle());
+    expect(collapsed()).toBe("collapsed");
+
+    act(() => setWidth(1024));
+    act(() => setWidth(1440));
+    expect(collapsed()).toBeUndefined();
+  });
+
+  it("Ctrl+B와 ⌘+B로 접고 펴되, 글을 쓰는 중에는 무시한다", async () => {
+    render(
+      <>
+        <input aria-label="검색" />
+        {shell()}
+      </>,
+    );
+
+    await userEvent.keyboard("{Control>}b{/Control}");
+    expect(collapsed()).toBe("collapsed");
+    await userEvent.keyboard("{Meta>}b{/Meta}");
+    expect(collapsed()).toBeUndefined();
+
+    await userEvent.keyboard("b");
+    await userEvent.keyboard("{Control>}{Shift>}b{/Shift}{/Control}");
+    await userEvent.click(screen.getByRole("textbox", { name: "검색" }));
+    await userEvent.keyboard("{Control>}b{/Control}");
+    expect(collapsed()).toBeUndefined();
+  });
+
+  it("비로그인 화면에서는 단축키가 동작하지 않는다", async () => {
+    setStatus("unauthenticated");
+    render(shell());
+
+    await userEvent.keyboard("{Control>}b{/Control}");
+
+    expect(collapsed()).toBeUndefined();
+  });
+});
+
+describe("AppShell 모바일 서랍", () => {
+  beforeEach(() => {
+    setStatus("authenticated");
+    setWidth(390);
+  });
+
+  it("상단 바의 버튼으로 열고, 닫으면 초점이 그 버튼으로 돌아온다", async () => {
+    render(shell());
+    expect(sidebar()).not.toBeInTheDocument();
+    const opener = screen.getByRole("button", { name: "메뉴 열기" });
+
+    await userEvent.click(opener);
+    const drawer = screen.getByRole("dialog", { name: "사이드바" });
+    expect(drawer).toHaveClass("theme-next");
+    await userEvent.click(
+      within(drawer).getByRole("button", { name: "메뉴 닫기" }),
+    );
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
+  });
+
+  it("링크를 누르면 닫힌다", async () => {
+    render(shell());
+    await userEvent.click(screen.getByRole("button", { name: "메뉴 열기" }));
+    const link = screen.getByRole("link", { name: "모아보기" });
+    link.addEventListener("click", (event) => event.preventDefault());
+
+    await userEvent.click(link);
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("연 채로 화면이 넓어졌다 좁아져도 저절로 다시 열리지 않는다", async () => {
+    render(shell());
+    await userEvent.click(screen.getByRole("button", { name: "메뉴 열기" }));
+
+    act(() => setWidth(1024));
+    expect(sidebar()).toBeInTheDocument();
+    act(() => setWidth(390));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});

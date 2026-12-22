@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
+import { AppShell } from "@/components/layout/AppShell";
 import { Footer } from "@/components/layout/Footer";
-import { FooterSlot } from "@/components/layout/FooterSlot";
 import { Header } from "@/components/layout/Header";
+import { PRE_PAINT_SCRIPT } from "@/lib/memberHint";
 import { SITE_URL } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { Providers } from "./providers";
@@ -63,19 +64,23 @@ export default function RootLayout({
   return (
     <html
       lang="ko"
+      // 아래 스크립트가 하이드레이션 전에 data-member와 data-sidebar를 붙인다.
+      suppressHydrationWarning
       className={cn("h-full", "antialiased", "font-sans", paperlogy.variable)}
     >
+      <head>
+        {/* 로그인한 사용자에게 비로그인 화면이 잠깐 보이지 않게, 첫 그리기 전에
+            화면 틀을 고른다. 내용은 고정 문자열이라 외부 입력이 섞이지 않는다. */}
+        <script
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: 첫 그리기 전에 실행하려면 인라인이어야 한다
+          dangerouslySetInnerHTML={{ __html: PRE_PAINT_SCRIPT }}
+        />
+      </head>
       <body className="min-h-full flex flex-col">
         <Providers>
-          <Header />
-          {/* 콘텐츠가 뷰포트보다 짧아도 Footer가 콘텐츠 바로 아래로 붙지 않고
-              항상 화면 맨 아래에 위치하도록, 이 래퍼가 남는 세로 공간을
-              채운다(sticky footer 패턴). 콘텐츠가 뷰포트보다 길면 이 래퍼는
-              콘텐츠 높이만큼 자라 평소처럼 스크롤 후 맨 아래에 Footer가 온다. */}
-          <div className="flex-1">{children}</div>
-          <FooterSlot>
-            <Footer />
-          </FooterSlot>
+          <AppShell header={<Header />} footer={<Footer />}>
+            {children}
+          </AppShell>
         </Providers>
       </body>
     </html>
