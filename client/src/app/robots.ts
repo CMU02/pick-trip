@@ -12,6 +12,7 @@ import { SITE_URL } from "@/lib/site";
 // noindex로 처리한다.
 const DISALLOWED_PATHS = [
   "/dashboard",
+  "/collection",
   "/favorites",
   "/itineraries",
   "/itinerary",

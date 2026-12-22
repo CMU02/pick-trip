@@ -11,6 +11,7 @@ describe("robots", () => {
   it("인증·개인화 라우트를 크롤링에서 막는다", () => {
     expect(disallowedPaths()).toEqual([
       "/dashboard",
+      "/collection",
       "/favorites",
       "/itineraries",
       "/itinerary",
