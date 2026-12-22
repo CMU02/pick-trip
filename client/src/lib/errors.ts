@@ -8,6 +8,7 @@ export interface ParsedApiError {
 
 const FALLBACK_MESSAGE = "오류가 발생했습니다. 잠시 후 다시 시도해주세요.";
 const NETWORK_MESSAGE = "네트워크 연결을 확인하고 다시 시도해주세요.";
+const TIMEOUT_MESSAGE = "답이 늦어지고 있어요. 잠시 후 다시 시도해 주세요.";
 
 // status 0은 "서버 응답이 없음"(네트워크 오류 등)을 뜻한다.
 export class ApiError extends Error {
@@ -43,6 +44,10 @@ export function toApiError(error: unknown): ApiError {
 
   const response = error.response;
   if (!response) {
+    // 대기 시간 초과는 연결 문제와 안내가 다르다.
+    if (error.code === "ECONNABORTED") {
+      return new ApiError(0, TIMEOUT_MESSAGE, "CLIENT_TIMEOUT");
+    }
     return new ApiError(0, NETWORK_MESSAGE);
   }
 

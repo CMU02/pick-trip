@@ -3,6 +3,7 @@ import { ApiError } from "@/lib/errors";
 import { apiClient } from "./apiClient";
 import {
   getContentById,
+  getContentSummaries,
   getContents,
   getNearbyContents,
 } from "./contentService";
@@ -584,5 +585,47 @@ describe("getNearbyContents", () => {
     );
 
     await expect(getNearbyContents("111")).rejects.toThrow("위치 정보가 없어");
+  });
+});
+
+describe("getContentSummaries", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const item = (contentId: string) => ({
+    contentId,
+    title: `장소${contentId}`,
+    address: "하동군",
+    firstImage: "",
+    region: "HADONG",
+  });
+
+  it("30개씩 나눠 조회하고 요청 순서대로 합친다", async () => {
+    const ids = Array.from({ length: 31 }, (_, i) => `s-${i}`);
+    const mockPost = vi.mocked(apiClient.post);
+    mockPost.mockImplementation(async (_url, body) => ({
+      data: {
+        items: (body as { contentIds: string[] }).contentIds.map(item),
+      },
+    }));
+
+    const result = await getContentSummaries(ids);
+
+    expect(mockPost).toHaveBeenCalledTimes(2);
+    expect(mockPost).toHaveBeenNthCalledWith(1, "/api/v1/contents/summaries", {
+      contentIds: ids.slice(0, 30),
+    });
+    expect(result.map((content) => content.id)).toEqual(ids);
+    expect(result[0]).toMatchObject({
+      name: "장소s-0",
+      region: "HADONG",
+      imageUrl: null,
+    });
+  });
+
+  it("id가 없으면 요청하지 않는다", async () => {
+    expect(await getContentSummaries([])).toEqual([]);
+    expect(apiClient.post).not.toHaveBeenCalled();
   });
 });
