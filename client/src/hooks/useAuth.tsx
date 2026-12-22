@@ -73,7 +73,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
       return data;
     },
     staleTime: Number.POSITIVE_INFINITY,
-    retry: false,
+    // Safari는 다른 주소로 떠나는 순간 진행 중인 요청을 끊는다. 바로 비로그인으로
+    // 보면 로그인 전용 화면의 가드가 그 이동을 가로채 랜딩으로 끌고 간다.
+    retry: 1,
+    retryDelay: 1000,
   });
 
   const accessToken = sessionQuery.data?.accessToken ?? null;

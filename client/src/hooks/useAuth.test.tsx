@@ -351,6 +351,44 @@ describe("useAuth", () => {
       }
     });
 
+    it("세션 요청이 거듭 실패하면 비로그인으로 그리되 표시는 남긴다", async () => {
+      saveMemberHint(mockUser.uid);
+      document.documentElement.dataset.member = "";
+      mockPost.mockRejectedValue(new Error("network"));
+
+      const { result } = renderHook(() => useAuth(), {
+        wrapper: createWrapper(),
+      });
+      await waitFor(
+        () => expect(result.current.status).toBe("unauthenticated"),
+        { timeout: 3000 },
+      );
+
+      expect(mockPost).toHaveBeenCalledTimes(2);
+      expect(readMemberHint()).toBe(mockUser.uid);
+      expect(hasMemberFrame()).toBe(false);
+    });
+
+    it("끊긴 요청 하나로 비로그인으로 보지 않고 다시 확인한다", async () => {
+      mockPost
+        .mockRejectedValueOnce(new Error("network"))
+        .mockReturnValueOnce(member());
+      const statuses: string[] = [];
+
+      renderHook(
+        () => {
+          const { status } = useAuth();
+          statuses.push(status);
+        },
+        { wrapper: createWrapper() },
+      );
+      await waitFor(() => expect(statuses.at(-1)).toBe("authenticated"), {
+        timeout: 3000,
+      });
+
+      expect(statuses).not.toContain("unauthenticated");
+    });
+
     it("확인하는 동안에는 스크립트가 붙인 표시를 그대로 둔다", () => {
       document.documentElement.dataset.member = "";
       mockPost.mockReturnValueOnce(new Promise(() => {}));
