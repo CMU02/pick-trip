@@ -78,6 +78,20 @@ describe("toApiError", () => {
     expect(result.message).toBe("네트워크 연결을 확인하고 다시 시도해주세요.");
   });
 
+  it("대기 시간 초과는 CLIENT_TIMEOUT으로 구분한다", () => {
+    const result = toApiError(
+      new AxiosError("timeout of 70000ms exceeded", "ECONNABORTED", {
+        headers: new AxiosHeaders(),
+      }),
+    );
+
+    expect(result.status).toBe(0);
+    expect(result.code).toBe("CLIENT_TIMEOUT");
+    expect(result.message).toBe(
+      "답이 늦어지고 있어요. 잠시 후 다시 시도해 주세요.",
+    );
+  });
+
   it("AxiosError가 아닌 값은 status 0과 폴백 메시지로 정규화한다", () => {
     const result = toApiError(new Error("boom"));
 

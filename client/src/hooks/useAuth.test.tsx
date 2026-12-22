@@ -12,6 +12,7 @@ import {
 import { ApiError } from "@/lib/errors";
 import { FAVORITES_QUERY_KEY } from "@/lib/queryKeys";
 import { useBasketStore } from "@/stores/basketStore";
+import { useDamiStore } from "@/stores/damiStore";
 import type { UserMeResponse } from "@/types/auth";
 import { AuthProvider, useAuth } from "./useAuth";
 
@@ -233,6 +234,60 @@ describe("useAuth", () => {
     });
   });
 
+  describe("담이 대화", () => {
+    const messages = () => useDamiStore.getState().messages;
+
+    beforeEach(() => {
+      useDamiStore.getState().release();
+      mockPost.mockResolvedValueOnce(
+        sessionData({ accessToken: "access-1", user: mockUser }),
+      );
+    });
+
+    afterEach(() => {
+      useDamiStore.getState().release();
+    });
+
+    async function renderWithChat(owner: string | null) {
+      if (owner) useDamiStore.getState().claim(owner);
+      useDamiStore.getState().say({ mood: "happy", text: "안녕", actions: [] });
+      const { result } = renderHook(() => useAuth(), {
+        wrapper: createWrapper(),
+      });
+      await waitFor(() => expect(result.current.status).toBe("authenticated"));
+      return result;
+    }
+
+    it("비회원 대화는 로그인하면 이어지고, 로그아웃하면 비워진다", async () => {
+      const result = await renderWithChat(null);
+      expect(messages()).toHaveLength(1);
+      mockPost.mockResolvedValueOnce({ data: { ok: true } });
+
+      await act(async () => {
+        await result.current.logout();
+      });
+
+      expect(messages()).toEqual([]);
+    });
+
+    it("다른 회원으로 로그인하면 앞사람의 대화가 비워진다", async () => {
+      await renderWithChat("uid-other");
+
+      expect(messages()).toEqual([]);
+    });
+
+    it("탈퇴에 성공하면 대화가 비워진다", async () => {
+      const result = await renderWithChat(null);
+      mockPost.mockResolvedValueOnce({ data: { ok: true } });
+
+      await act(async () => {
+        await result.current.withdraw();
+      });
+
+      expect(messages()).toEqual([]);
+    });
+  });
+
   it("useAuth를 AuthProvider 밖에서 쓰면 에러를 던진다", () => {
     expect(() => renderHook(() => useAuth())).toThrow(
       "useAuth는 AuthProvider 내부에서만 사용할 수 있습니다",
@@ -312,36 +367,37 @@ describe("useAuth", () => {
     expect(output).toBe("ok:access-1");
   });
 
-  it("runAuthed는 AUTH_REQUIRED 실패 시 refresh 후 새 토큰으로 1회 재시도한다", async () => {
-    mockPost
-      .mockResolvedValueOnce(
-        sessionData({ accessToken: "access-1", user: mockUser }),
-      )
-      .mockResolvedValueOnce(
-        sessionData({ accessToken: "access-2", user: mockUser }),
-      );
+  it.each(["AUTH_REQUIRED", "AUTH_EXPIRED_TOKEN"])(
+    "runAuthed는 %s 실패 시 refresh 후 새 토큰으로 1회 재시도한다",
+    async (code) => {
+      mockPost
+        .mockResolvedValueOnce(
+          sessionData({ accessToken: "access-1", user: mockUser }),
+        )
+        .mockResolvedValueOnce(
+          sessionData({ accessToken: "access-2", user: mockUser }),
+        );
 
-    const { result } = renderHook(() => useAuth(), {
-      wrapper: createWrapper(),
-    });
-    await waitFor(() => expect(result.current.status).toBe("authenticated"));
+      const { result } = renderHook(() => useAuth(), {
+        wrapper: createWrapper(),
+      });
+      await waitFor(() => expect(result.current.status).toBe("authenticated"));
 
-    const fn = vi
-      .fn<(token?: string) => Promise<string>>()
-      .mockRejectedValueOnce(
-        new ApiError(401, "인증이 필요합니다", "AUTH_REQUIRED"),
-      )
-      .mockResolvedValueOnce("retried");
+      const fn = vi
+        .fn<(token?: string) => Promise<string>>()
+        .mockRejectedValueOnce(new ApiError(401, "인증이 필요합니다", code))
+        .mockResolvedValueOnce("retried");
 
-    let output = "";
-    await act(async () => {
-      output = await result.current.runAuthed(fn);
-    });
+      let output = "";
+      await act(async () => {
+        output = await result.current.runAuthed(fn);
+      });
 
-    expect(fn).toHaveBeenNthCalledWith(1, "access-1");
-    expect(fn).toHaveBeenNthCalledWith(2, "access-2");
-    expect(output).toBe("retried");
-  });
+      expect(fn).toHaveBeenNthCalledWith(1, "access-1");
+      expect(fn).toHaveBeenNthCalledWith(2, "access-2");
+      expect(output).toBe("retried");
+    },
+  );
 
   it("runAuthed는 refresh가 null이면 원래 에러를 던진다", async () => {
     mockPost

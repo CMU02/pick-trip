@@ -628,4 +628,24 @@ describe("Header", () => {
       ).not.toBeInTheDocument();
     });
   });
+
+  it("담이 채팅에서는 랜딩과 같은 짧은 메뉴를 보여 주고, 로그인하면 대화로 돌아온다", () => {
+    mockUsePathname.mockReturnValue("/chat");
+    mockUseAuth.mockReturnValue({
+      status: "unauthenticated",
+      user: null,
+      logout: vi.fn(),
+    });
+
+    render(<Header />);
+
+    expect(screen.getByRole("link", { name: "탐색" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "AI일정" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "로그인" })).toHaveAttribute(
+      "href",
+      "/login?next=%2Fchat",
+    );
+  });
 });

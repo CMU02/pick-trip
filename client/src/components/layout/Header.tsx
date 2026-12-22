@@ -76,7 +76,9 @@ export function Header() {
   }
   const { items: basketItems } = useBasket();
   const { items: favoriteItems } = useFavorites();
-  const isLanding = pathname === "/";
+  const isChat = pathname === "/chat";
+  // 랜딩과 담이 채팅은 메뉴가 짧은 같은 헤더를 쓴다.
+  const isLanding = pathname === "/" || isChat;
   const baseNavItems = isLanding ? LANDING_NAV_ITEMS : NAV_ITEMS;
   const navItems =
     status === "authenticated"
@@ -94,14 +96,16 @@ export function Header() {
       className={cn(
         "z-40",
         isLanding
-          ? "relative h-16 bg-white md:h-22"
+          ? "relative h-16 bg-white"
           : "sticky top-0 h-[66px] border-b border-border bg-white/[.93] backdrop-blur-[14px]",
+        isLanding && (isChat ? "border-b border-[#e5e5e5]" : "md:h-22"),
       )}
     >
       <div
         className={cn(
           "mx-auto flex h-full items-center justify-between px-4",
           isLanding ? "max-w-[1264px] md:px-8" : "max-w-7xl",
+          isChat && "max-w-none md:px-5",
         )}
       >
         <div

@@ -1,11 +1,12 @@
+import Link from "next/link";
+
 import { DamiFace } from "@/components/DamiFace";
 import { cn } from "@/lib/utils";
 
-import { LandingCtas } from "./LandingCtas";
+import { AskForm } from "./AskForm";
 import styles from "./landing.module.css";
 import { Reveal } from "./Reveal";
 
-// 웹 담이 채팅(#291)이 생기면 버튼 자리에 입력창이 들어온다.
 export function ClosingCta() {
   return (
     <section
@@ -31,7 +32,18 @@ export function ClosingCta() {
           <br />
           누구와 가세요?
         </h2>
-        <LandingCtas className="mt-8 md:mt-11" />
+        <div className="mt-8 flex flex-col items-start gap-3 md:mt-11">
+          <AskForm />
+          <Link
+            href="/explore"
+            className={cn(
+              styles.lineLink,
+              "flex min-h-11 items-center font-semibold whitespace-nowrap md:text-[17px]",
+            )}
+          >
+            직접 둘러보기
+          </Link>
+        </div>
       </div>
     </section>
   );

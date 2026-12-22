@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import { Footer } from "@/components/layout/Footer";
+import { FooterSlot } from "@/components/layout/FooterSlot";
 import { Header } from "@/components/layout/Header";
 import { SITE_URL } from "@/lib/site";
 import { cn } from "@/lib/utils";
@@ -72,7 +73,9 @@ export default function RootLayout({
               채운다(sticky footer 패턴). 콘텐츠가 뷰포트보다 길면 이 래퍼는
               콘텐츠 높이만큼 자라 평소처럼 스크롤 후 맨 아래에 Footer가 온다. */}
           <div className="flex-1">{children}</div>
-          <Footer />
+          <FooterSlot>
+            <Footer />
+          </FooterSlot>
         </Providers>
       </body>
     </html>

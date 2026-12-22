@@ -248,3 +248,25 @@ export async function getNearbyContents(
     contents: data.items.map(toNearbyContent),
   };
 }
+
+// 서버가 한 번에 30개까지만 받는다. 바구니는 상한이 없어 나눠서 병렬로 부른다.
+const SUMMARY_CHUNK = 30;
+
+// 담이가 담으라고 한 id를 바구니에 넣을 콘텐츠로 바꾼다. 서버가 요청 순서를 지킨다.
+export async function getContentSummaries(ids: string[]): Promise<Content[]> {
+  const chunks = Array.from(
+    { length: Math.ceil(ids.length / SUMMARY_CHUNK) },
+    (_, i) => ids.slice(i * SUMMARY_CHUNK, (i + 1) * SUMMARY_CHUNK),
+  );
+  const responses = await Promise.all(
+    chunks.map((contentIds) =>
+      apiClient.post<{ items: (RawContentItem & { region: Region })[] }>(
+        "/api/v1/contents/summaries",
+        { contentIds },
+      ),
+    ),
+  );
+  return responses.flatMap(({ data }) =>
+    data.items.map((item) => toContent(item, item.region)),
+  );
+}

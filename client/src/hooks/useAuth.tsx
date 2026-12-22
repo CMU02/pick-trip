@@ -6,6 +6,7 @@ import { parseApiError } from "@/lib/errors";
 import { FAVORITES_QUERY_KEY, SESSION_QUERY_KEY } from "@/lib/queryKeys";
 import { apiClient } from "@/services/apiClient";
 import { useBasketStore } from "@/stores/basketStore";
+import { useDamiStore } from "@/stores/damiStore";
 import type { UserMeResponse } from "@/types/auth";
 
 type AuthStatus = "loading" | "authenticated" | "unauthenticated";
@@ -41,9 +42,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
     queryKey: SESSION_QUERY_KEY,
     queryFn: async () => {
       const { data } = await apiClient.post<SessionResponse>("/auth/session");
-      // 로그인 상태가 화면에 알려지기 전에 바구니 주인을 먼저 맞춘다. 그래야
-      // 다른 회원의 바구니가 잠깐이라도 보이거나 일정 생성에 쓰이지 않는다.
-      if (data.user) useBasketStore.getState().claim(data.user.uid);
+      // 로그인 상태가 화면에 알려지기 전에 바구니와 담이 대화의 주인을 먼저
+      // 맞춘다. 그래야 다른 회원의 것이 잠깐이라도 보이거나 쓰이지 않는다.
+      if (data.user) {
+        useBasketStore.getState().claim(data.user.uid);
+        useDamiStore.getState().claim(data.user.uid);
+      }
       return data;
     },
     staleTime: Number.POSITIVE_INFINITY,
@@ -64,9 +68,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
     return data?.accessToken ?? null;
   };
 
-  // 비회원 바구니는 로그인해도 이어지고, 로그아웃·탈퇴하면 비운다. 같은
-  // 기기의 다음 사람에게 앞사람이 담은 곳이 보이지 않게 하기 위해서다.
-  const releaseBasket = () => useBasketStore.getState().release();
+  // 비회원 바구니와 담이 대화는 로그인해도 이어지고, 로그아웃·탈퇴하면 비운다.
+  // 같은 기기의 다음 사람에게 앞사람의 것이 보이지 않게 하기 위해서다.
+  const releaseLocalTrip = () => {
+    useDamiStore.getState().release();
+    useBasketStore.getState().release();
+  };
 
   // 로그아웃은 실패해도 로컬 세션을 비우는 best-effort 정책을 유지한다.
   const logoutMutation = useMutation({
@@ -85,7 +92,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       // 다음 로그인(다른 계정 포함) 때 이전 사용자의 찜 캐시가 재사용되지
       // 않도록 함께 비운다.
       queryClient.removeQueries({ queryKey: FAVORITES_QUERY_KEY });
-      releaseBasket();
+      releaseLocalTrip();
     },
   });
 
@@ -110,14 +117,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
         user: null,
       });
       queryClient.removeQueries({ queryKey: FAVORITES_QUERY_KEY });
-      releaseBasket();
+      releaseLocalTrip();
       return true;
     } catch {
       return false;
     }
   };
 
-  // 인증이 필요한 호출을 실행하고, AUTH_REQUIRED로 실패하면 세션을 갱신해
+  // 인증이 필요한 호출을 실행하고, 토큰이 없거나 만료돼 실패하면 세션을 갱신해
   // 새 토큰으로 1회만 재시도한다.
   const runAuthed = async <T,>(
     fn: (token?: string) => Promise<T>,
@@ -125,7 +132,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
     try {
       return await fn(accessToken ?? undefined);
     } catch (err) {
-      if (parseApiError(err).code !== "AUTH_REQUIRED") {
+      const { code } = parseApiError(err);
+      if (code !== "AUTH_REQUIRED" && code !== "AUTH_EXPIRED_TOKEN") {
         throw err;
       }
       const fresh = await refresh();
