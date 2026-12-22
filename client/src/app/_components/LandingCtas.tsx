@@ -3,13 +3,11 @@ import type { CSSProperties } from "react";
 
 import { DamiFace } from "@/components/DamiFace";
 import { cn } from "@/lib/utils";
-import { ALL_REGIONS_QUERY } from "@/types/region";
 
 import styles from "./landing.module.css";
 
 const TALK_LABEL = "AI와 일정 짜기";
-// 웹 담이 채팅(#291)이 생기면 그 화면으로 바꾼다.
-const TALK_HREF = `/select/conditions?regions=${ALL_REGIONS_QUERY}`;
+const TALK_HREF = "/chat";
 
 interface LandingCtasProps {
   className?: string;

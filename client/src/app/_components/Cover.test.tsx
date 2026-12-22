@@ -52,10 +52,7 @@ describe("Cover", () => {
 
     expect(
       screen.getByRole("link", { name: "AI와 일정 짜기" }),
-    ).toHaveAttribute(
-      "href",
-      "/select/conditions?regions=HADONG,YEONGJU,YECHEON",
-    );
+    ).toHaveAttribute("href", "/chat");
     expect(screen.getByRole("link", { name: "직접 둘러보기" })).toHaveAttribute(
       "href",
       "/explore",
