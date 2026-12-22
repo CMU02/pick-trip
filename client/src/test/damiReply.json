@@ -1,0 +1,250 @@
+{
+  "text": "아이와 함께하는 하동 당일치기로 준비했어요. 화개장터, 매암차박물관, 재첩회식당, 의신마을을 먼저 추천드려요. 방문하실 날짜를 알려 주시면 일정 짜는 데 더 도움을 드릴게요.",
+  "mood": "happy",
+  "places": [
+    {
+      "content": {
+        "contentId": "132146",
+        "title": "하동 화개장터",
+        "contentTypeId": 38,
+        "address": "경상남도 하동군 화개면 쌍계로 15",
+        "firstImage": "https://tong.visitkorea.or.kr/cms/resource/01/4110001_image2_1.jpg",
+        "latitude": 35.1879887827,
+        "longitude": 127.6240661672,
+        "category": "ATTRACTION",
+        "summary": "섬진강과 화개천이 만나는 곳에 형성된 전통시장으로, 영남과 호남의 사람들",
+        "indoor": false,
+        "region": "HADONG",
+        "visitorStats": null,
+        "defaultStayMinutes": 60
+      },
+      "reason": "아이와 함께 구경하기 좋고 많이 걷지 않아도 돼요"
+    },
+    {
+      "content": {
+        "contentId": "130885",
+        "title": "매암차박물관",
+        "contentTypeId": 14,
+        "address": "경상남도 하동군 악양서로 346-1 매암다원문화박물관",
+        "firstImage": "https://tong.visitkorea.or.kr/cms/resource/97/3556697_image2_1.jpg",
+        "latitude": 35.1611045798,
+        "longitude": 127.7093616146,
+        "category": "CULTURE",
+        "summary": "매암차문화박물관의 시작은 1963년 고 강성호 옹이 다원을 조성하면서 시",
+        "indoor": true,
+        "region": "HADONG",
+        "visitorStats": null,
+        "defaultStayMinutes": 90
+      },
+      "reason": "실내에서 차분히 둘러볼 수 있는 박물관이에요"
+    },
+    {
+      "content": {
+        "contentId": "133650",
+        "title": "원조강변할매재첩회식당",
+        "contentTypeId": 39,
+        "address": "경상남도 하동군 고전면 재첩길 286-1",
+        "firstImage": "",
+        "latitude": 35.0072296971,
+        "longitude": 127.7870027779,
+        "category": "FOOD",
+        "summary": "원조강변할매재첩회식당은 경상남도 하동군 고전면 진도리에 위치한 향토 음식",
+        "indoor": true,
+        "region": "HADONG",
+        "visitorStats": null,
+        "defaultStayMinutes": 60
+      },
+      "reason": "하동 향토 재첩 요리를 맛볼 수 있는 식당이에요"
+    },
+    {
+      "content": {
+        "contentId": "128503",
+        "title": "의신마을",
+        "contentTypeId": 12,
+        "address": "경상남도 하동군 화개면 화개로 1405-4",
+        "firstImage": "https://tong.visitkorea.or.kr/cms/resource/67/3550367_image2_1.jpg",
+        "latitude": 35.2894744129,
+        "longitude": 127.648619528,
+        "category": "EXPERIENCE",
+        "summary": "의신마을은 통일신라시대 대학자 최치원이 호리병속의 별천지라고 시를 읊었던",
+        "indoor": false,
+        "region": "HADONG",
+        "visitorStats": null,
+        "defaultStayMinutes": 120
+      },
+      "reason": "아이와 자연 속 마을 체험을 즐기기 좋아요"
+    }
+  ],
+  "actions": [
+    {
+      "type": "SET_REGION",
+      "region": "HADONG",
+      "startDate": null,
+      "nights": null,
+      "companion": null,
+      "styles": null,
+      "travelModes": null,
+      "contentIds": null,
+      "priority": null,
+      "stayMinutes": null,
+      "departTime": null
+    },
+    {
+      "type": "SET_COMPANION",
+      "region": null,
+      "startDate": null,
+      "nights": null,
+      "companion": "WITH_CHILD",
+      "styles": null,
+      "travelModes": null,
+      "contentIds": null,
+      "priority": null,
+      "stayMinutes": null,
+      "departTime": null
+    }
+  ],
+  "suggestions": [
+    "방문 날짜를 정해 볼게요",
+    "이동수단은 자동차로 할게요",
+    "화개장터를 바구니에 담아 주세요"
+  ],
+  "missing": ["TRIP_DATE", "PLACES"],
+  "readyToPlan": false,
+  "a2ui": [
+    {
+      "version": "1.0",
+      "createSurface": {
+        "surfaceId": "dami-sample",
+        "catalogId": "pick-trip:dami-travel/1",
+        "components": [
+          {
+            "id": "root",
+            "component": "Stack",
+            "children": ["c1", "c2"]
+          },
+          {
+            "id": "c1",
+            "component": "PlaceCard",
+            "places": {
+              "@path": "/placeList"
+            },
+            "addAction": {
+              "event": {
+                "name": "add_place"
+              }
+            },
+            "addAllAction": {
+              "event": {
+                "name": "add_all"
+              }
+            },
+            "planAction": {
+              "event": {
+                "name": "make_plan"
+              }
+            }
+          },
+          {
+            "id": "c2",
+            "component": "DatePicker",
+            "startDate": {
+              "@path": "/trip/startDate"
+            },
+            "nights": {
+              "@path": "/trip/nights"
+            },
+            "action": {
+              "event": {
+                "name": "set_trip_date"
+              }
+            }
+          }
+        ],
+        "dataModel": {
+          "trip": {
+            "region": "HADONG",
+            "startDate": null,
+            "nights": null,
+            "companion": "WITH_CHILD",
+            "travelModes": []
+          },
+          "placeList": ["132146", "130885", "133650", "128503"],
+          "places": {
+            "132146": {
+              "content": {
+                "contentId": "132146",
+                "title": "하동 화개장터",
+                "contentTypeId": 38,
+                "address": "경상남도 하동군 화개면 쌍계로 15",
+                "firstImage": "https://tong.visitkorea.or.kr/cms/resource/01/4110001_image2_1.jpg",
+                "latitude": 35.1879887827,
+                "longitude": 127.6240661672,
+                "category": "ATTRACTION",
+                "summary": "섬진강과 화개천이 만나는 곳에 형성된 전통시장으로, 영남과 호남의 사람들",
+                "indoor": false,
+                "region": "HADONG",
+                "visitorStats": null,
+                "defaultStayMinutes": 60
+              },
+              "reason": "아이와 함께 구경하기 좋고 많이 걷지 않아도 돼요"
+            },
+            "130885": {
+              "content": {
+                "contentId": "130885",
+                "title": "매암차박물관",
+                "contentTypeId": 14,
+                "address": "경상남도 하동군 악양서로 346-1 매암다원문화박물관",
+                "firstImage": "https://tong.visitkorea.or.kr/cms/resource/97/3556697_image2_1.jpg",
+                "latitude": 35.1611045798,
+                "longitude": 127.7093616146,
+                "category": "CULTURE",
+                "summary": "매암차문화박물관의 시작은 1963년 고 강성호 옹이 다원을 조성하면서 시",
+                "indoor": true,
+                "region": "HADONG",
+                "visitorStats": null,
+                "defaultStayMinutes": 90
+              },
+              "reason": "실내에서 차분히 둘러볼 수 있는 박물관이에요"
+            },
+            "133650": {
+              "content": {
+                "contentId": "133650",
+                "title": "원조강변할매재첩회식당",
+                "contentTypeId": 39,
+                "address": "경상남도 하동군 고전면 재첩길 286-1",
+                "firstImage": "",
+                "latitude": 35.0072296971,
+                "longitude": 127.7870027779,
+                "category": "FOOD",
+                "summary": "원조강변할매재첩회식당은 경상남도 하동군 고전면 진도리에 위치한 향토 음식",
+                "indoor": true,
+                "region": "HADONG",
+                "visitorStats": null,
+                "defaultStayMinutes": 60
+              },
+              "reason": "하동 향토 재첩 요리를 맛볼 수 있는 식당이에요"
+            },
+            "128503": {
+              "content": {
+                "contentId": "128503",
+                "title": "의신마을",
+                "contentTypeId": 12,
+                "address": "경상남도 하동군 화개면 화개로 1405-4",
+                "firstImage": "https://tong.visitkorea.or.kr/cms/resource/67/3550367_image2_1.jpg",
+                "latitude": 35.2894744129,
+                "longitude": 127.648619528,
+                "category": "EXPERIENCE",
+                "summary": "의신마을은 통일신라시대 대학자 최치원이 호리병속의 별천지라고 시를 읊었던",
+                "indoor": false,
+                "region": "HADONG",
+                "visitorStats": null,
+                "defaultStayMinutes": 120
+              },
+              "reason": "아이와 자연 속 마을 체험을 즐기기 좋아요"
+            }
+          }
+        }
+      }
+    }
+  ]
+}
