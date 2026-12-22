@@ -575,7 +575,7 @@ export function PreGenerateView({
         </div>
 
         {/* 우측 sticky 컬럼 */}
-        <div className="flex flex-col gap-3.5 lg:sticky lg:top-[86px]">
+        <div className="flex flex-col gap-3.5 lg:sticky lg:top-[calc(var(--header-h)+20px)]">
           {/* 5. 여행 요약 */}
           <section className="rounded-[22px] border border-border bg-white p-5.5">
             <SectionHeading>

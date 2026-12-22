@@ -121,7 +121,7 @@ function fitMap(
 const CONTROL_CLASS =
   "flex size-11 items-center justify-center text-foreground hover:bg-muted";
 const BADGE_CLASS =
-  "rounded-[10px] border border-border bg-background px-3 py-2 text-[13px] shadow-sm max-[760px]:hidden";
+  "rounded-[10px] border border-border bg-background px-3 py-2 text-[13px] shadow-sm max-md:hidden";
 
 export function ChatMap({
   messages,
@@ -289,7 +289,7 @@ export function ChatMap({
       )}
       {status === "ready" && (
         <>
-          <div className="absolute top-4 right-4 z-10 flex flex-col items-end gap-3 max-[760px]:top-3 max-[760px]:right-3">
+          <div className="absolute top-4 right-4 z-10 flex flex-col items-end gap-3 max-md:top-3 max-md:right-3">
             {pins.length > 0 && (
               <p className={cn(BADGE_CLASS, "font-semibold")}>
                 {allInBasket

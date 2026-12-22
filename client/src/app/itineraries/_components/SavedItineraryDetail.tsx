@@ -80,7 +80,7 @@ export function SavedItineraryDetail({ data, mapData }: Props) {
         <div
           className={cn(
             "flex flex-col gap-2.5",
-            !mapExpanded && "lg:sticky lg:top-[86px]",
+            !mapExpanded && "lg:sticky lg:top-[calc(var(--header-h)+20px)]",
           )}
         >
           <DayMapPanel
