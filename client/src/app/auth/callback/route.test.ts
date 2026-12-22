@@ -21,7 +21,7 @@ describe("GET /auth/callback", () => {
     vi.resetAllMocks();
   });
 
-  it("교환에 성공하면 로그인 표식 쿠키를 JS가 읽을 수 있게 심는다", async () => {
+  it("교환에 성공하면 next 경로로 보내고 리프레시 쿠키를 httpOnly로 심는다", async () => {
     mockExchange.mockResolvedValue({
       accessToken: "access-1",
       refreshToken: "refresh-1",
@@ -34,13 +34,15 @@ describe("GET /auth/callback", () => {
       ),
     );
 
-    const cookies = res.headers.getSetCookie();
-    const marker = cookies.find((c) => c.startsWith("pt_just_logged_in="));
-    expect(marker).toBeDefined();
-    expect(marker?.toLowerCase()).not.toContain("httponly");
+    expect(res.headers.get("location")).toBe("http://localhost/itinerary");
+    const refresh = res.headers
+      .getSetCookie()
+      .find((c) => c.startsWith("pt_refresh_token="));
+    expect(refresh).toContain("pt_refresh_token=refresh-1");
+    expect(refresh?.toLowerCase()).toContain("httponly");
   });
 
-  it("교환에 실패하면 표식 쿠키를 심지 않는다", async () => {
+  it("교환에 실패하면 로그인 에러로 보내고 리프레시 쿠키를 심지 않는다", async () => {
     mockExchange.mockRejectedValue(new Error("401"));
 
     const res = await GET(
@@ -49,9 +51,7 @@ describe("GET /auth/callback", () => {
 
     expect(res.headers.get("location")).toContain("/login?error=1");
     expect(
-      res.headers
-        .getSetCookie()
-        .some((c) => c.startsWith("pt_just_logged_in=")),
+      res.headers.getSetCookie().some((c) => c.startsWith("pt_refresh_token=")),
     ).toBe(false);
   });
 });
