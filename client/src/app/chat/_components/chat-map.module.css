@@ -1,0 +1,61 @@
+/* 핀은 Kakao CustomOverlay 안에 직접 만든 DOM이라 Tailwind 대신 모듈 CSS로 꾸민다. */
+.anchor {
+  position: relative;
+  width: 0;
+  height: 0;
+}
+
+.pin {
+  position: absolute;
+  top: -14px;
+  left: -14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.dot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--primary);
+  border-radius: 9999px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 18%);
+}
+
+.pin[data-in-basket="true"] .dot {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.name {
+  max-width: 180px;
+  overflow: hidden;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.name[hidden] {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .name {
+    display: none;
+  }
+}

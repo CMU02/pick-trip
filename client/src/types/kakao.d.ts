@@ -5,6 +5,14 @@
 declare namespace kakao.maps {
   function load(callback: () => void): void;
 
+  // 지도 이동·확대가 끝났을 때(idle) 핀 이름표를 다시 배치한다.
+  const event:
+    | {
+        addListener(target: Map, type: "idle", handler: () => void): void;
+        removeListener(target: Map, type: "idle", handler: () => void): void;
+      }
+    | undefined;
+
   class LatLng {
     constructor(lat: number, lng: number);
     getLat(): number;
