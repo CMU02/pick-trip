@@ -16,8 +16,9 @@
 | GET    | `/oauth2/authorization/kakao`   | X        | 카카오 로그인 시작             |
 | GET    | `/oauth2/authorization/google`  | X        | 구글 로그인 시작               |
 | GET    | `/login/oauth2/code/{provider}` | X        | 소셜 로그인 콜백 (Spring 처리)  |
+| POST   | `/api/v1/auth/oauth/exchange`   | X        | 일회용 코드를 토큰으로 교환     |
 | POST   | `/api/v1/auth/token/refresh`    | X        | 액세스 토큰 재발급, 리프레시 토큰 교체 |
-| DELETE | `/api/v1/auth/logout`           | O        | 로그아웃 (토큰 폐기)           |
+| DELETE | `/api/v1/auth/logout`           | O        | 로그아웃 (요청한 기기의 로그인만 끝냄) |
 
 현재 로그인 사용자 정보 조회는 `GET /api/v1/users/me` 로 제공한다(사용자 섹션 참고).
 
@@ -26,16 +27,28 @@
 - `POST /api/v1/auth/token/refresh` 는 리프레시 토큰도 함께 교체한다. 클라이언트는 응답의 `refreshToken` 으로 반드시 바꿔 저장한다.
 - 교체 후 60초 동안은 직전 토큰도 받는다. 이때는 다시 교체하지 않고 현재 리프레시 토큰을 그대로 돌려주며 액세스 토큰만 새로 만든다. 응답을 받지 못한 브라우저가 로그아웃되지 않게 하기 위해서다(ADR `docs/adr/server/0025-refresh-token-rotation-grace.md`).
 - 그 밖의 토큰은 401 `AUTH_REFRESH_TOKEN_NOT_FOUND`, 만료되면 401 `AUTH_EXPIRED_TOKEN`, 서명이나 형식이 잘못되면 401 `AUTH_INVALID_TOKEN`, 탈퇴한 회원이면 403 `AUTH_FORBIDDEN` 이다.
-- 리프레시 토큰은 회원당 하나다. 다시 로그인하면 앞 토큰은 유예 없이 무효가 되고, 로그아웃·탈퇴하면 유예도 함께 끝난다.
+- 리프레시 토큰은 로그인(기기)마다 하나이고 교체와 유예도 따로 동작한다. 다른 기기에서 로그인해도 기존 로그인은 유지된다.
+
+### 로그인 유지와 로그아웃
+
+- 회원당 최대 5개의 로그인을 유지한다. 새로 로그인할 때 만료된 것을 지우고, 5개를 넘으면 가장 오래 쓰지 않은 것부터 끝낸다(ADR `docs/adr/server/0027-login-session-per-device.md`).
+- 액세스·리프레시 토큰의 `sid` 클레임이 어느 로그인인지 가리킨다. 클라이언트는 이 값을 쓰지 않는다.
+- `DELETE /api/v1/auth/logout` 은 액세스 토큰의 로그인만 끝낸다. 토큰이 없으면 401 `AUTH_REQUIRED`, 만료됐으면 401 `AUTH_EXPIRED_TOKEN` 이고 로그인은 서버에 남으므로, 클라이언트는 토큰을 갱신한 뒤 다시 호출한다.
+- 회원 탈퇴는 모든 기기의 로그인을 끝낸다. 어느 경우든 이미 발급된 액세스 토큰은 만료(최대 1시간)까지 유효하다.
 
 ### 소셜 로그인 흐름
 
 카카오·구글 모두 Spring Security 의 `oauth2Login` 이 처리한다. 클라이언트는 인가 코드를 다루지 않는다.
 
-1. 클라이언트가 `/oauth2/authorization/{kakao|google}` 로 이동
+1. 클라이언트가 `/oauth2/authorization/{kakao|google}?nonce=<난수>` 로 이동. 앱은 `client=app` 을 함께 보낸다
 2. 공급자 로그인·동의 후 `/login/oauth2/code/{provider}` 로 콜백
-3. 서버가 토큰 교환·사용자 저장 후, `app.oauth2.redirect-uri` 로
-   `?accessToken=...&refreshToken=...` 을 붙여 리다이렉트
+3. 서버가 사용자를 저장한 뒤 일회용 코드를 `?code=...` 로 붙여 리다이렉트. 웹은 `app.oauth2.redirect-uri`,
+   앱은 `app.oauth2.app-redirect-uri` 로 보낸다. 토큰은 URL 에 싣지 않는다
+4. 클라이언트가 60초 안에 `POST /api/v1/auth/oauth/exchange` 로 `code` 와 1번의 `nonce` 를 보내면,
+   서버가 이때 로그인을 저장하고 `accessToken`, `refreshToken` 을 돌려준다
+
+발급하지 않은 코드이거나 만료·재사용됐거나 `nonce` 가 다르면 401 `AUTH_INVALID_EXCHANGE_CODE`, 교환 전에 탈퇴한 회원이면
+403 `AUTH_FORBIDDEN` 이다.
 
 새 공급자를 추가하려면 `application.yaml` 에 registration·provider 를 넣고
 `OAuth2UserInfoFactory` 에 분기를 추가한다.
@@ -45,7 +58,7 @@
 | 메서드 | URL                | 인증 필요 | 설명                                                                  |
 | ----- | ------------------ | :------: | --------------------------------------------------------------------- |
 | GET   | `/api/v1/users/me` | O        | 현재 로그인 사용자 정보 조회                                            |
-| DELETE | `/api/v1/users/me` | O       | 회원 탈퇴 (소프트 삭제, 30일 후 일괄 하드 삭제. 유예 기간 내 재로그인 시 복구) |
+| DELETE | `/api/v1/users/me` | O       | 회원 탈퇴 (모든 기기의 로그인을 끝내고 소프트 삭제, 30일 후 일괄 하드 삭제. 유예 기간 내 재로그인 시 복구) |
 
 ## 콘텐츠
 
