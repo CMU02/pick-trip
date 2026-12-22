@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
+import { ROUND_ICON_BUTTON_SIZE } from '../../constants/layout';
 import { LIQUID_GLASS } from '../../services/liquidGlass';
 import type { IoniconName } from '../../types/icon';
 import { FeedbackPressable } from './FeedbackPressable';
 import { GlassPressable } from './GlassPressable';
 
-export const ROUND_ICON_BUTTON_SIZE = 40;
+export { ROUND_ICON_BUTTON_SIZE };
 
 interface RoundIconButtonProps {
   icon: IoniconName;

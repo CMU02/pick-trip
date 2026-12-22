@@ -21,7 +21,6 @@ import { ContentDetailScreen } from '../screens/ContentDetailScreen';
 import { FavoritesScreen } from '../screens/FavoritesScreen';
 import { ItineraryResultScreen } from '../screens/ItineraryResultScreen';
 import { LegalDocumentScreen } from '../screens/LegalDocumentScreen';
-import { MapHomeScreen } from '../screens/MapHomeScreen';
 import { SavedItineraryScreen } from '../screens/SavedItineraryScreen';
 import { SavedTripsScreen } from '../screens/SavedTripsScreen';
 import { SharedItineraryScreen } from '../screens/SharedItineraryScreen';
@@ -333,7 +332,6 @@ export function RootNavigator() {
         }}
       />
       <Stack.Screen name="Main" component={MainTabNavigator} options={{ headerShown: false }} />
-      <Stack.Screen name="MapHome" component={MapHomeScreen} options={{ headerShown: false }} />
       <Stack.Screen
         name="Itinerary"
         component={ItineraryGate}

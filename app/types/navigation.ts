@@ -5,9 +5,8 @@ import type { NavigatorScreenParams } from '@react-navigation/native';
 export type RootStackParamList = {
   Auth: undefined;
   Login: undefined;
-  // 스택 화면(지도 홈 등)에서 특정 탭을 열 수 있게 탭 파라미터를 받는다.
+  // 스택 화면에서 특정 탭을 열 수 있게 탭 파라미터를 받는다.
   Main: NavigatorScreenParams<MainTabParamList> | undefined;
-  MapHome: undefined;
   Itinerary: undefined;
   SavedItinerary: { itineraryId: string };
   SavedTrips: undefined;

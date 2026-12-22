@@ -1,11 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
-import type { StackNavigationProp } from '@react-navigation/stack';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BackHandler,
+  Keyboard,
   KeyboardAvoidingView,
-  Platform,
   Text,
   TouchableOpacity,
   useWindowDimensions,
@@ -21,10 +21,11 @@ import { ROUND_ICON_BUTTON_SIZE, RoundIconButton } from '../components/atoms/Rou
 import { HeaderSearch } from '../components/molecules/HeaderSearch';
 import { MapAskDock, type MapQuestion } from '../components/molecules/MapAskDock';
 import { MapSummaryCard } from '../components/molecules/MapSummaryCard';
+import { CircularReveal, type RevealPhase } from '../components/organisms/CircularReveal';
 import { COLORS } from '../constants/colors';
 import { HOME_THEME } from '../constants/homeTheme';
 import { KAKAO_MAP_JS_KEY } from '../constants/kakao';
-import { APP_BAR_HEIGHT, SCREEN_SIDE_PADDING } from '../constants/layout';
+import { APP_BAR_HEIGHT, SCREEN_SIDE_PADDING, TAB_BAR_TOTAL } from '../constants/layout';
 import { REGIONS } from '../constants/regions';
 import { FONT } from '../constants/typography';
 import { useAppState } from '../contexts/AppStateContext';
@@ -35,8 +36,7 @@ import { useToast } from '../hooks/useToast';
 import { askDami } from '../services/damiAskBridge';
 import { LIQUID_GLASS } from '../services/liquidGlass';
 import type { IoniconName } from '../types/icon';
-import type { RootStackParamList } from '../types/navigation';
-import { mapFitBottom, mapLayerBottom } from '../utils/bottomInsetPadding';
+import { toggleButtonCenter } from '../utils/circularReveal';
 import {
   buildKakaoMapHomeHtml,
   type MapHomePlace,
@@ -49,6 +49,7 @@ import {
   summarizePlaces,
   tripSpanLabel,
 } from '../utils/mapHome';
+import { mapHomeBottomInset } from '../utils/mapHomeMode';
 
 const WORDMARK = require('../assets/brand/wordmark.png');
 
@@ -61,9 +62,10 @@ const FIT_PADDING_BOTTOM = 330;
 // 지도 위 상단 흐림 띠 높이(앱 바 아래로 조금 더). 시안 140px 중 상태바를 뺀 높이다.
 const TOP_FADE_BELOW_STATUS = 86;
 
+// 바탕은 투명하다 — 원형 전환 동안 원 바깥으로 아래 대시보드가 보여야 한다. 지도 바탕색은
+// CircularReveal의 원 안쪽이 칠한다.
 const Screen = styled(View)`
   flex: 1;
-  background-color: ${HOME_THEME.mapBg};
 `;
 
 const MapLayer = styled(View)`
@@ -325,12 +327,26 @@ function MapControl({ icon, iconSize, accessibilityLabel, onPress }: MapControlP
   );
 }
 
-type Nav = StackNavigationProp<RootStackParamList>;
+interface MapHomeScreenProps {
+  // 원형 전환 단계. 홈 탭(MainTabNavigator)이 mapModeReducer로 정한다.
+  phase: RevealPhase;
+  // 대시보드로 돌아가기(대시보드 아이콘·질문 전송·Android 뒤로가기·VoiceOver 닫기 제스처).
+  onClose: () => void;
+  onRevealEnd: (phase: 'opening' | 'closing') => void;
+  onSearch: (query: string) => void;
+  onPressDetail: (contentId: string) => void;
+}
 
-// 홈의 지도 버튼으로 여는 "지도 홈". 여행 지역의 장소를 지도에 올리고, 지도 기준으로 담이에게 묻는다.
-// 보낸 질문은 홈 탭의 담이 대화(useDamiChat)로 넘기고 홈으로 돌아가 채팅으로 이어 간다.
-export function MapHomeScreen() {
-  const navigation = useNavigation<Nav>();
+// 홈 탭 안에서 대시보드 위에 펼치는 "지도 홈". 여행 지역의 장소를 지도에 올리고, 지도 기준으로 담이에게 묻는다.
+// 보낸 질문은 홈 탭의 담이 대화(useDamiChat)로 넘기고 대시보드로 돌아가 채팅으로 이어 간다.
+// 대시보드와는 같은 자리의 토글 버튼에서 원으로 펼쳐지고 접히며 바뀌고, 하단 탭은 그대로 남는다.
+export function MapHomeScreen({
+  phase,
+  onClose,
+  onRevealEnd,
+  onSearch,
+  onPressDetail,
+}: MapHomeScreenProps) {
   const insets = useSafeAreaInsets();
   const { selectedRegions, tripDate } = useAppState();
   const { showToast, toast } = useToast(insets.top + APP_BAR_HEIGHT + 8);
@@ -342,17 +358,53 @@ export function MapHomeScreen() {
     width - SCREEN_SIDE_PADDING * 2 - BAR_BUTTONS_WIDTH,
     SEARCH_MAX_WIDTH,
   );
-  // 홈 검색과 같이 그 검색어로 탐색 탭을 연다.
+  // 닫기를 시작하면 그 뒤의 입력(질문·검색·핀)은 받지 않는다. phase는 다음 렌더에야 바뀌므로
+  // 같은 틱의 연타·핀 신호를 막으려고 ref로도 바로 표시한다.
+  const closingRef = useRef(false);
+  const { x: revealX, y: revealY } = toggleButtonCenter(width, insets.top);
+  const close = useCallback(() => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    onClose();
+  }, [onClose]);
+  // 홈 탭 재탭처럼 밖에서 닫아도 검색을 접고 키보드를 내린다.
+  useEffect(() => {
+    if (phase !== 'closing') return;
+    closingRef.current = true;
+    setSearchOpen(false);
+    Keyboard.dismiss();
+  }, [phase]);
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (searchOpen) {
+          setSearchOpen(false);
+          return true;
+        }
+        close();
+        return true;
+      });
+      return () => sub.remove();
+    }, [searchOpen, close]),
+  );
+
+  // 홈 검색과 같이 그 검색어로 탐색 탭을 연다. 홈 탭의 지도는 그대로 남는다.
   const handleSearch = (query: string) => {
+    if (closingRef.current) return;
     setSearchOpen(false);
     setSearchQuery('');
-    navigation.navigate('Main', { screen: 'Explore', params: { query } });
+    onSearch(query);
   };
   const webViewRef = useRef<ComponentRef<typeof WebView>>(null);
   const [bounds, setBounds] = useState<MapBounds | null>(null);
   const [panelOpen, setPanelOpen] = useState(true);
-  // 화면 아래 끝까지 깔린 스택 화면이라 KeyboardAvoidingView가 키보드 높이 전체만큼 올린다.
-  // 키보드가 하단 안전 영역을 덮으므로 그동안은 입력창 아래 안전 영역 여백을 뺀다.
+  // 요약 카드·입력창은 하단 탭 위에 놓는다. 키보드가 뜨면 탭 바를 덮으므로 그 높이만큼은 덜 올린다
+  // (홈 대시보드와 같은 계산 — 키보드가 탭 바보다 낮은 하드웨어 키보드 막대도 탭 바 위에 남는다).
+  const bottomInset = mapHomeBottomInset({
+    glass: LIQUID_GLASS,
+    insetBottom: insets.bottom,
+    tabBarTotal: TAB_BAR_TOTAL,
+  });
   const keyboardVisible = useKeyboardVisible();
   // 하단은 질문 입력창이 띄운 키보드에만 올린다. 앱 바 검색이 띄운 키보드는 검색을 닫은 뒤
   // 내려갈 때까지 기억해 두어, 닫는 순간 하단이 한 번 튀어 오르지 않게 한다.
@@ -362,7 +414,13 @@ export function MapHomeScreen() {
     if (searchOpen) setSearchKeyboardLingering(true);
     else if (!keyboardVisible) setSearchKeyboardLingering(false);
   }, [searchOpen, keyboardVisible]);
-  const avoidKeyboard = bottomAvoidsKeyboard({ askFocused, searchOpen, searchKeyboardLingering });
+  const screenFocused = useIsFocused();
+  const avoidKeyboard = bottomAvoidsKeyboard({
+    screenFocused,
+    askFocused,
+    searchOpen,
+    searchKeyboardLingering,
+  });
 
   // 지원 지역끼리는 200km 넘게 떨어져 있어 한 지역만 본다. 여행 지역이 없으면 첫 지역을 보여 준다.
   const tripRegion = REGIONS.find((r) => r.id === selectedRegions[0]);
@@ -387,9 +445,9 @@ export function MapHomeScreen() {
   const placesKey = places.map((p) => p.id).join(',');
   // 처음 맞출 때 앱 바·알약(위)과 요약 카드·입력창(아래)에 가리지 않게 여백을 둔다.
   const fitTop = insets.top + FIT_PADDING_TOP;
-  // 지도가 Android 3버튼 바 위에서 끝나면 그만큼은 이미 지도 밖이다.
-  const mapBottom = mapLayerBottom(insets.bottom, Platform.OS);
-  const fitBottom = mapFitBottom(insets.bottom, Platform.OS, FIT_PADDING_BOTTOM);
+  // 지도는 탭 화면 아래 끝까지 깔린다(유리는 탭 바 뒤까지, 캡슐 탭 바는 시스템 버튼 위 탭 화면 끝까지).
+  // 탭 바·입력창 아래에 핀이 가리지 않게 그 높이를 더한다.
+  const fitBottom = FIT_PADDING_BOTTOM + bottomInset;
   // biome-ignore lint/correctness/useExhaustiveDependencies: places는 매 렌더 새 배열이라 id 목록이 바뀔 때만 HTML을 다시 만든다
   const html = useMemo(
     () =>
@@ -427,9 +485,10 @@ export function MapHomeScreen() {
   };
 
   const handleSend = (text: string) => {
+    if (closingRef.current) return false;
     const result = askDami(text);
     if (result === 'sent') {
-      navigation.goBack();
+      close();
       return true;
     }
     showToast(
@@ -441,10 +500,11 @@ export function MapHomeScreen() {
   };
 
   const handleMessage = (data: string) => {
+    if (closingRef.current) return;
     const message = parseMapHomeMessage(data);
     if (!message) return;
     if (message.type === 'bounds') setBounds(message);
-    else navigation.navigate('ContentDetail', { contentId: message.id });
+    else onPressDetail(message.id);
   };
 
   const barTop = insets.top;
@@ -474,168 +534,183 @@ export function MapHomeScreen() {
   );
 
   return (
-    <Screen>
-      <MapLayer style={{ bottom: mapBottom }}>
-        {showMap ? (
-          <WebView
-            ref={webViewRef}
-            originWhitelist={['*']}
-            // baseUrl은 일부러 안 준다 — utils/kakaoMapHtml.ts 상단 주석 참고.
-            source={{ html }}
-            onMessage={(event) => handleMessage(event.nativeEvent.data)}
-            style={{ backgroundColor: HOME_THEME.mapBg }}
-            accessibilityLabel={`${region.name} 지도`}
-          />
-        ) : !KAKAO_MAP_JS_KEY ? (
-          <MapPlaceholder>
-            <Ionicons name="map-outline" size={22} color={COLORS.gray400} />
-            <MapPlaceholderText>
-              카카오맵 키가 아직 설정되지 않았어요.{'\n'}
-              EXPO_PUBLIC_KAKAO_MAP_JS_KEY를 .env에 추가해주세요.
-            </MapPlaceholderText>
-          </MapPlaceholder>
-        ) : null}
-      </MapLayer>
-      <TopFade
-        colors={[HOME_THEME.mapTopFade, 'rgba(255, 255, 255, 0)']}
-        style={{ height: insets.top + TOP_FADE_BELOW_STATUS }}
-        pointerEvents="none"
-      />
-
-      <AppBar style={{ top: barTop }}>
-        <Wordmark
-          source={WORDMARK}
-          resizeMode="contain"
-          accessible={!searchOpen}
-          accessibilityRole="header"
-          accessibilityLabel="PickTrip 지도"
-          style={wordmarkStyle}
-          {...wordmarkA11y}
+    // accessibilityViewIsModal은 쓰지 않는다 — 형제인 하단 탭 바까지 VoiceOver에서 가린다.
+    // 아래 대시보드는 홈 탭이 보조 기술에서 숨긴다.
+    <Screen onAccessibilityEscape={close}>
+      <CircularReveal
+        phase={phase}
+        centerX={revealX}
+        centerY={revealY}
+        backgroundColor={HOME_THEME.mapBg}
+        onTransitionEnd={onRevealEnd}
+      >
+        <MapLayer>
+          {showMap ? (
+            <WebView
+              ref={webViewRef}
+              originWhitelist={['*']}
+              // baseUrl은 일부러 안 준다 — utils/kakaoMapHtml.ts 상단 주석 참고.
+              source={{ html }}
+              onMessage={(event) => handleMessage(event.nativeEvent.data)}
+              style={{ backgroundColor: HOME_THEME.mapBg }}
+              accessibilityLabel={`${region.name} 지도`}
+            />
+          ) : !KAKAO_MAP_JS_KEY ? (
+            <MapPlaceholder>
+              <Ionicons name="map-outline" size={22} color={COLORS.gray400} />
+              <MapPlaceholderText>
+                카카오맵 키가 아직 설정되지 않았어요.{'\n'}
+                EXPO_PUBLIC_KAKAO_MAP_JS_KEY를 .env에 추가해주세요.
+              </MapPlaceholderText>
+            </MapPlaceholder>
+          ) : null}
+        </MapLayer>
+        <TopFade
+          colors={[HOME_THEME.mapTopFade, 'rgba(255, 255, 255, 0)']}
+          style={{ height: insets.top + TOP_FADE_BELOW_STATUS }}
+          pointerEvents="none"
         />
-        <BarActions>
-          <HeaderSearch
-            open={searchOpen}
-            onOpenChange={setSearchOpen}
-            expandedWidth={searchExpandedWidth}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            placeholder="장소, 지역, 축제 검색"
-            onSubmit={handleSearch}
-          />
-          <RoundIconButton
-            icon="notifications-outline"
-            accessibilityLabel="알림"
-            onPress={() => showToast('새 알림이 없어요')}
-          />
-          <RoundIconButton
-            icon="grid-outline"
-            accessibilityLabel="대시보드로 보기"
-            onPress={() => navigation.goBack()}
-          />
-        </BarActions>
-      </AppBar>
-      {toast}
 
-      <PillRow style={{ top: overlayTop + 12 }} pointerEvents="none">
-        {LIQUID_GLASS ? (
-          <View
-            accessible
-            accessibilityLabel={`${region.name} 지도를 보는 중`}
-            style={{ flexShrink: 1 }}
-          >
-            <GlassSurface radius={24} style={GLASS_DISTRICT} fallbackStyle={null}>
-              {districtContent}
-            </GlassSurface>
-          </View>
-        ) : (
-          <DistrictPill accessible accessibilityLabel={`${region.name} 지도를 보는 중`}>
-            {districtContent}
-          </DistrictPill>
-        )}
-        {tripLabel &&
-          (LIQUID_GLASS ? (
-            <View accessible accessibilityLabel={tripA11yLabel}>
-              <GlassSurface radius={18} style={GLASS_TRIP} fallbackStyle={null}>
-                {tripContent}
+        <AppBar style={{ top: barTop }}>
+          <Wordmark
+            source={WORDMARK}
+            resizeMode="contain"
+            accessible={!searchOpen}
+            accessibilityRole="header"
+            accessibilityLabel="PickTrip 지도"
+            style={wordmarkStyle}
+            {...wordmarkA11y}
+          />
+          <BarActions>
+            <HeaderSearch
+              open={searchOpen}
+              onOpenChange={setSearchOpen}
+              expandedWidth={searchExpandedWidth}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder="장소, 지역, 축제 검색"
+              onSubmit={handleSearch}
+            />
+            <RoundIconButton
+              icon="notifications-outline"
+              accessibilityLabel="알림"
+              onPress={() => showToast('새 알림이 없어요')}
+            />
+            <RoundIconButton
+              icon="grid-outline"
+              accessibilityLabel="대시보드로 보기"
+              onPress={close}
+            />
+          </BarActions>
+        </AppBar>
+        {toast}
+
+        <PillRow style={{ top: overlayTop + 12 }} pointerEvents="none">
+          {LIQUID_GLASS ? (
+            <View
+              accessible
+              accessibilityLabel={`${region.name} 지도를 보는 중`}
+              style={{ flexShrink: 1 }}
+            >
+              <GlassSurface radius={24} style={GLASS_DISTRICT} fallbackStyle={null}>
+                {districtContent}
               </GlassSurface>
             </View>
           ) : (
-            <TripPill accessible accessibilityLabel={tripA11yLabel}>
-              {tripContent}
-            </TripPill>
-          ))}
-      </PillRow>
-
-      {showMap && (
-        <MapControls style={{ top: overlayTop + 70 }}>
-          <MapControl
-            icon="scan-outline"
-            iconSize={17}
-            accessibilityLabel="모든 장소 보기"
-            onPress={() => runOnMap('fitAll')}
-          />
-          <MapControl
-            icon="add"
-            iconSize={19}
-            accessibilityLabel="지도 확대"
-            onPress={() => runOnMap('zoomIn')}
-          />
-          <MapControl
-            icon="remove"
-            iconSize={19}
-            accessibilityLabel="지도 축소"
-            onPress={() => runOnMap('zoomOut')}
-          />
-        </MapControls>
-      )}
-
-      <BottomArea behavior="padding" enabled={avoidKeyboard} pointerEvents="box-none">
-        <ChatPanel pointerEvents="box-none">
-          {LIQUID_GLASS ? (
-            <GlassPressable
-              radius={18}
-              style={GLASS_ROUND_36}
-              outerStyle={GLASS_PANEL_TOGGLE_OUTER}
-              fallbackStyle={null}
-              fallbackActiveOpacity={0.7}
-              onPress={togglePanel}
-              hitSlop={4}
-              accessibilityRole="button"
-              accessibilityLabel={panelToggleLabel}
-              accessibilityState={{ expanded: panelOpen }}
-            >
-              {panelToggleIcon}
-            </GlassPressable>
-          ) : (
-            <PanelToggle
-              onPress={togglePanel}
-              activeOpacity={0.7}
-              hitSlop={4}
-              accessibilityRole="button"
-              accessibilityLabel={panelToggleLabel}
-              accessibilityState={{ expanded: panelOpen }}
-            >
-              {panelToggleIcon}
-            </PanelToggle>
+            <DistrictPill accessible accessibilityLabel={`${region.name} 지도를 보는 중`}>
+              {districtContent}
+            </DistrictPill>
           )}
-          {panelOpen && (
-            <MapSummaryCard
-              summary={summary}
-              hasBounds={showMap && bounds !== null}
-              regionName={region.name}
-              isLoading={!placesReady && !isError}
-              isError={isError}
-              onRetry={() => refetch()}
+          {tripLabel &&
+            (LIQUID_GLASS ? (
+              <View accessible accessibilityLabel={tripA11yLabel}>
+                <GlassSurface radius={18} style={GLASS_TRIP} fallbackStyle={null}>
+                  {tripContent}
+                </GlassSurface>
+              </View>
+            ) : (
+              <TripPill accessible accessibilityLabel={tripA11yLabel}>
+                {tripContent}
+              </TripPill>
+            ))}
+        </PillRow>
+
+        {showMap && (
+          <MapControls style={{ top: overlayTop + 70 }}>
+            <MapControl
+              icon="scan-outline"
+              iconSize={17}
+              accessibilityLabel="모든 장소 보기"
+              onPress={() => runOnMap('fitAll')}
             />
-          )}
-        </ChatPanel>
-        <MapAskDock
-          questions={questions}
-          onSend={handleSend}
-          bottomInset={keyboardVisible && avoidKeyboard ? 0 : insets.bottom}
-          onFocusChange={setAskFocused}
-        />
-      </BottomArea>
+            <MapControl
+              icon="add"
+              iconSize={19}
+              accessibilityLabel="지도 확대"
+              onPress={() => runOnMap('zoomIn')}
+            />
+            <MapControl
+              icon="remove"
+              iconSize={19}
+              accessibilityLabel="지도 축소"
+              onPress={() => runOnMap('zoomOut')}
+            />
+          </MapControls>
+        )}
+
+        <BottomArea
+          behavior="padding"
+          keyboardVerticalOffset={-bottomInset}
+          enabled={avoidKeyboard}
+          pointerEvents="box-none"
+        >
+          <ChatPanel pointerEvents="box-none">
+            {LIQUID_GLASS ? (
+              <GlassPressable
+                radius={18}
+                style={GLASS_ROUND_36}
+                outerStyle={GLASS_PANEL_TOGGLE_OUTER}
+                fallbackStyle={null}
+                fallbackActiveOpacity={0.7}
+                onPress={togglePanel}
+                hitSlop={4}
+                accessibilityRole="button"
+                accessibilityLabel={panelToggleLabel}
+                accessibilityState={{ expanded: panelOpen }}
+              >
+                {panelToggleIcon}
+              </GlassPressable>
+            ) : (
+              <PanelToggle
+                onPress={togglePanel}
+                activeOpacity={0.7}
+                hitSlop={4}
+                accessibilityRole="button"
+                accessibilityLabel={panelToggleLabel}
+                accessibilityState={{ expanded: panelOpen }}
+              >
+                {panelToggleIcon}
+              </PanelToggle>
+            )}
+            {panelOpen && (
+              <MapSummaryCard
+                summary={summary}
+                hasBounds={showMap && bounds !== null}
+                regionName={region.name}
+                isLoading={!placesReady && !isError}
+                isError={isError}
+                onRetry={() => refetch()}
+              />
+            )}
+          </ChatPanel>
+          <MapAskDock
+            questions={questions}
+            onSend={handleSend}
+            bottomInset={bottomInset}
+            onFocusChange={setAskFocused}
+          />
+        </BottomArea>
+      </CircularReveal>
     </Screen>
   );
 }
