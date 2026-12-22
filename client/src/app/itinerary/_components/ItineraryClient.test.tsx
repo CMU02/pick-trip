@@ -41,7 +41,7 @@ vi.mock("@/hooks/useItineraryMapData", () => ({
 // runAuthed는 fn을 그대로 실행(토큰 없음)해 재시도 없이 최종 결과/에러를 그대로 노출한다.
 vi.mock("@/hooks/useAuth", () => ({
   useAuth: () => ({
-    status: "unauthenticated",
+    status: "authenticated",
     accessToken: null,
     runAuthed: (fn: (token?: string) => Promise<unknown>) => fn(undefined),
   }),

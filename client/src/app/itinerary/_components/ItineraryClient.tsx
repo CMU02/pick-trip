@@ -722,8 +722,9 @@ export function ItineraryClient({
     if (phase.status !== "idle") return;
     // 바구니가 로드되기 전의 빈 배열을 "비어 있음"으로 오판하지 않는다.
     if (!basketHydrated) return;
-    // 세션 확인 전에 시작하면 토큰 없이 나간 첫 요청이 거절된다.
-    if (authStatus === "loading") return;
+    // 세션 확인 전이면 기다리고, 로그인하지 않고 돌아왔으면 시작하지 않는다.
+    // 토큰 없이 보내면 거절되고, 누르지도 않은 예시 화면으로 넘어간다.
+    if (authStatus !== "authenticated") return;
     // 다른 탭에서 비웠거나 주소로 바로 들어오면 비어 있을 수 있다 — 빈 바구니로
     // generate를 쏘지 않고, 남은 임시 옵션만 지운 채 기본 화면에 머문다.
     if (items.length < 2) {

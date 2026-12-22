@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   afterEach,
@@ -116,7 +116,7 @@ describe("ItineraryClient — 로그인하고 돌아온 경우", () => {
   });
 
   afterEach(() => {
-    useBasketStore.getState().clear();
+    useBasketStore.getState().release();
     useBasketStore.setState({ hydrated: false });
   });
 
@@ -171,6 +171,30 @@ describe("ItineraryClient — 로그인하고 돌아온 경우", () => {
     // 세션을 기다렸다가 시작하므로 토큰 없이 나가 거절되는 요청이 없다.
     expect(basketService.updateBasketConditions).toHaveBeenCalledTimes(1);
     expect(mockPost).toHaveBeenCalledTimes(1);
+  });
+
+  it("로그인하지 않고 돌아오면 누르지 않은 생성이 시작되지 않는다", async () => {
+    mockPost.mockResolvedValue({ data: { accessToken: null, user: null } });
+
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AuthProvider>
+          <ItineraryClient
+            regions="HADONG"
+            startDate="2026-08-01"
+            nights="1"
+            companions=""
+            autoResume
+          />
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1));
+
+    expect(
+      await screen.findByRole("button", { name: "일정 생성하기" }),
+    ).toBeEnabled();
+    expect(basketService.updateBasketConditions).not.toHaveBeenCalled();
   });
 
   it("비로그인으로 예시 일정을 본 뒤에도 담은 장소가 남아 있다", async () => {
