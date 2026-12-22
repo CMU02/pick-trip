@@ -1,13 +1,27 @@
-// 로그인 후 이동할 next 경로를 검증한다. `/`로 시작하지 않거나 `//`로
-// 시작하는 값(프로토콜 상대 URL)은 다른 도메인으로 보낼 수 있는 open
-// redirect이므로 거부한다.
+// 해석 기준으로만 쓰는 가짜 origin. `.invalid`는 등록될 수 없는 도메인이다.
+const NEXT_PATH_BASE_ORIGIN = "https://next-path.invalid";
+// `/` 바로 뒤에 오면 URL 파서가 도메인의 시작(`//`)으로 읽을 수 있는 글자.
+const EXTERNAL_PREFIX = /^\/[/\\\t\r\n]/;
+
+// 로그인 후 이동할 next 경로를 검증한다. URL 파서는 `\`를 `/`로 읽고
+// 탭·줄바꿈을 지우므로, 앞 글자만 비교하면 `/\evil.com` 같은 값이 다른
+// 도메인으로 가는 open redirect가 된다. 그래서 실제 이동과 같은 방식으로
+// 해석해 origin이 바뀌지 않는 값만 허용한다. 해석한 경로가 `//`로 시작하는
+// 값(`/.//evil.com`)도 뒤에서 한 번 더 이동할 때 외부로 읽힐 수 있어 막는다.
 export function isSafeNextPath(
   value: string | null | undefined,
 ): value is string {
-  if (!value) return false;
-  if (!value.startsWith("/")) return false;
-  if (value.startsWith("//")) return false;
-  return true;
+  // 쿼리에 next가 두 번 오면 타입과 달리 배열이 들어온다.
+  if (typeof value !== "string") return false;
+  if (!value.startsWith("/") || EXTERNAL_PREFIX.test(value)) return false;
+  try {
+    const url = new URL(value, NEXT_PATH_BASE_ORIGIN);
+    return (
+      url.origin === NEXT_PATH_BASE_ORIGIN && !url.pathname.startsWith("//")
+    );
+  } catch {
+    return false;
+  }
 }
 
 export const OAUTH_PROVIDERS = ["kakao", "google"] as const;

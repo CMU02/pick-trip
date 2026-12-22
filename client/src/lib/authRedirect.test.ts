@@ -6,6 +6,12 @@ describe("isSafeNextPath", () => {
     ["/itinerary?regions=HADONG", true],
     ["/", true],
     ["/select/conditions", true],
+    ["/itinerary?x=https://a.b", true],
+    ["/itinerary?next=//evil.example.com", true],
+    ["/contents/1#reviews", true],
+    ["/지역/하동?이름=화개장터", true],
+    // 인코딩된 역슬래시는 구분자가 아니라 경로 글자로 남는다.
+    ["/%5Cevil.example.com", true],
   ])("%s -> %s (안전한 내부 경로)", (value, expected) => {
     expect(isSafeNextPath(value)).toBe(expected);
   });
@@ -19,6 +25,40 @@ describe("isSafeNextPath", () => {
     [undefined, false],
   ])("%s -> %s (open redirect 위험 또는 값 없음)", (value, expected) => {
     expect(isSafeNextPath(value)).toBe(expected);
+  });
+
+  it.each([
+    "/\\evil.example.com",
+    "/\\/evil.example.com",
+    "/\\\\evil.example.com",
+    "\\/evil.example.com",
+    "\\\\evil.example.com",
+    "/\t/evil.example.com",
+    "/\n/evil.example.com",
+    "/\r/evil.example.com",
+    "/\r\n\t/evil.example.com",
+    "/\t\\evil.example.com",
+    "\t//evil.example.com",
+    " //evil.example.com",
+    "///evil.example.com",
+    "//",
+    "/\\evil.example.com:99999",
+    "//next-path.invalid/a",
+    "/\\next-path.invalid",
+    "/\t/next-path.invalid",
+    "/\n\\next-path.invalid",
+    "/.//evil.example.com",
+    "/a/..//evil.example.com",
+  ])("%j는 URL 해석 결과가 외부이거나 해석할 수 없어 거부한다", (value) => {
+    expect(isSafeNextPath(value)).toBe(false);
+  });
+});
+
+describe("isSafeNextPath 입력 형태", () => {
+  it("next가 두 번 와서 배열이 들어와도 오류 없이 거부한다", () => {
+    const repeated: unknown = ["/a", "/b"];
+
+    expect(isSafeNextPath(repeated as string)).toBe(false);
   });
 });
 
