@@ -6,9 +6,8 @@ import { type CSSProperties, useRef } from "react";
 import { ContentImage } from "@/components/ContentImage";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { townOf } from "@/lib/weekPicks";
 import { CATEGORY_LABELS, type Content } from "@/types/content";
-
-import { townOf } from "../_lib/weekPicks";
 import styles from "./landing.module.css";
 import { Reveal } from "./Reveal";
 

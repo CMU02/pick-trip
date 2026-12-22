@@ -3,15 +3,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import { type CSSProperties, useState } from "react";
-
-import { cn } from "@/lib/utils";
-
 import {
   COVER_PAGE_SIZE,
   type CoverRegion,
   coverTitle,
   groupByArea,
-} from "../_lib/coverRegions";
+} from "@/lib/coverRegions";
+import { cn } from "@/lib/utils";
 import { LandingCtas } from "./LandingCtas";
 import styles from "./landing.module.css";
 

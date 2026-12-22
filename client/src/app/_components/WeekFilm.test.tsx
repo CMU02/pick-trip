@@ -6,10 +6,9 @@ vi.mock("@/services/contentService", () => ({
   getContents: (params: unknown) => mockGetContents(params),
 }));
 
+import { weekRegion } from "@/lib/weekPicks";
 import type { Content } from "@/types/content";
 import { REGION_LABELS } from "@/types/region";
-
-import { weekRegion } from "../_lib/weekPicks";
 import { WeekFilm } from "./WeekFilm";
 
 const NOW = new Date("2026-12-22T12:00:00+09:00");

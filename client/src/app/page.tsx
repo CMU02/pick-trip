@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-
+import { COVER_REGIONS } from "@/lib/coverRegions";
 import { SITE_URL } from "@/lib/site";
-
 import { ClosingCta } from "./_components/ClosingCta";
 import { Cover } from "./_components/Cover";
 import { DayStory } from "./_components/DayStory";
@@ -10,7 +9,6 @@ import { LoginGuide } from "./_components/LoginGuide";
 import styles from "./_components/landing.module.css";
 import { PlaceFacts } from "./_components/PlaceFacts";
 import { WeekFilm } from "./_components/WeekFilm";
-import { COVER_REGIONS } from "./_lib/coverRegions";
 
 // title은 루트 layout의 title.default를 그대로 쓴다. (같은 세그먼트라 template 미적용)
 export const metadata: Metadata = {
