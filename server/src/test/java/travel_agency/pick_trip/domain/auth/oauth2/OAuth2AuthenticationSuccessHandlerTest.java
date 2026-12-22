@@ -248,6 +248,9 @@ class OAuth2AuthenticationSuccessHandlerTest {
             assertThat(saved.getUserId()).isEqualTo(USER_UID);
             assertThat(saved.getToken()).isEqualTo(REFRESH_TOKEN_VALUE);
             assertThat(saved.getExpiresAt()).isAfter(LocalDateTime.now());
+            // save 는 merge 라 null 도 덮어쓴다. 앞 로그인의 직전 토큰이 유예로 살아남지 않아야 한다.
+            assertThat(saved.getPreviousToken()).isNull();
+            assertThat(saved.getRotatedAt()).isNull();
         }
     }
 

@@ -3,8 +3,8 @@ package travel_agency.pick_trip.domain.auth.service;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,21 +23,42 @@ import travel_agency.pick_trip.gloal.jwt.JwtUtil;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class TokenService {
+
+    /** 교체 응답을 받지 못한 브라우저가 직전 토큰으로 다시 올 때 받아 주는 시간 (ADR 0025). */
+    private static final Duration PREVIOUS_TOKEN_GRACE = Duration.ofSeconds(60);
 
     private final JwtUtil jwtUtil;
     private final UserRepository userRepository;
     private final RefreshTokenRepository refreshTokenRepository;
     private final OAuthExchangeCodeStore exchangeCodeStore;
+    private final Clock clock;
 
     @Value("${jwt.refresh-token-expire-time}")
     private Long refreshTokenExpireTimeDays;
+
+    @Autowired
+    public TokenService(JwtUtil jwtUtil, UserRepository userRepository,
+                        RefreshTokenRepository refreshTokenRepository, OAuthExchangeCodeStore exchangeCodeStore) {
+        this(jwtUtil, userRepository, refreshTokenRepository, exchangeCodeStore, Clock.systemDefaultZone());
+    }
+
+    public TokenService(JwtUtil jwtUtil, UserRepository userRepository,
+                        RefreshTokenRepository refreshTokenRepository, OAuthExchangeCodeStore exchangeCodeStore,
+                        Clock clock) {
+        this.jwtUtil = jwtUtil;
+        this.userRepository = userRepository;
+        this.refreshTokenRepository = refreshTokenRepository;
+        this.exchangeCodeStore = exchangeCodeStore;
+        this.clock = clock;
+    }
 
     /**
      * OAuth 일회용 교환 코드를 실제 토큰으로 교환한다.
@@ -61,13 +82,17 @@ public class TokenService {
 
     @Transactional
     public TokenRefreshResponse refresh(String refreshToken) {
-        parseRefreshToken(refreshToken);
+        UUID uid = parseRefreshToken(refreshToken);
 
         // DB에 저장된 토큰과 일치하는지 검증한다. 로그아웃 후 재사용을 방지한다.
-        RefreshToken stored = refreshTokenRepository.findByToken(refreshToken)
+        RefreshToken stored = refreshTokenRepository.findByUserIdForUpdate(uid)
                 .orElseThrow(() -> new AuthException(ErrorCode.AUTH_REFRESH_TOKEN_NOT_FOUND));
+        LocalDateTime now = LocalDateTime.now(clock);
+        boolean isCurrent = constantTimeEquals(stored.getToken(), refreshToken);
+        if (!isCurrent && !isPreviousWithinGrace(stored, refreshToken, now)) {
+            throw new AuthException(ErrorCode.AUTH_REFRESH_TOKEN_NOT_FOUND);
+        }
 
-        UUID uid = stored.getUserId();
         User user = userRepository.findById(uid)
                 .orElseThrow(() -> new AuthException(ErrorCode.AUTH_INVALID_TOKEN));
 
@@ -84,9 +109,14 @@ public class TokenService {
                 user.getRole().name()
         );
 
+        // 직전 토큰으로 온 요청에 또 교체하면 먼저 교체된 토큰을 받은 쪽이 무효가 된다. 현재 토큰을 그대로 준다.
+        if (!isCurrent) {
+            return new TokenRefreshResponse(jwtUtil.generateAccessToken(jwtUserInfo), stored.getToken());
+        }
+
         // 리프레시 토큰도 함께 교체해 탈취된 토큰의 재사용을 방지한다 (Refresh Token Rotation).
         String newRefreshToken = jwtUtil.generateRefreshToken(jwtUserInfo);
-        stored.rotate(newRefreshToken, LocalDateTime.now().plusDays(refreshTokenExpireTimeDays));
+        stored.rotate(newRefreshToken, now.plusDays(refreshTokenExpireTimeDays), now);
 
         return new TokenRefreshResponse(jwtUtil.generateAccessToken(jwtUserInfo), newRefreshToken);
     }
@@ -96,7 +126,12 @@ public class TokenService {
         refreshTokenRepository.deleteById(userId);
     }
 
-    // 타이밍 공격을 피하기 위해 nonce 비교를 상수 시간으로 수행한다.
+    private boolean isPreviousWithinGrace(RefreshToken stored, String refreshToken, LocalDateTime now) {
+        return constantTimeEquals(stored.getPreviousToken(), refreshToken)
+                && !now.isAfter(stored.getRotatedAt().plus(PREVIOUS_TOKEN_GRACE));
+    }
+
+    // 타이밍 공격을 피하기 위해 nonce·토큰 비교를 상수 시간으로 수행한다.
     private boolean constantTimeEquals(String a, String b) {
         if (a == null || b == null) {
             return false;
@@ -106,9 +141,16 @@ public class TokenService {
                 b.getBytes(StandardCharsets.UTF_8));
     }
 
-    private void parseRefreshToken(String refreshToken) {
+    /** 서명과 만료를 검증하고 토큰 주인의 uid 를 돌려준다. */
+    private UUID parseRefreshToken(String refreshToken) {
         try {
-            jwtUtil.parseToken(refreshToken).getPayload();
+            Claims claims = jwtUtil.parseToken(refreshToken).getPayload();
+            String subject = claims.getSubject();
+            // 액세스 토큰도 서명과 subject 가 유효하므로, 행을 잠그기 전에 거른다.
+            if (subject == null || claims.containsKey(JwtUtil.CLAIM_TOKEN_TYPE)) {
+                throw new AuthException(ErrorCode.AUTH_INVALID_TOKEN);
+            }
+            return UUID.fromString(subject);
         } catch (ExpiredJwtException e) {
             throw new AuthException(ErrorCode.AUTH_EXPIRED_TOKEN);
         } catch (JwtException | IllegalArgumentException e) {

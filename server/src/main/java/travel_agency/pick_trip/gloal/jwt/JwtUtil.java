@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
+import java.util.UUID;
 
 @Slf4j
 @Component
@@ -69,7 +70,9 @@ public class JwtUtil {
                     .claim("role", info.role())
                     .expiration(Date.from(now.plus(Duration.ofMillis(accessTokenExpireTimeMs))));
         } else {
-            builder.expiration(Date.from(now.plus(Duration.ofDays(refreshTokenExpireTimeDays))));
+            // 발급 시각은 초 단위라, 이 값이 없으면 같은 초에 만든 토큰이 같은 문자열이 되어 교체되지 않는다.
+            builder.id(UUID.randomUUID().toString())
+                    .expiration(Date.from(now.plus(Duration.ofDays(refreshTokenExpireTimeDays))));
         }
 
         return builder.signWith(cachedKey, Jwts.SIG.HS256).compact();
