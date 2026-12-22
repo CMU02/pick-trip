@@ -1,3 +1,4 @@
+import type { Day } from "@/types/itinerary";
 import type {
   ItineraryMapData,
   ItineraryMapDay,
@@ -34,11 +35,28 @@ function roundDay(day: ItineraryMapDay): ItineraryMapDay {
   };
 }
 
+// 지도 데이터가 일정을 빠짐없이 담고 있는지 본다. 스냅샷이 있으면 저장한 일정
+// 화면은 새로 조회하지 않으므로, 덜 해석된 것을 남기면 그 부분이 계속 빈다.
+export function coversDays(mapDays: ItineraryMapDay[], days: Day[]): boolean {
+  if (mapDays.length !== days.length) return false;
+  return days.every((day) => {
+    const mapDay = mapDays.find((d) => d.dayIndex === day.dayIndex);
+    return (
+      mapDay !== undefined &&
+      mapDay.points.length === day.items.length &&
+      day.items.every(
+        (item, i) => mapDay.points[i].contentId === item.contentId,
+      ) &&
+      (day.items.length < 2 || mapDay.route !== null)
+    );
+  });
+}
+
 export function toSnapshot(mapData: ItineraryMapData): ItineraryMapSnapshot {
   return {
     v: SNAPSHOT_VERSION,
     savedAt: Date.now(),
-    // 좌표가 있는 날만 담는다. 저장 시점 아직 해석 중이던 날은 조회 시 라이브 폴백.
+    // 좌표가 있는 날만 담는다.
     days: mapData.days.filter((d) => d.points.length > 0).map(roundDay),
   };
 }

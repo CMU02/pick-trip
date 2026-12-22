@@ -3,7 +3,13 @@
 import { useMutation } from "@tanstack/react-query";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -22,7 +28,11 @@ import {
   sumDayTravel,
   toSaveDays,
 } from "@/lib/itinerary";
-import { toSnapshot } from "@/lib/itineraryMapSnapshot";
+import {
+  coversDays,
+  fromSnapshot,
+  toSnapshot,
+} from "@/lib/itineraryMapSnapshot";
 import { JOURNEY_STEPS } from "@/lib/journey";
 import {
   PENDING_GENERATE_OPTIONS_KEY,
@@ -394,6 +404,32 @@ function buildLoginPreviewItinerary(
   };
 }
 
+// 저장에 성공한 일정에 지도 스냅샷을 맞춘다. 지도 데이터가 덜 해석됐으면, 남아
+// 있는 스냅샷이 저장된 순서와 맞을 때만 두고 아니면 지워 새로 조회하게 한다.
+function syncMapSnapshot(saved: ItineraryResponse, mapData: ItineraryMapData) {
+  const store = useItineraryMapSnapshotStore.getState();
+  if (coversDays(mapData.days, saved.days)) {
+    store.set(saved.itineraryId, toSnapshot(mapData));
+    return;
+  }
+  store.hydrate();
+  const existing = fromSnapshot(
+    useItineraryMapSnapshotStore.getState().snapshots[saved.itineraryId],
+  );
+  if (existing && coversDays(existing.days, saved.days)) return;
+  store.remove(saved.itineraryId);
+}
+
+// 저장 요청이 끝난 시점의 지도 데이터를 읽기 위한 ref. 요청을 보낸 뒤에 해석이
+// 끝날 수 있다.
+function useLatestMapDataRef(mapData: ItineraryMapData) {
+  const ref = useRef(mapData);
+  useLayoutEffect(() => {
+    ref.current = mapData;
+  }, [mapData]);
+  return ref;
+}
+
 function SavedItineraryPanel({ data }: { data: ItineraryResponse }) {
   const editor = useItineraryEditor({
     itineraryId: data.itineraryId,
@@ -405,7 +441,13 @@ function SavedItineraryPanel({ data }: { data: ItineraryResponse }) {
   });
 
   const mapData = useItineraryMapData(editor.days);
+  const mapDataRef = useLatestMapDataRef(mapData);
   const departureTime = editor.days[0]?.items[0]?.startTime ?? null;
+
+  async function handleSaveChanges() {
+    const saved = await editor.save();
+    if (saved) syncMapSnapshot(saved, mapDataRef.current);
+  }
 
   return (
     <ItineraryResultLayout
@@ -477,7 +519,7 @@ function SavedItineraryPanel({ data }: { data: ItineraryResponse }) {
               onRemoveItem: editor.removeItem,
               onTogglePinned: editor.togglePinned,
               onReplaceItem: editor.replaceItem,
-              onSave: editor.save,
+              onSave: handleSaveChanges,
             }}
           />
         </>
@@ -537,7 +579,6 @@ export function ItineraryClient({
     save: saveBasket,
   } = useBasket();
   const { add: addSavedItinerary } = useSavedItineraries();
-  const setMapSnapshot = useItineraryMapSnapshotStore((s) => s.set);
   const { runAuthed, status: authStatus } = useAuth();
 
   // 미리보기 단계의 일정으로 지도 데이터(좌표·경로)를 해석한다. 결과 화면에
@@ -560,6 +601,7 @@ export function ItineraryClient({
         )
       : EMPTY_DAYS;
   const mapData = useItineraryMapData(previewDays);
+  const mapDataRef = useLatestMapDataRef(mapData);
 
   // generate 성공/AUTH_REQUIRED로 비운 바구니의 스냅샷. "로그인하고 계속하기"나
   // 선택 화면(VariantSelector) 닫기로 흐름을 이어갈 때만 복원하고, 그냥
@@ -801,9 +843,8 @@ export function ItineraryClient({
           savedAt: Date.now(),
         });
         // 저장 시점 지도 상태(좌표·경로)를 스냅샷으로 남긴다 — 저장한 일정을
-        // 다시 볼 때 재조회 없이 지도를 그린다. 아직 해석 중이던 날은 스냅샷에서
-        // 빠지고 조회 시 라이브 폴백된다.
-        setMapSnapshot(saved.itineraryId, toSnapshot(mapData));
+        // 다시 볼 때 재조회 없이 지도를 그린다.
+        syncMapSnapshot(saved, mapDataRef.current);
         setTitleDraft(null);
         setPhase({ status: "saved", data: saved });
       },

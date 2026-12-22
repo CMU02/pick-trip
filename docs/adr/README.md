@@ -78,4 +78,5 @@
 | [0022](server/0022-dami-haiku-tools-gateway.md) | 담이는 도구를 쓰는 Claude Haiku로, Cloudflare AI Gateway를 거쳐 호출 | 2026-12-12 |
 | [0023](server/0023-dami-direct-anthropic-api.md) | 담이는 Cloudflare AI Gateway 없이 Anthropic API를 직접 호출 | 2026-12-15 |
 | [0024](server/0024-dami-companion-options-existing-values.md) | 담이 동행 선택 부품은 기존 동행 값만 쓰고, 혼자·친구·연인 값은 나중에 추가 | 2026-12-18 |
+| [0025](server/0025-refresh-token-rotation-grace.md) | 리프레시 토큰 교체 뒤 60초 동안 직전 토큰도 받아 현재 토큰을 돌려줌 | 2026-12-22 |
 | [0026](server/0026-reason-without-placement.md) | 일정 설명에는 배치를 쓰지 않고 장소를 고른 이유만 씀 | 2026-12-22 |
