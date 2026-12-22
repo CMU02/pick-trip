@@ -136,7 +136,7 @@ export function SavedItinerariesList() {
                 rounded-t로 li의 위쪽 라운드를 맞춘다. */}
             <div
               className={cn(
-                "flex items-center gap-4.5 rounded-t-[20px] p-5.5",
+                "flex flex-wrap items-center gap-4.5 rounded-t-[20px] p-5.5 sm:flex-nowrap",
                 isExpanded &&
                   "border-b border-[oklch(0.94_0.012_30)] bg-[oklch(0.985_0.012_30)]",
               )}
@@ -158,7 +158,7 @@ export function SavedItinerariesList() {
                   )}
                 </div>
               </div>
-              <div className="flex shrink-0 flex-wrap items-center justify-end gap-3">
+              <div className="flex shrink-0 flex-wrap items-center justify-end gap-3 max-sm:w-full">
                 <button
                   type="button"
                   onClick={() => {
