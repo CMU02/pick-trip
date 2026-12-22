@@ -121,7 +121,7 @@ Kakao는 `x`=경도 `y`=위도. `POST /v1/waypoints/directions` (단건 GET은 �
 길찾기 `null` → `ItineraryMap`이 마커 사이 **점선 직선** + haversine km만 표시(시간 없음). 일차별 독립. REST 키 미설정/401도 동일 폴백.
 
 ### 스냅샷 저장/조회
-`handleSave.onSuccess` 클로저의 `mapData`가 저장 시점 해석 상태 → `toSnapshot`. 아직 로딩 중인 일차는 `route:null`/빈 points로 저장되고, 조회 시 그 일차만 라이브 폴백. `SavedItinerariesList`에서 "지우기" 시 스냅샷도 purge, hydrate 시 저장목록에 없는 orphan prune.
+`handleSave.onSuccess` 클로저의 `mapData`가 저장 시점 해석 상태 → `toSnapshot`. 수정 저장도 같다. 모든 일차의 순서가 저장된 일정과 같고 경로까지 해석됐을 때만 남기고(`coversDays`), 아니면 남기지 않거나 지운다. 조회할 때도 같은 판정으로 걸러, 맞지 않으면 일정 전체를 라이브로 해석한다. `SavedItinerariesList`에서 "지우기" 시 스냅샷도 purge, hydrate 시 저장목록에 없는 orphan prune.
 
 ### 공유 페이지 SSR
 `getContentById`는 서버에서 `apiClient` 서버 브랜치로 백엔드 직접 호출(`@Cacheable`). `fetchKakaoDirections`는 `fetch` `next: { revalidate: 86400 }`. `mapData`는 순수 JSON이라 `"use client"` `ItineraryMap`에 그대로 전달. `NEXT_PUBLIC_KAKAO_JS_KEY`는 모든 라우트 클라 번들에 인라인되므로 `/share/*`에서도 사용 가능.

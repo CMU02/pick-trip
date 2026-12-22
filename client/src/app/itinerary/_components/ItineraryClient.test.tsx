@@ -7,7 +7,9 @@ import { ApiError } from "@/lib/errors";
 import * as basketServiceModule from "@/services/basketService";
 import * as itineraryServiceModule from "@/services/itineraryService";
 import * as shareServiceModule from "@/services/shareService";
+import { useItineraryMapSnapshotStore } from "@/stores/itineraryMapSnapshotStore";
 import type {
+  Day,
   ItineraryGenerateResponse,
   ItineraryResponse,
 } from "@/types/itinerary";
@@ -36,7 +38,7 @@ vi.mock("@/services/shareService");
 // 지도 좌표/경로 해석은 별도 훅 테스트에서 검증한다. 기본은 비활성이고,
 // 이동 거리 카드를 검증하는 테스트만 경로가 붙은 결과를 돌려준다.
 vi.mock("@/hooks/useItineraryMapData", () => ({
-  useItineraryMapData: () => mockUseItineraryMapData(),
+  useItineraryMapData: (days: unknown) => mockUseItineraryMapData(days),
 }));
 // runAuthed는 fn을 그대로 실행(토큰 없음)해 재시도 없이 최종 결과/에러를 그대로 노출한다.
 vi.mock("@/hooks/useAuth", () => ({
@@ -1854,5 +1856,204 @@ describe("ItineraryClient", () => {
     expect(
       screen.queryByRole("link", { name: /홈으로 가기/ }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("ItineraryClient 지도 스냅샷", () => {
+  const mockSaveItinerary = vi.mocked(itineraryServiceModule.saveItinerary);
+  const mockModifyItinerary = vi.mocked(itineraryServiceModule.modifyItinerary);
+
+  const days: Day[] = [
+    {
+      dayId: "day-1",
+      dayIndex: 0,
+      items: ["content-1", "content-2"].map((contentId, order) => ({
+        itemId: `item-${order + 1}`,
+        contentId,
+        title: contentId,
+        order,
+        reason: "",
+        pinned: false,
+      })),
+    },
+  ];
+  const savedResponse: ItineraryResponse = { ...mockSavedResponse, days };
+  const movedResponse: ItineraryResponse = {
+    ...savedResponse,
+    days: [{ ...days[0], items: [days[0].items[1], days[0].items[0]] }],
+  };
+
+  // 받은 days 를 그대로 해석해 주는 지도 훅. routed 가 false 면 길찾기가 아직이다.
+  let routed = true;
+  function resolveMapData(input: Day[]) {
+    return {
+      status: "ready",
+      days: input.map((day) => ({
+        dayIndex: day.dayIndex,
+        points: day.items.map((item) => ({
+          lat: 35.1,
+          lng: 127.7,
+          contentId: item.contentId,
+          title: item.title,
+        })),
+        route: routed
+          ? {
+              totalDistanceMeters: 1000,
+              totalDurationSeconds: 60,
+              segments: [],
+              path: [],
+            }
+          : null,
+      })),
+    };
+  }
+
+  function snapshotOrder() {
+    return useItineraryMapSnapshotStore
+      .getState()
+      .snapshots["itinerary-1"]?.days[0].points.map((p) => p.contentId);
+  }
+
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    useItineraryMapSnapshotStore.setState({ snapshots: {}, hydrated: false });
+    mockBasketState.empty = false;
+    vi.clearAllMocks();
+    routed = true;
+    mockUseItineraryMapData.mockImplementation(resolveMapData);
+    vi.mocked(basketServiceModule.getBasket).mockResolvedValue({
+      basketId: "basket-1",
+      conditions: {
+        region: "HADONG",
+        travelDate: "2026-08-01",
+        duration: 1,
+        companions: [],
+      },
+      items: [],
+    });
+    vi.mocked(itineraryServiceModule.generateItinerary).mockResolvedValue({
+      ...mockGenerateResponse,
+      days,
+      variants: [{ ...mockGenerateResponse.variants[0], days }],
+    });
+    mockSaveItinerary.mockResolvedValue(savedResponse);
+    mockModifyItinerary.mockResolvedValue(movedResponse);
+  });
+
+  async function saveFirst() {
+    const client = new QueryClient();
+    const ui = () => (
+      <QueryClientProvider client={client}>
+        <ItineraryClient
+          regions="HADONG"
+          startDate="2026-08-01"
+          nights="1"
+          companions=""
+        />
+      </QueryClientProvider>
+    );
+    const view = render(ui());
+    await userEvent.click(
+      await screen.findByRole("button", { name: "일정 생성하기" }),
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "저장" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "저장하기" }),
+    );
+    await screen.findByText(/저장되었습니다/);
+    return { rerender: () => view.rerender(ui()) };
+  }
+
+  async function moveFirstDownAndSave() {
+    await userEvent.click(
+      screen.getAllByRole("button", { name: "아래로 이동" })[0],
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "변경사항 저장" }),
+    );
+  }
+
+  it("처음 저장할 때 경로까지 해석돼 있으면 스냅샷을 남긴다", async () => {
+    await saveFirst();
+
+    expect(snapshotOrder()).toEqual(["content-1", "content-2"]);
+  });
+
+  it("처음 저장할 때 경로를 해석하는 중이면 스냅샷을 남기지 않는다", async () => {
+    routed = false;
+
+    await saveFirst();
+
+    expect(snapshotOrder()).toBeUndefined();
+  });
+
+  it("순서를 바꿔 저장하면 스냅샷도 새 순서가 된다", async () => {
+    await saveFirst();
+
+    await moveFirstDownAndSave();
+
+    await waitFor(() => {
+      expect(snapshotOrder()).toEqual(["content-2", "content-1"]);
+    });
+  });
+
+  it("새 순서의 경로를 아직 모르면 이전 스냅샷을 지운다", async () => {
+    await saveFirst();
+    routed = false;
+
+    await moveFirstDownAndSave();
+
+    await waitFor(() => {
+      expect(snapshotOrder()).toBeUndefined();
+    });
+  });
+
+  it("저장하는 동안 해석이 끝나면 그 결과로 스냅샷을 남긴다", async () => {
+    let finish: (value: ItineraryResponse) => void = () => {};
+    mockModifyItinerary.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const { rerender } = await saveFirst();
+    routed = false;
+    await moveFirstDownAndSave();
+
+    routed = true;
+    rerender();
+    finish(movedResponse);
+
+    await waitFor(() => {
+      expect(snapshotOrder()).toEqual(["content-2", "content-1"]);
+    });
+  });
+
+  it("순서가 그대로면 해석이 덜 됐어도 기존 스냅샷을 지우지 않는다", async () => {
+    mockModifyItinerary.mockResolvedValue(savedResponse);
+    await saveFirst();
+    routed = false;
+
+    await userEvent.click(screen.getAllByRole("button", { name: "고정" })[0]);
+    await userEvent.click(
+      screen.getByRole("button", { name: "변경사항 저장" }),
+    );
+
+    await waitFor(() => {
+      expect(mockModifyItinerary).toHaveBeenCalled();
+    });
+    expect(snapshotOrder()).toEqual(["content-1", "content-2"]);
+  });
+
+  it("수정 저장에 실패하면 스냅샷을 건드리지 않는다", async () => {
+    mockModifyItinerary.mockRejectedValue(
+      new ApiError(500, "저장에 실패했습니다.", "INTERNAL_ERROR"),
+    );
+    await saveFirst();
+
+    await moveFirstDownAndSave();
+
+    await screen.findByText("저장에 실패했습니다.");
+    expect(snapshotOrder()).toEqual(["content-1", "content-2"]);
   });
 });

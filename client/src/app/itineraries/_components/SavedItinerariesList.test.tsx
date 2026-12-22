@@ -134,12 +134,14 @@ describe("SavedItinerariesList", () => {
       "pick-trip-saved-itineraries:user-2",
       JSON.stringify([{ ...summary, itineraryId: "itinerary-2" }]),
     );
-    useItineraryMapSnapshotStore.setState({
-      snapshots: {
+    localStorage.setItem(
+      "pick-trip-itinerary-maps",
+      JSON.stringify({
         "itinerary-2": { v: 1, savedAt: 1, days: [] },
         orphan: { v: 1, savedAt: 1, days: [] },
-      },
-    });
+      }),
+    );
+    useItineraryMapSnapshotStore.setState({ hydrated: false });
     seedSaved([summary]);
     render(<SavedItinerariesList />);
 
@@ -250,6 +252,64 @@ describe("SavedItinerariesList", () => {
     await screen.findByText("쌍계사");
 
     expect(screen.getByText("1곳 · 8.3km")).toBeInTheDocument();
+  });
+
+  it("순서가 저장된 일정과 다른 스냅샷은 쓰지 않는다", async () => {
+    seedSaved([summary]);
+    const [day] = detailResponse.days;
+    mockGetItinerary.mockResolvedValue({
+      ...detailResponse,
+      days: [
+        {
+          ...day,
+          items: [
+            day.items[0],
+            {
+              ...day.items[0],
+              itemId: "item-2",
+              contentId: "content-2",
+              title: "동정호",
+              order: 1,
+            },
+          ],
+        },
+      ],
+    });
+    useItineraryMapSnapshotStore.setState({
+      snapshots: {
+        "itinerary-1": {
+          v: 1,
+          savedAt: Date.now(),
+          days: [
+            {
+              dayIndex: 0,
+              points: [
+                { lat: 35, lng: 127, contentId: "content-2", title: "동정호" },
+                {
+                  lat: 35.1,
+                  lng: 127.7,
+                  contentId: "content-1",
+                  title: "쌍계사",
+                },
+              ],
+              route: {
+                totalDistanceMeters: 8300,
+                totalDurationSeconds: 1200,
+                segments: [],
+                path: [],
+              },
+            },
+          ],
+        },
+      },
+      hydrated: true,
+    });
+
+    render(<SavedItinerariesList />);
+    await userEvent.click(await screen.findByRole("button", { name: "보기" }));
+    await screen.findByText("쌍계사");
+
+    expect(screen.queryByText(/곳 · .*km/)).not.toBeInTheDocument();
   });
 
   it("스냅샷이 없으면 전체 장소 수·이동 거리 메타를 보여주지 않는다", async () => {
