@@ -22,6 +22,24 @@ function byRecent(snapshots: SnapshotMap): [string, ItineraryMapSnapshot][] {
   return Object.entries(snapshots).sort((a, b) => b[1].savedAt - a[1].savedAt);
 }
 
+// 저장돼 있는 스냅샷. 없거나 손상됐으면 빈 값, 저장소를 쓸 수 없으면 null.
+function readStored(): SnapshotMap | null {
+  let stored: string | null;
+  try {
+    stored = localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
+  try {
+    const parsed: unknown = JSON.parse(stored ?? "{}");
+    const isMap =
+      typeof parsed === "object" && parsed !== null && !Array.isArray(parsed);
+    return isMap ? (parsed as SnapshotMap) : {};
+  } catch {
+    return {};
+  }
+}
+
 function persist(snapshots: SnapshotMap) {
   const entries = byRecent(snapshots);
   try {
@@ -51,34 +69,32 @@ export const useItineraryMapSnapshotStore = create<ItineraryMapSnapshotState>(
 
     hydrate: () => {
       if (get().hydrated) return;
-      try {
-        const stored = localStorage.getItem(STORAGE_KEY);
-        if (stored) set({ snapshots: JSON.parse(stored) as SnapshotMap });
-      } catch {
-        // 손상된 데이터는 무시
-      }
-      set({ hydrated: true });
+      set({ snapshots: readStored() ?? get().snapshots, hydrated: true });
     },
 
+    // 쓰기는 저장돼 있던 것을 다시 읽고 한다. 메모리에 있는 것만 쓰면 아직 읽지
+    // 않았거나 다른 탭이 저장한 스냅샷이 사라진다.
     set: (itineraryId, snapshot) => {
-      const next = { ...get().snapshots, [itineraryId]: snapshot };
+      const current = readStored() ?? get().snapshots;
+      const next = { ...current, [itineraryId]: snapshot };
       persist(next);
       // persist 가 상한을 적용하므로, 스토어 상태도 저장된 것과 맞춘다.
       set({
         snapshots: Object.fromEntries(byRecent(next).slice(0, MAX_ENTRIES)),
+        hydrated: true,
       });
     },
 
     remove: (itineraryId) => {
-      if (!(itineraryId in get().snapshots)) return;
-      const { [itineraryId]: _removed, ...rest } = get().snapshots;
-      persist(rest);
-      set({ snapshots: rest });
+      const current = readStored() ?? get().snapshots;
+      const { [itineraryId]: removed, ...rest } = current;
+      if (removed) persist(rest);
+      set({ snapshots: rest, hydrated: true });
     },
 
     pruneTo: (keepIds) => {
       const keep = new Set(keepIds);
-      const current = get().snapshots;
+      const current = readStored() ?? get().snapshots;
       const next = Object.fromEntries(
         Object.entries(current).filter(([id]) => keep.has(id)),
       );

@@ -87,4 +87,61 @@ describe("itineraryMapSnapshotStore", () => {
 
     spy.mockRestore();
   });
+
+  it.each([
+    ["set", () => useItineraryMapSnapshotStore.getState().set("new", snap(3))],
+    ["remove", () => useItineraryMapSnapshotStore.getState().remove("it-1")],
+    [
+      "pruneTo",
+      () => useItineraryMapSnapshotStore.getState().pruneTo(["it-2"]),
+    ],
+  ])("hydrate 전의 %s 도 저장돼 있던 다른 스냅샷을 잃지 않는다", (_, run) => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ "it-1": snap(1), "it-2": snap(2) }),
+    );
+
+    run();
+
+    expect(
+      JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}"),
+    ).toHaveProperty("it-2");
+  });
+
+  it("hydrate 전의 remove 도 저장돼 있던 스냅샷을 지운다", () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ "it-1": snap(1) }));
+
+    useItineraryMapSnapshotStore.getState().remove("it-1");
+
+    expect(
+      JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}"),
+    ).not.toHaveProperty("it-1");
+  });
+
+  it("이미 읽은 뒤 다른 탭이 저장한 스냅샷도 잃지 않는다", () => {
+    const s = useItineraryMapSnapshotStore.getState();
+    s.hydrate();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ other: snap(1) }));
+
+    s.set("it-1", snap(2));
+
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
+    expect(stored).toHaveProperty("other");
+    expect(stored).toHaveProperty("it-1");
+  });
+
+  it.each(["null", "[]", "{"])(
+    "저장된 값이 %s 처럼 손상돼도 쓰기가 실패하지 않는다",
+    (broken) => {
+      localStorage.setItem(STORAGE_KEY, broken);
+      const s = useItineraryMapSnapshotStore.getState();
+
+      s.remove("it-1");
+      s.set("it-2", snap(2));
+
+      expect(
+        Object.keys(useItineraryMapSnapshotStore.getState().snapshots),
+      ).toEqual(["it-2"]);
+    },
+  );
 });
