@@ -539,7 +539,7 @@ export function ItineraryClient({
   } = useBasket();
   const { add: addSavedItinerary } = useSavedItineraries();
   const setMapSnapshot = useItineraryMapSnapshotStore((s) => s.set);
-  const { runAuthed } = useAuth();
+  const { runAuthed, status: authStatus } = useAuth();
 
   // 미리보기 단계의 일정으로 지도 데이터(좌표·경로)를 해석한다. 결과 화면에
   // 넘겨 지도를 그리고, 저장 시 그 시점 상태를 스냅샷으로 남긴다. 안을 아직
@@ -723,7 +723,9 @@ export function ItineraryClient({
     if (phase.status !== "idle") return;
     // 바구니가 로드되기 전의 빈 배열을 "비어 있음"으로 오판하지 않는다.
     if (!basketHydrated) return;
-    // 로그인 시 비회원 바구니를 비우므로 비어 있을 수 있다 — 빈 바구니로
+    // 세션 확인 전에 시작하면 토큰 없이 나간 첫 요청이 거절된다.
+    if (authStatus === "loading") return;
+    // 다른 탭에서 비웠거나 주소로 바로 들어오면 비어 있을 수 있다 — 빈 바구니로
     // generate를 쏘지 않고, 남은 임시 옵션만 지운 채 기본 화면에 머문다.
     if (items.length < 2) {
       autoResumeTriggered.current = true;
@@ -745,7 +747,7 @@ export function ItineraryClient({
       // 접근/파싱 실패는 기본 옵션으로 대체한다.
     }
     handleGenerate(options);
-  }, [autoResume, phase.status, items.length, basketHydrated]);
+  }, [autoResume, phase.status, items.length, basketHydrated, authStatus]);
 
   // 선택 화면(VariantSelector)에서 안을 하나 확정한다. 이후 결과 화면은
   // 이 안의 days/adjustments만 보여준다.

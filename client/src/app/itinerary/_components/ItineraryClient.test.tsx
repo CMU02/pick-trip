@@ -26,7 +26,7 @@ const {
   mockClearBasket: vi.fn(),
   mockSaveBasket: vi.fn(),
   mockUseItineraryMapData: vi.fn(),
-  // 로그인 시 비회원 바구니가 비워진 상황을 흉내 내는 스위치.
+  // 바구니가 비어 있는 상황(다른 탭에서 비움 등)을 흉내 내는 스위치.
   mockBasketState: { empty: false },
 }));
 
@@ -41,6 +41,7 @@ vi.mock("@/hooks/useItineraryMapData", () => ({
 // runAuthed는 fn을 그대로 실행(토큰 없음)해 재시도 없이 최종 결과/에러를 그대로 노출한다.
 vi.mock("@/hooks/useAuth", () => ({
   useAuth: () => ({
+    status: "unauthenticated",
     accessToken: null,
     runAuthed: (fn: (token?: string) => Promise<unknown>) => fn(undefined),
   }),
@@ -1220,7 +1221,7 @@ describe("ItineraryClient", () => {
     expect(
       screen.getByRole("button", { name: "다시 생성" }),
     ).toBeInTheDocument();
-    // 로그인 이후 흐름과 동일하게 로컬 바구니를 비운다(로그인 버튼을 누를 때만 복원).
+    // 생성 성공 때와 동일하게 로컬 바구니를 비운다(로그인 버튼을 누를 때만 복원).
     expect(mockClearBasket).toHaveBeenCalled();
   });
 
@@ -1488,7 +1489,7 @@ describe("ItineraryClient", () => {
       await screen.findByRole("button", { name: "저장" }),
     ).toBeInTheDocument();
     expect(screen.getByText("쌍계사")).toBeInTheDocument();
-    expect(mockGenerateItinerary).toHaveBeenCalled();
+    expect(mockGenerateItinerary).toHaveBeenCalledTimes(1);
     // PreGenerateView를 거치지 않는 이 경로도 항상 전체 이동수단을 요청해야
     // 한다 — 빠뜨리면 서버가 CAR 단일 안으로 되돌아가 카드 선택 화면이 다른
     // 경로와 다르게 스킵된다(예전 버그).
