@@ -54,4 +54,25 @@ describe("GET /auth/callback", () => {
         .some((c) => c.startsWith("pt_just_logged_in=")),
     ).toBe(false);
   });
+
+  it.each([
+    ["/\\evil.example.com", "http://localhost/"],
+    ["/\t/evil.example.com", "http://localhost/"],
+    ["//evil.example.com", "http://localhost/"],
+    ["/itinerary?x=https://a.b", "http://localhost/itinerary?x=https://a.b"],
+  ])("next 쿠키가 %j이면 %s로 이동한다", async (next, expected) => {
+    mockExchange.mockResolvedValue({
+      accessToken: "access-1",
+      refreshToken: "refresh-1",
+    } as Awaited<ReturnType<typeof exchangeOAuthCode>>);
+
+    const res = await GET(
+      get(
+        "http://localhost/auth/callback?code=abc",
+        `pt_oauth_nonce=n1; pt_oauth_next=${encodeURIComponent(next)}`,
+      ),
+    );
+
+    expect(res.headers.get("location")).toBe(expected);
+  });
 });
