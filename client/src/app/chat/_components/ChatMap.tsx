@@ -190,7 +190,9 @@ export function ChatMap({
     });
 
     const signature = JSON.stringify(
-      pins.map((p) => `${p.contentId}:${p.lat}:${p.lng}`).sort(),
+      pins
+        .map((p) => `${p.contentId}:${p.lat}:${p.lng}`)
+        .sort((a, b) => a.localeCompare(b)),
     );
     if (fittedRef.current !== signature) {
       fittedRef.current = signature;
