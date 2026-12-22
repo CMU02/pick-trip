@@ -73,7 +73,7 @@ describe("POST /auth/withdraw", () => {
     expect(result.headers.get("set-cookie")).toContain("pt_refresh_token=");
   });
 
-  it("그 외 백엔드 오류(500)면 세션을 유지하고 ok:false를 반환한다", async () => {
+  it("탈퇴 호출이 실패(500)하면 ok:false와 함께 바뀐 토큰 쿠키를 심어 세션을 유지한다", async () => {
     mockRefresh.mockResolvedValueOnce({
       accessToken: "access-2",
       refreshToken: "refresh-2",
@@ -86,19 +86,36 @@ describe("POST /auth/withdraw", () => {
 
     expect(result.status).toBe(200);
     await expect(result.json()).resolves.toEqual({ ok: false });
-    expect(result.headers.get("set-cookie")).toBeNull();
-  });
-
-  it("리프레시가 실패하면 탈퇴를 호출하지 않고 로컬 세션만 정리한다", async () => {
-    mockRefresh.mockRejectedValueOnce(
-      new ApiError(401, "인증이 필요합니다", "AUTH_REQUIRED"),
+    expect(result.headers.get("set-cookie")).toContain(
+      "pt_refresh_token=refresh-2",
     );
-
-    const result = await POST(post(REFRESH_COOKIE));
-
-    expect(mockWithdraw).not.toHaveBeenCalled();
-    expect(result.status).toBe(200);
-    await expect(result.json()).resolves.toEqual({ ok: true });
-    expect(result.headers.get("set-cookie")).toContain("pt_refresh_token=");
   });
+
+  it.each([400, 401, 403])(
+    "리프레시가 %i로 거절되면 탈퇴를 호출하지 않고 로컬 세션만 정리한다",
+    async (status) => {
+      mockRefresh.mockRejectedValueOnce(new ApiError(status, "거절"));
+
+      const result = await POST(post(REFRESH_COOKIE));
+
+      expect(mockWithdraw).not.toHaveBeenCalled();
+      expect(result.status).toBe(200);
+      await expect(result.json()).resolves.toEqual({ ok: true });
+      expect(result.headers.get("set-cookie")).toContain("pt_refresh_token=;");
+    },
+  );
+
+  it.each([0, 429, 503])(
+    "리프레시가 %i로 실패하면 탈퇴된 것이 아니므로 쿠키를 두고 ok:false를 반환한다",
+    async (status) => {
+      mockRefresh.mockRejectedValueOnce(new ApiError(status, "실패"));
+
+      const result = await POST(post(REFRESH_COOKIE));
+
+      expect(mockWithdraw).not.toHaveBeenCalled();
+      expect(result.status).toBe(200);
+      await expect(result.json()).resolves.toEqual({ ok: false });
+      expect(result.headers.get("set-cookie")).toBeNull();
+    },
+  );
 });

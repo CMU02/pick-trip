@@ -581,6 +581,35 @@ describe("useAuth", () => {
     await waitFor(() => expect(result.current.accessToken).toBe("access-2"));
   });
 
+  it("다시 확인하다 실패(503)하면 refresh는 null을 주고 화면은 로그인 상태로 남는다", async () => {
+    saveMemberHint(null);
+    mockPost
+      .mockResolvedValueOnce(
+        sessionData({ accessToken: "access-1", user: mockUser }),
+      )
+      .mockRejectedValue(new ApiError(503, "잠시 후 다시 시도해주세요."));
+    const statuses: string[] = [];
+    const { result } = renderHook(
+      () => {
+        const auth = useAuth();
+        statuses.push(auth.status);
+        return auth;
+      },
+      { wrapper: createWrapper() },
+    );
+    await waitFor(() => expect(result.current.status).toBe("authenticated"));
+
+    let fresh: string | null = "아직";
+    await act(async () => {
+      fresh = await result.current.refresh();
+    });
+
+    expect(fresh).toBeNull();
+    expect(result.current.user).toEqual(mockUser);
+    expect(statuses).not.toContain("unauthenticated");
+    expect(readMemberHint()).toBe(mockUser.uid);
+  });
+
   it("runAuthed는 성공 시 현재 accessToken을 fn에 전달한다", async () => {
     mockPost.mockResolvedValueOnce(
       sessionData({ accessToken: "access-1", user: mockUser }),
