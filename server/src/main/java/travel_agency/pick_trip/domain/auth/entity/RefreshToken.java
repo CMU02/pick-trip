@@ -28,6 +28,13 @@ public class RefreshToken {
     @Column(nullable = false)
     private LocalDateTime expiresAt;
 
+    // 마지막 교체 직전의 토큰과 그 시각. 로그인으로 새로 쓴 행에는 없다.
+    @Column(length = 512)
+    private String previousToken;
+
+    @Column
+    private LocalDateTime rotatedAt;
+
     public static RefreshToken of(UUID userId, String token, LocalDateTime expiresAt) {
         RefreshToken refreshToken = new RefreshToken();
         refreshToken.userId = userId;
@@ -36,7 +43,9 @@ public class RefreshToken {
         return refreshToken;
     }
 
-    public void rotate(String newToken, LocalDateTime newExpiresAt) {
+    public void rotate(String newToken, LocalDateTime newExpiresAt, LocalDateTime now) {
+        this.previousToken = this.token;
+        this.rotatedAt = now;
         this.token = newToken;
         this.expiresAt = newExpiresAt;
     }

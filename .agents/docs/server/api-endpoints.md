@@ -16,10 +16,17 @@
 | GET    | `/oauth2/authorization/kakao`   | X        | 카카오 로그인 시작             |
 | GET    | `/oauth2/authorization/google`  | X        | 구글 로그인 시작               |
 | GET    | `/login/oauth2/code/{provider}` | X        | 소셜 로그인 콜백 (Spring 처리)  |
-| POST   | `/api/v1/auth/token/refresh`    | X        | 액세스 토큰 재발급             |
+| POST   | `/api/v1/auth/token/refresh`    | X        | 액세스 토큰 재발급, 리프레시 토큰 교체 |
 | DELETE | `/api/v1/auth/logout`           | O        | 로그아웃 (토큰 폐기)           |
 
 현재 로그인 사용자 정보 조회는 `GET /api/v1/users/me` 로 제공한다(사용자 섹션 참고).
+
+### 토큰 재발급
+
+- `POST /api/v1/auth/token/refresh` 는 리프레시 토큰도 함께 교체한다. 클라이언트는 응답의 `refreshToken` 으로 반드시 바꿔 저장한다.
+- 교체 후 60초 동안은 직전 토큰도 받는다. 이때는 다시 교체하지 않고 현재 리프레시 토큰을 그대로 돌려주며 액세스 토큰만 새로 만든다. 응답을 받지 못한 브라우저가 로그아웃되지 않게 하기 위해서다(ADR `docs/adr/server/0025-refresh-token-rotation-grace.md`).
+- 그 밖의 토큰은 401 `AUTH_REFRESH_TOKEN_NOT_FOUND`, 만료되면 401 `AUTH_EXPIRED_TOKEN`, 서명이나 형식이 잘못되면 401 `AUTH_INVALID_TOKEN`, 탈퇴한 회원이면 403 `AUTH_FORBIDDEN` 이다.
+- 리프레시 토큰은 회원당 하나다. 다시 로그인하면 앞 토큰은 유예 없이 무효가 되고, 로그아웃·탈퇴하면 유예도 함께 끝난다.
 
 ### 소셜 로그인 흐름
 

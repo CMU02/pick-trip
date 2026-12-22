@@ -9,7 +9,9 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -85,6 +87,20 @@ class JwtUtilTest {
             assertThat(claims.get("role")).isNull();
             // 타입 클레임이 없어야 JwtFilter 가 이 토큰을 액세스 토큰으로 오인하지 않는다.
             assertThat(claims.get(JwtUtil.CLAIM_TOKEN_TYPE)).isNull();
+        }
+
+        @Test
+        @DisplayName("같은 초에 연달아 만들어도 서로 다른 토큰이고 저장 컬럼 길이(512)를 넘지 않는다")
+        void generateRefreshToken_sameSecond_returnsDistinctTokens() {
+            // given: 발급 시각은 초 단위라, 100개를 만들면 같은 초의 토큰이 반드시 섞인다
+            JwtUserInfo info = userInfo();
+
+            // when
+            List<String> tokens = Stream.generate(() -> jwtUtil.generateRefreshToken(info)).limit(100).toList();
+
+            // then
+            assertThat(tokens).doesNotHaveDuplicates();
+            assertThat(tokens).allSatisfy(token -> assertThat(token).hasSizeLessThanOrEqualTo(512));
         }
     }
 

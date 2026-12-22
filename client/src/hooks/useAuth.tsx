@@ -110,10 +110,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
     else delete dataset.member;
   }, [status]);
 
-  // 세션을 다시 조회하고 새 accessToken을 반환한다(없으면 null).
+  // 세션을 다시 조회하고 새 accessToken을 반환한다(없으면 null). 조회에 실패하면
+  // data에 지난 토큰이 그대로 남아 있으므로 새 토큰으로 돌려주지 않는다.
   const refresh = async (): Promise<string | null> => {
-    const { data } = await sessionQuery.refetch();
-    return data?.accessToken ?? null;
+    const { data, isError } = await sessionQuery.refetch();
+    return isError ? null : (data?.accessToken ?? null);
   };
 
   // 다른 탭에서 로그인·로그아웃하면 이 탭도 따라간다. 새로 고치지 않아 작성하던
@@ -186,7 +187,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
   // 두는 실패(ok:false)나 요청 자체 실패면 세션을 유지하고 false를 반환한다.
   const withdraw = async (): Promise<boolean> => {
     try {
-      const { data } = await apiClient.post<{ ok: boolean }>("/auth/withdraw");
+      // 탈퇴도 갱신 토큰을 바꾸므로 다른 탭의 세션 확인과 겹치지 않게 한다.
+      const { data } = await withSessionLock(() =>
+        apiClient.post<{ ok: boolean }>("/auth/withdraw"),
+      );
       if (!data?.ok) {
         return false;
       }

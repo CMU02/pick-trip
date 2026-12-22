@@ -9,7 +9,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -27,7 +29,10 @@ import travel_agency.pick_trip.gloal.error.exception.AuthException;
 import travel_agency.pick_trip.gloal.jwt.JwtUserInfo;
 import travel_agency.pick_trip.gloal.jwt.JwtUtil;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -37,12 +42,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("TokenService")
 class TokenServiceTest {
 
-    @InjectMocks
     private TokenService tokenService;
 
     @Mock private JwtUtil jwtUtil;
@@ -55,9 +60,13 @@ class TokenServiceTest {
     private static final String NEW_ACCESS_TOKEN = "new-access-token";
     private static final String NEW_REFRESH_TOKEN = "new-refresh-token";
     private static final long REFRESH_EXPIRE_DAYS = 14L;
+    private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-22T03:00:00Z"), ZONE);
+    private static final LocalDateTime NOW = LocalDateTime.now(CLOCK);
 
     @BeforeEach
     void setUp() {
+        tokenService = new TokenService(jwtUtil, userRepository, refreshTokenRepository, exchangeCodeStore, CLOCK);
         ReflectionTestUtils.setField(tokenService, "refreshTokenExpireTimeDays", REFRESH_EXPIRE_DAYS);
     }
 
@@ -74,12 +83,22 @@ class TokenServiceTest {
     }
 
     private RefreshToken storedToken() {
-        return RefreshToken.of(USER_UID, STORED_REFRESH_TOKEN, LocalDateTime.now().plusDays(14));
+        return RefreshToken.of(USER_UID, STORED_REFRESH_TOKEN, NOW.plusDays(14));
     }
 
-    @SuppressWarnings("unchecked")
-    private Jws<Claims> mockJws() {
-        return mock(Jws.class);
+    private Jws<Claims> jws(String subject) {
+        Claims claims = mock(Claims.class);
+        given(claims.getSubject()).willReturn(subject);
+        @SuppressWarnings("unchecked")
+        Jws<Claims> jws = mock(Jws.class);
+        given(jws.getPayload()).willReturn(claims);
+        return jws;
+    }
+
+    /** 서명이 유효하고 USER_UID 앞으로 발급된 토큰으로 만든다. */
+    private void givenSigned(String token) {
+        Jws<Claims> jws = jws(USER_UID.toString());
+        given(jwtUtil.parseToken(token)).willReturn(jws);
     }
 
     @Nested
@@ -90,8 +109,8 @@ class TokenServiceTest {
         @DisplayName("유효한 리프레시 토큰으로 새 액세스 토큰과 리프레시 토큰이 반환된다")
         void refresh_validToken_returnsNewTokens() {
             // given
-            given(jwtUtil.parseToken(STORED_REFRESH_TOKEN)).willReturn(mockJws());
-            given(refreshTokenRepository.findByToken(STORED_REFRESH_TOKEN)).willReturn(Optional.of(storedToken()));
+            givenSigned(STORED_REFRESH_TOKEN);
+            given(refreshTokenRepository.findByUserIdForUpdate(USER_UID)).willReturn(Optional.of(storedToken()));
             given(userRepository.findById(USER_UID)).willReturn(Optional.of(activeUser()));
             given(jwtUtil.generateAccessToken(any(JwtUserInfo.class))).willReturn(NEW_ACCESS_TOKEN);
             given(jwtUtil.generateRefreshToken(any(JwtUserInfo.class))).willReturn(NEW_REFRESH_TOKEN);
@@ -109,8 +128,8 @@ class TokenServiceTest {
         void refresh_rotatesStoredRefreshToken() {
             // given
             RefreshToken stored = storedToken();
-            given(jwtUtil.parseToken(STORED_REFRESH_TOKEN)).willReturn(mockJws());
-            given(refreshTokenRepository.findByToken(STORED_REFRESH_TOKEN)).willReturn(Optional.of(stored));
+            givenSigned(STORED_REFRESH_TOKEN);
+            given(refreshTokenRepository.findByUserIdForUpdate(USER_UID)).willReturn(Optional.of(stored));
             given(userRepository.findById(USER_UID)).willReturn(Optional.of(activeUser()));
             given(jwtUtil.generateAccessToken(any())).willReturn(NEW_ACCESS_TOKEN);
             given(jwtUtil.generateRefreshToken(any())).willReturn(NEW_REFRESH_TOKEN);
@@ -120,6 +139,124 @@ class TokenServiceTest {
 
             // then: 기존 토큰 객체의 값이 새 값으로 변경됐는지 확인
             assertThat(stored.getToken()).isEqualTo(NEW_REFRESH_TOKEN);
+            assertThat(stored.getExpiresAt()).isEqualTo(NOW.plusDays(REFRESH_EXPIRE_DAYS));
+            assertThat(stored.getPreviousToken()).isEqualTo(STORED_REFRESH_TOKEN);
+            assertThat(stored.getRotatedAt()).isEqualTo(NOW);
+        }
+
+        /** STORED_REFRESH_TOKEN 이 {@code secondsAgo} 초 전에 NEW_REFRESH_TOKEN 으로 교체된 행. */
+        private RefreshToken rotatedToken(long secondsAgo) {
+            RefreshToken stored = storedToken();
+            LocalDateTime rotatedAt = NOW.minusSeconds(secondsAgo);
+            stored.rotate(NEW_REFRESH_TOKEN, rotatedAt.plusDays(REFRESH_EXPIRE_DAYS), rotatedAt);
+            return stored;
+        }
+
+        @ParameterizedTest
+        @ValueSource(longs = {0, 60})
+        @DisplayName("교체 후 60초까지는 직전 토큰을 받아 현재 토큰을 그대로 돌려주고 다시 교체하지 않는다")
+        void refresh_previousTokenWithinGrace_returnsCurrentToken(long secondsAgo) {
+            // given
+            RefreshToken stored = rotatedToken(secondsAgo);
+            givenSigned(STORED_REFRESH_TOKEN);
+            given(refreshTokenRepository.findByUserIdForUpdate(USER_UID)).willReturn(Optional.of(stored));
+            given(userRepository.findById(USER_UID)).willReturn(Optional.of(activeUser()));
+            given(jwtUtil.generateAccessToken(any())).willReturn(NEW_ACCESS_TOKEN);
+
+            // when
+            TokenRefreshResponse response = tokenService.refresh(STORED_REFRESH_TOKEN);
+
+            // then: 유예가 요청마다 늘어나지 않도록 교체 시각도 그대로여야 한다
+            assertThat(response.accessToken()).isEqualTo(NEW_ACCESS_TOKEN);
+            assertThat(response.refreshToken()).isEqualTo(NEW_REFRESH_TOKEN);
+            assertThat(stored.getToken()).isEqualTo(NEW_REFRESH_TOKEN);
+            assertThat(stored.getPreviousToken()).isEqualTo(STORED_REFRESH_TOKEN);
+            assertThat(stored.getRotatedAt()).isEqualTo(NOW.minusSeconds(secondsAgo));
+            then(jwtUtil).should(never()).generateRefreshToken(any());
+        }
+
+        @Test
+        @DisplayName("교체 후 60초가 지난 직전 토큰은 AUTH_REFRESH_TOKEN_NOT_FOUND 예외를 던진다")
+        void refresh_previousTokenAfterGrace_throwsTokenNotFoundException() {
+            // given
+            givenSigned(STORED_REFRESH_TOKEN);
+            given(refreshTokenRepository.findByUserIdForUpdate(USER_UID)).willReturn(Optional.of(rotatedToken(61)));
+
+            // when / then
+            assertRefreshFails(ErrorCode.AUTH_REFRESH_TOKEN_NOT_FOUND);
+        }
+
+        @Test
+        @DisplayName("두 번 교체되면 유예 안이라도 직전보다 오래된 토큰은 거절한다")
+        void refresh_tokenOlderThanPrevious_throwsTokenNotFoundException() {
+            // given
+            RefreshToken stored = rotatedToken(10);
+            stored.rotate("newest-refresh-token", NOW.plusDays(REFRESH_EXPIRE_DAYS), NOW);
+            givenSigned(STORED_REFRESH_TOKEN);
+            given(refreshTokenRepository.findByUserIdForUpdate(USER_UID)).willReturn(Optional.of(stored));
+
+            // when / then
+            assertRefreshFails(ErrorCode.AUTH_REFRESH_TOKEN_NOT_FOUND);
+        }
+
+        @Test
+        @DisplayName("다시 로그인해 행이 새로 쓰이면 앞 로그인의 토큰은 유예 없이 거절한다")
+        void refresh_tokenBeforeReLogin_throwsTokenNotFoundException() {
+            // given
+            RefreshToken reLoggedIn = RefreshToken.of(USER_UID, NEW_REFRESH_TOKEN, NOW.plusDays(14));
+            givenSigned(STORED_REFRESH_TOKEN);
+            given(refreshTokenRepository.findByUserIdForUpdate(USER_UID)).willReturn(Optional.of(reLoggedIn));
+
+            // when / then
+            assertRefreshFails(ErrorCode.AUTH_REFRESH_TOKEN_NOT_FOUND);
+        }
+
+        @Test
+        @DisplayName("탈퇴한 사용자는 유예 안의 직전 토큰으로도 재발급받지 못한다")
+        void refresh_deletedUserWithinGrace_throwsForbiddenException() {
+            // given
+            User deletedUser = activeUser();
+            deletedUser.withdraw();
+            givenSigned(STORED_REFRESH_TOKEN);
+            given(refreshTokenRepository.findByUserIdForUpdate(USER_UID)).willReturn(Optional.of(rotatedToken(10)));
+            given(userRepository.findById(USER_UID)).willReturn(Optional.of(deletedUser));
+
+            // when / then
+            assertRefreshFails(ErrorCode.AUTH_FORBIDDEN);
+        }
+
+        @Test
+        @DisplayName("액세스 토큰으로 재발급을 요청하면 행을 잠그지 않고 AUTH_INVALID_TOKEN 예외를 던진다")
+        void refresh_accessToken_throwsInvalidTokenException() {
+            // given
+            Jws<Claims> jws = jws(USER_UID.toString());
+            given(jws.getPayload().containsKey(JwtUtil.CLAIM_TOKEN_TYPE)).willReturn(true);
+            given(jwtUtil.parseToken(STORED_REFRESH_TOKEN)).willReturn(jws);
+
+            // when / then
+            assertRefreshFails(ErrorCode.AUTH_INVALID_TOKEN);
+            then(refreshTokenRepository).shouldHaveNoInteractions();
+        }
+
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(strings = {"", "not-a-uuid"})
+        @DisplayName("서명은 유효해도 subject 가 없거나 UUID 가 아니면 AUTH_INVALID_TOKEN 예외를 던진다")
+        void refresh_invalidSubject_throwsInvalidTokenException(String subject) {
+            // given
+            Jws<Claims> jws = jws(subject);
+            given(jwtUtil.parseToken(STORED_REFRESH_TOKEN)).willReturn(jws);
+
+            // when / then
+            assertRefreshFails(ErrorCode.AUTH_INVALID_TOKEN);
+            then(refreshTokenRepository).shouldHaveNoInteractions();
+        }
+
+        private void assertRefreshFails(ErrorCode expected) {
+            assertThatThrownBy(() -> tokenService.refresh(STORED_REFRESH_TOKEN))
+                    .isInstanceOf(AuthException.class)
+                    .extracting(e -> ((AuthException) e).getErrorCode())
+                    .isEqualTo(expected);
         }
 
         @Test
@@ -156,8 +293,8 @@ class TokenServiceTest {
         @DisplayName("DB에 없는 리프레시 토큰이면 AUTH_REFRESH_TOKEN_NOT_FOUND 예외를 던진다")
         void refresh_tokenNotInDb_throwsTokenNotFoundException() {
             // given
-            given(jwtUtil.parseToken(STORED_REFRESH_TOKEN)).willReturn(mockJws());
-            given(refreshTokenRepository.findByToken(STORED_REFRESH_TOKEN)).willReturn(Optional.empty());
+            givenSigned(STORED_REFRESH_TOKEN);
+            given(refreshTokenRepository.findByUserIdForUpdate(USER_UID)).willReturn(Optional.empty());
 
             // when / then
             assertThatThrownBy(() -> tokenService.refresh(STORED_REFRESH_TOKEN))
@@ -174,8 +311,8 @@ class TokenServiceTest {
             // given
             User deletedUser = activeUser();
             deletedUser.withdraw();
-            given(jwtUtil.parseToken(STORED_REFRESH_TOKEN)).willReturn(mockJws());
-            given(refreshTokenRepository.findByToken(STORED_REFRESH_TOKEN)).willReturn(Optional.of(storedToken()));
+            givenSigned(STORED_REFRESH_TOKEN);
+            given(refreshTokenRepository.findByUserIdForUpdate(USER_UID)).willReturn(Optional.of(storedToken()));
             given(userRepository.findById(USER_UID)).willReturn(Optional.of(deletedUser));
 
             // when / then
@@ -190,8 +327,8 @@ class TokenServiceTest {
         void refresh_passesLatestUserInfoToJwtUtil() {
             // given
             User user = activeUser();
-            given(jwtUtil.parseToken(STORED_REFRESH_TOKEN)).willReturn(mockJws());
-            given(refreshTokenRepository.findByToken(STORED_REFRESH_TOKEN)).willReturn(Optional.of(storedToken()));
+            givenSigned(STORED_REFRESH_TOKEN);
+            given(refreshTokenRepository.findByUserIdForUpdate(USER_UID)).willReturn(Optional.of(storedToken()));
             given(userRepository.findById(USER_UID)).willReturn(Optional.of(user));
             given(jwtUtil.generateAccessToken(any())).willReturn(NEW_ACCESS_TOKEN);
             given(jwtUtil.generateRefreshToken(any())).willReturn(NEW_REFRESH_TOKEN);
