@@ -12,6 +12,7 @@ import {
 import { ApiError } from "@/lib/errors";
 import { FAVORITES_QUERY_KEY } from "@/lib/queryKeys";
 import { useBasketStore } from "@/stores/basketStore";
+import { useDamiStore } from "@/stores/damiStore";
 import type { UserMeResponse } from "@/types/auth";
 import { AuthProvider, useAuth } from "./useAuth";
 
@@ -230,6 +231,60 @@ describe("useAuth", () => {
       );
 
       expectBasketKept();
+    });
+  });
+
+  describe("담이 대화", () => {
+    const messages = () => useDamiStore.getState().messages;
+
+    beforeEach(() => {
+      useDamiStore.getState().release();
+      mockPost.mockResolvedValueOnce(
+        sessionData({ accessToken: "access-1", user: mockUser }),
+      );
+    });
+
+    afterEach(() => {
+      useDamiStore.getState().release();
+    });
+
+    async function renderWithChat(owner: string | null) {
+      if (owner) useDamiStore.getState().claim(owner);
+      useDamiStore.getState().say({ mood: "happy", text: "안녕", actions: [] });
+      const { result } = renderHook(() => useAuth(), {
+        wrapper: createWrapper(),
+      });
+      await waitFor(() => expect(result.current.status).toBe("authenticated"));
+      return result;
+    }
+
+    it("비회원 대화는 로그인하면 이어지고, 로그아웃하면 비워진다", async () => {
+      const result = await renderWithChat(null);
+      expect(messages()).toHaveLength(1);
+      mockPost.mockResolvedValueOnce({ data: { ok: true } });
+
+      await act(async () => {
+        await result.current.logout();
+      });
+
+      expect(messages()).toEqual([]);
+    });
+
+    it("다른 회원으로 로그인하면 앞사람의 대화가 비워진다", async () => {
+      await renderWithChat("uid-other");
+
+      expect(messages()).toEqual([]);
+    });
+
+    it("탈퇴에 성공하면 대화가 비워진다", async () => {
+      const result = await renderWithChat(null);
+      mockPost.mockResolvedValueOnce({ data: { ok: true } });
+
+      await act(async () => {
+        await result.current.withdraw();
+      });
+
+      expect(messages()).toEqual([]);
     });
   });
 
