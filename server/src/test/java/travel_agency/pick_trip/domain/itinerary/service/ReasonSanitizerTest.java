@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @DisplayName("ReasonSanitizer")
 class ReasonSanitizerTest {
@@ -135,6 +137,88 @@ class ReasonSanitizerTest {
         void passesThroughNullAndBlank() {
             assertThat(ReasonSanitizer.sanitize(null)).isNull();
             assertThat(ReasonSanitizer.sanitize("  ")).isEqualTo("  ");
+        }
+    }
+
+    @Nested
+    @DisplayName("배치를 단정하는 문장 제거")
+    class StripPlacement {
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "1일차 오후에 배치했습니다.",
+                "1일차 오전 첫 일정으로 배치했습니다.",
+                "점심 식사 장소로 3일차 낮에 배치했습니다.",
+                "3 일차에 어울립니다.",
+                "첫째 날에 둘러보기 좋습니다.",
+                "둘째 날 코스로 골랐습니다.",
+                "마지막 날에 들르기 좋습니다.",
+                "첫날에 어울리는 곳입니다.",
+                "오전에 배치했습니다.",
+                "동선상 인접해 오후에 배치했습니다.",
+                "점심 시간에 맞춰 식당을 배치했습니다.",
+                "저녁으로 일정을 배치했습니다.",
+                "오전 10시에 방문하도록 배치했습니다.",
+                "첫 일정으로 배치했습니다.",
+                "두 번째로 방문합니다.",
+                "마지막 코스로 넣었습니다.",
+                "오후로 배치했습니다.",
+                "오전 시간대로 배치했습니다.",
+                "오전 10시 30분에 배치했습니다.",
+                "14:00에 배치했습니다.",
+                "오후 코스로 배치했습니다.",
+                "오전 운영시간에 맞춰 배치했습니다.",
+                "오전에 방문합니다.",
+                "두 번째로 쌍계사를 방문합니다.",
+                "첫 일정으로 가볍게 방문합니다.",
+                "첫 번째 일정에 배치했습니다.",
+                "첫 방문지로 배치했습니다.",
+                "마지막 일정으로 잡았습니다.",
+                "이동이 짧도록 먼저 배치했습니다.",
+                "쌍계사와 가까워 같은 날 둘러보기 좋습니다."
+        })
+        @DisplayName("일차·시간대·순서를 단정하면 비운다")
+        void blanksPlacementClaim(String reason) {
+            assertThat(ReasonSanitizer.stripPlacement(reason)).isEmpty();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "점심 식사로 좋은 곳입니다.",
+                "저녁 노을 명소로 이름난 곳입니다.",
+                "오전 10시부터 체험을 운영합니다.",
+                "마지막 주막으로 알려진 곳입니다.",
+                "2일 전 예약이 필요한 체험입니다.",
+                "국내에서 두 번째로 큰 규모라 둘러볼 만합니다.",
+                "국내에서 두 번째로 큰 절이라 방문할 만합니다.",
+                "저녁에 노을이 아름다워 일정에 넣었습니다.",
+                "밤에 야경이 뛰어나 코스에 넣었습니다.",
+                "오전 10시에 문을 여는 곳이라 꼭 가기 일정에 넣었습니다.",
+                "오전에 방문하면 한적합니다.",
+                "아이와 함께 걷기에 부담이 적습니다."
+        })
+        @DisplayName("장소의 특징을 말하는 문장은 그대로 둔다")
+        void keepsPlaceDescription(String reason) {
+            assertThat(ReasonSanitizer.stripPlacement(reason)).isEqualTo(reason);
+        }
+
+        @Test
+        @DisplayName("여러 문장이면 배치를 단정한 문장만 뺀다")
+        void dropsOnlyClaimingSentence() {
+            // given
+            String reason = "섬진강이 내려다보이는 곳입니다. 2일차 오전에 배치했습니다. 걷기 적게 조건에 맞습니다.";
+
+            // when
+            String result = ReasonSanitizer.stripPlacement(reason);
+
+            // then
+            assertThat(result).isEqualTo("섬진강이 내려다보이는 곳입니다. 걷기 적게 조건에 맞습니다.");
+        }
+
+        @Test
+        @DisplayName("null 은 그대로 반환한다")
+        void passesThroughNull() {
+            assertThat(ReasonSanitizer.stripPlacement(null)).isNull();
         }
     }
 }

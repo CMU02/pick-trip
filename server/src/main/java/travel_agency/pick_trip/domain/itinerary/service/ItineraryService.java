@@ -347,8 +347,9 @@ public class ItineraryService {
     }
 
     /**
-     * AI 응답의 배치 이유(reason)에서 사용자가 이해할 수 없는 내부 값
-     * (contentId 표기·괄호 안 숫자 ID·동행/우선순위 enum 코드)을 제거·치환한다.
+     * AI 응답의 이유(reason)에서 사용자가 이해할 수 없는 내부 값
+     * (contentId 표기·괄호 안 숫자 ID·동행/우선순위 enum 코드)을 제거·치환하고,
+     * 일차·시간대·순서를 단정한 문장을 뺀다.
      * 시스템 프롬프트로 금지를 지시하지만 강제가 아니므로 서버에서 방어한다.
      */
     private AiItineraryResult sanitizeReasons(AiItineraryResult result) {
@@ -357,7 +358,7 @@ public class ItineraryService {
         for (AiItineraryResult.AiDay day : result.days()) {
             List<AiItineraryResult.AiItem> items = new ArrayList<>();
             for (AiItineraryResult.AiItem item : day.items()) {
-                String sanitized = ReasonSanitizer.sanitize(item.reason());
+                String sanitized = ReasonSanitizer.stripPlacement(ReasonSanitizer.sanitize(item.reason()));
                 if (!Objects.equals(sanitized, item.reason())) {
                     changedCount++;
                 }
@@ -367,7 +368,7 @@ public class ItineraryService {
         }
 
         if (changedCount > 0) {
-            log.warn("AI 일정 응답의 배치 이유 {}건에서 내부 값을 제거했습니다.", changedCount);
+            log.warn("AI 일정 응답의 이유 {}건에서 내부 값이나 배치 표현을 제거했습니다.", changedCount);
         }
         return new AiItineraryResult(result.title(), days);
     }
