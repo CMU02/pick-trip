@@ -117,15 +117,16 @@
   --sidebar-ring: oklch(0.556 0 0);
 }
 
-/* 홈 HOW? 섹션 캐러셀: 현재 슬라이드의 하단 진행 바가 INTERVAL(3초) 동안
-   왼쪽에서 오른쪽으로 채워지며 다음 전환까지 남은 시간을 보여준다. */
-@keyframes how-bar-fill {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
+/* 담이 얼굴(DamiFace): 겹쳐 둔 표정 중 data-mood와 같은 것만 보인다. */
+[data-dami] > img {
+  opacity: 0;
+}
+[data-mood="neutral"] > [data-face="neutral"],
+[data-mood="happy"] > [data-face="happy"],
+[data-mood="thinking"] > [data-face="thinking"],
+[data-mood="surprised"] > [data-face="surprised"],
+[data-mood="cheer"] > [data-face="cheer"] {
+  opacity: 1;
 }
 
 @layer base {

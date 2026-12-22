@@ -507,4 +507,125 @@ describe("Header", () => {
       await screen.findByRole("menuitem", { name: /찜한 콘텐츠/ }),
     ).toHaveTextContent("2");
   });
+
+  describe('랜딩("/")', () => {
+    const user = {
+      uid: "uid-1",
+      email: "user@example.com",
+      nickname: "김여행",
+      profileImageUrl: "",
+      provider: "KAKAO",
+      createdAt: "2026-01-01T00:00:00Z",
+    };
+
+    const setAuth = (status: "loading" | "authenticated" | "unauthenticated") =>
+      mockUseAuth.mockReturnValue({
+        status,
+        user: status === "authenticated" ? user : null,
+        logout: vi.fn(),
+      });
+
+    beforeEach(() => {
+      mockUsePathname.mockReturnValue("/");
+      useBasketStore.setState({
+        items: [makeBasketItem("1"), makeBasketItem("2")],
+        hydrated: true,
+      });
+    });
+
+    it("비로그인이면 탐색·바구니(담은 개수)·로그인 링크를 보여주고 AI일정은 없다", () => {
+      setAuth("unauthenticated");
+
+      render(<Header />);
+
+      expect(screen.getByRole("link", { name: "탐색" })).toHaveAttribute(
+        "href",
+        "/explore",
+      );
+      const basket = screen.getByRole("link", { name: /바구니/ });
+      expect(basket).toHaveAttribute("href", "/basket");
+      expect(basket).toHaveTextContent("2");
+      expect(screen.getByRole("link", { name: "로그인" })).toHaveAttribute(
+        "href",
+        `/login?next=${encodeURIComponent("/")}`,
+      );
+      expect(
+        screen.queryByRole("link", { name: "AI일정" }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("link", { name: "대시보드" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("바구니가 비어 있으면 개수 0을 보여준다", () => {
+      useBasketStore.setState({ items: [], hydrated: true });
+      setAuth("unauthenticated");
+
+      render(<Header />);
+
+      expect(screen.getByRole("link", { name: /바구니/ })).toHaveTextContent(
+        "0",
+      );
+    });
+
+    it("로그인 상태면 대시보드 링크를 보여주고 바구니 링크는 하나만 있다", () => {
+      setAuth("authenticated");
+
+      render(<Header />);
+
+      expect(screen.getByRole("link", { name: "대시보드" })).toHaveAttribute(
+        "href",
+        "/dashboard",
+      );
+      expect(screen.getAllByRole("link", { name: /바구니/ })).toHaveLength(1);
+      expect(
+        screen.queryByRole("link", { name: "로그인" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("로그인 상태면 사용자 메뉴에서 마이페이지·찜·로그아웃에 접근할 수 있다", async () => {
+      setAuth("authenticated");
+
+      render(<Header />);
+      await userEvent.click(screen.getByRole("button", { name: /김여행/ }));
+
+      expect(
+        await screen.findByRole("menuitem", { name: "마이페이지" }),
+      ).toHaveAttribute("href", "/mypage");
+      expect(
+        screen.getByRole("menuitem", { name: "찜한 콘텐츠" }),
+      ).toHaveAttribute("href", "/favorites");
+      expect(
+        screen.getByRole("menuitem", { name: "로그아웃" }),
+      ).toBeInTheDocument();
+    });
+
+    it("세션을 확인하는 중이면 로그인 링크와 사용자 메뉴를 보여주지 않는다", () => {
+      setAuth("loading");
+
+      render(<Header />);
+
+      expect(
+        screen.queryByRole("link", { name: "로그인" }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    });
+
+    it("랜딩이 아닌 화면에서는 기존 메뉴를 그대로 보여준다", () => {
+      mockUsePathname.mockReturnValue("/contents");
+      setAuth("unauthenticated");
+
+      render(<Header />);
+
+      for (const name of ["홈", "콘텐츠 탐색", "AI일정"]) {
+        expect(screen.getByRole("link", { name })).toBeInTheDocument();
+      }
+      expect(
+        screen.queryByRole("link", { name: "탐색" }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("link", { name: /바구니/ }),
+      ).not.toBeInTheDocument();
+    });
+  });
 });

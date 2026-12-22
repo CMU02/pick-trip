@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { isSafeNextPath } from "@/lib/authRedirect";
 
+import { DamiTalk } from "./_components/DamiTalk";
 import { GoogleLoginButton } from "./_components/GoogleLoginButton";
 import { KakaoLoginButton } from "./_components/KakaoLoginButton";
 
@@ -20,44 +21,26 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   const next = isSafeNextPath(rawNext) ? rawNext : "/";
 
   return (
-    <main className="grid min-h-screen grid-cols-1 lg:grid-cols-[1.1fr_1fr]">
-      <div className="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-[oklch(0.63_0.2_30)] to-[oklch(0.5_0.19_14)] p-14 text-white lg:flex">
-        <Link href="/" className="flex items-center gap-2.5">
-          <Image src="/pick-trip-icon.svg" alt="" width={24} height={24} />
-          <span className="text-xl font-extrabold">PickTrip</span>
-        </Link>
-        <div>
-          <p className="text-[38px] leading-[1.25] font-extrabold tracking-tight">
-            고른 콘텐츠가
-            <br />
-            일정이 됩니다
-          </p>
-          <p className="mt-4 max-w-[340px] text-[14.5px] leading-relaxed text-white/82">
-            담아둔 콘텐츠와 찜한 장소는 로그인하면 어디서든 이어볼 수 있어요.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          {["하동", "영주", "예천"].map((region) => (
-            <span
-              key={region}
-              className="rounded-full bg-white/18 px-3.5 py-1.5 text-xs font-bold"
-            >
-              {region}
-            </span>
-          ))}
-        </div>
-      </div>
+    <main className="grid min-h-screen break-keep text-[#0a0a0a] grid-cols-1 grid-rows-[auto_1fr] lg:grid-cols-[1.15fr_1fr] lg:grid-rows-1">
+      <DamiTalk />
 
-      <div className="flex items-center justify-center p-10">
-        <div className="w-full max-w-[380px]">
-          <p className="text-[11.5px] font-extrabold tracking-widest text-primary/70 uppercase">
-            Welcome
-          </p>
-          <h1 className="mt-2.5 text-[30px] font-extrabold tracking-tight">
+      <div className="flex flex-col gap-10 px-4 pt-6 pb-8 lg:px-12 lg:py-9">
+        <Link href="/" aria-label="PickTrip 홈" className="self-start">
+          <Image
+            src="/wordmark.png"
+            alt=""
+            width={350}
+            height={102}
+            className="-ml-1 h-8 w-auto"
+          />
+        </Link>
+
+        <div className="w-full max-w-[360px] lg:m-auto">
+          <h1 className="text-[40px] leading-[50px] font-extrabold tracking-[-0.025em]">
             로그인
           </h1>
-          <p className="mt-2.5 text-[14.5px] text-muted-foreground">
-            소셜 계정으로 간편하게 로그인하세요.
+          <p className="mt-2.5 text-[17px] leading-7 text-[#525252]">
+            AI 일정을 만들고, 저장하고, 다시 열어 볼 수 있어요.
           </p>
 
           {error && (
@@ -68,7 +51,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
             </Alert>
           )}
 
-          <div className="mt-7 flex flex-col items-center gap-3">
+          <div className="mt-8 flex flex-col items-start gap-3">
             <KakaoLoginButton
               href={`/auth/kakao/start?next=${encodeURIComponent(next)}`}
             />
@@ -77,9 +60,15 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
             />
           </div>
 
-          <div className="mt-5.5 rounded-xl bg-[oklch(0.975_0.012_30)] px-4 py-3.5 text-[12.5px] leading-relaxed text-muted-foreground">
-            로그인 없이도 콘텐츠 둘러보기와 AI 일정 생성은 이용할 수 있어요.
-          </div>
+          <p className="mt-6 text-[15px] leading-6 text-[#525252]">
+            둘러보고 담는 것은 로그인 없이도 돼요.{" "}
+            <Link
+              href="/explore"
+              className="font-medium whitespace-nowrap text-[#0a0a0a] underline underline-offset-4 hover:text-[#c5372d]"
+            >
+              그냥 둘러보기
+            </Link>
+          </p>
         </div>
       </div>
     </main>

@@ -888,8 +888,8 @@ export function ItineraryClient({
               />
             )}
             <p className="rounded-xl border border-primary/25 bg-primary/5 px-4 py-2.5 text-[13px] text-primary">
-              이 일정은 담아주신 콘텐츠로 만든 예시예요. 로그인하면 실제로
-              저장할 수 있어요.
+              담아주신 콘텐츠를 순서대로 놓은 예시예요. AI가 짠 일정은
+              로그인하면 만들 수 있어요.
             </p>
           </>
         }
