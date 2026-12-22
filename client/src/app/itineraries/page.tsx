@@ -16,8 +16,7 @@ export default function ItinerariesPage() {
       </p>
       <h1 className="text-2xl font-bold tracking-tight">저장한 일정</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        이 브라우저에서 저장한 일정 목록입니다. 다른 기기나 브라우저에서는
-        보이지 않습니다.
+        이 브라우저에서 저장한 일정이에요. 다른 기기에서는 보이지 않아요.
       </p>
       <div className="mt-6">
         <SavedItinerariesList />

@@ -19,17 +19,21 @@ vi.mock("@/hooks/useItineraryMapData", () => ({
   useItineraryMapData: () => ({ status: "ready", days: [] }),
 }));
 
+const auth = vi.hoisted(() => ({ status: "authenticated" }));
+
 vi.mock("@/hooks/useAuth", () => ({
   useAuth: () => ({
+    status: auth.status,
     runAuthed: (fn: (token?: string) => Promise<unknown>) =>
       fn("access-token-1"),
   }),
 }));
 
-const STORAGE_KEY = "pick-trip-saved-itineraries";
+const STORAGE_KEY = "pick-trip-saved-itineraries:user-1";
 
 function seedSaved(items: SavedItinerarySummary[]) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+  useSavedItinerariesStore.getState().claim("user-1");
 }
 
 const summary: SavedItinerarySummary = {
@@ -72,8 +76,14 @@ describe("SavedItinerariesList", () => {
   beforeEach(() => {
     localStorage.clear();
     // 전역 Zustand 스토어는 테스트 간 유지되므로, 매 테스트마다 초기화해
-    // hydrated 플래그로 인해 새 시드가 무시되는 것을 막는다.
-    useSavedItinerariesStore.setState({ items: [], hydrated: false });
+    // 앞 테스트의 회원이 남아 새 시드가 무시되는 것을 막는다.
+    useSavedItinerariesStore.setState({
+      items: [],
+      hydrated: false,
+      uid: null,
+      releasedUid: null,
+    });
+    auth.status = "authenticated";
     useItineraryMapSnapshotStore.setState({ snapshots: {}, hydrated: true });
     vi.clearAllMocks();
   });
@@ -82,6 +92,60 @@ describe("SavedItinerariesList", () => {
     render(<SavedItinerariesList />);
 
     expect(screen.getByText("아직 저장한 일정이 없습니다")).toBeInTheDocument();
+  });
+
+  it("비로그인이면 로그인하면 보인다는 안내와 로그인 링크를 보여준다", () => {
+    auth.status = "unauthenticated";
+    render(<SavedItinerariesList />);
+
+    expect(
+      screen.getByText("로그인하면 저장한 일정이 보여요"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "로그인하기" })).toHaveAttribute(
+      "href",
+      "/login?next=/itineraries",
+    );
+  });
+
+  it("세션을 확인하는 동안에는 비어 있다고 하지 않는다", () => {
+    auth.status = "loading";
+    render(<SavedItinerariesList />);
+
+    expect(screen.getByText("불러오는 중이에요")).toBeInTheDocument();
+    expect(
+      screen.queryByText("아직 저장한 일정이 없습니다"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("목록을 모를 때는 지도 스냅샷을 지우지 않는다", () => {
+    useItineraryMapSnapshotStore.setState({
+      snapshots: { "itinerary-1": { v: 1, savedAt: 1, days: [] } },
+    });
+    auth.status = "unauthenticated";
+    render(<SavedItinerariesList />);
+
+    expect(useItineraryMapSnapshotStore.getState().snapshots).toHaveProperty(
+      "itinerary-1",
+    );
+  });
+
+  it("다른 회원이 저장한 일정의 지도 스냅샷은 남긴다", () => {
+    localStorage.setItem(
+      "pick-trip-saved-itineraries:user-2",
+      JSON.stringify([{ ...summary, itineraryId: "itinerary-2" }]),
+    );
+    useItineraryMapSnapshotStore.setState({
+      snapshots: {
+        "itinerary-2": { v: 1, savedAt: 1, days: [] },
+        orphan: { v: 1, savedAt: 1, days: [] },
+      },
+    });
+    seedSaved([summary]);
+    render(<SavedItinerariesList />);
+
+    expect(
+      Object.keys(useItineraryMapSnapshotStore.getState().snapshots),
+    ).toEqual(["itinerary-2"]);
   });
 
   it("저장한 일정 요약을 목록으로 표시한다", async () => {
@@ -174,9 +238,6 @@ describe("SavedItinerariesList", () => {
     };
 
     render(<SavedItinerariesList />);
-    // 목록이 먼저 hydrate 되게 기다린다 — useItineraryMapSnapshots의 pruneTo가
-    // items 목록보다 먼저(빈 배열로) 실행되면 아래에서 세팅할 스냅샷을 곧장
-    // 지워버리기 때문에, hydrate가 끝난 뒤에 스냅샷을 세팅한다.
     await screen.findByText("하동 1박 2일 여행");
     act(() => {
       useItineraryMapSnapshotStore.setState({

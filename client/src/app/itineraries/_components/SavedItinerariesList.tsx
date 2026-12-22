@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 import { ShareButton } from "@/app/itinerary/_components/ShareButton";
@@ -57,7 +58,7 @@ function totalTravelMeta(
 export function SavedItinerariesList() {
   const { items, remove } = useSavedItineraries();
   const { snapshots, removeSnapshot } = useItineraryMapSnapshots();
-  const { runAuthed } = useAuth();
+  const { status, runAuthed } = useAuth();
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [details, setDetails] = useState<Record<string, DetailState>>({});
 
@@ -88,13 +89,31 @@ export function SavedItinerariesList() {
     }
   }
 
+  if (items.length === 0 && status === "loading") {
+    return <p className="text-sm text-muted-foreground">불러오는 중이에요</p>;
+  }
+
   if (items.length === 0) {
     return (
       <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border py-16 text-center">
         <Icon name="bookmark" size={32} className="text-muted-foreground" />
-        <p className="text-sm text-muted-foreground">
-          아직 저장한 일정이 없습니다
-        </p>
+        {status === "unauthenticated" ? (
+          <>
+            <p className="text-sm text-muted-foreground">
+              로그인하면 저장한 일정이 보여요
+            </p>
+            <Link
+              href="/login?next=/itineraries"
+              className="inline-flex min-h-11 items-center rounded-lg border border-border px-4 text-sm font-semibold hover:bg-muted"
+            >
+              로그인하기
+            </Link>
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            아직 저장한 일정이 없습니다
+          </p>
+        )}
       </div>
     );
   }

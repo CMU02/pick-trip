@@ -10,9 +10,16 @@ import {
   vi,
 } from "vitest";
 import { ApiError } from "@/lib/errors";
+import {
+  MEMBER_HINT_KEY,
+  readMemberHint,
+  saveMemberHint,
+} from "@/lib/memberHint";
 import { FAVORITES_QUERY_KEY } from "@/lib/queryKeys";
 import { useBasketStore } from "@/stores/basketStore";
 import { useDamiStore } from "@/stores/damiStore";
+import { useRecentViewsStore } from "@/stores/recentViewsStore";
+import { useSavedItinerariesStore } from "@/stores/savedItinerariesStore";
 import type { UserMeResponse } from "@/types/auth";
 import { AuthProvider, useAuth } from "./useAuth";
 
@@ -285,6 +292,154 @@ describe("useAuth", () => {
       });
 
       expect(messages()).toEqual([]);
+    });
+  });
+
+  describe("회원 표시와 이 기기에 남은 기록", () => {
+    const hasMemberFrame = () =>
+      document.documentElement.dataset.member !== undefined;
+    const spyStores = () =>
+      [useSavedItinerariesStore, useRecentViewsStore].map((store) => ({
+        claim: vi.spyOn(store.getState(), "claim"),
+        release: vi.spyOn(store.getState(), "release"),
+      }));
+
+    beforeEach(() => {
+      saveMemberHint(null);
+      delete document.documentElement.dataset.member;
+    });
+
+    async function renderWithSession(session: Promise<unknown>) {
+      mockPost.mockReturnValueOnce(session);
+      const { result } = renderHook(() => useAuth(), {
+        wrapper: createWrapper(),
+      });
+      await waitFor(() => expect(result.current.status).not.toBe("loading"));
+      return result;
+    }
+
+    const member = () =>
+      Promise.resolve(sessionData({ accessToken: "access-1", user: mockUser }));
+    const guest = () =>
+      Promise.resolve(sessionData({ accessToken: null, user: null }));
+
+    it("로그인이 확인되면 표시를 남기고 기록을 그 회원의 것으로 잇는다", async () => {
+      const stores = spyStores();
+
+      await renderWithSession(member());
+
+      expect(readMemberHint()).toBe(mockUser.uid);
+      expect(hasMemberFrame()).toBe(true);
+      for (const { claim, release } of stores) {
+        expect(claim).toHaveBeenCalledExactlyOnceWith(mockUser.uid);
+        expect(release).not.toHaveBeenCalled();
+      }
+    });
+
+    it("로그인이 아니라고 확인되면 표시만 지우고 기록은 비우지 않는다", async () => {
+      saveMemberHint(mockUser.uid);
+      document.documentElement.dataset.member = "";
+      const stores = spyStores();
+
+      await renderWithSession(guest());
+
+      expect(readMemberHint()).toBeNull();
+      expect(hasMemberFrame()).toBe(false);
+      for (const { claim, release } of stores) {
+        expect(claim).not.toHaveBeenCalled();
+        expect(release).not.toHaveBeenCalled();
+      }
+    });
+
+    it("확인하는 동안에는 스크립트가 붙인 표시를 그대로 둔다", () => {
+      document.documentElement.dataset.member = "";
+      mockPost.mockReturnValueOnce(new Promise(() => {}));
+
+      renderHook(() => useAuth(), { wrapper: createWrapper() });
+
+      expect(hasMemberFrame()).toBe(true);
+    });
+
+    it.each(["logout", "withdraw"] as const)(
+      "%s에 성공하면 표시를 지우고 기록을 내려놓고, 끝났을 때 이미 비로그인이다",
+      async (action) => {
+        const stores = spyStores();
+        const result = await renderWithSession(member());
+        mockPost.mockResolvedValueOnce({ data: { ok: true } });
+
+        await act(async () => {
+          await result.current[action]();
+        });
+
+        expect(readMemberHint()).toBeNull();
+        expect(result.current.status).toBe("unauthenticated");
+        expect(hasMemberFrame()).toBe(false);
+        for (const { release } of stores) {
+          expect(release).toHaveBeenCalledTimes(1);
+        }
+      },
+    );
+
+    it.each([
+      ["만료되면", null],
+      ["다른 회원으로 바뀌면", { ...mockUser, uid: "uid-other" }],
+    ])("다시 확인한 세션이 %s 앞 회원의 일정과 찜을 뺀다", async (_, next) => {
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      mockPost.mockReturnValueOnce(member());
+      const { result } = renderHook(() => useAuth(), {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={queryClient}>
+            <AuthProvider>{children}</AuthProvider>
+          </QueryClientProvider>
+        ),
+      });
+      await waitFor(() => expect(result.current.status).toBe("authenticated"));
+      queryClient.setQueryData(FAVORITES_QUERY_KEY, ["앞 회원의 찜"]);
+      const release = vi.spyOn(useSavedItinerariesStore.getState(), "release");
+      mockPost.mockResolvedValueOnce(
+        sessionData({ accessToken: next ? "access-2" : null, user: next }),
+      );
+
+      await act(async () => {
+        await result.current.refresh();
+      });
+
+      expect(release).toHaveBeenCalledTimes(1);
+      expect(queryClient.getQueryData(FAVORITES_QUERY_KEY)).toBeUndefined();
+    });
+
+    it("다른 탭에서 로그인 상태가 바뀌면 세션을 다시 확인한다", async () => {
+      const result = await renderWithSession(member());
+      const change = (newValue: string | null) =>
+        act(async () => {
+          window.dispatchEvent(
+            new StorageEvent("storage", { key: MEMBER_HINT_KEY, newValue }),
+          );
+        });
+
+      await change(mockUser.uid);
+      expect(mockPost).toHaveBeenCalledTimes(1);
+
+      mockPost.mockReturnValueOnce(guest());
+      await change(null);
+      await waitFor(() =>
+        expect(result.current.status).toBe("unauthenticated"),
+      );
+    });
+
+    it("탈퇴가 거절되면 표시와 기록을 유지한다", async () => {
+      const stores = spyStores();
+      const result = await renderWithSession(member());
+      mockPost.mockResolvedValueOnce({ data: { ok: false } });
+
+      await act(async () => {
+        await result.current.withdraw();
+      });
+
+      expect(readMemberHint()).toBe(mockUser.uid);
+      for (const { release } of stores) expect(release).not.toHaveBeenCalled();
     });
   });
 
