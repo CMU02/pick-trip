@@ -312,36 +312,37 @@ describe("useAuth", () => {
     expect(output).toBe("ok:access-1");
   });
 
-  it("runAuthed는 AUTH_REQUIRED 실패 시 refresh 후 새 토큰으로 1회 재시도한다", async () => {
-    mockPost
-      .mockResolvedValueOnce(
-        sessionData({ accessToken: "access-1", user: mockUser }),
-      )
-      .mockResolvedValueOnce(
-        sessionData({ accessToken: "access-2", user: mockUser }),
-      );
+  it.each(["AUTH_REQUIRED", "AUTH_EXPIRED_TOKEN"])(
+    "runAuthed는 %s 실패 시 refresh 후 새 토큰으로 1회 재시도한다",
+    async (code) => {
+      mockPost
+        .mockResolvedValueOnce(
+          sessionData({ accessToken: "access-1", user: mockUser }),
+        )
+        .mockResolvedValueOnce(
+          sessionData({ accessToken: "access-2", user: mockUser }),
+        );
 
-    const { result } = renderHook(() => useAuth(), {
-      wrapper: createWrapper(),
-    });
-    await waitFor(() => expect(result.current.status).toBe("authenticated"));
+      const { result } = renderHook(() => useAuth(), {
+        wrapper: createWrapper(),
+      });
+      await waitFor(() => expect(result.current.status).toBe("authenticated"));
 
-    const fn = vi
-      .fn<(token?: string) => Promise<string>>()
-      .mockRejectedValueOnce(
-        new ApiError(401, "인증이 필요합니다", "AUTH_REQUIRED"),
-      )
-      .mockResolvedValueOnce("retried");
+      const fn = vi
+        .fn<(token?: string) => Promise<string>>()
+        .mockRejectedValueOnce(new ApiError(401, "인증이 필요합니다", code))
+        .mockResolvedValueOnce("retried");
 
-    let output = "";
-    await act(async () => {
-      output = await result.current.runAuthed(fn);
-    });
+      let output = "";
+      await act(async () => {
+        output = await result.current.runAuthed(fn);
+      });
 
-    expect(fn).toHaveBeenNthCalledWith(1, "access-1");
-    expect(fn).toHaveBeenNthCalledWith(2, "access-2");
-    expect(output).toBe("retried");
-  });
+      expect(fn).toHaveBeenNthCalledWith(1, "access-1");
+      expect(fn).toHaveBeenNthCalledWith(2, "access-2");
+      expect(output).toBe("retried");
+    },
+  );
 
   it("runAuthed는 refresh가 null이면 원래 에러를 던진다", async () => {
     mockPost

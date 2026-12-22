@@ -117,7 +117,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
   };
 
-  // 인증이 필요한 호출을 실행하고, AUTH_REQUIRED로 실패하면 세션을 갱신해
+  // 인증이 필요한 호출을 실행하고, 토큰이 없거나 만료돼 실패하면 세션을 갱신해
   // 새 토큰으로 1회만 재시도한다.
   const runAuthed = async <T,>(
     fn: (token?: string) => Promise<T>,
@@ -125,7 +125,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
     try {
       return await fn(accessToken ?? undefined);
     } catch (err) {
-      if (parseApiError(err).code !== "AUTH_REQUIRED") {
+      const { code } = parseApiError(err);
+      if (code !== "AUTH_REQUIRED" && code !== "AUTH_EXPIRED_TOKEN") {
         throw err;
       }
       const fresh = await refresh();
