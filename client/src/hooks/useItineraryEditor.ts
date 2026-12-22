@@ -119,13 +119,14 @@ export function useItineraryEditor({
     setIsDirty(true);
   }
 
+  // 저장에 성공하면 서버가 돌려준 일정을, 아니면 null 을 돌려준다.
   async function save() {
     // 장소가 없는 날이 있으면 백엔드가 저장을 거부한다(저장 버튼도 이미 막혀 있음).
     if (hasEmptyDay(days)) {
       setSaveError({
         message: "장소가 없는 날이 있어 저장할 수 없어요.",
       });
-      return;
+      return null;
     }
 
     setIsSaving(true);
@@ -144,8 +145,10 @@ export function useItineraryEditor({
       );
       setDays(saved.days);
       setIsDirty(false);
+      return saved;
     } catch (err) {
       setSaveError(parseApiError(err));
+      return null;
     } finally {
       setIsSaving(false);
     }

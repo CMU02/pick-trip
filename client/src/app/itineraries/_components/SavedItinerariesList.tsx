@@ -14,10 +14,11 @@ import {
   formatDuration,
   sumRouteTravel,
 } from "@/lib/itinerary";
-import { fromSnapshot } from "@/lib/itineraryMapSnapshot";
+import { coversDays, fromSnapshot } from "@/lib/itineraryMapSnapshot";
 import { cn } from "@/lib/utils";
 import { getItinerary } from "@/services/itineraryService";
 import type { ItineraryResponse } from "@/types/itinerary";
+import type { ItineraryMapData } from "@/types/map";
 import { REGION_LABELS } from "@/types/region";
 import { SavedItineraryDetail } from "./SavedItineraryDetail";
 
@@ -34,16 +35,25 @@ function formatSavedAgo(savedAt: number) {
   return `${days}일 전`;
 }
 
+// 저장된 일정과 맞는 스냅샷만 쓴다. 예전에 순서를 바꿔 저장한 일정에는 바꾸기 전
+// 스냅샷이 남아 있을 수 있고, 맞지 않으면 화면이 새로 조회한다.
+function currentMapData(
+  detail: DetailState | undefined,
+  snapshot: unknown,
+): ItineraryMapData | null {
+  if (detail?.status !== "loaded") return null;
+  const mapData = fromSnapshot(snapshot);
+  return mapData && coversDays(mapData.days, detail.data.days) ? mapData : null;
+}
+
 // 펼친 행 메타 끝에 붙는 "N곳 · N.Nkm" — 전체 장소 수 · 전체 이동 거리.
 // 지도 스냅샷(route 있는 날만 합산)이 있을 때만 값을 낸다. 스냅샷이 없거나
 // 어떤 날도 route가 없으면 null(=렌더 안 함) — 직선거리로 대체하지 않는다.
 function totalTravelMeta(
   detail: DetailState | undefined,
-  snapshot: unknown,
+  mapData: ItineraryMapData | null,
 ): string | null {
-  if (detail?.status !== "loaded") return null;
-  const mapData = fromSnapshot(snapshot);
-  if (!mapData) return null;
+  if (detail?.status !== "loaded" || !mapData) return null;
   const travel = sumRouteTravel(mapData.days);
   if (!travel) return null;
   const km = formatDistanceKm(travel.km);
@@ -123,7 +133,8 @@ export function SavedItinerariesList() {
       {items.map((item) => {
         const isExpanded = expandedId === item.itineraryId;
         const detail = details[item.itineraryId];
-        const travelMeta = totalTravelMeta(detail, snapshots[item.itineraryId]);
+        const mapData = currentMapData(detail, snapshots[item.itineraryId]);
+        const travelMeta = totalTravelMeta(detail, mapData);
 
         return (
           <li
@@ -212,10 +223,7 @@ export function SavedItinerariesList() {
                 {detail?.status === "loaded" && (
                   <SavedItineraryDetail
                     data={detail.data}
-                    mapData={
-                      fromSnapshot(snapshots[detail.data.itineraryId]) ??
-                      undefined
-                    }
+                    mapData={mapData ?? undefined}
                   />
                 )}
               </div>

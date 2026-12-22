@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { Day } from "@/types/itinerary";
 import type { ItineraryMapData } from "@/types/map";
-import { fromSnapshot, toSnapshot } from "./itineraryMapSnapshot";
+import { coversDays, fromSnapshot, toSnapshot } from "./itineraryMapSnapshot";
 
 const mapData: ItineraryMapData = {
   status: "ready",
@@ -62,5 +63,50 @@ describe("toSnapshot / fromSnapshot", () => {
     expect(fromSnapshot({ v: 99, days: [] })).toBeNull();
     expect(fromSnapshot({ v: 1 })).toBeNull();
     expect(fromSnapshot("garbage")).toBeNull();
+  });
+});
+
+describe("coversDays", () => {
+  const day = (dayIndex: number, ...contentIds: string[]): Day => ({
+    dayId: `day-${dayIndex}`,
+    dayIndex,
+    items: contentIds.map((contentId, order) => ({
+      itemId: `${dayIndex}-${order}`,
+      contentId,
+      title: contentId,
+      order,
+      reason: "",
+      pinned: false,
+    })),
+  });
+  const [day1] = mapData.days;
+  const single = {
+    dayIndex: 2,
+    points: [{ ...day1.points[0], contentId: "c" }],
+    route: null,
+  };
+
+  it("모든 일차의 순서가 같고 2곳 이상인 일차에 경로가 있으면 true", () => {
+    expect(coversDays([day1, single], [day(1, "a", "b"), day(2, "c")])).toBe(
+      true,
+    );
+  });
+
+  it("일차가 빠졌으면 false", () => {
+    expect(coversDays([day1], [day(1, "a", "b"), day(2, "c")])).toBe(false);
+  });
+
+  it("순서가 다르면 false", () => {
+    expect(coversDays([day1], [day(1, "b", "a")])).toBe(false);
+  });
+
+  it("좌표를 못 찾은 장소가 있으면 false", () => {
+    expect(coversDays([day1], [day(1, "a", "b", "c")])).toBe(false);
+  });
+
+  it("2곳 이상인데 경로가 없으면 false", () => {
+    expect(coversDays([{ ...day1, route: null }], [day(1, "a", "b")])).toBe(
+      false,
+    );
   });
 });
