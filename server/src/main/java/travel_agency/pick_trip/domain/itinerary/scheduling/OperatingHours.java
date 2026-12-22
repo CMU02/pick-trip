@@ -1,6 +1,8 @@
 package travel_agency.pick_trip.domain.itinerary.scheduling;
 
 import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.MonthDay;
 import java.util.Set;
 
 /**
@@ -10,20 +12,26 @@ import java.util.Set;
  * @param openMinuteOfDay  개장 시각(0~1439). null 이면 미상
  * @param closeMinuteOfDay 폐장 시각(0~1439). null 이면 미상
  * @param closedDays       매주 확정 휴무 요일. 비어 있으면 휴무 정보 없음 또는 연중무휴
+ * @param closedMonthDays  해마다 같은 날짜에 쉬는 날(1월 1일, 12~3월 휴장)
+ * @param closedDates      해마다 날짜가 달라지는 휴무일(설·추석)
  * @param parsed           원문에서 하나라도 의미를 읽어냈으면 true
  */
 public record OperatingHours(
         Integer openMinuteOfDay,
         Integer closeMinuteOfDay,
         Set<DayOfWeek> closedDays,
+        Set<MonthDay> closedMonthDays,
+        Set<LocalDate> closedDates,
         boolean parsed
 ) {
 
-    private static final OperatingHours UNKNOWN = new OperatingHours(null, null, Set.of(), false);
+    private static final OperatingHours UNKNOWN = new OperatingHours(null, null, Set.of(), Set.of(), Set.of(), false);
 
     public OperatingHours {
         // 호출부가 null 이나 가변 Set 을 넘겨도 이후 스케줄링 로직이 방어 코드를 갖지 않도록 여기서 정규화한다.
         closedDays = (closedDays == null) ? Set.of() : Set.copyOf(closedDays);
+        closedMonthDays = (closedMonthDays == null) ? Set.of() : Set.copyOf(closedMonthDays);
+        closedDates = (closedDates == null) ? Set.of() : Set.copyOf(closedDates);
     }
 
     public static OperatingHours unknown() {
@@ -34,7 +42,10 @@ public record OperatingHours(
         return openMinuteOfDay != null && closeMinuteOfDay != null;
     }
 
-    public boolean isClosedOn(DayOfWeek day) {
-        return day != null && closedDays.contains(day);
+    public boolean isClosedOn(LocalDate date) {
+        return date != null
+                && (closedDays.contains(date.getDayOfWeek())
+                || closedMonthDays.contains(MonthDay.from(date))
+                || closedDates.contains(date));
     }
 }
