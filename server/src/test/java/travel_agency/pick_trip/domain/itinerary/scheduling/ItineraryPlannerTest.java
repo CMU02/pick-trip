@@ -59,7 +59,7 @@ class ItineraryPlannerTest {
         // given
         SchedulingPlace closedOnMonday = new SchedulingPlace(
                 "m", "월요일휴무관", null, null, null,
-                new OperatingHours(null, null, Set.of(DayOfWeek.MONDAY), true), 90, false);
+                new OperatingHours(null, null, Set.of(DayOfWeek.MONDAY), Set.of(), Set.of(), true), 90, false);
         Map<String, SchedulingPlace> basket = Map.of("m", closedOnMonday, "x", place("x", "상시관"));
 
         // when
@@ -80,7 +80,7 @@ class ItineraryPlannerTest {
         // given
         SchedulingPlace alwaysClosed = new SchedulingPlace(
                 "m", "주중휴무관", null, null, null,
-                new OperatingHours(null, null, Set.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY), true), 90, false);
+                new OperatingHours(null, null, Set.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY), Set.of(), Set.of(), true), 90, false);
         Map<String, SchedulingPlace> basket = Map.of("m", alwaysClosed, "x", place("x", "상시관"));
 
         // when
@@ -94,12 +94,96 @@ class ItineraryPlannerTest {
     }
 
     @Test
+    @DisplayName("날짜로 적힌 휴무일에는 배치하지 않고, 옮긴 이유를 날짜로 알린다.")
+    void moveStopClosedOnItsVisitDate() {
+        // given
+        // #303 재현: 2027-01-01(금) 출발 2박 3일. 좌표가 가까워 재배분만으로는 박물관이 1일차에 놓인다.
+        Map<String, SchedulingPlace> basket = Map.of(
+                "a", coordinatePlace("a", 35.0),
+                "m", museum("매주 월요일 / 1월 1일 / 설·추석 당일", 35.01),
+                "b", coordinatePlace("b", 35.3),
+                "c", coordinatePlace("c", 35.6));
+
+        // when
+        PlannedItinerary itinerary = ItineraryPlanner.plan(
+                "여행", List.of(List.of("a", "m"), List.of("b"), List.of("c")), basket, Map.of(),
+                LocalDate.of(2027, 1, 1), SchedulingContext.car("a"));
+
+        // then
+        assertThat(itinerary.days().get(0).stops())
+                .extracting(ScheduledStop::contentId).doesNotContain("m");
+        assertThat(itinerary.days().get(1).stops())
+                .extracting(ScheduledStop::contentId).contains("m");
+        assertThat(itinerary.adjustments())
+                .containsExactly("'박물관'은 1일차(1월 1일)에 휴무여서 2일차로 옮겼습니다.");
+    }
+
+    @Test
+    @DisplayName("시작 장소가 없어도 날짜로 적힌 휴무일에는 배치하지 않는다.")
+    void avoidClosedDateWithoutStart() {
+        // given
+        Map<String, SchedulingPlace> basket = Map.of(
+                "a", coordinatePlace("a", 35.0),
+                "m", museum("매주 월요일 / 1월 1일 / 설·추석 당일", 35.01),
+                "b", coordinatePlace("b", 35.3),
+                "c", coordinatePlace("c", 35.6));
+
+        // when
+        PlannedItinerary itinerary = ItineraryPlanner.plan(
+                "여행", List.of(List.of("a", "b"), List.of("m"), List.of("c")), basket, Map.of(),
+                LocalDate.of(2027, 1, 1), SchedulingContext.car(null));
+
+        // then
+        assertThat(itinerary.days().get(0).stops())
+                .extracting(ScheduledStop::contentId).doesNotContain("m");
+        assertThat(itinerary.days().stream().flatMap(day -> day.stops().stream()))
+                .extracting(ScheduledStop::contentId).contains("m");
+    }
+
+    @Test
+    @DisplayName("옮길 일차를 고를 때 요일 휴무와 날짜 휴무를 함께 피한다.")
+    void skipDaysClosedByWeekdayOrDateWhenMoving() {
+        // given
+        // 2026-12-31(목) 목요일 휴무, 2027-01-01(금) 날짜 휴무라 3일차만 남는다.
+        Map<String, SchedulingPlace> basket = Map.of("m", museum("매주 목요일 / 1월 1일", null));
+
+        // when
+        PlannedItinerary itinerary = ItineraryPlanner.plan(
+                "여행", List.of(List.of("m"), List.of(), List.of()), basket, Map.of(),
+                LocalDate.of(2026, 12, 31), SchedulingContext.car(null));
+
+        // then
+        assertThat(itinerary.days().get(2).stops())
+                .extracting(ScheduledStop::contentId).containsExactly("m");
+        assertThat(itinerary.adjustments())
+                .containsExactly("'박물관'은 1일차(목요일)에 휴무여서 3일차로 옮겼습니다.");
+    }
+
+    @Test
+    @DisplayName("날짜 휴무를 피해 옮길 일차가 없으면 그대로 두고 경고를 남긴다.")
+    void keepStopWhenEveryDateIsClosed() {
+        // given
+        // 2027 년 설은 2월 7일이라 6~8일이 모두 연휴다.
+        Map<String, SchedulingPlace> basket = Map.of("m", museum("설·추석 연휴", null));
+
+        // when
+        PlannedItinerary itinerary = ItineraryPlanner.plan(
+                "여행", List.of(List.of("m"), List.of(), List.of()), basket, Map.of(),
+                LocalDate.of(2027, 2, 6), SchedulingContext.car(null));
+
+        // then
+        assertThat(itinerary.days().get(0).stops()).hasSize(1);
+        assertThat(itinerary.days().get(0).stops().get(0).notes()).contains("방문 예정일이 휴무일입니다.");
+        assertThat(itinerary.adjustments()).isEmpty();
+    }
+
+    @Test
     @DisplayName("여행 날짜가 없으면 휴무일 검증을 건너뛰고 날짜 없는 일정을 만든다.")
     void skipClosedDayCheckWithoutTravelDate() {
         // given
         SchedulingPlace closedOnMonday = new SchedulingPlace(
                 "m", "월요일휴무관", null, null, null,
-                new OperatingHours(null, null, Set.of(DayOfWeek.MONDAY), true), 90, false);
+                new OperatingHours(null, null, Set.of(DayOfWeek.MONDAY), Set.of(), Set.of(), true), 90, false);
         Map<String, SchedulingPlace> basket = Map.of("m", closedOnMonday);
 
         // when
@@ -292,7 +376,7 @@ class ItineraryPlannerTest {
         // 재배분하면 1일차(월요일)에 a-m 이 묶이지만, m 은 월요일 휴무라 2일차로 밀려야 한다.
         SchedulingPlace closedOnMonday = new SchedulingPlace(
                 "m", "월요일휴무관", null, 35.05, 127.0,
-                new OperatingHours(null, null, Set.of(DayOfWeek.MONDAY), true), 90, false);
+                new OperatingHours(null, null, Set.of(DayOfWeek.MONDAY), Set.of(), Set.of(), true), 90, false);
         Map<String, SchedulingPlace> basket = Map.of(
                 "a", coordinatePlace("a", 35.0),
                 "b", coordinatePlace("b", 35.5),
@@ -355,6 +439,11 @@ class ItineraryPlannerTest {
     private static SchedulingPlace mustVisitPlace(String contentId, double latitude) {
         return new SchedulingPlace(
                 contentId, contentId, null, latitude, 127.0, OperatingHours.unknown(), 90, true);
+    }
+
+    private static SchedulingPlace museum(String restDate, Double latitude) {
+        return new SchedulingPlace("m", "박물관", null, latitude, latitude == null ? null : 127.0,
+                OperatingHoursParser.parse(null, restDate), 90, false);
     }
 
     private static SchedulingPlace place(String contentId, String title) {

@@ -176,11 +176,11 @@ public final class ItineraryPlanner {
                                         List<String> adjustments,
                                         Set<String> stillClosed) {
         for (int day = 0; day < daysPlan.size(); day++) {
-            DayOfWeek dayOfWeek = travelDate.plusDays(day).getDayOfWeek();
+            LocalDate date = travelDate.plusDays(day);
             // 순회 중 원본 리스트에서 제거하므로 복사본을 돈다.
             for (String contentId : List.copyOf(daysPlan.get(day))) {
                 SchedulingPlace place = places.get(contentId);
-                if (!place.operatingHours().isClosedOn(dayOfWeek)) {
+                if (!place.operatingHours().isClosedOn(date)) {
                     continue;
                 }
                 int target = findOpenDay(daysPlan.size(), day, travelDate, place);
@@ -191,9 +191,17 @@ public final class ItineraryPlanner {
                 daysPlan.get(day).remove(contentId);
                 daysPlan.get(target).add(contentId);
                 adjustments.add("'%s'은 %d일차(%s)에 휴무여서 %d일차로 옮겼습니다."
-                        .formatted(place.title(), day + 1, KOREAN_DAY_NAMES[dayOfWeek.getValue()], target + 1));
+                        .formatted(place.title(), day + 1, closedReason(place, date), target + 1));
             }
         }
+    }
+
+    /** 옮긴 안내에 적을 휴무 근거. 요일 휴무면 요일, 날짜로 정해진 휴무면 날짜다. */
+    private static String closedReason(SchedulingPlace place, LocalDate date) {
+        DayOfWeek dayOfWeek = date.getDayOfWeek();
+        return place.operatingHours().closedDays().contains(dayOfWeek)
+                ? KOREAN_DAY_NAMES[dayOfWeek.getValue()]
+                : "%d월 %d일".formatted(date.getMonthValue(), date.getDayOfMonth());
     }
 
     /** 현재 일차에서 가장 가까운(동점이면 앞선) 영업일 인덱스. 없으면 -1. */
@@ -203,7 +211,7 @@ public final class ItineraryPlanner {
                 if (candidate < 0 || candidate >= dayCount) {
                     continue;
                 }
-                if (!place.operatingHours().isClosedOn(travelDate.plusDays(candidate).getDayOfWeek())) {
+                if (!place.operatingHours().isClosedOn(travelDate.plusDays(candidate))) {
                     return candidate;
                 }
             }
