@@ -65,7 +65,7 @@ describe("useAuth", () => {
     vi.clearAllMocks();
   });
 
-  describe("로그인 직후 비회원 바구니 정리", () => {
+  describe("담은 바구니", () => {
     const basketItem = {
       content: {
         id: "c1",
@@ -80,33 +80,156 @@ describe("useAuth", () => {
     };
 
     beforeEach(() => {
-      mockPost.mockResolvedValue(
+      useBasketStore.getState().save([basketItem]);
+      mockPost.mockResolvedValueOnce(
         sessionData({ accessToken: "access-1", user: mockUser }),
       );
-      useBasketStore.getState().save([basketItem]);
     });
 
     afterEach(() => {
-      // biome-ignore lint/suspicious/noDocumentCookie: 테스트에서 표식 쿠키를 직접 심고 지운다
-      document.cookie = "pt_just_logged_in=; max-age=0; path=/";
-      useBasketStore.getState().clear();
+      useBasketStore.getState().release();
     });
 
-    it("로그인 표식 쿠키가 있으면 바구니를 비우고 표식을 지운다", async () => {
-      // biome-ignore lint/suspicious/noDocumentCookie: 테스트에서 표식 쿠키를 직접 심고 지운다
-      document.cookie = "pt_just_logged_in=1; path=/";
+    async function renderLoggedIn() {
+      const rendered = renderHook(() => useAuth(), {
+        wrapper: createWrapper(),
+      });
+      await waitFor(() =>
+        expect(rendered.result.current.status).toBe("authenticated"),
+      );
+      return rendered;
+    }
 
-      renderHook(() => useAuth(), { wrapper: createWrapper() });
+    function expectBasketKept() {
+      expect(useBasketStore.getState().items).toEqual([basketItem]);
+      expect(
+        JSON.parse(localStorage.getItem("pick-trip-basket") ?? "[]"),
+      ).toEqual([basketItem]);
+    }
 
+    function expectBasketEmptied() {
       expect(useBasketStore.getState().items).toEqual([]);
       expect(localStorage.getItem("pick-trip-basket")).toBeNull();
-      expect(document.cookie).not.toContain("pt_just_logged_in");
+    }
+
+    it("로그인이 확인돼도 비회원이 담은 장소·우선순위·머무는 시간이 유지된다", async () => {
+      await renderLoggedIn();
+
+      expectBasketKept();
     });
 
-    it("표식이 없으면(이미 로그인된 상태의 일반 로드) 바구니를 건드리지 않는다", async () => {
-      renderHook(() => useAuth(), { wrapper: createWrapper() });
+    it("같은 회원이 세션이 끝난 뒤 다시 로그인하면 바구니가 유지된다", async () => {
+      localStorage.setItem("pick-trip-basket-owner", mockUser.uid);
 
-      expect(useBasketStore.getState().items).toEqual([basketItem]);
+      await renderLoggedIn();
+
+      expectBasketKept();
+    });
+
+    it("로그아웃 없이 다른 회원으로 로그인하면 앞사람의 바구니가 비워진다", async () => {
+      localStorage.setItem("pick-trip-basket-owner", "uid-other");
+
+      await renderLoggedIn();
+
+      expectBasketEmptied();
+      expect(localStorage.getItem("pick-trip-basket-owner")).toBeNull();
+    });
+
+    it("앞사람이 바구니를 비우고 떠났으면 비회원으로 새로 담은 것은 다른 회원이 로그인해도 이어진다", async () => {
+      // 앞사람: 로그인해 담고, 일정을 만들어 바구니가 비워진 뒤 세션이 끝났다.
+      useBasketStore.getState().claim("uid-other");
+      useBasketStore.getState().save([basketItem]);
+      expect(localStorage.getItem("pick-trip-basket-owner")).toBe("uid-other");
+      useBasketStore.getState().clear();
+      expect(localStorage.getItem("pick-trip-basket-owner")).toBeNull();
+      // 다음 사람: 새 페이지에서 비회원으로 담는다.
+      useBasketStore.getState().release();
+      useBasketStore.getState().save([basketItem]);
+
+      await renderLoggedIn();
+
+      expectBasketKept();
+      expect(localStorage.getItem("pick-trip-basket-owner")).toBe(mockUser.uid);
+    });
+
+    it("로그아웃한 뒤 비회원으로 담은 것은 다른 회원이 로그인해도 이어진다", async () => {
+      localStorage.setItem("pick-trip-basket-owner", "uid-other");
+      useBasketStore.getState().release();
+      useBasketStore.getState().save([basketItem]);
+
+      await renderLoggedIn();
+
+      expectBasketKept();
+    });
+
+    it("로그아웃하면 바구니가 비워진다", async () => {
+      const { result } = await renderLoggedIn();
+      mockPost.mockResolvedValueOnce({ data: { ok: true } });
+
+      await act(async () => {
+        await result.current.logout();
+      });
+
+      expectBasketEmptied();
+    });
+
+    it("서버 로그아웃이 실패해도 바구니가 비워진다", async () => {
+      const { result } = await renderLoggedIn();
+      mockPost.mockRejectedValueOnce(new Error("network"));
+
+      await act(async () => {
+        await result.current.logout();
+      });
+
+      expectBasketEmptied();
+    });
+
+    it("탈퇴에 성공하면 바구니가 비워진다", async () => {
+      const { result } = await renderLoggedIn();
+      mockPost.mockResolvedValueOnce({ data: { ok: true } });
+
+      await act(async () => {
+        await result.current.withdraw();
+      });
+
+      expectBasketEmptied();
+    });
+
+    it("탈퇴가 거절되면 바구니가 유지된다", async () => {
+      const { result } = await renderLoggedIn();
+      mockPost.mockResolvedValueOnce({ data: { ok: false } });
+
+      await act(async () => {
+        await result.current.withdraw();
+      });
+
+      expectBasketKept();
+    });
+
+    it("탈퇴 요청이 실패하면 바구니가 유지된다", async () => {
+      const { result } = await renderLoggedIn();
+      mockPost.mockRejectedValueOnce(new Error("network"));
+
+      await act(async () => {
+        await result.current.withdraw();
+      });
+
+      expectBasketKept();
+    });
+
+    it("세션이 만료된 채로 확인돼도 바구니가 유지된다", async () => {
+      mockPost.mockReset();
+      mockPost.mockResolvedValueOnce(
+        sessionData({ accessToken: null, user: null }),
+      );
+      const { result } = renderHook(() => useAuth(), {
+        wrapper: createWrapper(),
+      });
+      await waitFor(() =>
+        expect(result.current.status).toBe("unauthenticated"),
+      );
+
+      expectBasketKept();
     });
   });
 

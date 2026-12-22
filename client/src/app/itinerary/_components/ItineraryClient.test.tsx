@@ -26,7 +26,7 @@ const {
   mockClearBasket: vi.fn(),
   mockSaveBasket: vi.fn(),
   mockUseItineraryMapData: vi.fn(),
-  // 로그인 시 비회원 바구니가 비워진 상황을 흉내 내는 스위치.
+  // 바구니가 비어 있는 상황(다른 탭에서 비움 등)을 흉내 내는 스위치.
   mockBasketState: { empty: false },
 }));
 
@@ -41,6 +41,7 @@ vi.mock("@/hooks/useItineraryMapData", () => ({
 // runAuthed는 fn을 그대로 실행(토큰 없음)해 재시도 없이 최종 결과/에러를 그대로 노출한다.
 vi.mock("@/hooks/useAuth", () => ({
   useAuth: () => ({
+    status: "authenticated",
     accessToken: null,
     runAuthed: (fn: (token?: string) => Promise<unknown>) => fn(undefined),
   }),
@@ -1220,8 +1221,8 @@ describe("ItineraryClient", () => {
     expect(
       screen.getByRole("button", { name: "다시 생성" }),
     ).toBeInTheDocument();
-    // 로그인 이후 흐름과 동일하게 로컬 바구니를 비운다(로그인 버튼을 누를 때만 복원).
-    expect(mockClearBasket).toHaveBeenCalled();
+    // 예시일 뿐 일정을 만든 것이 아니므로 담은 곳은 그대로 남는다.
+    expect(mockClearBasket).not.toHaveBeenCalled();
   });
 
   it("v3: 일차 시작 시각을 지정했는데 AUTH_REQUIRED로 실패해도, 로컬 미리보기에 그 시각이 가짜로 반영된다", async () => {
@@ -1354,7 +1355,7 @@ describe("ItineraryClient", () => {
     expect(screen.queryByText("출발")).not.toBeInTheDocument();
   });
 
-  it("로그인 미리보기에서 '로그인하고 계속하기'를 누르면 바구니를 복원한다", async () => {
+  it("로그인 미리보기의 '로그인하고 계속하기'는 돌아와 생성을 이어 가는 주소로 보낸다", async () => {
     mockUpdateBasketConditions.mockRejectedValue(
       new ApiError(401, "로그인이 필요합니다.", "AUTH_REQUIRED"),
     );
@@ -1375,13 +1376,6 @@ describe("ItineraryClient", () => {
     const loginLink = await screen.findByRole("link", {
       name: "로그인하고 계속하기",
     });
-    expect(mockSaveBasket).not.toHaveBeenCalled();
-
-    await userEvent.click(loginLink);
-
-    expect(mockSaveBasket).toHaveBeenCalledTimes(1);
-    // 비우기 전 스냅샷(2개)을 그대로 복원한다.
-    expect(mockSaveBasket.mock.calls[0][0]).toHaveLength(2);
     // 로그인 복귀용 링크에 resume 표시가 붙는다.
     expect(decodeURIComponent(loginLink.getAttribute("href") ?? "")).toContain(
       "resume=1",
@@ -1488,7 +1482,7 @@ describe("ItineraryClient", () => {
       await screen.findByRole("button", { name: "저장" }),
     ).toBeInTheDocument();
     expect(screen.getByText("쌍계사")).toBeInTheDocument();
-    expect(mockGenerateItinerary).toHaveBeenCalled();
+    expect(mockGenerateItinerary).toHaveBeenCalledTimes(1);
     // PreGenerateView를 거치지 않는 이 경로도 항상 전체 이동수단을 요청해야
     // 한다 — 빠뜨리면 서버가 CAR 단일 안으로 되돌아가 카드 선택 화면이 다른
     // 경로와 다르게 스킵된다(예전 버그).

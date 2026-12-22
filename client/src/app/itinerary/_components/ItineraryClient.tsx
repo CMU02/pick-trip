@@ -539,7 +539,7 @@ export function ItineraryClient({
   } = useBasket();
   const { add: addSavedItinerary } = useSavedItineraries();
   const setMapSnapshot = useItineraryMapSnapshotStore((s) => s.set);
-  const { runAuthed } = useAuth();
+  const { runAuthed, status: authStatus } = useAuth();
 
   // 미리보기 단계의 일정으로 지도 데이터(좌표·경로)를 해석한다. 결과 화면에
   // 넘겨 지도를 그리고, 저장 시 그 시점 상태를 스냅샷으로 남긴다. 안을 아직
@@ -683,8 +683,8 @@ export function ItineraryClient({
             parsedNights,
             options?.dayStartTimes,
           );
-          // 로그인 이후 흐름과 동일하게 로컬 바구니를 비운다. 스냅샷은 ref에
-          // 남겨 로그인/다시 생성으로 흐름을 이어갈 때만 복원한다.
+          // 아직 일정을 만든 것이 아니므로 바구니는 비우지 않는다. 어디서
+          // 로그인하든, 화면을 벗어나든 담은 곳이 남아 있어야 이어 갈 수 있다.
           basketSnapshotRef.current = items;
           // 로그인 왕복은 전체 페이지 이동이라 이 컴포넌트의 state가 모두
           // 사라진다 — 이번 시도에 쓴 옵션(mode·startContentId 등)을
@@ -699,7 +699,6 @@ export function ItineraryClient({
           } catch {
             // 저장 실패는 무시 — autoResume이 기본 옵션으로 대체한다.
           }
-          clearBasket();
           setChosenVariantIndex(data.variants.length <= 1 ? 0 : null);
           setDismissedAiItemIds(new Set());
           setAcceptedSuggestionKeys(new Set());
@@ -723,7 +722,10 @@ export function ItineraryClient({
     if (phase.status !== "idle") return;
     // 바구니가 로드되기 전의 빈 배열을 "비어 있음"으로 오판하지 않는다.
     if (!basketHydrated) return;
-    // 로그인 시 비회원 바구니를 비우므로 비어 있을 수 있다 — 빈 바구니로
+    // 세션 확인 전이면 기다리고, 로그인하지 않고 돌아왔으면 시작하지 않는다.
+    // 토큰 없이 보내면 거절되고, 누르지도 않은 예시 화면으로 넘어간다.
+    if (authStatus !== "authenticated") return;
+    // 다른 탭에서 비웠거나 주소로 바로 들어오면 비어 있을 수 있다 — 빈 바구니로
     // generate를 쏘지 않고, 남은 임시 옵션만 지운 채 기본 화면에 머문다.
     if (items.length < 2) {
       autoResumeTriggered.current = true;
@@ -745,7 +747,7 @@ export function ItineraryClient({
       // 접근/파싱 실패는 기본 옵션으로 대체한다.
     }
     handleGenerate(options);
-  }, [autoResume, phase.status, items.length, basketHydrated]);
+  }, [autoResume, phase.status, items.length, basketHydrated, authStatus]);
 
   // 선택 화면(VariantSelector)에서 안을 하나 확정한다. 이후 결과 화면은
   // 이 안의 days/adjustments만 보여준다.
@@ -863,15 +865,10 @@ export function ItineraryClient({
         actions={
           <>
             <Button asChild>
-              <Link
-                href={`/login?next=${encodeURIComponent(loginNext)}`}
-                onClick={() => saveBasket(basketSnapshotRef.current)}
-              >
+              <Link href={`/login?next=${encodeURIComponent(loginNext)}`}>
                 로그인하고 계속하기
               </Link>
             </Button>
-            {/* "다시 생성"은 바구니를 복원하지 않는다(로그인 버튼을 누를
-                때만 복원). 로그인 후 성공 시와 동일하게 비운 상태로 둔다. */}
             <Button
               variant="outline"
               onClick={() => setPhase({ status: "idle" })}
