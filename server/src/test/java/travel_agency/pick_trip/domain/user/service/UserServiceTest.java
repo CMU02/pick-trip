@@ -8,7 +8,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import travel_agency.pick_trip.domain.auth.repository.RefreshTokenRepository;
+import travel_agency.pick_trip.domain.auth.repository.LoginSessionRepository;
 import travel_agency.pick_trip.domain.user.dto.response.UserMeResponse;
 import travel_agency.pick_trip.domain.user.entity.OAuthProvider;
 import travel_agency.pick_trip.domain.user.entity.User;
@@ -30,7 +30,7 @@ import static org.mockito.BDDMockito.then;
 class UserServiceTest {
 
     @Mock private UserRepository userRepository;
-    @Mock private RefreshTokenRepository refreshTokenRepository;
+    @Mock private LoginSessionRepository loginSessionRepository;
     @InjectMocks private UserService userService;
 
     private static final UUID USER_UID = UUID.randomUUID();
@@ -88,11 +88,11 @@ class UserServiceTest {
     class Withdraw {
 
         @Test
-        @DisplayName("유효한 uid로 탈퇴하면 소프트 삭제되고 리프레시 토큰이 폐기된다")
-        void validUid_softDeletesUserAndRevokesRefreshToken() {
+        @DisplayName("유효한 uid로 탈퇴하면 소프트 삭제되고 모든 기기의 로그인이 끝난다")
+        void validUid_softDeletesUserAndEndsAllSessions() {
             // given
             User user = newUser();
-            given(userRepository.findById(USER_UID)).willReturn(Optional.of(user));
+            given(userRepository.findByIdForUpdate(USER_UID)).willReturn(Optional.of(user));
 
             // when
             userService.withdraw(USER_UID);
@@ -100,7 +100,7 @@ class UserServiceTest {
             // then
             assertThat(user.isDeleted()).isTrue();
             assertThat(user.getDeletedAt()).isNotNull();
-            then(refreshTokenRepository).should().deleteById(USER_UID);
+            then(loginSessionRepository).should().deleteAllByUserId(USER_UID);
         }
 
         @Test
@@ -110,7 +110,7 @@ class UserServiceTest {
             User user = newUser();
             user.withdraw();
             LocalDateTime firstDeletedAt = user.getDeletedAt();
-            given(userRepository.findById(USER_UID)).willReturn(Optional.of(user));
+            given(userRepository.findByIdForUpdate(USER_UID)).willReturn(Optional.of(user));
 
             // when
             userService.withdraw(USER_UID);
@@ -118,14 +118,14 @@ class UserServiceTest {
             // then
             assertThat(user.isDeleted()).isTrue();
             assertThat(user.getDeletedAt()).isEqualTo(firstDeletedAt);
-            then(refreshTokenRepository).should().deleteById(USER_UID);
+            then(loginSessionRepository).should().deleteAllByUserId(USER_UID);
         }
 
         @Test
         @DisplayName("존재하지 않는 uid로 탈퇴하면 USER_NOT_FOUND 예외를 던지고 토큰을 건드리지 않는다")
         void invalidUid_throwsUserNotFoundException() {
             // given
-            given(userRepository.findById(USER_UID)).willReturn(Optional.empty());
+            given(userRepository.findByIdForUpdate(USER_UID)).willReturn(Optional.empty());
 
             // when
             ThrowableAssert.ThrowingCallable action = () -> userService.withdraw(USER_UID);
@@ -135,7 +135,7 @@ class UserServiceTest {
                     .isInstanceOf(PickTripException.class)
                     .extracting("errorCode")
                     .isEqualTo(ErrorCode.USER_NOT_FOUND);
-            then(refreshTokenRepository).shouldHaveNoInteractions();
+            then(loginSessionRepository).shouldHaveNoInteractions();
         }
     }
 }

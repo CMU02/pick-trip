@@ -41,9 +41,10 @@ public class AuthController {
         return ResponseEntity.ok(tokenService.refresh(request.refreshToken()));
     }
 
+    /** 요청에 쓴 토큰의 로그인만 끝낸다. 다른 기기의 로그인은 그대로 둔다. */
     @DeleteMapping("/logout")
     public ResponseEntity<Void> logout(@AuthenticationPrincipal JwtUserPrincipal principal) {
-        tokenService.logout(principal.getUid());
+        tokenService.logout(principal.getUid(), principal.getSessionId());
         return ResponseEntity.noContent().build();
     }
 }

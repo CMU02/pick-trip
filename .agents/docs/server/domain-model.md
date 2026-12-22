@@ -10,6 +10,8 @@ Region 1──< TravelContent 1──1 ContentDetail
                     │
                     └──< ContentImage
 
+User 1──< LoginSession
+
 User 1──< Basket ──< BasketItem >── TravelContent
 
 User 1──< Itinerary 1──< ItineraryDay 1──< ItineraryItem >── TravelContent
@@ -90,6 +92,24 @@ TourAPI 기반 콘텐츠 원천 데이터. `content_details`와 1:1 관계.
 | `title`                | `imgname`, `galTitle`                        | 이미지 제목       |
 | `copyrightType`        | `cpyrhtDivCd`                                | 저작권 유형       |
 | `photographyMonth`     | `galPhotographyMonth`                        | 촬영월 (관광사진) |
+
+---
+
+### `login_sessions`
+
+로그인(기기) 하나당 한 행. 회원당 최대 5개를 유지한다(ADR `docs/adr/server/0027-login-session-per-device.md`).
+
+| 필드             | 설명                                                          |
+| --------------- | ------------------------------------------------------------- |
+| `id`            | 로그인 ID. 토큰의 `sid` 클레임과 같다                          |
+| `userId`        | 로그인한 회원                                                 |
+| `client`        | 로그인을 시작한 클라이언트 (`WEB`, `APP`). V9 이전의 로그인은 비어 있다 |
+| `token`         | 현재 리프레시 토큰                                            |
+| `expiresAt`     | 만료 시각. 갱신할 때마다 14일 뒤로 바뀐다                      |
+| `previousToken` | 직전 리프레시 토큰. 교체 후 60초까지 받는다                    |
+| `rotatedAt`     | 마지막 교체 시각                                              |
+
+> 이전 테이블 `refresh_tokens`(회원당 한 행)는 배포를 되돌릴 때를 위해 남아 있으며 코드에서 쓰지 않는다.
 
 ---
 
