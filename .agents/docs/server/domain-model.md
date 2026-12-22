@@ -136,7 +136,7 @@ TourAPI 기반 콘텐츠 원천 데이터. `content_details`와 1:1 관계.
 | `contentId`    | 배치된 콘텐츠             |
 | `dayIndex`     | 몇째 날                  |
 | `order`        | 해당 일차 내 순서         |
-| `reason`       | AI 배치 이유             |
+| `reason`       | AI 가 이 장소를 고른 이유 |
 | `isPinned`     | 고정 여부                |
 
 ---
