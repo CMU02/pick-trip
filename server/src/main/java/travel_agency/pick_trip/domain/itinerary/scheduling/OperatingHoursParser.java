@@ -112,7 +112,7 @@ public final class OperatingHoursParser {
     private static final Pattern DATE_SPAN = Pattern.compile("일\\s*" + DASH + "\\s*\\d");
 
     private static final Pattern MONTH_RANGE = Pattern.compile(
-            "(\\d{1,2})\\s*월?\\s*" + DASH + "\\s*(\\d{1,2})\\s*월(?!\\s*\\d)");
+            "(\\d{1,2})(?: ?월)? ?" + DASH + " ?(\\d{1,2}) ?월(?! ?\\d)");
 
     /** '석' 은 석가탄신일·석식과 섞이므로 "설·석" 처럼 설과 붙은 형태만 추석으로 읽는다. */
     private static final String LUNAR_NAME = "(?:설날|(?<![가-힣])설(?!비)|구정|추석|명절|(?<=설날?\\s?[·,]\\s?)석)";
@@ -124,8 +124,8 @@ public final class OperatingHoursParser {
      * "연휴 다음날" 은 연휴에 하루를 더한 것인지 연휴가 끝난 날인지 갈리므로 연휴 뒤에는 아무것도 잇지 않는다.
      */
     private static final Pattern LUNAR_CLOSING = Pattern.compile(
-            "(" + LUNAR_NAME + "(?:\\s*(?:[,·]|및|과|와)?\\s*" + LUNAR_NAME + ")*)"
-                    + "(?:\\s*(연휴|" + LUNAR_DAY + "(?:\\s*(?:[,·]|및|과|와)\\s*" + LUNAR_DAY + ")*))?");
+            "(" + LUNAR_NAME + "(?: ?(?:[,·]|및|과|와)? ?" + LUNAR_NAME + "){0,3})"
+                    + "(?: ?(연휴|" + LUNAR_DAY + "(?: ?(?:[,·]|및|과|와) ?" + LUNAR_DAY + "){0,2}))?");
 
     /** 읽지 못한 절이 명절을 건드리는지 본다. "공휴일인 경우 당일 개관" 의 당일은 명절 당일이 아니다. */
     private static final Pattern LUNAR_MENTION = Pattern.compile(LUNAR_NAME + "|연휴|^(?!.*공휴일).*당일");
@@ -146,7 +146,7 @@ public final class OperatingHoursParser {
 
     /** "설·추석 당일 제외 연중무휴", "연중무휴 (설·추석 당일 제외)" 의 끝부분. 이때만 제외된 날이 휴무다. */
     private static final Pattern EXCLUDED_FROM_YEAR_ROUND = Pattern.compile(
-            "\\s*(?:을|를|은|는)?\\s*제외\\s*(?:하고|한)?[\\s,]*(?:연중\\s*무휴)?\\s*$");
+            "(?:[을를은는] ?)?제외 ?(?:하고|한)?[ ,]*(?:연중 ?무휴)?$");
 
     /** 날짜 휴무와 한 절에 적혀도 그 뜻을 바꾸지 않는 말. 여기 없는 말이 남으면 그 절은 읽지 않는다. */
     private static final Pattern DATE_FILLER = Pattern.compile(
@@ -354,7 +354,7 @@ public final class OperatingHoursParser {
 
     /** 월 범위는 휴무라고 적혀 있고 요일·시간대 같은 다른 조건이 없을 때만 그 기간 내내 휴무로 읽는다. */
     private static boolean readMonthRange(String clause, Set<MonthDay> monthDays) {
-        String rest = LEADING_YEAR_ROUND.matcher(clause).replaceFirst("");
+        String rest = squeeze(LEADING_YEAR_ROUND.matcher(clause).replaceFirst(""));
         Matcher range = MONTH_RANGE.matcher(rest);
         if (!CLOSED_WORD.matcher(rest).find() || !range.find()) {
             return false;
@@ -379,7 +379,7 @@ public final class OperatingHoursParser {
     /** @return 절 전체를 풀어냈으면 true. 하나라도 모르는 말이 남으면 아무것도 담지 않고 false */
     private static boolean readDates(String clause, boolean yearRound, boolean excludedMeansClosed,
                                      Set<MonthDay> monthDays, Set<LocalDate> dates) {
-        String rest = LEADING_YEAR_ROUND.matcher(clause).replaceFirst("");
+        String rest = squeeze(LEADING_YEAR_ROUND.matcher(clause).replaceFirst(""));
         // 연중무휴와 함께 적힌 날짜는 쉬는 날인지 그날도 연다는 뜻인지 갈리므로 휴무·제외가 명시돼야 읽는다.
         if (yearRound && !CLOSED_WORD.matcher(rest).find()) {
             Matcher excluded = EXCLUDED_FROM_YEAR_ROUND.matcher(rest);
@@ -450,6 +450,11 @@ public final class OperatingHoursParser {
         if (MONTH_ONLY.matcher(clause).find() || DATE_SPAN.matcher(clause).find()) {
             monthDays.clear();
         }
+    }
+
+    /** 공백을 하나로 줄인다. 패턴마다 임의 길이의 공백을 허용하면 긴 입력에서 되짚기가 크게 늘어난다. */
+    private static String squeeze(String text) {
+        return text.replaceAll("\\s+", " ").trim();
     }
 
     private static boolean isMonth(int value) {
