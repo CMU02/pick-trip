@@ -20,7 +20,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
-import travel_agency.pick_trip.domain.auth.repository.RefreshTokenRepository;
+import travel_agency.pick_trip.domain.auth.repository.LoginSessionRepository;
 import travel_agency.pick_trip.domain.basket.entity.Basket;
 import travel_agency.pick_trip.domain.basket.repository.BasketRepository;
 import travel_agency.pick_trip.domain.favorite.repository.FavoriteRepository;
@@ -38,7 +38,7 @@ class UserPurgeServiceTest {
     private UserRepository userRepository;
 
     @Mock
-    private RefreshTokenRepository refreshTokenRepository;
+    private LoginSessionRepository loginSessionRepository;
 
     @Mock
     private BasketRepository basketRepository;
@@ -77,7 +77,7 @@ class UserPurgeServiceTest {
                 itineraryRepository,
                 basketRepository,
                 favoriteRepository,
-                refreshTokenRepository,
+                loginSessionRepository,
                 userRepository
         );
         inOrder.verify(shareTokenRepository)
@@ -85,7 +85,7 @@ class UserPurgeServiceTest {
         inOrder.verify(itineraryRepository).deleteAll(itineraries);
         inOrder.verify(basketRepository).delete(basket);
         inOrder.verify(favoriteRepository).deleteAllByUserId(uid);
-        inOrder.verify(refreshTokenRepository).deleteById(uid);
+        inOrder.verify(loginSessionRepository).deleteAllByUserId(uid);
         inOrder.verify(userRepository).deleteById(uid);
     }
 
@@ -105,7 +105,7 @@ class UserPurgeServiceTest {
         verify(itineraryRepository, never()).deleteAll(anyList());
         verify(basketRepository, never()).delete(any(Basket.class));
         verify(favoriteRepository).deleteAllByUserId(uid);
-        verify(refreshTokenRepository).deleteById(uid);
+        verify(loginSessionRepository).deleteAllByUserId(uid);
         verify(userRepository).deleteById(uid);
     }
 

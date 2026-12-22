@@ -21,17 +21,18 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import travel_agency.pick_trip.domain.auth.entity.RefreshToken;
+import travel_agency.pick_trip.domain.auth.entity.ClientType;
+import travel_agency.pick_trip.domain.auth.entity.LoginSession;
 
 /**
- * 실제 MySQL 로 행 잠금과 재로그인 덮어쓰기를 검증한다.
+ * 실제 MySQL 로 행 잠금과 회원 단위 조회·삭제를 검증한다.
  * 서로 다른 트랜잭션이 커밋된 값을 봐야 하므로 테스트를 감싸는 트랜잭션은 끈다.
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Testcontainers
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-class RefreshTokenRepositoryTest {
+class LoginSessionRepositoryTest {
 
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 22, 12, 0);
 
@@ -40,25 +41,24 @@ class RefreshTokenRepositoryTest {
     static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4");
 
     @Autowired
-    private RefreshTokenRepository refreshTokenRepository;
+    private LoginSessionRepository loginSessionRepository;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
 
     @Test
     @DisplayName("다른 요청이 교체하는 동안 기다렸다가 교체된 토큰을 읽는다.")
-    void findByUserIdForUpdateWaitsForRotation() {
+    void findByIdForUpdateWaitsForRotation() {
         // given
-        UUID userId = UUID.randomUUID();
-        refreshTokenRepository.save(RefreshToken.of(userId, "first", NOW.plusDays(14)));
+        UUID id = save(UUID.randomUUID(), "first", NOW.plusDays(14));
         TransactionTemplate transaction = new TransactionTemplate(transactionManager);
 
         // when
         CompletableFuture<String> waiting = transaction.execute(status -> {
-            refreshTokenRepository.findByUserIdForUpdate(userId).orElseThrow()
+            loginSessionRepository.findByIdForUpdate(id).orElseThrow()
                     .rotate("second", NOW.plusDays(14), NOW);
             CompletableFuture<String> other = CompletableFuture.supplyAsync(() -> transaction.execute(
-                    inner -> refreshTokenRepository.findByUserIdForUpdate(userId).orElseThrow().getToken()));
+                    inner -> loginSessionRepository.findByIdForUpdate(id).orElseThrow().getToken()));
             assertThatThrownBy(() -> other.get(500, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
             return other;
         });
@@ -68,21 +68,43 @@ class RefreshTokenRepositoryTest {
     }
 
     @Test
-    @DisplayName("재로그인으로 새 토큰을 저장하면 직전 토큰과 교체 시각이 지워진다.")
-    void saveOnReLoginClearsPreviousToken() {
+    @DisplayName("회원의 세션만 만료 시각이 이른 순서로 읽는다.")
+    void findByUserIdReturnsOwnSessionsInExpiryOrder() {
         // given
         UUID userId = UUID.randomUUID();
-        RefreshToken rotated = RefreshToken.of(userId, "first", NOW.plusDays(14));
-        rotated.rotate("second", NOW.plusDays(14), NOW);
-        refreshTokenRepository.save(rotated);
+        save(userId, "later", NOW.plusDays(2));
+        save(userId, "sooner", NOW.plusDays(1));
+        save(UUID.randomUUID(), "other", NOW);
+
+        // when / then
+        assertThat(loginSessionRepository.findByUserIdOrderByExpiresAtAsc(userId))
+                .extracting(LoginSession::getToken)
+                .containsExactly("sooner", "later");
+    }
+
+    @Test
+    @DisplayName("세션 하나를 지울 때 회원이 다르면 지우지 않는다.")
+    void deleteByIdAndUserIdRequiresOwner() {
+        // given
+        UUID userId = UUID.randomUUID();
+        UUID target = save(userId, "target", NOW);
+        UUID remaining = save(userId, "remaining", NOW);
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
 
         // when
-        refreshTokenRepository.save(RefreshToken.of(userId, "third", NOW.plusDays(14)));
+        transaction.executeWithoutResult(status -> {
+            loginSessionRepository.deleteByIdAndUserId(target, userId);
+            loginSessionRepository.deleteByIdAndUserId(remaining, UUID.randomUUID());
+        });
 
         // then
-        RefreshToken found = refreshTokenRepository.findById(userId).orElseThrow();
-        assertThat(found.getToken()).isEqualTo("third");
-        assertThat(found.getPreviousToken()).isNull();
-        assertThat(found.getRotatedAt()).isNull();
+        assertThat(loginSessionRepository.findByUserIdOrderByExpiresAtAsc(userId))
+                .extracting(LoginSession::getId)
+                .containsExactly(remaining);
+    }
+
+    private UUID save(UUID userId, String token, LocalDateTime expiresAt) {
+        return loginSessionRepository.save(
+                LoginSession.of(UUID.randomUUID(), userId, ClientType.WEB, token, expiresAt)).getId();
     }
 }

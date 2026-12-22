@@ -19,8 +19,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
-import travel_agency.pick_trip.domain.auth.entity.RefreshToken;
-import travel_agency.pick_trip.domain.auth.repository.RefreshTokenRepository;
+import travel_agency.pick_trip.domain.auth.entity.ClientType;
+import travel_agency.pick_trip.domain.auth.entity.LoginSession;
+import travel_agency.pick_trip.domain.auth.repository.LoginSessionRepository;
 import travel_agency.pick_trip.domain.basket.entity.Basket;
 import travel_agency.pick_trip.domain.basket.repository.BasketRepository;
 import travel_agency.pick_trip.domain.favorite.entity.Favorite;
@@ -57,7 +58,7 @@ class UserPurgeJobTest {
     private UserRepository userRepository;
 
     @Autowired
-    private RefreshTokenRepository refreshTokenRepository;
+    private LoginSessionRepository loginSessionRepository;
 
     @Autowired
     private FavoriteRepository favoriteRepository;
@@ -80,7 +81,10 @@ class UserPurgeJobTest {
         User active = saveUser("active-" + UUID.randomUUID(), "활성", null);
 
         UUID uid = expired.getUid();
-        refreshTokenRepository.save(RefreshToken.of(uid, "rt", LocalDateTime.now().plusDays(1)));
+        for (ClientType client : ClientType.values()) {
+            loginSessionRepository.save(LoginSession.of(
+                    UUID.randomUUID(), uid, client, "rt", LocalDateTime.now().plusDays(1)));
+        }
         favoriteRepository.save(Favorite.builder()
                 .userId(uid)
                 .contentId("c1")
@@ -110,7 +114,7 @@ class UserPurgeJobTest {
         assertThat(execution.getStatus()).isEqualTo(BatchStatus.COMPLETED);
 
         assertThat(userRepository.findById(uid)).isEmpty();
-        assertThat(refreshTokenRepository.findById(uid)).isEmpty();
+        assertThat(loginSessionRepository.findByUserIdOrderByExpiresAtAsc(uid)).isEmpty();
         assertThat(favoriteRepository.findAllByUserIdOrderByCreatedAtDesc(uid)).isEmpty();
         assertThat(basketRepository.findByUserId(uid)).isEmpty();
         assertThat(itineraryRepository.findByUserIdOrderByLastModifiedAtDesc(uid)).isEmpty();

@@ -8,12 +8,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import travel_agency.pick_trip.domain.auth.dto.response.OAuthExchangeResponse;
 import travel_agency.pick_trip.domain.auth.dto.response.TokenRefreshResponse;
-import travel_agency.pick_trip.domain.auth.entity.RefreshToken;
+import travel_agency.pick_trip.domain.auth.entity.ClientType;
+import travel_agency.pick_trip.domain.auth.entity.LoginSession;
 import travel_agency.pick_trip.domain.auth.oauth2.exchange.OAuthExchangeCodeStore;
 import travel_agency.pick_trip.domain.auth.oauth2.exchange.OAuthExchangeData;
-import travel_agency.pick_trip.domain.auth.repository.RefreshTokenRepository;
+import travel_agency.pick_trip.domain.auth.repository.LoginSessionRepository;
 import travel_agency.pick_trip.domain.user.entity.User;
 import travel_agency.pick_trip.domain.user.repository.UserRepository;
 import travel_agency.pick_trip.gloal.error.ErrorCode;
@@ -26,6 +28,7 @@ import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 @Slf4j
@@ -35,10 +38,14 @@ public class TokenService {
     /** 교체 응답을 받지 못한 브라우저가 직전 토큰으로 다시 올 때 받아 주는 시간 (ADR 0025). */
     private static final Duration PREVIOUS_TOKEN_GRACE = Duration.ofSeconds(60);
 
+    /** 회원 한 명이 동시에 유지할 수 있는 로그인 수 (ADR 0027). */
+    static final int MAX_SESSIONS_PER_USER = 5;
+
     private final JwtUtil jwtUtil;
     private final UserRepository userRepository;
-    private final RefreshTokenRepository refreshTokenRepository;
+    private final LoginSessionRepository loginSessionRepository;
     private final OAuthExchangeCodeStore exchangeCodeStore;
+    private final TransactionTemplate transactionTemplate;
     private final Clock clock;
 
     @Value("${jwt.refresh-token-expire-time}")
@@ -46,17 +53,20 @@ public class TokenService {
 
     @Autowired
     public TokenService(JwtUtil jwtUtil, UserRepository userRepository,
-                        RefreshTokenRepository refreshTokenRepository, OAuthExchangeCodeStore exchangeCodeStore) {
-        this(jwtUtil, userRepository, refreshTokenRepository, exchangeCodeStore, Clock.systemDefaultZone());
+                        LoginSessionRepository loginSessionRepository, OAuthExchangeCodeStore exchangeCodeStore,
+                        TransactionTemplate transactionTemplate) {
+        this(jwtUtil, userRepository, loginSessionRepository, exchangeCodeStore, transactionTemplate,
+                Clock.systemDefaultZone());
     }
 
     public TokenService(JwtUtil jwtUtil, UserRepository userRepository,
-                        RefreshTokenRepository refreshTokenRepository, OAuthExchangeCodeStore exchangeCodeStore,
-                        Clock clock) {
+                        LoginSessionRepository loginSessionRepository, OAuthExchangeCodeStore exchangeCodeStore,
+                        TransactionTemplate transactionTemplate, Clock clock) {
         this.jwtUtil = jwtUtil;
         this.userRepository = userRepository;
-        this.refreshTokenRepository = refreshTokenRepository;
+        this.loginSessionRepository = loginSessionRepository;
         this.exchangeCodeStore = exchangeCodeStore;
+        this.transactionTemplate = transactionTemplate;
         this.clock = clock;
     }
 
@@ -77,15 +87,52 @@ public class TokenService {
             throw new AuthException(ErrorCode.AUTH_INVALID_EXCHANGE_CODE);
         }
 
-        return new OAuthExchangeResponse(data.accessToken(), data.refreshToken());
+        // 누구나 부를 수 있는 API 라, 위에서 거절할 요청이 DB 커넥션을 잡지 않도록 여기서부터 트랜잭션을 연다.
+        return transactionTemplate.execute(status -> openSession(data.userId(), data.client()));
+    }
+
+    private OAuthExchangeResponse openSession(UUID userId, ClientType client) {
+        // 이 트랜잭션의 첫 조회여야 한다. 잠금을 기다리기 전에 다른 조회를 하면 그 시점의 스냅샷이 굳어
+        // 먼저 끝난 로그인의 세션이 아래 목록에서 빠지고 상한을 넘게 된다.
+        User user = userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new AuthException(ErrorCode.AUTH_INVALID_EXCHANGE_CODE));
+
+        // 소셜 로그인을 마친 뒤 교환하기 전에 다른 기기에서 탈퇴했을 수 있다.
+        if (user.isDeleted()) {
+            throw new AuthException(ErrorCode.AUTH_FORBIDDEN);
+        }
+
+        LocalDateTime now = LocalDateTime.now(clock);
+        makeRoomForNewSession(userId, now);
+
+        UUID sessionId = UUID.randomUUID();
+        JwtUserInfo jwtUserInfo = toJwtUserInfo(user);
+        String refreshToken = jwtUtil.generateRefreshToken(jwtUserInfo, sessionId);
+        loginSessionRepository.save(LoginSession.of(
+                sessionId, userId, client, refreshToken, now.plusDays(refreshTokenExpireTimeDays)));
+
+        return new OAuthExchangeResponse(jwtUtil.generateAccessToken(jwtUserInfo, sessionId), refreshToken);
+    }
+
+    /** 만료된 세션을 지우고, 새 세션을 더해도 상한을 넘지 않도록 가장 오래 쓰지 않은 것부터 지운다. */
+    private void makeRoomForNewSession(UUID userId, LocalDateTime now) {
+        // expires_at 은 갱신할 때마다 그 시각 + 14일이 되므로 마지막으로 쓴 순서와 같고, 만료된 것도 앞에 모인다.
+        List<LoginSession> sessions = loginSessionRepository.findByUserIdOrderByExpiresAtAsc(userId);
+        long expired = sessions.stream().filter(session -> !session.getExpiresAt().isAfter(now)).count();
+        long overLimit = sessions.size() - (MAX_SESSIONS_PER_USER - 1);
+
+        sessions.stream()
+                .limit(Math.max(expired, overLimit))
+                .forEach(session -> loginSessionRepository.deleteByIdAndUserId(session.getId(), userId));
     }
 
     @Transactional
     public TokenRefreshResponse refresh(String refreshToken) {
-        UUID uid = parseRefreshToken(refreshToken);
+        TokenOwner owner = parseRefreshToken(refreshToken);
 
         // DB에 저장된 토큰과 일치하는지 검증한다. 로그아웃 후 재사용을 방지한다.
-        RefreshToken stored = refreshTokenRepository.findByUserIdForUpdate(uid)
+        LoginSession stored = loginSessionRepository.findByIdForUpdate(owner.sessionId())
+                .filter(session -> session.getUserId().equals(owner.userId()))
                 .orElseThrow(() -> new AuthException(ErrorCode.AUTH_REFRESH_TOKEN_NOT_FOUND));
         LocalDateTime now = LocalDateTime.now(clock);
         boolean isCurrent = constantTimeEquals(stored.getToken(), refreshToken);
@@ -93,7 +140,7 @@ public class TokenService {
             throw new AuthException(ErrorCode.AUTH_REFRESH_TOKEN_NOT_FOUND);
         }
 
-        User user = userRepository.findById(uid)
+        User user = userRepository.findById(owner.userId())
                 .orElseThrow(() -> new AuthException(ErrorCode.AUTH_INVALID_TOKEN));
 
         // 탈퇴한 사용자는 토큰 재발급을 허용하지 않는다.
@@ -102,31 +149,37 @@ public class TokenService {
         }
 
         // DB에서 최신 사용자 정보를 읽어 액세스 토큰에 반영한다 (권한 변경 즉시 적용).
-        JwtUserInfo jwtUserInfo = new JwtUserInfo(
+        JwtUserInfo jwtUserInfo = toJwtUserInfo(user);
+        String accessToken = jwtUtil.generateAccessToken(jwtUserInfo, stored.getId());
+
+        // 직전 토큰으로 온 요청에 또 교체하면 먼저 교체된 토큰을 받은 쪽이 무효가 된다. 현재 토큰을 그대로 준다.
+        if (!isCurrent) {
+            return new TokenRefreshResponse(accessToken, stored.getToken());
+        }
+
+        // 리프레시 토큰도 함께 교체해 탈취된 토큰의 재사용을 방지한다 (Refresh Token Rotation).
+        String newRefreshToken = jwtUtil.generateRefreshToken(jwtUserInfo, stored.getId());
+        stored.rotate(newRefreshToken, now.plusDays(refreshTokenExpireTimeDays), now);
+
+        return new TokenRefreshResponse(accessToken, newRefreshToken);
+    }
+
+    /** 그 로그인만 끝낸다. 다른 기기의 로그인은 그대로 둔다. */
+    @Transactional
+    public void logout(UUID userId, UUID sessionId) {
+        loginSessionRepository.deleteByIdAndUserId(sessionId, userId);
+    }
+
+    private JwtUserInfo toJwtUserInfo(User user) {
+        return new JwtUserInfo(
                 user.getUid(),
                 user.getNickname(),
                 user.getEmail(),
                 user.getRole().name()
         );
-
-        // 직전 토큰으로 온 요청에 또 교체하면 먼저 교체된 토큰을 받은 쪽이 무효가 된다. 현재 토큰을 그대로 준다.
-        if (!isCurrent) {
-            return new TokenRefreshResponse(jwtUtil.generateAccessToken(jwtUserInfo), stored.getToken());
-        }
-
-        // 리프레시 토큰도 함께 교체해 탈취된 토큰의 재사용을 방지한다 (Refresh Token Rotation).
-        String newRefreshToken = jwtUtil.generateRefreshToken(jwtUserInfo);
-        stored.rotate(newRefreshToken, now.plusDays(refreshTokenExpireTimeDays), now);
-
-        return new TokenRefreshResponse(jwtUtil.generateAccessToken(jwtUserInfo), newRefreshToken);
     }
 
-    @Transactional
-    public void logout(UUID userId) {
-        refreshTokenRepository.deleteById(userId);
-    }
-
-    private boolean isPreviousWithinGrace(RefreshToken stored, String refreshToken, LocalDateTime now) {
+    private boolean isPreviousWithinGrace(LoginSession stored, String refreshToken, LocalDateTime now) {
         return constantTimeEquals(stored.getPreviousToken(), refreshToken)
                 && !now.isAfter(stored.getRotatedAt().plus(PREVIOUS_TOKEN_GRACE));
     }
@@ -141,8 +194,8 @@ public class TokenService {
                 b.getBytes(StandardCharsets.UTF_8));
     }
 
-    /** 서명과 만료를 검증하고 토큰 주인의 uid 를 돌려준다. */
-    private UUID parseRefreshToken(String refreshToken) {
+    /** 서명과 만료를 검증하고 토큰 주인과 그 로그인의 id 를 돌려준다. */
+    private TokenOwner parseRefreshToken(String refreshToken) {
         try {
             Claims claims = jwtUtil.parseToken(refreshToken).getPayload();
             String subject = claims.getSubject();
@@ -150,7 +203,7 @@ public class TokenService {
             if (subject == null || claims.containsKey(JwtUtil.CLAIM_TOKEN_TYPE)) {
                 throw new AuthException(ErrorCode.AUTH_INVALID_TOKEN);
             }
-            return UUID.fromString(subject);
+            return new TokenOwner(UUID.fromString(subject), JwtUtil.sessionId(claims));
         } catch (ExpiredJwtException e) {
             throw new AuthException(ErrorCode.AUTH_EXPIRED_TOKEN);
         } catch (JwtException | IllegalArgumentException e) {
@@ -158,4 +211,6 @@ public class TokenService {
             throw new AuthException(ErrorCode.AUTH_INVALID_TOKEN);
         }
     }
+
+    private record TokenOwner(UUID userId, UUID sessionId) {}
 }

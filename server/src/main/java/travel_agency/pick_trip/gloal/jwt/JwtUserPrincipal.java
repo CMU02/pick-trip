@@ -15,16 +15,19 @@ public class JwtUserPrincipal implements UserDetails {
 
     private final UUID uid;
     private final String role;
+    private final UUID sessionId;
 
-    private JwtUserPrincipal(UUID uid, String role) {
+    private JwtUserPrincipal(UUID uid, String role, UUID sessionId) {
         this.uid = uid;
         this.role = role;
+        this.sessionId = sessionId;
     }
 
     public static JwtUserPrincipal from(Claims claims) {
         return new JwtUserPrincipal(
                 UUID.fromString(claims.getSubject()),
-                claims.get("role", String.class)
+                claims.get("role", String.class),
+                JwtUtil.sessionId(claims)
         );
     }
 

@@ -6,7 +6,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import travel_agency.pick_trip.domain.auth.repository.RefreshTokenRepository;
+import travel_agency.pick_trip.domain.auth.repository.LoginSessionRepository;
 import travel_agency.pick_trip.domain.basket.repository.BasketRepository;
 import travel_agency.pick_trip.domain.favorite.repository.FavoriteRepository;
 import travel_agency.pick_trip.domain.itinerary.entity.Itinerary;
@@ -27,7 +27,7 @@ import travel_agency.pick_trip.domain.user.repository.UserRepository;
 public class UserPurgeService {
 
     private final UserRepository userRepository;
-    private final RefreshTokenRepository refreshTokenRepository;
+    private final LoginSessionRepository loginSessionRepository;
     private final BasketRepository basketRepository;
     private final FavoriteRepository favoriteRepository;
     private final ItineraryRepository itineraryRepository;
@@ -45,7 +45,7 @@ public class UserPurgeService {
         }
         basketRepository.findByUserId(uid).ifPresent(basketRepository::delete);
         favoriteRepository.deleteAllByUserId(uid);
-        refreshTokenRepository.deleteById(uid);
+        loginSessionRepository.deleteAllByUserId(uid);
         userRepository.deleteById(uid);
         log.info("탈퇴 계정 하드 삭제 - uid: {}, itineraries: {}", uid, itineraries.size());
     }

@@ -20,6 +20,7 @@ import travel_agency.pick_trip.domain.auth.dto.response.TokenRefreshResponse;
 import travel_agency.pick_trip.domain.auth.service.TokenService;
 import travel_agency.pick_trip.gloal.error.GlobalExceptionHandler;
 import travel_agency.pick_trip.gloal.jwt.JwtUserPrincipal;
+import travel_agency.pick_trip.gloal.jwt.JwtUtil;
 
 import java.util.UUID;
 
@@ -42,6 +43,7 @@ class AuthControllerTest {
     @InjectMocks private AuthController authController;
 
     private static final UUID USER_UID = UUID.randomUUID();
+    private static final UUID SESSION_ID = UUID.randomUUID();
     private static final String ACCESS_TOKEN = "access-token";
     private static final String REFRESH_TOKEN = "refresh-token";
 
@@ -58,6 +60,7 @@ class AuthControllerTest {
         Claims claims = mock(Claims.class);
         given(claims.getSubject()).willReturn(USER_UID.toString());
         given(claims.get("role", String.class)).willReturn("USER");
+        given(claims.get(JwtUtil.CLAIM_SESSION_ID, String.class)).willReturn(SESSION_ID.toString());
         return JwtUserPrincipal.from(claims);
     }
 
@@ -148,7 +151,7 @@ class AuthControllerTest {
 
             // then
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
-            then(tokenService).should().logout(USER_UID);
+            then(tokenService).should().logout(USER_UID, SESSION_ID);
         }
     }
 }

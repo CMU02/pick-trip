@@ -22,6 +22,9 @@ public class JwtUtil {
     public static final String CLAIM_TOKEN_TYPE = "typ";
     public static final String TOKEN_TYPE_ACCESS = "access";
 
+    /** 어느 로그인(기기)의 토큰인지 가리키는 클레임. 값은 LoginSession 의 id 다. */
+    public static final String CLAIM_SESSION_ID = "sid";
+
     @Value("${jwt.secret-key}")
     private String secretKey;
 
@@ -42,12 +45,25 @@ public class JwtUtil {
         this.cachedKey = Keys.hmacShaKeyFor(keyBytes);
     }
 
-    public String generateAccessToken(JwtUserInfo info) {
-        return generateToken(info, TokenType.ACCESS);
+    public String generateAccessToken(JwtUserInfo info, UUID sessionId) {
+        return generateToken(info, sessionId, TokenType.ACCESS);
     }
 
-    public String generateRefreshToken(JwtUserInfo info) {
-        return generateToken(info, TokenType.REFRESH);
+    public String generateRefreshToken(JwtUserInfo info, UUID sessionId) {
+        return generateToken(info, sessionId, TokenType.REFRESH);
+    }
+
+    /**
+     * 토큰이 속한 로그인의 id 를 읽는다.
+     *
+     * <p>기기별 로그인(V9) 전에 발급한 토큰에는 sid 가 없다. 그때의 행은 id 를 회원 id 와 같게 옮겼으므로
+     * subject 를 그대로 쓴다.</p>
+     *
+     * @throws IllegalArgumentException sid 가 UUID 가 아닐 때
+     */
+    public static UUID sessionId(Claims claims) {
+        String sessionId = claims.get(CLAIM_SESSION_ID, String.class);
+        return UUID.fromString(sessionId != null ? sessionId : claims.getSubject());
     }
 
     public Jws<Claims> parseToken(String token) {
@@ -57,10 +73,11 @@ public class JwtUtil {
                 .parseSignedClaims(token);
     }
 
-    private String generateToken(JwtUserInfo info, TokenType type) {
+    private String generateToken(JwtUserInfo info, UUID sessionId, TokenType type) {
         Instant now = Instant.now();
         JwtBuilder builder = Jwts.builder()
                 .subject(info.uid().toString())
+                .claim(CLAIM_SESSION_ID, sessionId.toString())
                 .issuedAt(Date.from(now));
 
         if (type == TokenType.ACCESS) {

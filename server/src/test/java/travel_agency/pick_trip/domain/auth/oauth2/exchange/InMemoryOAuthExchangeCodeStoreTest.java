@@ -3,6 +3,7 @@ package travel_agency.pick_trip.domain.auth.oauth2.exchange;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import travel_agency.pick_trip.domain.auth.entity.ClientType;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -13,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class InMemoryOAuthExchangeCodeStoreTest {
 
     private OAuthExchangeData sampleData() {
-        return new OAuthExchangeData(UUID.randomUUID(), "access", "refresh", "nonce");
+        return new OAuthExchangeData(UUID.randomUUID(), ClientType.WEB, "nonce");
     }
 
     @Nested
