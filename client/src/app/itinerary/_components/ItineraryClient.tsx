@@ -25,6 +25,10 @@ import {
 import { toSnapshot } from "@/lib/itineraryMapSnapshot";
 import { JOURNEY_STEPS } from "@/lib/journey";
 import {
+  PENDING_GENERATE_OPTIONS_KEY,
+  savePendingGenerateOptions,
+} from "@/lib/pendingGenerate";
+import {
   addBasketItem,
   getBasket,
   removeBasketItem,
@@ -68,11 +72,6 @@ import { VariantSelector } from "./VariantSelector";
 // useItineraryMapData 를 조건부로 부를 수 없어(hooks 규칙), 지도 대상이 아닌
 // 단계에서 넘길 안정된 빈 배열.
 const EMPTY_DAYS: Day[] = [];
-
-// 로그인 왕복(전체 페이지 이동) 동안 리액트 state가 모두 사라지므로, generate
-// 시도에 쓴 옵션(mode·startContentId 등)을 잠깐 sessionStorage에 남겨
-// autoResume이 같은 조건으로 재생성하게 한다.
-const PENDING_GENERATE_OPTIONS_KEY = "pick-trip:pending-generate-options";
 
 // 여행 요약(travelDate·장소 수·이동 합계)을 한 줄로 압축한 결과 헤더 메타.
 // CAR는 실도로 route 합계 우선(없으면 백엔드 스케줄러 값 폴백), TRANSIT은
@@ -691,14 +690,7 @@ export function ItineraryClient({
           // sessionStorage에 남겨 로그인 후 autoResume이 같은 조건으로
           // 재생성하게 한다. 저장이 막힌 환경(프라이빗 모드 등)이면 그냥
           // 기본 옵션으로 재생성된다.
-          try {
-            sessionStorage.setItem(
-              PENDING_GENERATE_OPTIONS_KEY,
-              JSON.stringify(options ?? {}),
-            );
-          } catch {
-            // 저장 실패는 무시 — autoResume이 기본 옵션으로 대체한다.
-          }
+          savePendingGenerateOptions(options ?? {});
           setChosenVariantIndex(data.variants.length <= 1 ? 0 : null);
           setDismissedAiItemIds(new Set());
           setAcceptedSuggestionKeys(new Set());
