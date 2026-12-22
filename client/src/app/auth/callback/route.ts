@@ -6,7 +6,7 @@ import {
   REFRESH_TOKEN_COOKIE,
   refreshTokenCookieOptions,
 } from "@/lib/authCookies";
-import { isSafeNextPath } from "@/lib/authRedirect";
+import { postLoginPath } from "@/lib/authRedirect";
 import { exchangeOAuthCode } from "@/services/authService";
 
 // 백엔드 OAuth 콜백이 카카오/구글 공통으로 도착하는 지점.
@@ -22,9 +22,8 @@ export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
 
-  const rawNext = request.cookies.get(OAUTH_NEXT_COOKIE)?.value;
   const nonce = request.cookies.get(OAUTH_NONCE_COOKIE)?.value;
-  const next = isSafeNextPath(rawNext) ? rawNext : "/";
+  const next = postLoginPath(request.cookies.get(OAUTH_NEXT_COOKIE)?.value);
 
   function clearRoundTripCookies(response: NextResponse) {
     response.cookies.delete({

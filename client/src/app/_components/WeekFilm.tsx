@@ -1,13 +1,12 @@
-import { getContents } from "@/services/contentService";
-import type { Content } from "@/types/content";
-import { REGION_LABELS } from "@/types/region";
-
 import {
   koreanDate,
   pickWeekContents,
   weekPage,
   weekRegion,
-} from "../_lib/weekPicks";
+} from "@/lib/weekPicks";
+import { getContents } from "@/services/contentService";
+import type { Content } from "@/types/content";
+import { REGION_LABELS } from "@/types/region";
 import { FilmStrip } from "./FilmStrip";
 
 // 이번 주 지역의 장소를 사진 띠로 보여 준다. 목록을 못 받으면 이 섹션만 빠지고

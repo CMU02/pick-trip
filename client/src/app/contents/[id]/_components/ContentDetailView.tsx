@@ -191,7 +191,7 @@ export function ContentDetailView({
         {/* 오른쪽 열 — 지도 + 액션 패널. items-start 그리드에서 sticky 가
             움직이려면 <aside> 는 self-stretch 로 늘이고 sticky 는 안쪽 래퍼에. */}
         <aside className="self-stretch">
-          <div className="flex flex-col gap-3.5 lg:sticky lg:top-6">
+          <div className="flex flex-col gap-3.5 lg:sticky lg:top-[calc(var(--header-h)+20px)]">
             <div className="overflow-hidden rounded-[20px] border border-border">
               {hasCoord ? (
                 <ContentMap

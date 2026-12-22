@@ -1,0 +1,53 @@
+// 로그인한 화면 틀을 첫 그리기부터 고르기 위한 표시. 세션은 서버에 물어봐야 알 수
+// 있어, 지난번 결과를 브라우저에 남겨 둔다. 화면을 고르는 데만 쓰고 권한 판단에는
+// 쓰지 않는다.
+export const MEMBER_HOME = "/dashboard";
+export const MEMBER_HINT_KEY = "pick-trip:member";
+export const LOGIN_PENDING_KEY = "pick-trip:login-pending";
+export const SIDEBAR_KEY = "pick-trip:sidebar";
+
+// 저장소를 막아 둔 브라우저에서는 표시 없이 지금까지처럼 동작한다.
+function ignoreStorageError(run: () => void) {
+  try {
+    run();
+  } catch {}
+}
+
+// uid를 남기는 것은 다른 탭이나 뒤로 가기로 되살아난 화면이 다른 회원의 것인지
+// 알기 위해서다. 바구니의 주인 표시와 같은 값이다.
+export function saveMemberHint(uid: string | null) {
+  ignoreStorageError(() => {
+    if (uid) localStorage.setItem(MEMBER_HINT_KEY, uid);
+    else localStorage.removeItem(MEMBER_HINT_KEY);
+  });
+}
+
+export function readMemberHint(): string | null {
+  try {
+    return localStorage.getItem(MEMBER_HINT_KEY);
+  } catch {
+    return null;
+  }
+}
+
+// 로그인하고 돌아온 첫 화면에는 아직 표시가 없다. 로그인하러 떠날 때 남겨 두고,
+// 돌아온 화면의 스크립트가 한 번 쓰고 지운다.
+export function markLoginPending() {
+  ignoreStorageError(() => sessionStorage.setItem(LOGIN_PENDING_KEY, "1"));
+}
+
+export function clearLoginPending() {
+  ignoreStorageError(() => sessionStorage.removeItem(LOGIN_PENDING_KEY));
+}
+
+const js = JSON.stringify;
+
+// <head>에서 첫 그리기 전에 실행된다. 번들을 거치지 않으므로 옛 문법으로 쓴다.
+// "/"에서는 바로 홈으로 옮기므로, 로그인하러 떠난 표시는 홈이 쓰도록 남긴다.
+export const PRE_PAINT_SCRIPT = `(function(){try{
+var d=document.documentElement.dataset,p=location.pathname,m=false;
+if(p!=="/login"&&sessionStorage.getItem(${js(LOGIN_PENDING_KEY)})){m=true;if(p!=="/")sessionStorage.removeItem(${js(LOGIN_PENDING_KEY)})}
+if(localStorage.getItem(${js(MEMBER_HINT_KEY)}))m=true;
+if(innerWidth<1280||localStorage.getItem(${js(SIDEBAR_KEY)})==="collapsed")d.sidebar="collapsed";
+if(m){d.member="";if(p==="/")location.replace(${js(MEMBER_HOME)})}
+}catch(e){}})()`;

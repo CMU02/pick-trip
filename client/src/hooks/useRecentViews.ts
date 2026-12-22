@@ -13,7 +13,8 @@ export function useRecentViews() {
   }, [hydrate]);
 
   const items = useRecentViewsStore((s) => s.items);
+  const hydrated = useRecentViewsStore((s) => s.hydrated);
   const addView = useRecentViewsStore((s) => s.addView);
 
-  return { items, addView };
+  return { items, hydrated, addView };
 }

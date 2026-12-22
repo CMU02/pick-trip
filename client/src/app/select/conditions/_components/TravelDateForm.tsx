@@ -147,7 +147,7 @@ export function TravelDateForm({ regions }: TravelDateFormProps) {
         </div>
       </div>
 
-      <div className="rounded-[20px] border-[1.5px] border-[oklch(0.91_0.05_30)] bg-gradient-to-b from-[oklch(0.985_0.018_30)] to-white p-6 lg:sticky lg:top-[86px]">
+      <div className="rounded-[20px] border-[1.5px] border-[oklch(0.91_0.05_30)] bg-gradient-to-b from-[oklch(0.985_0.018_30)] to-white p-6 lg:sticky lg:top-[calc(var(--header-h)+20px)]">
         <p className="text-lg font-bold tracking-tight">선택 요약</p>
         <dl className="mt-4 flex flex-col gap-3">
           {summaryRows.map((row) => (

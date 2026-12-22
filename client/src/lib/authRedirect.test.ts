@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isSafeNextPath, oauthAuthorizationUrl } from "./authRedirect";
+import {
+  isSafeNextPath,
+  oauthAuthorizationUrl,
+  postLoginPath,
+} from "./authRedirect";
 
 describe("isSafeNextPath", () => {
   it.each([
@@ -60,6 +64,22 @@ describe("isSafeNextPath 입력 형태", () => {
 
     expect(isSafeNextPath(repeated as string)).toBe(false);
   });
+});
+
+describe("postLoginPath", () => {
+  it.each(["/basket", "/itinerary?id=1&tab=map"])(
+    "안전한 경로(%s)로는 그대로 돌아간다",
+    (value) => {
+      expect(postLoginPath(value)).toBe(value);
+    },
+  );
+
+  it.each(["/", "", null, undefined, "https://evil.com", "/\\evil.com"])(
+    "%j이면 홈으로 간다",
+    (value) => {
+      expect(postLoginPath(value)).toBe("/dashboard");
+    },
+  );
 });
 
 describe("oauthAuthorizationUrl", () => {

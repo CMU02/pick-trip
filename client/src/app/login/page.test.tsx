@@ -1,9 +1,11 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/font/google", () => ({
   Roboto: () => ({ variable: "font-google-button" }),
 }));
+
+import { LOGIN_PENDING_KEY, markLoginPending } from "@/lib/memberHint";
 
 import LoginPage from "./page";
 
@@ -34,14 +36,14 @@ describe("LoginPage", () => {
     async (next) => {
       await renderPage({ next });
 
-      expectLoginLinks("/");
+      expectLoginLinks("/dashboard");
     },
   );
 
   it("next가 없으면 홈으로 보낸다", async () => {
     await renderPage();
 
-    expectLoginLinks("/");
+    expectLoginLinks("/dashboard");
   });
 
   it("error가 있으면 로그인 실패 안내를 보여준다", async () => {
@@ -68,5 +70,29 @@ describe("LoginPage", () => {
       "href",
       "/explore",
     );
+  });
+
+  it.each([/카카오 로그인/, /Google로 로그인/])(
+    "%s 버튼을 누르면 로그인하러 떠난 표시를 남긴다",
+    async (name) => {
+      sessionStorage.clear();
+      await renderPage();
+      const link = screen.getByRole("link", { name });
+      link.addEventListener("click", (event) => event.preventDefault());
+
+      fireEvent.click(link);
+
+      expect(sessionStorage.getItem(LOGIN_PENDING_KEY)).toBe("1");
+    },
+  );
+
+  it("취소·실패나 뒤로 가기로 돌아오면 떠난 표시를 지운다", async () => {
+    markLoginPending();
+    await renderPage();
+    expect(sessionStorage.getItem(LOGIN_PENDING_KEY)).toBeNull();
+
+    markLoginPending();
+    window.dispatchEvent(new Event("pageshow"));
+    expect(sessionStorage.getItem(LOGIN_PENDING_KEY)).toBeNull();
   });
 });

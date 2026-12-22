@@ -28,7 +28,13 @@ describe("useSavedItineraries", () => {
   beforeEach(() => {
     localStorage.clear();
     // 전역 스토어는 테스트 간 상태가 누수되므로 초기 상태로 리셋한다.
-    useSavedItinerariesStore.setState({ items: [], hydrated: false });
+    useSavedItinerariesStore.setState({
+      items: [],
+      hydrated: false,
+      uid: null,
+      releasedUid: null,
+    });
+    useSavedItinerariesStore.getState().claim("user-1");
   });
 
   it("초기 상태는 빈 배열이다", () => {
@@ -82,19 +88,34 @@ describe("useSavedItineraries", () => {
       result.current.add(summary1);
     });
     const stored = JSON.parse(
-      localStorage.getItem("pick-trip-saved-itineraries") ?? "[]",
+      localStorage.getItem("pick-trip-saved-itineraries:user-1") ?? "[]",
     );
     expect(stored).toHaveLength(1);
     expect(stored[0].itineraryId).toBe("itinerary-1");
   });
 
-  it("localStorage에 저장된 값을 초기 마운트 시 불러온다", () => {
+  it("회원이 정해지기 전에는 저장된 값이 있어도 비어 있다", () => {
+    useSavedItinerariesStore.getState().release();
     localStorage.setItem(
       "pick-trip-saved-itineraries",
       JSON.stringify([summary1]),
     );
     const { result } = renderHook(() => useSavedItineraries());
-    expect(result.current.items).toHaveLength(1);
+    expect(result.current.items).toEqual([]);
+  });
+
+  it("claim하면 마운트된 화면에 저장된 목록이 나타난다", () => {
+    useSavedItinerariesStore.setState({ uid: null, hydrated: false });
+    localStorage.setItem(
+      "pick-trip-saved-itineraries:user-1",
+      JSON.stringify([summary1]),
+    );
+    const { result } = renderHook(() => useSavedItineraries());
+
+    act(() => {
+      useSavedItinerariesStore.getState().claim("user-1");
+    });
+
     expect(result.current.items[0].itineraryId).toBe("itinerary-1");
   });
 });

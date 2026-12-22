@@ -1,0 +1,149 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  clearLoginPending,
+  LOGIN_PENDING_KEY,
+  MEMBER_HINT_KEY,
+  MEMBER_HOME,
+  markLoginPending,
+  PRE_PAINT_SCRIPT,
+  readMemberHint,
+  SIDEBAR_KEY,
+  saveMemberHint,
+} from "./memberHint";
+
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const blockStorage = () => {
+  const blocked = {
+    getItem: () => {
+      throw new Error("blocked");
+    },
+    setItem: () => {
+      throw new Error("blocked");
+    },
+    removeItem: () => {
+      throw new Error("blocked");
+    },
+  };
+  vi.stubGlobal("localStorage", blocked);
+  vi.stubGlobal("sessionStorage", blocked);
+};
+
+describe("회원 표시", () => {
+  it("남긴 표시를 읽고, 지우면 없는 것으로 본다", () => {
+    expect(readMemberHint()).toBeNull();
+
+    saveMemberHint("uid-1");
+    expect(localStorage.getItem(MEMBER_HINT_KEY)).toBe("uid-1");
+    expect(readMemberHint()).toBe("uid-1");
+
+    saveMemberHint(null);
+    expect(localStorage.getItem(MEMBER_HINT_KEY)).toBeNull();
+    expect(readMemberHint()).toBeNull();
+  });
+
+  it("로그인하러 떠난 표시를 남기고 지운다", () => {
+    markLoginPending();
+    expect(sessionStorage.getItem(LOGIN_PENDING_KEY)).toBe("1");
+
+    clearLoginPending();
+    expect(sessionStorage.getItem(LOGIN_PENDING_KEY)).toBeNull();
+  });
+
+  it("저장소를 쓸 수 없어도 오류를 내지 않는다", () => {
+    blockStorage();
+
+    expect(() => {
+      saveMemberHint("uid-1");
+      saveMemberHint(null);
+      markLoginPending();
+      clearLoginPending();
+    }).not.toThrow();
+    expect(readMemberHint()).toBeNull();
+  });
+});
+
+describe("PRE_PAINT_SCRIPT", () => {
+  function run(pathname: string, innerWidth = 1440) {
+    const dataset: Record<string, string> = {};
+    const replace = vi.fn();
+    new Function("document", "location", "innerWidth", PRE_PAINT_SCRIPT)(
+      { documentElement: { dataset } },
+      { pathname, replace },
+      innerWidth,
+    );
+    return { dataset, replace };
+  }
+
+  it("표시가 없으면 아무것도 붙이지 않고 옮기지 않는다", () => {
+    const { dataset, replace } = run("/");
+
+    expect(dataset).toEqual({});
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("회원 표시가 있으면 회원 화면으로 그리고 주소는 그대로 둔다", () => {
+    localStorage.setItem(MEMBER_HINT_KEY, "uid-1");
+
+    const { dataset, replace } = run("/explore");
+
+    expect(dataset).toEqual({ member: "" });
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("회원 표시가 있는데 랜딩으로 들어오면 홈으로 보낸다", () => {
+    localStorage.setItem(MEMBER_HINT_KEY, "uid-1");
+
+    const { dataset, replace } = run("/");
+
+    expect(dataset.member).toBe("");
+    expect(replace).toHaveBeenCalledExactlyOnceWith(MEMBER_HOME);
+  });
+
+  it("로그인하고 돌아온 첫 화면은 회원으로 보고, 그 표시는 한 번만 쓴다", () => {
+    markLoginPending();
+
+    expect(run("/basket").dataset.member).toBe("");
+    expect(sessionStorage.getItem(LOGIN_PENDING_KEY)).toBeNull();
+    expect(run("/basket").dataset.member).toBeUndefined();
+  });
+
+  it("로그인하고 랜딩으로 돌아오면, 옮겨 간 홈의 첫 화면도 회원으로 본다", () => {
+    markLoginPending();
+
+    expect(run("/").replace).toHaveBeenCalledExactlyOnceWith(MEMBER_HOME);
+    expect(run(MEMBER_HOME).dataset.member).toBe("");
+    expect(sessionStorage.getItem(LOGIN_PENDING_KEY)).toBeNull();
+  });
+
+  it("로그인 화면으로 되돌아왔으면 회원으로 보지 않는다", () => {
+    markLoginPending();
+
+    expect(run("/login").dataset.member).toBeUndefined();
+  });
+
+  it("1280px보다 좁으면 사이드바를 접고, 1280px부터는 펼친다", () => {
+    expect(run("/explore", 1279).dataset.sidebar).toBe("collapsed");
+    expect(run("/explore", 1280).dataset.sidebar).toBeUndefined();
+  });
+
+  it("넓은 화면에서 접어 둔 것을 기억한다", () => {
+    localStorage.setItem(SIDEBAR_KEY, "collapsed");
+
+    expect(run("/explore").dataset.sidebar).toBe("collapsed");
+  });
+
+  it("저장소를 쓸 수 없어도 오류를 내지 않는다", () => {
+    blockStorage();
+
+    expect(run("/").dataset.member).toBeUndefined();
+  });
+});

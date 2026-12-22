@@ -27,7 +27,7 @@ export function BasketPanel({
   onGenerate,
 }: BasketPanelProps) {
   return (
-    <div className="sticky top-[86px] flex max-h-[calc(100vh-7rem)] flex-col rounded-[20px] border border-border bg-card p-5 shadow-[0_14px_34px_oklch(0.5_0.02_30/0.06)]">
+    <div className="sticky top-[calc(var(--header-h)+20px)] flex max-h-[calc(100vh-var(--header-h)-46px)] flex-col rounded-[20px] border border-border bg-card p-5 shadow-[0_14px_34px_oklch(0.5_0.02_30/0.06)]">
       <div className="mb-3 flex shrink-0 items-center justify-between">
         <h2 className="flex items-center gap-1.5 font-semibold">
           <Icon name="bookmark" size={16} className="text-primary" />

@@ -6,7 +6,7 @@ import {
   COVER_REGIONS,
   type CoverArea,
   type CoverRegion,
-} from "../_lib/coverRegions";
+} from "@/lib/coverRegions";
 import { Cover } from "./Cover";
 
 const makeRegion = (name: string, area: CoverArea): CoverRegion => ({

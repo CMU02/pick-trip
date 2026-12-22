@@ -201,7 +201,7 @@ function ItineraryResultLayout({
             </div>
             <div className="h-4" />
           </div>
-          <div className="flex flex-col gap-3.5 lg:sticky lg:top-[86px]">
+          <div className="flex flex-col gap-3.5 lg:sticky lg:top-[calc(var(--header-h)+20px)]">
             <DayMapPanel
               days={days}
               mapData={mapData}
@@ -421,7 +421,7 @@ function SavedItineraryPanel({ data }: { data: ItineraryResponse }) {
             linkBoxClassName="w-full sm:w-[28rem]"
           />
           <Button variant="outline" asChild>
-            <Link href="/dashboard">대시보드로 가기</Link>
+            <Link href="/dashboard">홈으로 가기</Link>
           </Button>
         </>
       }
@@ -999,7 +999,7 @@ export function ItineraryClient({
               </form>
             )}
             <Button variant="outline" asChild>
-              <Link href="/dashboard">대시보드로 가기</Link>
+              <Link href="/dashboard">홈으로 가기</Link>
             </Button>
           </>
         }

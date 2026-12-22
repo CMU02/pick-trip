@@ -1,44 +1,45 @@
 import type { Metadata } from "next";
 
-import { getContentFetchErrorMessage } from "@/lib/content";
+import {
+  koreanDate,
+  pickWeekContents,
+  weekPage,
+  weekRegion,
+} from "@/lib/weekPicks";
 import { getContents } from "@/services/contentService";
-import { REGIONS } from "@/types/region";
+import type { Content } from "@/types/content";
 
-import { DashboardClient } from "./_components/DashboardClient";
+import { HomeClient } from "./_components/HomeClient";
 
-// 로그인한 사용자 개인화 화면이라 검색 결과에 노출될 이유가 없다.
+// 로그인한 사용자의 화면이라 검색 결과에 노출될 이유가 없다.
 export const metadata: Metadata = {
+  title: "홈",
   robots: { index: false },
 };
 
-export default async function DashboardPage() {
-  const startDate = new Date().toISOString().split("T")[0];
+// "이번 주" 소개가 배포한 날에 멈추지 않도록 랜딩과 같은 주기로 다시 만든다.
+export const revalidate = 3600;
 
-  let contents: Awaited<ReturnType<typeof getContents>>["contents"] = [];
-  let error: string | null = null;
-
+// 목록을 못 받으면 추천 카드만 빠지고 홈의 나머지는 그대로 보인다.
+async function getWeekPicks(): Promise<Content[]> {
+  const now = new Date();
   try {
-    const res = await getContents({
-      regions: [...REGIONS],
-      startDate,
+    const { contents } = await getContents({
+      regions: [weekRegion(now)],
+      startDate: koreanDate(now),
       nights: 0,
+      page: weekPage(now),
     });
-    contents = res.contents;
-  } catch (err) {
-    error = getContentFetchErrorMessage(err);
+    return pickWeekContents(contents);
+  } catch {
+    return [];
   }
+}
 
-  if (error) {
-    return (
-      <main className="mx-auto w-full max-w-7xl px-4 py-14">
-        <p className="py-16 text-center text-sm text-destructive">{error}</p>
-      </main>
-    );
-  }
-
+export default async function DashboardPage() {
   return (
-    <main className="mx-auto w-full max-w-7xl px-4 py-14">
-      <DashboardClient recommendedPool={contents} />
+    <main className="theme-next">
+      <HomeClient picks={await getWeekPicks()} />
     </main>
   );
 }
