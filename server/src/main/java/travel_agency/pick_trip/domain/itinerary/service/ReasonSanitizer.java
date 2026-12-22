@@ -4,11 +4,12 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import travel_agency.pick_trip.domain.basket.entity.Priority;
 import travel_agency.pick_trip.domain.basket.entity.TravelCondition;
 
 /**
- * AI 가 생성한 배치 이유(reason) 문구에서 사용자가 이해할 수 없는 내부 값을 걷어낸다.
+ * AI 가 생성한 이유(reason) 문구에서 사용자가 이해할 수 없는 내부 값과, 실제 일정과 어긋나는 배치 표현을 걷어낸다.
  * 시스템 프롬프트로 금지를 지시하지만 강제가 아니므로 서버에서 방어한다
  * ({@code filterToBasketContents} 와 동일한 방침).
  *
@@ -33,6 +34,24 @@ final class ReasonSanitizer {
     /** enum 코드 패턴 → 한국어 라벨 */
     private static final Map<Pattern, String> ENUM_TOKENS = buildEnumTokenMap();
 
+    private static final Pattern SENTENCE_BOUNDARY = Pattern.compile("(?<=[.!?。])\\s+");
+
+    /**
+     * 일차·시간대·순서를 단정하는 표현. "저녁에 노을이 아름다워 일정에 넣었습니다" 처럼 장소를 말하는 문장은 남도록
+     * 시간대·순서 바로 가까이에 배치 동사가 올 때만 본다.
+     */
+    private static final Pattern PLACEMENT_CLAIM = Pattern.compile(String.join("|",
+            "\\d+\\s*일\\s*차",
+            "(?:첫|첫째|둘째|셋째|넷째|마지막)\\s*날",
+            "같은\\s*날",
+            "먼저\\s*배치",
+            "(?:아침|오전|점심|낮|오후|저녁|밤|\\d{1,2}\\s*시(?:\\s*\\d{1,2}\\s*분)?|\\d{1,2}:\\d{2})"
+                    + "(?:\\s*(?:시간대?|운영\\s*시간|일정|코스|때))?(?:에|으로|로)\\s*(?:\\S+\\s+){0,2}?"
+                    + "(?:배치|배정|편성|방문합|방문하도록|넣었|잡았)",
+            "(?:(?:첫|두|세|네|다섯|\\d+)\\s*번째(?:\\s*(?:일정|순서|코스|방문지))?"
+                    + "|(?:첫|마지막)\\s*(?:일정|순서|코스|방문지))(?:에|으로|로)\\s*(?:\\S+\\s+)??"
+                    + "(?:배치|배정|방문|넣|잡)"));
+
     private ReasonSanitizer() {
     }
 
@@ -47,6 +66,19 @@ final class ReasonSanitizer {
                     .replaceAll(Matcher.quoteReplacement(entry.getValue()));
         }
         return tidy(result);
+    }
+
+    /**
+     * 서버가 일차와 순서를 다시 정하므로 AI 가 적은 배치는 맞을 수 없어, 그런 문장을 뺀다.
+     * AI 생성 경로 전용이다. 저장·수정 경로에서 쓰면 이미 저장된 설명이 지워진다.
+     */
+    static String stripPlacement(String reason) {
+        if (reason == null || !PLACEMENT_CLAIM.matcher(reason).find()) {
+            return reason;
+        }
+        return SENTENCE_BOUNDARY.splitAsStream(reason)
+                .filter(sentence -> !PLACEMENT_CLAIM.matcher(sentence).find())
+                .collect(Collectors.joining(" "));
     }
 
     private static Map<Pattern, String> buildEnumTokenMap() {

@@ -253,6 +253,20 @@ class ClaudeItineraryClientTest {
         }
 
         @Test
+        @DisplayName("reason 에 일차·시간대·순서를 쓰지 말라고 지시하고 일차 예시를 담지 않는다")
+        void forbidsPlacementInReason() {
+            // when
+            String prompt = client.buildSystemPrompt(request());
+
+            // then
+            assertThat(prompt)
+                    .contains("일차, 오전·오후 같은 시간대, 방문 시각, 방문 순서, 다른 장소와 같은 날 묶었다는 말은 쓰지 마세요.")
+                    .doesNotContain("배치 이유")
+                    .doesNotContain("방문 시간대를 배치")
+                    .doesNotContainPattern("\\d+일차");
+        }
+
+        @Test
         @DisplayName("지정 체류시간이 권장 체류시간보다 우선한다는 규칙을 담는다")
         void includesDesiredStayMinutesPriorityRule() {
             // when

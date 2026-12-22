@@ -139,7 +139,7 @@ class ItineraryServiceTest {
         return new AiItineraryResult(
                 "하동 1박 2일 가족 여행",
                 List.of(new AiDay(1, List.of(
-                        new AiItem("c1", 1, "오전 운영시간에 맞춰 배치했습니다."),
+                        new AiItem("c1", 1, "섬진강 풍경이 좋은 곳입니다."),
                         new AiItem("c2", 2, "동선상 인접해 오후에 배치했습니다.")
                 )))
         );
@@ -182,6 +182,17 @@ class ItineraryServiceTest {
                                 "c2", "title-c2", 2, "이유2", false,
                                 LocalTime.of(11, 0), LocalTime.of(12, 30), null, null)
                 ), 25, new BigDecimal("12.30")))
+        );
+    }
+
+    private SaveItineraryRequest requestWithPlacementReason() {
+        return new SaveItineraryRequest(
+                "새 제목", Region.HADONG, LocalDate.of(2026, 7, 1), 1,
+                List.of(new SaveItineraryRequest.DayRequest(1, List.of(
+                        new SaveItineraryRequest.ItemRequest(
+                                "c1", "title-c1", 1, "1일차 오전에 배치했습니다.", false,
+                                LocalTime.of(9, 0), LocalTime.of(10, 30), null, null)
+                ), 0, BigDecimal.ZERO))
         );
     }
 
@@ -287,7 +298,7 @@ class ItineraryServiceTest {
             assertThat(response.days().get(0).items()).hasSize(2);
             assertThat(response.days().get(0).items().get(0).contentId()).isEqualTo("c1");
             assertThat(response.days().get(0).items().get(0).title()).isEqualTo("title-c1");
-            assertThat(response.days().get(0).items().get(0).reason()).contains("운영시간");
+            assertThat(response.days().get(0).items().get(0).reason()).contains("섬진강");
 
             ArgumentCaptor<AiItineraryRequest> captor = ArgumentCaptor.forClass(AiItineraryRequest.class);
             verify(aiItineraryClient).generate(captor.capture());
@@ -309,7 +320,7 @@ class ItineraryServiceTest {
             given(aiItineraryClient.generate(any())).willReturn(new AiItineraryResult(
                     "하동 1박 2일 가족 여행",
                     List.of(new AiDay(1, List.of(
-                            new AiItem("c1", 1, "슬로시티(773075)와 가깝고 LESS_WALKING 조건이라 먼저 배치했습니다."),
+                            new AiItem("c1", 1, "슬로시티(773075)와 가깝고 LESS_WALKING 조건에 맞습니다."),
                             new AiItem("c2", 2, "동선상 인접해 오후에 배치했습니다.")
                     )))
             ));
@@ -322,6 +333,31 @@ class ItineraryServiceTest {
                     .doesNotContain("LESS_WALKING")
                     .contains("슬로시티")
                     .contains("걷기 적게");
+        }
+
+        @Test
+        @DisplayName("AI 가 배치를 단정한 문장은 빼고 생성 응답을 만든다")
+        void stripsPlacementClaimsFromReason() {
+            // given
+            given(basketRepository.findByUserId(USER_ID))
+                    .willReturn(Optional.of(basketWith(Region.HADONG, 2, "c1", "c2")));
+            given(contentService.getContentDetail(anyString()))
+                    .willAnswer(invocation -> detail(invocation.getArgument(0)));
+            given(aiItineraryClient.generate(any())).willReturn(new AiItineraryResult(
+                    "하동 1박 2일 가족 여행",
+                    List.of(new AiDay(1, List.of(
+                            new AiItem("c1", 1, "평사리 들판이 보이는 곳입니다. 1일차 오후에 배치했습니다."),
+                            new AiItem("c2", 2, "3일차 오전에 배치했습니다.")
+                    )))
+            ));
+
+            // when
+            ItineraryGenerateResponse response = itineraryService.generate(USER_ID);
+
+            // then
+            assertThat(response.days().get(0).items())
+                    .extracting(ItineraryGenerateResponse.Item::reason)
+                    .containsExactly("평사리 들판이 보이는 곳입니다.", "");
         }
 
         @Test
@@ -1327,6 +1363,20 @@ class ItineraryServiceTest {
         }
 
         @Test
+        @DisplayName("저장할 때는 배치 표현이 든 기존 설명도 지우지 않는다")
+        void keepsPlacementWordingOnSave() {
+            // given
+            given(itineraryRepository.save(any(Itinerary.class)))
+                    .willAnswer(invocation -> invocation.getArgument(0));
+
+            // when
+            ItineraryResponse response = itineraryService.save(USER_ID, requestWithPlacementReason());
+
+            // then
+            assertThat(response.days().get(0).items().get(0).reason()).isEqualTo("1일차 오전에 배치했습니다.");
+        }
+
+        @Test
         @DisplayName("상승고도·오르막 시간을 요청에 담지 않으면 엔티티는 null 로 저장되고 응답에는 0 으로 내려온다")
         void elevationFieldsOmitted_entityNullResponseZero() {
             given(itineraryRepository.save(any(Itinerary.class)))
@@ -1427,6 +1477,21 @@ class ItineraryServiceTest {
         }
 
         @Test
+        @DisplayName("수정할 때는 배치 표현이 든 기존 설명도 지우지 않는다")
+        void keepsPlacementWordingOnModify() {
+            // given
+            given(itineraryRepository.findWithDaysById(ITINERARY_ID))
+                    .willReturn(Optional.of(itineraryOwnedBy(USER_ID)));
+
+            // when
+            ItineraryResponse response =
+                    itineraryService.modify(USER_ID, ITINERARY_ID, requestWithPlacementReason());
+
+            // then
+            assertThat(response.days().get(0).items().get(0).reason()).isEqualTo("1일차 오전에 배치했습니다.");
+        }
+
+        @Test
         @DisplayName("타인 소유 일정이면 ITINERARY_NOT_FOUND 예외를 던진다")
         void notOwned_throws() {
             given(itineraryRepository.findWithDaysById(ITINERARY_ID))
@@ -1461,6 +1526,29 @@ class ItineraryServiceTest {
             assertThat(response.title()).isEqualTo("하동 1박 2일 가족 여행");
             assertThat(response.days().get(0).items()).hasSize(2);
             assertThat(response.days().get(0).items().get(1).contentId()).isEqualTo("c2");
+        }
+
+        @Test
+        @DisplayName("새로 만든 설명에서도 배치를 단정한 문장을 뺀다")
+        void stripsPlacementClaims() {
+            // given
+            given(itineraryRepository.findWithDaysById(ITINERARY_ID))
+                    .willReturn(Optional.of(itineraryOwnedBy(USER_ID)));
+            given(basketRepository.findByUserId(USER_ID))
+                    .willReturn(Optional.of(basketWith(Region.HADONG, 2, "c1", "c2")));
+            given(contentService.getContentDetail(anyString()))
+                    .willAnswer(invocation -> detail(invocation.getArgument(0)));
+            given(aiItineraryClient.generate(any())).willReturn(new AiItineraryResult("하동 여행",
+                    List.of(new AiDay(1, List.of(
+                            new AiItem("c1", 1, "차밭이 넓습니다. 1일차 오전에 배치했습니다."),
+                            new AiItem("c2", 2, "차를 맛볼 수 있습니다."))))));
+
+            // when
+            ItineraryResponse response = itineraryService.regenerate(USER_ID, ITINERARY_ID);
+
+            // then
+            assertThat(response.days().get(0).items()).extracting(ItineraryResponse.Item::reason)
+                    .containsExactlyInAnyOrder("차밭이 넓습니다.", "차를 맛볼 수 있습니다.");
         }
     }
 
