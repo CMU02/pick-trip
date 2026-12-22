@@ -41,6 +41,12 @@ const DASHBOARD_NAV_ITEMS = [
   { href: "/dashboard", matchPath: "/dashboard", label: "대시보드" },
 ] as const;
 
+// 랜딩("/")에서는 둘러보기에 필요한 것만 남긴다. AI 일정은 표지 버튼이 맡는다.
+const LANDING_NAV_ITEMS = [
+  { href: "/explore", matchPath: "/explore", label: "탐색" },
+  { href: "/basket", matchPath: "/basket", label: "바구니" },
+] as const;
+
 function isNavActive(pathname: string, matchPath: string) {
   if (matchPath === "/") return pathname === "/";
   return pathname === matchPath || pathname.startsWith(`${matchPath}/`);
@@ -70,25 +76,59 @@ export function Header() {
   }
   const { items: basketItems } = useBasket();
   const { items: favoriteItems } = useFavorites();
+  const isLanding = pathname === "/";
+  const baseNavItems = isLanding ? LANDING_NAV_ITEMS : NAV_ITEMS;
   const navItems =
     status === "authenticated"
-      ? [...NAV_ITEMS, ...DASHBOARD_NAV_ITEMS]
-      : NAV_ITEMS;
+      ? [...baseNavItems, ...DASHBOARD_NAV_ITEMS]
+      : baseNavItems;
 
   // 일정 공유 페이지와 로그인 페이지는 헤더 없는 화면이다. 로그인 페이지는
   // 자체적으로 좌측에 브랜드 영역을 갖고 있어 헤더가 중복으로 보인다.
   if (pathname.startsWith("/share/") || pathname === "/login") return null;
 
+  // 랜딩의 "하루 따라가기"가 화면 맨 위에 붙어 움직이므로, 랜딩에서는 헤더를
+  // 고정하지 않는다.
   return (
-    <header className="sticky top-0 z-40 h-[66px] border-b border-border bg-white/[.93] backdrop-blur-[14px]">
-      <div className="mx-auto flex h-full max-w-7xl items-center justify-between px-4">
-        <div className="flex items-center gap-6">
-          <Link href="/" className="flex items-center gap-2">
-            <Image src="/pick-trip-icon.svg" alt="" width={24} height={24} />
-            <span className="text-[20px] font-extrabold tracking-[-0.035em] text-foreground">
-              Pick<span className="text-primary">Trip</span>
-            </span>
-          </Link>
+    <header
+      className={cn(
+        "z-40",
+        isLanding
+          ? "relative h-16 bg-white md:h-22"
+          : "sticky top-0 h-[66px] border-b border-border bg-white/[.93] backdrop-blur-[14px]",
+      )}
+    >
+      <div
+        className={cn(
+          "mx-auto flex h-full items-center justify-between px-4",
+          isLanding ? "max-w-[1264px] md:px-8" : "max-w-7xl",
+        )}
+      >
+        <div
+          className={cn(
+            "flex items-center gap-6",
+            isLanding && "flex-1 justify-between gap-2",
+          )}
+        >
+          {isLanding ? (
+            <Link href="/" aria-label="PickTrip 홈">
+              <Image
+                src="/wordmark.png"
+                alt=""
+                width={350}
+                height={102}
+                preload
+                className="-ml-1.5 h-7 w-auto md:h-9"
+              />
+            </Link>
+          ) : (
+            <Link href="/" className="flex items-center gap-2">
+              <Image src="/pick-trip-icon.svg" alt="" width={24} height={24} />
+              <span className="text-[20px] font-extrabold tracking-[-0.035em] text-foreground">
+                Pick<span className="text-primary">Trip</span>
+              </span>
+            </Link>
+          )}
           <nav className="flex items-center gap-1 text-sm font-medium">
             {navItems.map((item) => {
               const active = isNavActive(pathname, item.matchPath);
@@ -102,17 +142,31 @@ export function Header() {
                     active
                       ? "bg-accent font-bold text-accent-foreground"
                       : "text-muted-foreground hover:text-foreground",
+                    isLanding &&
+                      "px-2 whitespace-nowrap text-foreground hover:bg-muted md:px-3.5 md:text-[15px]",
+                    // 좁은 화면에서는 자리가 모자라 사용자 메뉴 안에서 보여 준다.
+                    isLanding && item.href === "/dashboard" && "max-md:hidden",
                   )}
                 >
                   {item.label}
+                  {isLanding && item.href === "/basket" && (
+                    <span className="ml-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#0a0a0a] px-1.5 text-xs font-medium text-white tabular-nums">
+                      {basketItems.length}
+                    </span>
+                  )}
                 </Link>
               );
             })}
           </nav>
         </div>
 
-        <div className="flex items-center gap-3">
-          {status === "authenticated" && (
+        <div
+          className={cn(
+            "flex items-center gap-3",
+            isLanding && "ml-1.5 md:ml-3",
+          )}
+        >
+          {status === "authenticated" && !isLanding && (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Link
@@ -142,7 +196,10 @@ export function Header() {
                 <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-[oklch(0.63_0.2_30)] to-[oklch(0.53_0.2_16)] text-xs font-semibold text-white">
                   {user.nickname[0]}
                 </span>
-                <span>{user.nickname}</span>
+                {/* 랜딩은 바구니·대시보드까지 한 줄에 놓여 좁은 화면에서 이름을 숨긴다. */}
+                <span className={cn(isLanding && "max-md:sr-only")}>
+                  {user.nickname}
+                </span>
                 <Icon
                   name="chevron-down"
                   size={16}
@@ -150,6 +207,14 @@ export function Header() {
                 />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                {isLanding && (
+                  <DropdownMenuItem asChild className="md:hidden">
+                    <Link href="/dashboard">
+                      <Icon name="compass-outline" size={17} />
+                      대시보드
+                    </Link>
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem asChild>
                   <Link href="/mypage">
                     {/* user 아이콘은 24x24 grid 안에서 실제 그림이 차지하는
@@ -184,7 +249,12 @@ export function Header() {
           )}
 
           {status === "unauthenticated" && (
-            <Button asChild size="sm">
+            <Button
+              asChild
+              size="sm"
+              variant={isLanding ? "outline" : "default"}
+              className={cn(isLanding && "rounded-lg bg-white px-3.5")}
+            >
               <Link
                 href={`/login?next=${encodeURIComponent(loginNextPath(pathname))}`}
               >
