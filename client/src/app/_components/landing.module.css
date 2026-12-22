@@ -385,8 +385,11 @@
   padding: 0 var(--gutter) 20px;
   overflow-x: auto;
   scroll-padding: 0 var(--gutter);
-  scrollbar-width: thin;
-  scrollbar-color: #bdbdbd transparent;
+  /* 화살표 버튼·밀기·키보드로 넘기므로 스크롤바는 숨긴다 */
+  scrollbar-width: none;
+}
+.strip::-webkit-scrollbar {
+  display: none;
 }
 .pick {
   flex: none;
