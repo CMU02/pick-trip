@@ -12,6 +12,7 @@ import travel_agency.pick_trip.domain.favorite.repository.FavoriteRepository;
 import travel_agency.pick_trip.domain.itinerary.entity.Itinerary;
 import travel_agency.pick_trip.domain.itinerary.repository.ItineraryRepository;
 import travel_agency.pick_trip.domain.share.repository.ShareTokenRepository;
+import travel_agency.pick_trip.domain.user.entity.User;
 import travel_agency.pick_trip.domain.user.repository.UserRepository;
 
 /**
@@ -35,6 +36,12 @@ public class UserPurgeService {
 
     @Transactional
     public void purge(UUID uid) {
+        // 로그인·탈퇴와 같은 순서(users → login_sessions)로 잠가야 데드락이 나지 않는다.
+        // 대상 목록을 뽑은 뒤 다시 로그인해 복구된 계정은 지우지 않는다.
+        if (userRepository.findByIdForUpdate(uid).filter(User::isDeleted).isEmpty()) {
+            return;
+        }
+
         // ponytail: 일정·바구니는 엔티티를 로드해 cascade 로 지운다(일정당 days/items 쿼리 N회).
         // 탈퇴 사용자 수가 적어 충분하며, 볼륨이 커지면 bulk JPQL 로 바꾼다.
         List<Itinerary> itineraries = itineraryRepository.findByUserIdOrderByLastModifiedAtDesc(uid);
