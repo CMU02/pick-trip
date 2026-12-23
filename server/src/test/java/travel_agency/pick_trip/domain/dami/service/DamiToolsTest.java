@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import travel_agency.pick_trip.domain.basket.entity.Priority;
@@ -19,6 +20,7 @@ import travel_agency.pick_trip.domain.basket.entity.TravelCondition;
 import travel_agency.pick_trip.domain.content.dto.response.ContentSummaryResponse;
 import travel_agency.pick_trip.domain.content.entity.ContentCategory;
 import travel_agency.pick_trip.domain.content.entity.ContentDetail;
+import travel_agency.pick_trip.domain.content.entity.DataStatus;
 import travel_agency.pick_trip.domain.content.entity.TravelContent;
 import travel_agency.pick_trip.domain.content.repository.ContentDetailRepository;
 import travel_agency.pick_trip.domain.content.repository.TravelContentRepository;
@@ -93,6 +95,18 @@ class DamiToolsTest {
     }
 
     @Test
+    @DisplayName("모르는 category는 조용히 무시하지 않고 쓸 수 있는 값을 알려 준다.")
+    void findPlaces_unknownCategory_noticeWithValidValues() {
+        // when
+        Object res = tools.findPlaces("HADONG", null, "카페", null, null, null);
+
+        // then
+        assertThat(res).isEqualTo(new ToolNotice("모르는 category예요. "
+                + "[FOOD, FESTIVAL, ATTRACTION, CULTURE, NATURE, EXPERIENCE] 중 하나로 다시 부르거나 category를 빼세요."));
+        verify(recommendation, times(0)).recommend(any(), any(), any());
+    }
+
+    @Test
     void findPlaces_sizeCappedAt12() {
         given(recommendation.recommend(any(), any(), any())).willReturn(List.of());
 
@@ -105,12 +119,28 @@ class DamiToolsTest {
     }
 
     @Test
-    void getPlaceDetail_missing_notice() {
-        given(details.findById("x")).willReturn(Optional.empty());
+    @DisplayName("장소를 찾지 못한 경우와 상세 정보만 없는 경우의 안내가 다르다.")
+    void getPlaceDetail_unknownPlaceAndMissingDetail_differentNotices() {
+        // given
+        var active = TravelContent.builder().sourceContentId("1").contentTypeId("12").title("차밭")
+                .region(Region.HADONG).category(ContentCategory.NATURE).address("하동군").build();
+        var gone = TravelContent.builder().sourceContentId("2").contentTypeId("12").title("폐업")
+                .region(Region.HADONG).category(ContentCategory.NATURE).address("a")
+                .dataStatus(DataStatus.INACTIVE).build();
+        given(details.findById(any())).willReturn(Optional.empty());
+        given(contents.findById("x")).willReturn(Optional.empty());
+        given(contents.findById("1")).willReturn(Optional.of(active));
+        given(contents.findById("2")).willReturn(Optional.of(gone));
 
-        assertThat(tools.getPlaceDetail("x"))
-                .isEqualTo(new ToolNotice("자세한 정보는 상세 화면에서 확인해 주세요."));
-        assertThat(tools.getPlaceDetail(" ")).isInstanceOf(ToolNotice.class);
+        // when & then
+        var notFound = new ToolNotice(
+                "이 contentId의 장소를 찾지 못했어요. findPlaces로 다시 찾아 그 결과의 contentId를 쓰세요.");
+        assertThat(tools.getPlaceDetail(null)).isEqualTo(notFound);
+        assertThat(tools.getPlaceDetail(" ")).isEqualTo(notFound);
+        assertThat(tools.getPlaceDetail("x")).isEqualTo(notFound);
+        assertThat(tools.getPlaceDetail("2")).isEqualTo(notFound);
+        assertThat(tools.getPlaceDetail("1")).isEqualTo(new ToolNotice(
+                "이 장소는 운영시간·주차 같은 상세 정보가 아직 없어요. 모른다고 말하고 상세 화면을 안내하세요."));
     }
 
     @Test
