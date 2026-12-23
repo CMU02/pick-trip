@@ -33,6 +33,7 @@ import travel_agency.pick_trip.domain.dami.service.DamiTurnTimeoutException;
 import travel_agency.pick_trip.domain.region.Region;
 import travel_agency.pick_trip.gloal.error.ErrorCode;
 import travel_agency.pick_trip.gloal.error.exception.DamiException;
+import travel_agency.pick_trip.infra.ai.AiCallLog;
 
 /**
  * 담이 한 턴을 Haiku 에 묻는다. 장소·지역 정보는 {@link DamiTools} 도구로만 얻게 한다.
@@ -137,6 +138,7 @@ public class ClaudeDamiClient implements DamiAiClient {
     /** 시스템 프롬프트가 부품 안내 유무로 두 종류가 되므로 프롬프트 캐시 항목도 두 개가 된다. */
     @Override
     public DamiModelReply reply(DamiMessageRequest request, DamiTools tools, boolean withUi) {
+        long startNanos = System.nanoTime();
         try {
             ChatResponse response = chatClient.prompt()
                     .system(systemPrompt(withUi))
@@ -144,6 +146,11 @@ public class ClaudeDamiClient implements DamiAiClient {
                     .tools(tools)
                     .call()
                     .chatResponse();
+            String stopReason = AiCallLog.record("dami", response, startNanos);
+            if (AiCallLog.isCutOff(stopReason)) {
+                log.warn("담이 응답이 중간에 끝났습니다. stopReason={}", stopReason);
+                throw new DamiException(ErrorCode.DAMI_PROVIDER_FAILED);
+            }
             String text = lastText(response);
             if (text == null) {
                 log.warn("담이 응답이 비어 있습니다.");

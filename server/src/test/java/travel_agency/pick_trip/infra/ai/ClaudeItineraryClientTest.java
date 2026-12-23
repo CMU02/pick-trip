@@ -7,10 +7,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import com.anthropic.errors.AnthropicIoException;
 import java.util.Arrays;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import travel_agency.pick_trip.gloal.error.ErrorCode;
@@ -302,6 +305,24 @@ class ClaudeItineraryClientTest {
         void thinkingOnly_throwsProviderFailed() {
             // given
             givenResponseTexts("");
+
+            // when
+            ThrowingCallable action = () -> client.generate(request());
+
+            // then
+            assertThatThrownBy(action)
+                    .isInstanceOf(PickTripException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.ITINERARY_PROVIDER_FAILED);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"max_tokens", "refusal"})
+        @DisplayName("출력 상한에서 잘리거나 거절된 응답은 JSON 이 읽히더라도 ITINERARY_PROVIDER_FAILED 예외를 던진다")
+        void cutOffResponse_throwsProviderFailed(String stopReason) {
+            // given
+            givenResponse(new ChatResponse(List.of(new Generation(new AssistantMessage(VALID_JSON),
+                    ChatGenerationMetadata.builder().finishReason(stopReason).build()))));
 
             // when
             ThrowingCallable action = () -> client.generate(request());
