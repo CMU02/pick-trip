@@ -119,7 +119,7 @@ function RegionMap({ placed }: { placed: PlacedRegion[] }) {
         {placed.map(({ region, place }) => (
           <li key={region.id}>
             <Link
-              href={region.href}
+              href={`/explore?region=${region.id}`}
               className={cn(
                 styles.label,
                 FOCUS_CLASS,
@@ -165,7 +165,7 @@ function RegionList({ regions }: { regions: CoverRegion[] }) {
       {regions.map((region) => (
         <li key={region.id}>
           <Link
-            href={region.href}
+            href={`/explore?region=${region.id}`}
             className={cn(
               FOCUS_CLASS,
               "flex items-center gap-3 px-5 py-3 transition-colors hover:bg-accent focus-visible:-outline-offset-2 @sm:px-6",

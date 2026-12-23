@@ -1,16 +1,22 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
+import { JsonLd } from "@/components/JsonLd";
 import { KakaoMapsPreload } from "@/components/layout/KakaoMapsPreload";
 import { getContentFetchErrorMessage } from "@/lib/content";
 import { parseApiError } from "@/lib/errors";
+import { buildBreadcrumbJsonLd } from "@/lib/jsonLd";
+import { getRegionContents } from "@/lib/regionContents";
+import { isServiceRegion, regionPath } from "@/lib/regionPages";
 import { SITE_URL } from "@/lib/site";
 import { getContentById } from "@/services/contentService";
 import { REGION_LABELS } from "@/types/region";
 
 import { ContentDetailView } from "./_components/ContentDetailView";
+import { RegionContents } from "./_components/RegionContents";
 import { hasContentCoord } from "./_lib/contentCoord";
 import { buildContentJsonLd } from "./_lib/contentJsonLd";
+import { pickOtherContents } from "./_lib/pickOtherContents";
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -52,13 +58,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     };
   }
 
-  const regionLabel = REGION_LABELS[content.region];
+  const placeName = isServiceRegion(content.region)
+    ? `${REGION_LABELS[content.region]} ${content.name}`
+    : content.name;
   const description =
     toDescription(content.summary) ??
-    `${regionLabel} ${content.name}의 위치, 이용 시간, 주차 정보를 확인하고 여행 일정에 담아보세요.`;
+    `${placeName}의 위치, 이용 시간, 주차 정보를 확인하고 여행 일정에 담아보세요.`;
 
   return {
-    title: `${content.name} · ${regionLabel} 여행 콘텐츠`,
+    title: isServiceRegion(content.region)
+      ? `${content.name} · ${REGION_LABELS[content.region]} 여행 콘텐츠`
+      : `${content.name} · 여행 콘텐츠`,
     alternates: { canonical: new URL(`/contents/${id}`, SITE_URL).toString() },
     description,
     openGraph: {
@@ -102,7 +112,14 @@ export default async function ContentDetailPage({
     );
   }
 
-  const jsonLd = buildContentJsonLd(content);
+  // 지역을 알아야 해서 상세 뒤에 읽는다. 곁들이는 목록이라 실패하면 섹션만 뺀다.
+  const inService = isServiceRegion(content.region);
+  const others = inService
+    ? await getRegionContents(content.region).then(
+        (contents) => pickOtherContents(contents, content.id),
+        () => [],
+      )
+    : [];
 
   return (
     <>
@@ -111,16 +128,31 @@ export default async function ContentDetailPage({
           기다리지 않고 HTML 파싱 시점부터 Kakao Maps SDK를 받기 시작하게 한다. */}
       {hasContentCoord(content) && <KakaoMapsPreload />}
 
-      {/* JSON-LD TouristAttraction. TourAPI 원본 텍스트가 그대로 실리지만,
-          React가 문자열 children 안의 </script> 시퀀스를 s 로 중화해
-          스크립트가 조기 종료되지 않는다. (dangerouslySetInnerHTML은 그
-          중화를 건너뛰므로 여기서 쓰면 안 된다.) */}
-      <script type="application/ld+json">{JSON.stringify(jsonLd)}</script>
+      <JsonLd data={buildContentJsonLd(content)} />
+      <JsonLd
+        data={buildBreadcrumbJsonLd([
+          { name: "탐색", path: "/explore" },
+          ...(inService
+            ? [
+                {
+                  name: REGION_LABELS[content.region],
+                  path: regionPath(content.region),
+                },
+              ]
+            : []),
+          { name: content.name, path: `/contents/${content.id}` },
+        ])}
+      />
 
       <ContentDetailView
         content={content}
         backHref={from === "explore" ? "/explore" : undefined}
         fromParam={from}
+        moreContents={
+          others.length > 0 && (
+            <RegionContents region={content.region} contents={others} />
+          )
+        }
       />
     </>
   );

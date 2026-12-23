@@ -263,8 +263,39 @@ describe("ContentDetailView", () => {
     );
     expect(screen.getByRole("link", { name: "하동" })).toHaveAttribute(
       "href",
-      "/explore?region=HADONG",
+      "/regions/hadong",
     );
+  });
+
+  it("다루지 않는 지역의 콘텐츠면 경로 표시에서 지역을 뺀다", () => {
+    render(
+      <ContentDetailView
+        content={{
+          ...stub,
+          region: null as unknown as ContentDetail["region"],
+        }}
+      />,
+    );
+
+    const trail = screen.getByRole("navigation", { name: "현재 위치" });
+    expect(trail).toHaveTextContent(`탐색${stub.name}`);
+  });
+
+  it("서버가 만든 지역 콘텐츠 목록을 위치 뒤에 보여준다", () => {
+    render(
+      <ContentDetailView
+        content={stub}
+        moreContents={<h2>하동의 다른 콘텐츠</h2>}
+      />,
+    );
+
+    expect(
+      screen
+        .getByRole("heading", { name: "위치" })
+        .compareDocumentPosition(
+          screen.getByRole("heading", { name: "하동의 다른 콘텐츠" }),
+        ),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it("공유 기능이 있으면 ?from= 없는 주소를 공유한다", async () => {

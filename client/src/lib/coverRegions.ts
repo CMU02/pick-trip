@@ -1,3 +1,4 @@
+import { regionPath } from "@/lib/regionPages";
 import {
   REGION_AREAS,
   REGION_IMAGE_URLS,
@@ -47,7 +48,7 @@ export const COVER_REGIONS: CoverRegion[] = REGIONS.map((region) => ({
   id: region,
   name: REGION_LABELS[region],
   area: REGION_AREAS[region],
-  href: `/explore?region=${region}`,
+  href: regionPath(region),
   ...COVER_DETAILS[region],
 }));
 

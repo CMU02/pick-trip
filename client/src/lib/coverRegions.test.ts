@@ -16,7 +16,7 @@ const makeRegion = (name: string, area: RegionArea = "국내"): CoverRegion => (
   highlights: [],
   imageUrl: "/x.jpg",
   imageAlt: name,
-  href: `/explore?region=${name}`,
+  href: `/regions/${name}`,
 });
 
 describe("coverTitle", () => {
@@ -81,11 +81,11 @@ describe("groupByArea", () => {
 });
 
 describe("COVER_REGIONS", () => {
-  it("지역마다 그 지역의 둘러보기 화면으로 연결한다", () => {
+  it("지역마다 그 지역의 소개 페이지로 연결한다", () => {
     expect(COVER_REGIONS.map((region) => region.href)).toEqual([
-      "/explore?region=HADONG",
-      "/explore?region=YEONGJU",
-      "/explore?region=YECHEON",
+      "/regions/hadong",
+      "/regions/yeongju",
+      "/regions/yecheon",
     ]);
   });
 });

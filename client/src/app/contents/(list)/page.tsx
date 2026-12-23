@@ -4,18 +4,18 @@ import { PAGE_CLASS } from "@/components/PageHeading";
 import { getFirstContents } from "@/lib/firstContents";
 import { formatDuration } from "@/lib/itinerary";
 import { regionNames } from "@/lib/regions";
-import { SITE_URL } from "@/lib/site";
 import { koreanDate } from "@/lib/weekPicks";
 import { ALL_REGIONS_QUERY, REGIONS } from "@/types/region";
 
 import { ContentGrid } from "../_components/ContentGrid";
 
 // 조건은 searchParams마다 달라지지만 페이지 성격은 고정이라 정적 metadata로 둔다.
-// 검색 조건 쿼리스트링마다 별도 페이지로 취급되지 않도록 canonical은 조건 없는 목록으로 모은다.
+// 조건이 없으면 /explore와 같고 있으면 사람마다 다른 목록이라 색인하지 않는다. 상세
+// 링크는 따라가게 둔다.
 export const metadata: Metadata = {
   title: "여행 콘텐츠 고르기",
   description: `선택한 지역과 여행 조건에 맞는 ${regionNames()}의 여행 콘텐츠를 골라 일정에 담아보세요.`,
-  alternates: { canonical: new URL("/contents", SITE_URL).toString() },
+  robots: { index: false, follow: true },
 };
 
 interface ContentsPageProps {

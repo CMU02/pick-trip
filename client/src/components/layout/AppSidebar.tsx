@@ -43,7 +43,7 @@ const NAV_ITEMS = [
     href: "/explore",
     label: "탐색",
     icon: Search01Icon,
-    matchPaths: ["/explore", "/contents"],
+    matchPaths: ["/explore", "/contents", "/regions"],
   },
   {
     href: "/collection",

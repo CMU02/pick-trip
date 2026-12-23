@@ -13,7 +13,7 @@ const makeRegion = (name: string, area: RegionArea): CoverRegion => ({
   highlights: [`${name} 명소`],
   imageUrl: "https://tong.visitkorea.or.kr/x.jpg",
   imageAlt: `${name} 사진`,
-  href: `/explore?region=${name}`,
+  href: `/regions/${name}`,
 });
 
 const NINE_REGIONS = [
@@ -40,7 +40,7 @@ describe("Cover", () => {
     expect(rowNames()).toEqual(["하동", "영주", "예천"]);
     expect(
       screen.getByRole("link", { name: /^하동 둘러보기/ }),
-    ).toHaveAttribute("href", "/explore?region=HADONG");
+    ).toHaveAttribute("href", "/regions/hadong");
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 

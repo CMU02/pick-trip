@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { JsonLd } from "@/components/JsonLd";
 import { COVER_REGIONS } from "@/lib/coverRegions";
+import { buildSiteJsonLd } from "@/lib/jsonLd";
 import { regionNames } from "@/lib/regions";
 import { SITE_URL } from "@/lib/site";
 import { ClosingCta } from "./_components/ClosingCta";
@@ -23,15 +25,18 @@ export const revalidate = 3600;
 
 export default function Home() {
   return (
-    <main className={styles.root}>
-      <Cover regions={COVER_REGIONS} />
-      <DayStory />
-      <Suspense fallback={null}>
-        <WeekFilm />
-      </Suspense>
-      <PlaceFacts />
-      <ClosingCta />
-      <LoginGuide />
-    </main>
+    <>
+      <JsonLd data={buildSiteJsonLd()} />
+      <main className={styles.root}>
+        <Cover regions={COVER_REGIONS} />
+        <DayStory />
+        <Suspense fallback={null}>
+          <WeekFilm />
+        </Suspense>
+        <PlaceFacts />
+        <ClosingCta />
+        <LoginGuide />
+      </main>
+    </>
   );
 }

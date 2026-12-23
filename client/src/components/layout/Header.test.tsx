@@ -93,6 +93,7 @@ describe("Header", () => {
   it.each([
     ["/explore", "탐색"],
     ["/contents/1", "탐색"],
+    ["/regions/hadong", "탐색"],
     ["/basket", "바구니"],
     ["/select/conditions", "바구니"],
     ["/itinerary", "바구니"],

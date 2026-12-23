@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { Icon } from "@/components/ui/icon";
+import { regionPath } from "@/lib/regionPages";
 import { regionNames } from "@/lib/regions";
 import { cn } from "@/lib/utils";
 import { REGION_LABELS, REGIONS } from "@/types/region";
@@ -79,16 +80,11 @@ export function Footer() {
         <div>
           <p className={COLUMN_TITLE_CLASS}>지역</p>
           <ul className="mt-3 flex flex-col md:gap-3">
-            {/* Link로 두면 /explore?region=…를 바로 연 화면에서 다른 지역으로 옮겨 가지
-                못한다(Next.js 16.2의 라우터가 처음 연 주소의 쿼리를 다시 쓴다). */}
             {FOOTER_REGIONS.map((region) => (
               <li key={region}>
-                <a
-                  href={`/explore?region=${region}`}
-                  className={NAV_LINK_CLASS}
-                >
+                <Link href={regionPath(region)} className={NAV_LINK_CLASS}>
                   {REGION_LABELS[region]}
-                </a>
+                </Link>
               </li>
             ))}
             {REGIONS.length > MAX_FOOTER_REGIONS && (

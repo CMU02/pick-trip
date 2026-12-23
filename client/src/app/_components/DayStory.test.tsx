@@ -30,7 +30,7 @@ describe("DayStory", () => {
 
     expect(
       screen.getByRole("link", { name: "하동에서 골라 보기" }),
-    ).toHaveAttribute("href", "/explore?region=HADONG");
+    ).toHaveAttribute("href", "/regions/hadong");
   });
 });
 
