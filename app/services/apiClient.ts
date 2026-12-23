@@ -9,6 +9,16 @@ const NETWORK_ERROR: ApiErrorResponse = {
   traceId: '',
 };
 
+// 토큰 갱신이 일시적으로 실패했을 때 쓴다. 원래 401 문구를 그대로 두면 로그인이 풀린 것처럼 보인다.
+const REFRESH_UNAVAILABLE: ApiErrorResponse = {
+  code: 'TOKEN_REFRESH_FAILED',
+  message: '일시적인 오류가 발생했어요. 잠시 후 다시 시도해주세요.',
+  traceId: '',
+};
+
+// 서버가 리프레시 토큰을 거절한 응답. 그 밖의 실패는 토큰이 아직 유효할 수 있다.
+const REFRESH_REJECTED_STATUSES = [400, 401, 403];
+
 // reject 값은 Error 여야 스택이 남는다. 호출부(toErrorMessage, favoriteApi 등)는 서버 응답의
 // code·message·traceId 를 프로퍼티로 읽으므로 그 필드만 Error 에 얹는다(name·stack 등은 덮지 않는다).
 // 본문이 객체가 아니거나 message 가 문자열이 아니면 빈 message 로 둬 호출부 기본 문구가 쓰이게 한다.
@@ -39,18 +49,30 @@ interface RefreshResponse {
 
 let refreshPromise: Promise<boolean> | null = null;
 
+// false 는 다시 로그인해야 한다는 뜻이다. 일시적 실패는 호출부에 넘길 Error 를 던진다.
 async function refreshAccessToken(): Promise<boolean> {
-  const refreshToken = await getRefreshToken();
-  if (!refreshToken) return false;
   try {
+    const refreshToken = await getRefreshToken();
+    if (!refreshToken) return false;
     const { data } = await axios.post<RefreshResponse>(
       `${API_BASE_URL}${API_PREFIX}/auth/token/refresh`,
       { refreshToken },
+      { timeout: apiClient.defaults.timeout },
     );
-    await saveTokens(data.accessToken, data.refreshToken);
+    if (!data?.accessToken || !data.refreshToken) {
+      throw toApiError(REFRESH_UNAVAILABLE);
+    }
+    // 서버는 이미 토큰을 바꿨다. 새 토큰을 놓치면 유예(60초) 뒤 로그아웃되므로 한 번 더 저장한다.
+    await saveTokens(data.accessToken, data.refreshToken).catch(() =>
+      saveTokens(data.accessToken, data.refreshToken),
+    );
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    if (axios.isAxiosError(error)) {
+      if (!error.response) throw toApiError(NETWORK_ERROR);
+      if (REFRESH_REJECTED_STATUSES.includes(error.response.status)) return false;
+    }
+    throw toApiError(REFRESH_UNAVAILABLE);
   }
 }
 
