@@ -123,6 +123,18 @@ describe("ContentGallery", () => {
     expect(screen.getByText("5 / 6")).toBeInTheDocument();
   });
 
+  it("라이트박스의 고른 사진은 검은 바탕에서 보이는 밝은 테두리를 두른다", async () => {
+    render(<ContentGallery images={sixImgs} name="쌍계사" />);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "사진 6장 모두 보기" }),
+    );
+
+    expect(screen.getByRole("button", { name: "1번 사진 선택" })).toHaveClass(
+      "ring-background",
+    );
+  });
+
   it("라이트박스를 닫기 버튼으로 닫을 수 있다", async () => {
     render(<ContentGallery images={sixImgs} name="쌍계사" />);
 

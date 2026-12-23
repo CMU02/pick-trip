@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/services/contentService", () => ({
@@ -7,6 +8,7 @@ vi.mock("@/services/contentService", () => ({
 }));
 
 import { getNearbyContents } from "@/services/contentService";
+import { useBasketStore } from "@/stores/basketStore";
 import type { NearbyContent } from "@/types/content";
 
 import { NearbyContents } from "./NearbyContents";
@@ -35,7 +37,11 @@ function renderNearby(props?: { fromParam?: string }) {
   });
   return render(
     <QueryClientProvider client={client}>
-      <NearbyContents contentId="1" fromParam={props?.fromParam} />
+      <NearbyContents
+        contentId="1"
+        contentName="가탄마을"
+        fromParam={props?.fromParam}
+      />
     </QueryClientProvider>,
   );
 }
@@ -43,6 +49,8 @@ function renderNearby(props?: { fromParam?: string }) {
 describe("NearbyContents", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    localStorage.clear();
+    useBasketStore.setState({ items: [], hydrated: false });
   });
 
   it("ROAD 항목은 자동차 소요 시간과 도로 거리를 함께 표시한다", async () => {
@@ -125,6 +133,45 @@ describe("NearbyContents", () => {
     expect(link).toHaveAttribute("href", "/contents/2?from=explore");
   });
 
+  it("담기를 누르면 거리 값을 뺀 콘텐츠를 바구니에 담고, 다시 누르면 뺀다", async () => {
+    mockGetNearbyContents.mockResolvedValueOnce({
+      originContentId: "1",
+      radiusKm: 5,
+      source: "LOCAL",
+      contents: [makeNearby()],
+    });
+    renderNearby();
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "화개장터 담기" }),
+    );
+    const [item] = useBasketStore.getState().items;
+    expect(item.content.id).toBe("2");
+    expect(item.content).not.toHaveProperty("distanceKm");
+    expect(
+      screen.getByRole("button", { name: "화개장터 담았어요" }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "화개장터 담았어요" }),
+    );
+    expect(useBasketStore.getState().items).toHaveLength(0);
+  });
+
+  it("모두 직선거리면 직선으로 잰 거리라고 알린다", async () => {
+    mockGetNearbyContents.mockResolvedValueOnce({
+      originContentId: "1",
+      radiusKm: 5,
+      source: "TOURAPI",
+      contents: [makeNearby({ distanceBasis: "STRAIGHT" })],
+    });
+    renderNearby();
+
+    expect(
+      await screen.findByText("가탄마을에서 직선으로 잰 거리예요"),
+    ).toBeInTheDocument();
+  });
+
   it("근처에 결과가 없으면 아무것도 렌더하지 않는다", async () => {
     mockGetNearbyContents.mockResolvedValueOnce({
       originContentId: "1",
@@ -137,7 +184,9 @@ describe("NearbyContents", () => {
 
     await waitFor(() => expect(mockGetNearbyContents).toHaveBeenCalled());
     expect(container).toBeEmptyDOMElement();
-    expect(screen.queryByText("근처 콘텐츠")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("같이 가기 좋은 근처 장소"),
+    ).not.toBeInTheDocument();
   });
 
   it("조회가 실패하면 섹션을 숨긴다", async () => {

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 import { ContentImage } from "@/components/ContentImage";
 import { Icon } from "@/components/ui/icon";
-import { CATEGORY_LABELS, type ContentCategory } from "@/types/content";
+import type { ContentCategory } from "@/types/content";
 
 interface ContentGalleryProps {
   // 대표 이미지 + 갤러리 이미지를 합친 목록(부모가 계산). 비어 있으면
@@ -67,11 +67,11 @@ export function ContentGallery({
   // 기본은 반투명(opacity-40), 히어로에 마우스를 올리거나 버튼이 포커스되면
   // 불투명해진다. 터치 기기(hover 없음)에서도 기본값 덕에 항상 보인다.
   const arrowClass =
-    "absolute top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/80 text-foreground opacity-40 backdrop-blur-sm transition-opacity hover:bg-white group-hover:opacity-100 focus-visible:opacity-100";
+    "absolute top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-background/85 text-foreground opacity-60 transition-opacity hover:bg-background group-hover:opacity-100 focus-visible:opacity-100";
 
   return (
     <div>
-      <div className="group relative aspect-[16/10] overflow-hidden rounded-[24px] bg-muted">
+      <div className="group relative aspect-[16/10] overflow-hidden rounded-xl bg-muted">
         <ContentImage
           // src 가 바뀌어도 ContentImage 내부 실패 상태가 남지 않도록 remount.
           key={images[activeIndex] ?? "fallback"}
@@ -79,14 +79,8 @@ export function ContentGallery({
           alt={hasMultiple ? `${name} 사진 ${activeIndex + 1}` : name}
           category={category}
           size="xl"
-          sizes="(max-width: 1024px) 100vw, 720px"
+          sizes="(max-width: 1024px) 100vw, 660px"
         />
-
-        {category && (
-          <span className="absolute top-3.5 left-3.5 rounded-full bg-primary px-3.5 py-1.5 text-[11.5px] font-extrabold text-primary-foreground">
-            {CATEGORY_LABELS[category]}
-          </span>
-        )}
 
         {hasMultiple && (
           <>
@@ -106,7 +100,8 @@ export function ContentGallery({
             >
               <Icon name="chevron-right" size={20} />
             </button>
-            <span className="absolute right-3 bottom-3 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-bold text-white">
+            {/* 오른쪽 아래는 사진의 출처 표시가 있어 왼쪽에 둔다. */}
+            <span className="absolute bottom-3 left-3 rounded-full border border-border bg-background px-2 text-xs leading-5 font-medium tabular-nums">
               {activeIndex + 1} / {count}
             </span>
           </>
@@ -122,9 +117,9 @@ export function ContentGallery({
               aria-label={`${i + 1}번 사진 보기`}
               aria-current={i === activeIndex}
               onClick={() => setIndex(i)}
-              className={`relative aspect-[4/3] overflow-hidden rounded-[13px] bg-muted transition-opacity ${
+              className={`relative aspect-[4/3] overflow-hidden rounded-lg bg-muted transition-opacity ${
                 i === activeIndex
-                  ? "ring-2 ring-primary"
+                  ? "ring-2 ring-foreground"
                   : "opacity-70 hover:opacity-100"
               }`}
             >
@@ -143,7 +138,7 @@ export function ContentGallery({
               type="button"
               aria-label={`사진 ${count}장 모두 보기`}
               onClick={() => setLightboxOpen(true)}
-              className="relative aspect-[4/3] overflow-hidden rounded-[13px] bg-muted"
+              className="relative aspect-[4/3] overflow-hidden rounded-lg bg-muted"
             >
               <ContentImage
                 src={images[MAX_THUMBS - 1]}
@@ -152,7 +147,7 @@ export function ContentGallery({
                 size="sm"
                 sizes="120px"
               />
-              <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-[15px] font-extrabold text-white">
+              <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-[15px] font-semibold text-white">
                 +{count - (MAX_THUMBS - 1)}
               </span>
             </button>
@@ -175,20 +170,20 @@ export function ContentGallery({
             className="relative z-10 flex min-h-0 flex-1 flex-col"
           >
             <div className="mb-3 flex items-center justify-between text-white">
-              <span className="text-sm font-bold">
+              <span className="min-w-0 text-sm font-medium">
                 {name} · 사진 {count}장
               </span>
               <button
                 type="button"
                 aria-label="사진 목록 닫기"
                 onClick={() => setLightboxOpen(false)}
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 hover:bg-white/25"
+                className="flex size-11 flex-none items-center justify-center rounded-full bg-white/15 hover:bg-white/25"
               >
                 <Icon name="close" size={18} />
               </button>
             </div>
 
-            <div className="grid min-h-0 flex-1 grid-cols-2 gap-2.5 overflow-y-auto sm:grid-cols-3 lg:grid-cols-4">
+            <div className="grid min-h-0 flex-1 grid-cols-2 content-start gap-2.5 overflow-y-auto p-0.5 sm:grid-cols-3 lg:grid-cols-4">
               {images.map((src, i) => (
                 <button
                   type="button"
@@ -196,8 +191,8 @@ export function ContentGallery({
                   aria-label={`${i + 1}번 사진 선택`}
                   aria-current={i === activeIndex}
                   onClick={() => pick(i)}
-                  className={`relative aspect-[4/3] self-start overflow-hidden rounded-[13px] bg-muted transition-opacity hover:opacity-90 ${
-                    i === activeIndex ? "ring-2 ring-primary" : ""
+                  className={`relative aspect-[4/3] self-start overflow-hidden rounded-lg bg-muted transition-opacity hover:opacity-90 ${
+                    i === activeIndex ? "ring-2 ring-background" : ""
                   }`}
                 >
                   <ContentImage

@@ -12,18 +12,18 @@ interface ContentMapProps {
   name: string;
 }
 
-// 코랄 원 + 흰 테두리 단일 마커. ItineraryMap.markerHtml 과 같은 방식(문자열
+// 주색 원 + 흰 테두리 단일 마커. ItineraryMap.markerHtml 과 같은 방식(문자열
 // content) 이지만 라벨 없이 점만 찍는다.
 function markerHtml(title: string): string {
   const safe = title.replace(/"/g, "&quot;").replace(/</g, "&lt;");
-  return `<div title="${safe}" style="width:18px;height:18px;border-radius:9999px;background:#F2542D;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)"></div>`;
+  return `<div title="${safe}" style="width:18px;height:18px;border-radius:9999px;background:var(--primary);border:3px solid var(--background);box-shadow:0 1px 4px rgba(0,0,0,.35)"></div>`;
 }
 
 const INITIAL_LEVEL = 4;
 
 // 콘텐츠 한 곳을 보여주는 사이드 패널 지도. useKakaoMap + ItineraryMap 패턴
 // (단일 effect 생성·ResizeObserver relayout·언마운트 정리)을 그대로 따른다.
-// 컨테이너는 라운드 없이 250px 고정 — 감싸는 패널이 rounded-[20px] 를 갖는다.
+// 컨테이너는 라운드 없이 200px 고정 — 감싸는 카드가 모서리를 자른다.
 export function ContentMap({ latitude, longitude, name }: ContentMapProps) {
   const { status } = useKakaoMap();
   const boxRef = useRef<HTMLDivElement>(null);
@@ -85,17 +85,17 @@ export function ContentMap({ latitude, longitude, name }: ContentMapProps) {
   return (
     <div
       data-testid="content-map"
-      className="relative h-[250px] w-full overflow-hidden bg-muted"
+      className="relative h-[200px] w-full overflow-hidden bg-muted"
     >
       <div ref={boxRef} className="h-full w-full" />
 
       {status === "ready" && (
-        <div className="absolute top-2.5 right-2.5 flex flex-col gap-1">
+        <div className="absolute top-2.5 right-2.5 z-10 flex flex-col gap-1">
           <button
             type="button"
             aria-label="지도 확대"
             onClick={() => zoom(-1)}
-            className="flex h-[30px] w-[30px] items-center justify-center rounded-md border border-border bg-white text-[17px] leading-none text-foreground"
+            className="flex size-8 items-center justify-center rounded-md border border-border bg-background text-[17px] leading-none text-foreground pointer-coarse:size-11"
           >
             +
           </button>
@@ -103,7 +103,7 @@ export function ContentMap({ latitude, longitude, name }: ContentMapProps) {
             type="button"
             aria-label="지도 축소"
             onClick={() => zoom(1)}
-            className="flex h-[30px] w-[30px] items-center justify-center rounded-md border border-border bg-white text-[17px] leading-none text-foreground"
+            className="flex size-8 items-center justify-center rounded-md border border-border bg-background text-[17px] leading-none text-foreground pointer-coarse:size-11"
           >
             −
           </button>
