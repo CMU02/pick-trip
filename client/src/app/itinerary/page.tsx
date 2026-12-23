@@ -39,7 +39,7 @@ export default async function ItineraryPage({
   const canDrawMap = (REGIONS as readonly string[]).includes(firstRegion);
 
   return (
-    <main className="mx-auto w-full max-w-7xl px-4 py-8">
+    <main>
       {/* 생성 결과가 나오면 곧바로 일차 지도를 그린다. 하이드레이션을
           기다리지 않고 HTML 파싱 시점부터 SDK를 받기 시작하게 한다. */}
       {canDrawMap && <KakaoMapsPreload />}

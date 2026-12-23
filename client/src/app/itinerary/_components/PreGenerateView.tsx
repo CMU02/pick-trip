@@ -1,12 +1,20 @@
 "use client";
 
+import { Add01Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import Link from "next/link";
 import { useState } from "react";
 
-import { Icon, type IconName } from "@/components/ui/icon";
+import { ContentImage } from "@/components/ContentImage";
+import { PAGE_CLASS, PageHeading } from "@/components/PageHeading";
+import {
+  CARD_CLASS,
+  FOCUS_CLASS,
+  SMALL_BUTTON_CLASS,
+} from "@/components/surfaceStyles";
+import { Button } from "@/components/ui/button";
 import { useBasket } from "@/hooks/useBasket";
 import { formatDuration } from "@/lib/itinerary";
-import { JOURNEY_STEPS } from "@/lib/journey";
 import { cn } from "@/lib/utils";
 import type { BasketItem, BasketPriority } from "@/types/basket";
 import { STAY_MINUTES_OPTIONS } from "@/types/basket";
@@ -39,8 +47,6 @@ interface PreGenerateViewProps {
   error?: { message: string; traceId?: string } | null;
 }
 
-const MISSING = "미선택";
-
 const MODE_OPTIONS: {
   value: ItineraryGenerateMode;
   label: string;
@@ -49,12 +55,12 @@ const MODE_OPTIONS: {
   {
     value: "STRICT",
     label: "담은 콘텐츠만",
-    desc: "바구니에 담은 장소만으로 일정을 만듭니다",
+    desc: "바구니에 담은 곳만으로 만들어요",
   },
   {
     value: "AUGMENT",
     label: "AI 추천 장소도 추가",
-    desc: "같은 지역의 다른 콘텐츠를 AI가 더 제안할 수 있어요",
+    desc: "같은 지역의 다른 곳을 AI가 더 제안해요",
   },
 ];
 
@@ -102,28 +108,12 @@ function formatStartDate(value: string): string | null {
 
 const PRIORITY_GROUPS: {
   key: BasketPriority;
-  badge: string;
+  label: string;
   desc: string;
-  badgeClass: string;
 }[] = [
-  {
-    key: "MUST",
-    badge: "꼭 가기",
-    desc: "일정에 반드시 포함합니다",
-    badgeClass: "bg-primary text-primary-foreground",
-  },
-  {
-    key: "SHOULD",
-    badge: "가면 좋음",
-    desc: "여유가 있으면 넣습니다",
-    badgeClass: "bg-[oklch(0.955_0.04_30)] text-[oklch(0.52_0.19_28)]",
-  },
-  {
-    key: "OPTIONAL",
-    badge: "선택",
-    desc: "동선이 맞을 때만 넣습니다",
-    badgeClass: "bg-[oklch(0.965_0.008_30)] text-[oklch(0.5_0.015_30)]",
-  },
+  { key: "MUST", label: "꼭 가기", desc: "일정에 반드시 넣어요" },
+  { key: "SHOULD", label: "가면 좋음", desc: "여유가 있으면 넣어요" },
+  { key: "OPTIONAL", label: "선택", desc: "동선이 맞을 때만 넣어요" },
 ];
 
 // 우선순위 미지정(null)은 가장 느슨한 OPTIONAL 그룹으로 묶는다.
@@ -131,38 +121,7 @@ function groupKey(priority: BasketPriority | null): BasketPriority {
   return priority ?? "OPTIONAL";
 }
 
-const AI_CONSIDERATIONS: { icon: IconName; title: string; desc: string }[] = [
-  {
-    icon: "compass-outline",
-    title: "이동 거리",
-    desc: "가까운 곳끼리 묶어 하루 동선을 짧게 만듭니다",
-  },
-  {
-    icon: "calendar",
-    title: "운영 시간",
-    desc: "문 여는 시간에 맞춰 방문 순서를 정합니다",
-  },
-  {
-    icon: "restaurant-outline",
-    title: "식사 시간",
-    desc: "점심·저녁에 음식 콘텐츠를 배치합니다",
-  },
-];
-
-const POST_GENERATE_NOTES = [
-  "장소 순서를 위·아래로 옮길 수 있습니다",
-  "마음에 안 드는 장소는 지우거나 다른 곳으로 바꿉니다",
-  "꼭 넣고 싶은 장소는 고정해두면 다시 생성해도 남습니다",
-];
-
-function SectionHeading({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex items-center gap-2">
-      <span className="h-[18px] w-1 rounded-full bg-primary" />
-      {children}
-    </div>
-  );
-}
+const SELECT_CLASS = `h-9 rounded-md border border-input bg-background px-2.5 text-base shadow-xs max-md:h-11 md:text-sm pointer-coarse:h-11 ${FOCUS_CLASS}`;
 
 export function PreGenerateView({
   regions,
@@ -172,7 +131,7 @@ export function PreGenerateView({
   onGenerate,
   error,
 }: PreGenerateViewProps) {
-  const { items, remove, setStayMinutes } = useBasket();
+  const { items, hydrated, remove, setStayMinutes } = useBasket();
 
   // 일정 생성 옵션. mode/startContentId는 서버 기본값과 동일하게 시작한다.
   // 이동수단은 사용자가 고르지 않고 항상 전체를 요청한다(ALL_TRAVEL_MODES).
@@ -247,43 +206,42 @@ export function PreGenerateView({
     entries: items.filter((i) => groupKey(i.priority) === group.key),
   })).filter((group) => group.entries.length > 0);
 
-  type Row = { icon: IconName; label: string; value: string | null };
+  // 화면에 보이는 순서대로 매긴다. 실제 방문 순서는 AI가 다시 정한다.
+  const numberById = new Map(
+    groups
+      .flatMap((group) => group.entries)
+      .map((entry, index) => [entry.content.id, index + 1]),
+  );
 
-  // §2 여행 조건 카드(좌): 4칸
-  const conditionRows: Row[] = [
-    { icon: "map-outline", label: "지역", value: regionLabel },
-    { icon: "calendar", label: "출발일", value: dateLabel },
-    { icon: "moon", label: "기간", value: durationLabel },
-    { icon: "user", label: "동행 조건", value: companionLabel },
-  ];
-
-  // §5 여행 요약 카드(우): 5행 (담은 콘텐츠 개수 포함)
-  const summaryRows: Row[] = [
-    { icon: "map-outline", label: "지역", value: regionLabel },
-    { icon: "calendar", label: "날짜", value: dateLabel },
-    { icon: "moon", label: "기간", value: durationLabel },
-    { icon: "user", label: "동행", value: companionLabel },
-    { icon: "bookmark", label: "담은 콘텐츠", value: `${items.length}개` },
+  const conditionRows: { label: string; value: string | null }[] = [
+    { label: "지역", value: regionLabel },
+    { label: "출발일", value: dateLabel },
+    { label: "기간", value: durationLabel },
+    { label: "동행 조건", value: companionLabel },
+    {
+      label: "예상 규모",
+      // 바구니를 읽기 전에는 비었다고 말하지 않고 비워 둔다.
+      value: !hydrated
+        ? ""
+        : items.length > 0
+          ? `${dayCount}일 동안 ${items.length}곳${dayCount > 1 ? `, 하루 ${perDay}곳쯤` : ""}`
+          : "담은 곳이 없어요",
+    },
   ];
 
   return (
-    <div className="w-full pb-16">
-      <nav className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-        <Link href={conditionsHref} className="hover:text-primary">
-          {JOURNEY_STEPS[0].label}
-        </Link>
-        <span aria-hidden="true">›</span>
-        <Link href={contentsHref} className="hover:text-primary">
-          {JOURNEY_STEPS[1].label}
-        </Link>
-        <span aria-hidden="true">›</span>
-        <span className="font-semibold text-foreground">
-          {JOURNEY_STEPS[2].label}
-        </span>
-      </nav>
+    <div className={PAGE_CLASS}>
+      <PageHeading
+        title={
+          items.length > 0
+            ? `담은 ${items.length}곳으로 일정 만들기`
+            : "일정 만들기"
+        }
+        description="이동 거리와 운영 시간, 식사 시간을 보고 AI가 순서를 정해요."
+      />
 
       {error && (
-        <div className="mt-4">
+        <div className="mt-6">
           <ErrorState
             message={error.message}
             traceId={error.traceId}
@@ -292,105 +250,85 @@ export function PreGenerateView({
         </div>
       )}
 
-      {/* 1. 히어로 */}
-      <section className="mt-5 flex flex-col gap-6 rounded-[26px] bg-gradient-to-br from-[oklch(0.63_0.2_30)] to-[oklch(0.53_0.2_16)] px-[38px] py-[34px] text-white lg:flex-row lg:items-center lg:justify-between">
-        <div className="min-w-0">
-          <span className="inline-block rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-extrabold tracking-[0.12em] uppercase">
-            Step {JOURNEY_STEPS[2].n} · {JOURNEY_STEPS[2].label}
-          </span>
-          <h1 className="mt-3.5 text-[36px] leading-[1.22] font-extrabold tracking-[-0.045em]">
-            담은 콘텐츠로
-            <br />
-            일정을 만들어볼까요?
-          </h1>
-          <p className="mt-3 max-w-[430px] text-[14.5px] leading-[1.65] break-keep text-white/85">
-            아래 조건과 콘텐츠를 확인한 뒤 생성하세요. 이동 거리와 운영 시간을
-            고려해 순서를 배치합니다.
-          </p>
-        </div>
-
-        <dl className="grid w-full shrink-0 grid-cols-3 gap-px overflow-hidden rounded-2xl bg-white/16 lg:w-[360px]">
-          {[
-            { value: items.length, unit: "개", label: "담은 콘텐츠" },
-            { value: dayCount, unit: "일", label: "여행 기간" },
-            { value: perDay, unit: "곳", label: "하루 평균" },
-          ].map((stat) => (
-            <div
-              key={stat.label}
-              className="flex flex-col gap-1 bg-white/10 px-3.5 py-4"
-            >
-              <dt className="text-[11px] font-bold text-white/75">
-                {stat.label}
-              </dt>
-              <dd className="flex items-baseline gap-0.5">
-                <span className="text-[23px] font-extrabold tracking-[-0.03em]">
-                  {stat.value}
-                </span>
-                <span className="text-[11.5px] font-semibold text-white/80">
-                  {stat.unit}
-                </span>
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      {/* 2열 그리드 */}
-      <div className="mt-6 grid grid-cols-1 items-start gap-[22px] lg:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="flex flex-col gap-5">
-          {/* 2. 여행 조건 */}
-          <section className="rounded-[22px] border border-border bg-white p-6">
-            <div className="flex items-center justify-between">
-              <SectionHeading>
-                <h2 className="text-[18px] font-bold tracking-[-0.03em]">
-                  여행 조건
-                </h2>
-              </SectionHeading>
-              <Link
-                href={conditionsHref}
-                className="text-[12.5px] font-bold text-primary hover:underline"
+      <div className="mt-8 grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_348px] lg:gap-8">
+        <div className="flex min-w-0 flex-col gap-6">
+          <section aria-labelledby="basket-title" className={CARD_CLASS}>
+            <div className="border-b border-border px-5 py-4 md:px-6 md:py-5">
+              <h2
+                id="basket-title"
+                className="text-base leading-6 font-semibold"
               >
-                조건 수정 →
-              </Link>
+                담은 곳
+              </h2>
+              <p className="text-sm leading-5 text-muted-foreground">
+                머무는 시간을 정하면 거기에 맞춰 짜요
+              </p>
             </div>
-            <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {conditionRows.map((row) => (
+
+            {!hydrated ? (
+              // 저장소를 읽기 전에 비었다고 말하지 않는다.
+              <div className="h-40" />
+            ) : items.length === 0 ? (
+              <p className="px-5 py-12 text-center text-[15px] text-muted-foreground">
+                아직 담은 곳이 없어요
+              </p>
+            ) : (
+              groups.map((group, index) => (
                 <div
-                  key={row.label}
-                  className="flex items-center gap-3 rounded-[15px] border border-[oklch(0.94_0.012_30)] px-4 py-3.5"
+                  key={group.key}
+                  className={cn(
+                    "px-5 pt-4 pb-1 md:px-6",
+                    index > 0 && "border-t border-border",
+                  )}
                 >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[oklch(0.965_0.03_30)] text-[oklch(0.55_0.16_28)]">
-                    <Icon name={row.icon} size={18} />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-[11.5px] font-semibold text-[oklch(0.6_0.015_30)]">
-                      {row.label}
-                    </p>
-                    <p
-                      className={`truncate text-[14.5px] font-bold tracking-[-0.02em] ${
-                        row.value === null ? "text-[oklch(0.68_0.015_30)]" : ""
-                      }`}
-                    >
-                      {row.value ?? MISSING}
+                  <div className="flex flex-wrap items-baseline gap-x-2">
+                    <h3 className="text-sm leading-5 font-medium">
+                      {group.label}
+                    </h3>
+                    <p className="text-[13px] leading-5 text-muted-foreground">
+                      {group.desc}
                     </p>
                   </div>
+                  <ul className="divide-y divide-border">
+                    {group.entries.map((entry) => (
+                      <BasketRow
+                        key={entry.content.id}
+                        entry={entry}
+                        number={numberById.get(entry.content.id) ?? 0}
+                        onRemove={() => remove(entry.content.id)}
+                        onSetStayMinutes={(minutes) =>
+                          setStayMinutes(entry.content.id, minutes)
+                        }
+                      />
+                    ))}
+                  </ul>
                 </div>
-              ))}
+              ))
+            )}
+
+            <div className="border-t border-border bg-muted/50 px-5 py-4 md:px-6">
+              <Link href={contentsHref} className={SMALL_BUTTON_CLASS}>
+                <HugeiconsIcon icon={Add01Icon} size={14} strokeWidth={2} />
+                콘텐츠 더 담기
+              </Link>
             </div>
           </section>
 
-          {/* 2.5 일정 만들기 옵션 */}
-          <section className="rounded-[22px] border border-border bg-white p-6">
-            <SectionHeading>
-              <h2 className="text-[18px] font-bold tracking-[-0.03em]">
-                일정 만들기 옵션
-              </h2>
-            </SectionHeading>
+          <section
+            aria-labelledby="options-title"
+            className={cn(CARD_CLASS, "px-5 pt-4 pb-5 md:px-6 md:pt-5 md:pb-6")}
+          >
+            <h2
+              id="options-title"
+              className="text-base leading-6 font-semibold"
+            >
+              만드는 방식
+            </h2>
 
-            <div className="mt-4">
-              <span className="text-[13px] font-bold text-foreground">
+            <fieldset className="mt-3">
+              <legend className="text-sm leading-5 font-medium">
                 구성 방식
-              </span>
+              </legend>
               <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {MODE_OPTIONS.map((option) => {
                   const selected = mode === option.value;
@@ -401,27 +339,41 @@ export function PreGenerateView({
                       aria-pressed={selected}
                       onClick={() => setMode(option.value)}
                       className={cn(
-                        "rounded-[13px] border-[1.5px] px-3.5 py-3 text-left transition-colors",
+                        "flex items-start gap-2.5 rounded-lg border px-3.5 py-3 text-left transition-colors",
+                        FOCUS_CLASS,
                         selected
-                          ? "border-primary bg-primary/5"
-                          : "border-border hover:border-primary/40",
+                          ? "border-foreground bg-accent"
+                          : "border-input hover:bg-accent",
                       )}
                     >
-                      <p className="text-[13.5px] font-bold">{option.label}</p>
-                      <p className="mt-0.5 text-[11.5px] text-muted-foreground">
-                        {option.desc}
-                      </p>
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "mt-0.5 size-4 flex-none rounded-full border bg-background",
+                          selected
+                            ? "border-[5px] border-foreground"
+                            : "border-input",
+                        )}
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-sm leading-5 font-medium">
+                          {option.label}
+                        </span>
+                        <span className="block text-[13px] leading-[18px] text-muted-foreground">
+                          {option.desc}
+                        </span>
+                      </span>
                     </button>
                   );
                 })}
               </div>
-            </div>
+            </fieldset>
 
             {items.length > 0 && (
-              <div className="mt-4">
+              <div className="mt-5 flex flex-col gap-2 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
                 <label
                   htmlFor="start-content-id"
-                  className="text-[13px] font-bold text-foreground"
+                  className="flex-none text-sm leading-5 font-medium"
                 >
                   시작 장소
                 </label>
@@ -429,7 +381,7 @@ export function PreGenerateView({
                   id="start-content-id"
                   value={validStartContentId}
                   onChange={(e) => setStartContentId(e.target.value)}
-                  className="mt-2 w-full rounded-[13px] border-[1.5px] border-border bg-card px-3.5 py-3 text-[13.5px] font-semibold"
+                  className={cn(SELECT_CLASS, "w-full min-w-0 sm:w-72")}
                 >
                   <option value="">AI가 자동으로 정함</option>
                   {items.map((item) => (
@@ -441,17 +393,21 @@ export function PreGenerateView({
               </div>
             )}
 
-            <div className="mt-4">
-              <span className="text-[13px] font-bold text-foreground">
+            <fieldset className="mt-5 border-t border-border pt-5">
+              {/* 테두리 위에 걸치는 legend의 기본 배치를 끈다. */}
+              <legend className="float-left w-full text-sm leading-5 font-medium">
                 일차별 시작 시각
-              </span>
-              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              </legend>
+              <div className="clear-both grid grid-cols-1 gap-x-6 gap-y-2 pt-2 sm:grid-cols-2">
                 {Array.from({ length: dayCount }, (_, dayIndex) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: 일차는 dayIndex 자체가 식별자이자 표시값
-                  <div key={dayIndex}>
+                  <div
+                    // biome-ignore lint/suspicious/noArrayIndexKey: 일차는 dayIndex 자체가 식별자이자 표시값
+                    key={dayIndex}
+                    className="flex items-center justify-between gap-3"
+                  >
                     <label
                       htmlFor={`day-start-time-${dayIndex}`}
-                      className="text-[11.5px] font-semibold text-muted-foreground"
+                      className="text-sm leading-5 text-muted-foreground"
                     >
                       {dayIndex + 1}일차
                     </label>
@@ -471,7 +427,7 @@ export function PreGenerateView({
                           return { ...prev, [dayIndex]: value };
                         });
                       }}
-                      className="mt-1 w-full rounded-[13px] border-[1.5px] border-border bg-card px-3.5 py-3 text-[13.5px] font-semibold"
+                      className={cn(SELECT_CLASS, "w-28 tabular-nums")}
                     >
                       {DAY_START_TIME_OPTIONS.map((time) => (
                         <option key={time} value={time}>
@@ -482,187 +438,74 @@ export function PreGenerateView({
                   </div>
                 ))}
               </div>
-            </div>
-          </section>
-
-          {/* 3. 담은 콘텐츠 */}
-          <section className="rounded-[22px] border border-border bg-white p-6">
-            <div className="flex items-center justify-between">
-              <SectionHeading>
-                <h2 className="text-[18px] font-bold tracking-[-0.03em]">
-                  담은 콘텐츠
-                </h2>
-                <span className="rounded-full bg-[oklch(0.955_0.04_30)] px-2 py-0.5 text-[11.5px] font-extrabold text-[oklch(0.52_0.19_28)]">
-                  {items.length}
-                </span>
-              </SectionHeading>
-              <Link
-                href={contentsHref}
-                className="text-[12.5px] font-bold text-primary hover:underline"
-              >
-                콘텐츠 더 담기 →
-              </Link>
-            </div>
-
-            {items.length === 0 ? (
-              <div className="mt-4 flex flex-col items-center gap-3 rounded-[16px] border-[1.5px] border-dashed border-[oklch(0.88_0.055_30)] bg-[oklch(0.99_0.012_30)] py-10 text-center">
-                <p className="text-[13.5px] font-bold text-foreground/80">
-                  담은 콘텐츠가 없습니다
-                </p>
-                <Link
-                  href={contentsHref}
-                  className="rounded-xl bg-primary px-4.5 py-2.5 text-[13px] font-bold text-primary-foreground transition-colors hover:bg-primary/90"
-                >
-                  콘텐츠 둘러보기 →
-                </Link>
-              </div>
-            ) : (
-              <div className="mt-4 flex flex-col gap-4">
-                {groups.map((group) => (
-                  <div key={group.key}>
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${group.badgeClass}`}
-                      >
-                        {group.badge}
-                      </span>
-                      <span className="text-[11.5px] text-muted-foreground">
-                        {group.desc}
-                      </span>
-                    </div>
-                    <ul className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      {group.entries.map((entry) => (
-                        <BasketRow
-                          key={entry.content.id}
-                          entry={entry}
-                          onRemove={() => remove(entry.content.id)}
-                          onSetStayMinutes={(minutes) =>
-                            setStayMinutes(entry.content.id, minutes)
-                          }
-                        />
-                      ))}
-                    </ul>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          {/* 4. AI가 고려하는 것 */}
-          <section className="rounded-[22px] border border-[oklch(0.94_0.012_30)] bg-[oklch(0.985_0.012_30)] px-6 pt-5.5 pb-6">
-            <SectionHeading>
-              <h2 className="text-[16px] font-bold tracking-[-0.02em]">
-                AI가 고려하는 것
-              </h2>
-            </SectionHeading>
-            <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-              {AI_CONSIDERATIONS.map((item) => (
-                <div
-                  key={item.title}
-                  className="rounded-[14px] bg-white px-4.5 py-4"
-                >
-                  <span className="flex h-[30px] w-[30px] items-center justify-center rounded-[10px] bg-[oklch(0.965_0.03_30)] text-[oklch(0.55_0.16_28)]">
-                    <Icon name={item.icon} size={16} />
-                  </span>
-                  <p className="mt-2 text-[13.5px] font-bold">{item.title}</p>
-                  <p className="mt-1 text-[12px] leading-[1.5] break-keep text-muted-foreground">
-                    {item.desc}
-                  </p>
-                </div>
-              ))}
-            </div>
+            </fieldset>
           </section>
         </div>
 
-        {/* 우측 sticky 컬럼 */}
-        <div className="flex flex-col gap-3.5 lg:sticky lg:top-[calc(var(--header-h)+20px)]">
-          {/* 5. 여행 요약 */}
-          <section className="rounded-[22px] border border-border bg-white p-5.5">
-            <SectionHeading>
-              <h2 className="text-[17px] font-bold tracking-[-0.03em]">
-                여행 요약
+        <section
+          aria-labelledby="conditions-title"
+          className={cn(
+            CARD_CLASS,
+            "lg:sticky lg:top-[calc(var(--header-h)+24px)]",
+          )}
+        >
+          <div className="px-5 pt-4 pb-2 md:px-6 md:pt-5">
+            <div className="flex items-center justify-between gap-3">
+              <h2
+                id="conditions-title"
+                className="text-base leading-6 font-semibold"
+              >
+                여행 조건
               </h2>
-            </SectionHeading>
-            <dl className="mt-3">
-              {summaryRows.map((row, index) => (
+              <Link
+                href={conditionsHref}
+                aria-label="여행 조건 바꾸기"
+                className={SMALL_BUTTON_CLASS}
+              >
+                바꾸기
+              </Link>
+            </div>
+            <dl className="mt-2 divide-y divide-border text-sm leading-5">
+              {conditionRows.map((row) => (
                 <div
                   key={row.label}
-                  className={`flex items-center justify-between gap-3 py-3 ${
-                    index < summaryRows.length - 1
-                      ? "border-b border-[oklch(0.97_0.006_30)]"
-                      : ""
-                  }`}
+                  className="flex justify-between gap-4 py-3"
                 >
-                  <dt className="flex items-center gap-2">
-                    <span className="flex h-[25px] w-[25px] items-center justify-center rounded-[9px] bg-[oklch(0.97_0.015_30)] text-[oklch(0.55_0.1_30)]">
-                      <Icon name={row.icon} size={14} />
-                    </span>
-                    <span className="text-[12.5px] text-[oklch(0.55_0.015_30)]">
-                      {row.label}
-                    </span>
+                  <dt className="flex-none text-muted-foreground">
+                    {row.label}
                   </dt>
-                  <dd
-                    className={`text-right text-[13px] font-bold ${
-                      row.value === null ? "text-[oklch(0.68_0.015_30)]" : ""
-                    }`}
-                  >
-                    {row.value ?? MISSING}
+                  <dd className="text-right font-medium">
+                    {row.value ?? (
+                      <Link
+                        href={conditionsHref}
+                        className={cn(
+                          "text-primary underline underline-offset-4",
+                          FOCUS_CLASS,
+                        )}
+                      >
+                        골라 주세요
+                      </Link>
+                    )}
                   </dd>
                 </div>
               ))}
-              <div className="mt-2 flex items-center justify-between gap-3 rounded-xl bg-[oklch(0.975_0.012_30)] px-3.5 py-2.5">
-                <dt className="text-[12.5px] text-[oklch(0.55_0.015_30)]">
-                  예상 일정 규모
-                </dt>
-                <dd className="text-[13px] font-bold">
-                  {dayCount}일 · 약 {items.length}곳
-                </dd>
-              </div>
             </dl>
-          </section>
-
-          {/* 6. 생성 CTA */}
-          <section className="rounded-[22px] bg-gradient-to-br from-[oklch(0.63_0.2_30)] to-[oklch(0.53_0.2_16)] p-5.5 text-white">
-            <p className="text-[17px] font-bold tracking-[-0.02em]">
-              {canGenerate ? "생성 준비 완료" : "조건을 조금만 더"}
-            </p>
-            <p className="mt-1 text-[12.5px] break-keep text-white/85">
-              {canGenerate
-                ? "조건과 콘텐츠가 모두 준비됐습니다. 생성까지 약 30초 걸립니다."
-                : "지역·출발일을 정하고 콘텐츠를 2개 이상 담아주세요."}
-            </p>
-            <button
-              type="button"
+          </div>
+          <div className="border-t border-border bg-muted/50 px-5 py-4 md:px-6">
+            <Button
+              className="w-full"
               disabled={!canGenerate}
               onClick={handleGenerateClick}
-              className="mt-3.5 flex w-full items-center justify-center gap-1.5 rounded-[13px] px-4 py-3.5 text-[15px] font-bold transition-transform enabled:cursor-pointer enabled:bg-white enabled:text-[oklch(0.52_0.19_28)] enabled:hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:bg-white/20 disabled:text-white/70"
             >
-              <Icon name="wand" size={16} />
-              일정 생성하기
-            </button>
-            <p className="mt-2 text-center text-[11.5px] text-white/75">
+              일정 만들기
+            </Button>
+            <p className="mt-2.5 text-[13px] leading-5 text-muted-foreground">
               {canGenerate
-                ? "생성 후에도 순서를 바꿀 수 있어요"
-                : "조건이 모두 채워지면 활성화됩니다"}
+                ? "30초쯤 걸려요. 저장하면 순서를 바꾸거나 다른 곳으로 바꿀 수 있어요."
+                : "지역과 출발일을 정하고 2곳 이상 담으면 만들 수 있어요."}
             </p>
-          </section>
-
-          {/* 7. 생성 후 안내 */}
-          <section className="rounded-[22px] border border-border bg-[oklch(0.99_0.006_30)] px-5 py-4.5">
-            <p className="text-[13px] font-bold">생성 후에도 바꿀 수 있어요</p>
-            <ul className="mt-2 flex flex-col gap-1.5">
-              {POST_GENERATE_NOTES.map((note) => (
-                <li
-                  key={note}
-                  className="flex gap-1.5 text-[12px] leading-[1.5] break-keep text-[oklch(0.52_0.015_30)]"
-                >
-                  <span className="text-primary">·</span>
-                  <span>{note}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        </div>
+          </div>
+        </section>
       </div>
     </div>
   );
@@ -670,10 +513,12 @@ export function PreGenerateView({
 
 function BasketRow({
   entry,
+  number,
   onRemove,
   onSetStayMinutes,
 }: {
   entry: BasketItem;
+  number: number;
   onRemove: () => void;
   onSetStayMinutes: (minutes: number | null) => void;
 }) {
@@ -686,46 +531,55 @@ function BasketRow({
     .join(" · ");
 
   return (
-    <li className="flex flex-col gap-2 rounded-[12px] border border-[oklch(0.95_0.008_30)] bg-white p-2">
-      <div className="flex items-center gap-2.5">
-        <span
-          className="h-[42px] w-[42px] shrink-0 rounded-[12px] bg-cover bg-center"
-          style={
-            content.imageUrl
-              ? { backgroundImage: `url(${content.imageUrl})` }
-              : {
-                  backgroundImage:
-                    "repeating-linear-gradient(45deg, oklch(0.93 0.028 30) 0 7px, oklch(0.965 0.014 30) 7px 14px)",
-                }
-          }
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-4 sm:flex-nowrap">
+      <span className="flex size-[22px] flex-none items-center justify-center rounded-full bg-muted text-xs font-semibold tabular-nums">
+        {number}
+      </span>
+      <span className="relative h-14 w-[72px] flex-none overflow-hidden rounded-md bg-muted">
+        <ContentImage
+          src={content.imageUrl}
+          alt=""
+          category={content.category}
+          size="sm"
+          sizes="72px"
         />
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[13.5px] font-bold">{content.name}</p>
-          <p className="truncate text-[11px] text-muted-foreground">{meta}</p>
-        </div>
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="line-clamp-2 text-[15px] leading-5 font-medium">
+          {content.name}
+        </p>
+        <p className="mt-0.5 truncate text-[13px] leading-[18px] text-muted-foreground">
+          {meta}
+        </p>
+      </div>
+      {/* 좁은 화면에서는 아랫줄로 내려 이름이 잘리지 않게 한다. */}
+      <div className="flex flex-none items-center gap-1 max-sm:w-full max-sm:pl-[34px]">
+        <select
+          aria-label={`${content.name} 체류 시간`}
+          value={entry.desiredStayMinutes ?? ""}
+          onChange={(e) =>
+            onSetStayMinutes(e.target.value ? Number(e.target.value) : null)
+          }
+          className={cn(SELECT_CLASS, "max-sm:flex-1")}
+        >
+          {STAY_MINUTES_OPTIONS.map((option) => (
+            <option key={option.label} value={option.value ?? ""}>
+              {option.label}
+            </option>
+          ))}
+        </select>
         <button
           type="button"
           onClick={onRemove}
           aria-label={`${content.name} 삭제`}
-          className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+          className={cn(
+            "flex size-9 flex-none items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground max-md:size-11 pointer-coarse:size-11",
+            FOCUS_CLASS,
+          )}
         >
-          <Icon name="close" size={14} />
+          <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={2} />
         </button>
       </div>
-      <select
-        aria-label={`${content.name} 체류 시간`}
-        value={entry.desiredStayMinutes ?? ""}
-        onChange={(e) =>
-          onSetStayMinutes(e.target.value ? Number(e.target.value) : null)
-        }
-        className="w-full rounded-lg border border-[oklch(0.92_0.01_30)] bg-card px-2 py-1 text-[11px] font-semibold text-muted-foreground"
-      >
-        {STAY_MINUTES_OPTIONS.map((option) => (
-          <option key={option.label} value={option.value ?? ""}>
-            {option.label}
-          </option>
-        ))}
-      </select>
     </li>
   );
 }

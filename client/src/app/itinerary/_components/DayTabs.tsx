@@ -1,5 +1,6 @@
 "use client";
 
+import { FOCUS_CLASS } from "@/components/surfaceStyles";
 import { formatDistanceKm } from "@/lib/itinerary";
 import { cn } from "@/lib/utils";
 import type { Day } from "@/types/itinerary";
@@ -22,8 +23,8 @@ function subLabel(day: Day, mapDay?: ItineraryMapDay): string {
   return [`${day.items.length}곳`, km].filter(Boolean).join(" · ");
 }
 
-// "생성된 일정" 제목 자리를 대신하는 일차 탭. 하루짜리 일정은 탭이 의미
-// 없으므로 렌더하지 않는다(호출부가 정렬용 스페이서를 대신 둔다).
+// 일차 탭. 하루짜리 일정은 탭이 의미 없으므로 렌더하지 않는다. 날이 많으면 줄을
+// 바꾸지 않고 옆으로 넘긴다.
 export function DayTabs({
   days,
   mapDaysByIndex,
@@ -36,7 +37,7 @@ export function DayTabs({
     <div
       role="tablist"
       aria-label="일차 선택"
-      className="flex w-fit gap-2 rounded-[14px] bg-muted p-[5px]"
+      className="flex w-fit max-w-full overflow-x-auto rounded-lg bg-muted p-[3px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {days.map((day, index) => {
         const selected = index === selectedIndex;
@@ -48,19 +49,15 @@ export function DayTabs({
             aria-selected={selected}
             onClick={() => onSelect(index)}
             className={cn(
-              "rounded-[10px] px-[18px] py-[9px] text-[13.5px] font-bold transition-colors",
+              "inline-flex h-8 flex-none items-center rounded-md px-3 text-sm font-medium whitespace-nowrap transition-colors max-md:h-11 pointer-coarse:h-11 focus-visible:-outline-offset-2",
+              FOCUS_CLASS,
               selected
-                ? "bg-card text-foreground shadow-sm"
+                ? "bg-background text-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
             {day.dayIndex}일차
-            <span
-              className={cn(
-                "ml-1.5 text-[11.5px] font-medium",
-                selected ? "text-muted-foreground" : "text-muted-foreground/70",
-              )}
-            >
+            <span className="ml-1.5 text-xs font-normal text-muted-foreground tabular-nums">
               {subLabel(day, mapDaysByIndex.get(day.dayIndex))}
             </span>
           </button>

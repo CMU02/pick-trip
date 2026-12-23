@@ -51,7 +51,18 @@ describe("PlaceItem", () => {
 
     expect(screen.getByText("09:30")).toBeInTheDocument();
     expect(screen.getByText("11:00")).toBeInTheDocument();
-    expect(screen.getByText("머무는 시간 1시간 30분")).toBeInTheDocument();
+    expect(screen.getByText("1시간 30분 머물기")).toBeInTheDocument();
+  });
+
+  it("분류를 알면 머무는 시간 앞에 함께 적는다", () => {
+    render(
+      <PlaceItem
+        item={makeItem({ startTime: "09:30", endTime: "11:00" })}
+        place={{ imageUrl: null, category: "CULTURE" }}
+      />,
+    );
+
+    expect(screen.getByText("문화 · 1시간 30분 머물기")).toBeInTheDocument();
   });
 
   it("방문 시각이 한쪽만 있으면 머무는 시간을 표시하지 않는다", () => {
@@ -59,10 +70,10 @@ describe("PlaceItem", () => {
       <PlaceItem item={makeItem({ startTime: "09:30", endTime: null })} />,
     );
     expect(screen.getByText("09:30")).toBeInTheDocument();
-    expect(screen.queryByText(/머무는 시간/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/머물기/)).not.toBeInTheDocument();
 
     rerender(<PlaceItem item={makeItem({ startTime: null, endTime: null })} />);
-    expect(screen.queryByText(/머무는 시간/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/머물기/)).not.toBeInTheDocument();
   });
 
   it("v3: inclinePenaltyMinutes가 0보다 크면 오르막 캡션을 표시한다", () => {

@@ -1,5 +1,7 @@
 "use client";
 
+import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { useMutation } from "@tanstack/react-query";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -11,8 +13,9 @@ import {
   useState,
 } from "react";
 
+import { PageHeading } from "@/components/PageHeading";
+import { FOCUS_CLASS } from "@/components/surfaceStyles";
 import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
 import { useAuth } from "@/hooks/useAuth";
 import { useBasket } from "@/hooks/useBasket";
 import { useItineraryEditor } from "@/hooks/useItineraryEditor";
@@ -21,6 +24,7 @@ import { useSavedItineraries } from "@/hooks/useSavedItineraries";
 import { type ParsedApiError, parseApiError } from "@/lib/errors";
 import {
   clearDaySchedule,
+  formatDayDate,
   formatDistanceKm,
   formatDuration,
   formatTravelMinutes,
@@ -33,11 +37,11 @@ import {
   fromSnapshot,
   toSnapshot,
 } from "@/lib/itineraryMapSnapshot";
-import { JOURNEY_STEPS } from "@/lib/journey";
 import {
   PENDING_GENERATE_OPTIONS_KEY,
   savePendingGenerateOptions,
 } from "@/lib/pendingGenerate";
+import { cn } from "@/lib/utils";
 import {
   addBasketItem,
   getBasket,
@@ -67,15 +71,15 @@ import {
 } from "@/types/travel-condition";
 
 import { createLoginPreviewScheduler } from "../_lib/loginPreviewSchedule";
+import { ActionBar } from "./ActionBar";
 import { AdjustmentsNotice } from "./AdjustmentsNotice";
 import { CongestionSuggestions, suggestionKey } from "./CongestionSuggestions";
-import { DayMapPanel } from "./DayMapPanel";
-import { DayTabs } from "./DayTabs";
+import { DayMapPanel, hasMapArea } from "./DayMapPanel";
 import { GeneratingState } from "./GeneratingState";
 import { ItineraryResult } from "./ItineraryResult";
 import { PreGenerateView } from "./PreGenerateView";
 import { ShareButton } from "./ShareButton";
-import { TripDistanceCard } from "./TripDistanceCard";
+import { TripDistanceCard, tripDistance } from "./TripDistanceCard";
 import { TripSummary } from "./TripSummary";
 import { VariantSelector } from "./VariantSelector";
 
@@ -83,7 +87,7 @@ import { VariantSelector } from "./VariantSelector";
 // 단계에서 넘길 안정된 빈 배열.
 const EMPTY_DAYS: Day[] = [];
 
-// 여행 요약(travelDate·장소 수·이동 합계)을 한 줄로 압축한 결과 헤더 메타.
+// 제목 아래에 놓는 여행 요약(출발일·장소 수·이동 합계).
 // CAR는 실도로 route 합계 우선(없으면 백엔드 스케줄러 값 폴백), TRANSIT은
 // Kakao route가 자동차 전용이라 항상 백엔드 대중교통 모델 값을 쓴다.
 function headerMeta(
@@ -91,10 +95,8 @@ function headerMeta(
   days: Day[],
   mapData: ItineraryMapData,
   travelMode: TravelMode,
-): string {
-  const [, month, day] = travelDate.split("-");
-  const dateText =
-    month && day ? `${Number(month)}월 ${Number(day)}일 출발` : null;
+): string[] {
+  const dateLabel = formatDayDate(travelDate);
   const totalPlaces = days.reduce((sum, d) => sum + d.items.length, 0);
 
   const routeDays =
@@ -114,22 +116,36 @@ function headerMeta(
           0,
         )
       : fallback.totalKm;
-  const travelMin = formatTravelMinutes(totalMin);
+  const travel = [formatTravelMinutes(totalMin), formatDistanceKm(totalKm)]
+    .filter(Boolean)
+    .join(" · ");
   const travelLabel = travelMode === "CAR" ? "차량 이동" : "대중교통 이동";
 
   return [
-    dateText,
-    totalPlaces > 0 ? `장소 ${totalPlaces}곳` : null,
-    travelMin ? `${travelLabel} ${travelMin}` : null,
-    formatDistanceKm(totalKm),
-  ]
-    .filter(Boolean)
-    .join(" · ");
+    dateLabel && `${dateLabel} 출발`,
+    totalPlaces > 0 && `장소 ${totalPlaces}곳`,
+    travel && `${travelLabel} ${travel}`,
+  ].filter((part): part is string => Boolean(part));
 }
 
-// 결과 헤더 + 일차 타임라인(좌) / 고정 지도 + 요약 사이드바(우) 레이아웃 래퍼.
-// 일차 선택 상태는 여기서 소유하고, 왼쪽(children)과 오른쪽 사이드바 지도가
-// 같은 일차를 보게 한다. children은 (선택 인덱스, 선택 핸들러)를 받는 렌더 함수.
+function HomeLink() {
+  return (
+    <Link
+      href="/dashboard"
+      className={cn(
+        "-ml-1.5 inline-flex min-h-8 items-center gap-1 rounded-md pr-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground max-md:min-h-11 pointer-coarse:min-h-11",
+        FOCUS_CLASS,
+      )}
+    >
+      <HugeiconsIcon icon={ArrowLeft01Icon} size={18} strokeWidth={2} />
+      홈으로 가기
+    </Link>
+  );
+}
+
+// 왼쪽 시간표 / 오른쪽 화면 높이를 채우는 지도. 좁은 화면에서는 지도가 위에 낮게
+// 놓인다. 일차 선택 상태는 여기서 소유하고, 시간표(children)와 지도가 같은
+// 일차를 보게 한다. children은 (선택 인덱스, 선택 핸들러)를 받는 렌더 함수.
 function ItineraryResultLayout({
   region,
   duration,
@@ -137,10 +153,10 @@ function ItineraryResultLayout({
   days,
   mapData,
   travelMode = "CAR",
-  actions,
+  toolbar,
   banner,
   children,
-  sidebar,
+  actionBar,
 }: {
   region: Region;
   duration: number;
@@ -151,84 +167,84 @@ function ItineraryResultLayout({
   // 이동수단을 모르는 경로는 기존과 같은 CAR 기본값을 쓴다(백엔드가 저장
   // 응답에 travelMode를 담지 않는다).
   travelMode?: TravelMode;
-  actions: ReactNode;
-  // 제목/액션 행과 2열 그리드 사이에 전체 폭으로 렌더하는 안내(조정 내역, 오류,
-  // "예시"·"저장됨" 배너 등). 그리드 위에 두어야 왼쪽 타임라인과 오른쪽 지도의
-  // 상단선이 어긋나지 않는다.
+  // 제목 위 줄(홈으로 가기, 공유).
+  toolbar?: ReactNode;
+  // 제목과 시간표 사이의 안내(조정 내역, "예시"·"저장됨" 등).
   banner?: ReactNode;
   children: (
     selectedDayIndex: number,
     onSelectDay: (index: number) => void,
   ) => ReactNode;
-  sidebar: ReactNode;
+  // 화면 아래에 붙는 주된 버튼. 저장한 뒤에는 ItineraryResult의 편집기가 그린다.
+  actionBar?: ReactNode;
 }) {
   const [selectedDayIndex, setSelectedDayIndex] = useState(0);
+  const [isMapExpanded, setIsMapExpanded] = useState(false);
   const safeIndex =
     days.length === 0
       ? 0
       : Math.min(Math.max(selectedDayIndex, 0), days.length - 1);
   const meta = headerMeta(travelDate, days, mapData, travelMode);
-  const mapDaysByIndex = new Map(mapData.days.map((d) => [d.dayIndex, d]));
+  const showMap = hasMapArea(mapData);
 
   return (
-    <div>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="inline-flex items-center gap-1 text-xs font-extrabold tracking-widest text-primary uppercase">
-            <Icon name="check" size={13} />
-            {JOURNEY_STEPS[2].label} 완료
-          </p>
-          <h1 className="mt-2.5 text-[32px] font-extrabold tracking-tight">
-            {REGION_LABELS[region]} {formatDuration(duration)} 일정
-          </h1>
-          {meta && (
-            <p className="mt-1.5 text-[13px] text-muted-foreground">{meta}</p>
-          )}
-        </div>
-        <div className="flex flex-wrap gap-2">{actions}</div>
-      </div>
-
-      {banner && <div className="mt-5 space-y-3">{banner}</div>}
-
-      {/* 오른쪽 칼럼은 self-stretch로 왼쪽 타임라인 높이만큼 늘어나고, sticky는
-          그 안쪽 wrapper에 걸어 칼럼 바닥을 넘지 않게 한다. 상단 스페이서는
-          왼쪽 pre-card 블록(일차 탭 행 + 카드 mt-4)을 그대로 미러링해, 탭 유무·
-          다일/당일 여부와 무관하게 지도 상단이 1일차 카드 상단과 같은 y에서
-          시작하게 한다. */}
-      <div className="mt-6 grid grid-cols-1 gap-6.5 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="min-w-0">
+    <div
+      className={cn(
+        "flex flex-col",
+        showMap
+          ? "lg:grid lg:grid-cols-[400px_minmax(0,1fr)] xl:grid-cols-[480px_minmax(0,1fr)]"
+          : "mx-auto w-full max-w-[720px]",
+      )}
+    >
+      <div className="flex min-h-[calc(100dvh-var(--header-h))] min-w-0 flex-col px-4 pt-6 md:px-8 lg:px-6 lg:pt-9 xl:px-10">
+        {toolbar && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            {toolbar}
+          </div>
+        )}
+        <PageHeading
+          title={`${REGION_LABELS[region]} ${formatDuration(duration)} 일정`}
+        />
+        <ul className="mt-2.5 flex flex-wrap gap-1.5">
+          {meta.map((part) => (
+            <li
+              key={part}
+              className="rounded-full bg-muted px-2.5 py-0.5 text-xs leading-[18px] font-medium tabular-nums"
+            >
+              {part}
+            </li>
+          ))}
+        </ul>
+        {banner && (
+          <div className="mt-6 flex flex-col gap-3 empty:hidden">{banner}</div>
+        )}
+        <div className="mt-6 flex flex-1 flex-col">
           {children(safeIndex, setSelectedDayIndex)}
         </div>
-        <aside className="self-stretch">
-          <div aria-hidden="true" className="hidden lg:block">
-            <div className="invisible flex min-h-[45px] flex-wrap items-center gap-3">
-              <DayTabs
-                days={days}
-                mapDaysByIndex={mapDaysByIndex}
-                selectedIndex={safeIndex}
-                onSelect={setSelectedDayIndex}
-              />
-            </div>
-            <div className="h-4" />
-          </div>
-          <div className="flex flex-col gap-3.5 lg:sticky lg:top-[calc(var(--header-h)+20px)]">
-            <DayMapPanel
-              days={days}
-              mapData={mapData}
-              selectedDayIndex={safeIndex}
-              travelMode={travelMode}
-            />
-            {mapData.days.some((d) => d.route) && (
-              <p className="px-0.5 text-[12px] leading-relaxed text-muted-foreground">
-                {travelMode === "CAR"
-                  ? "이동 시간·거리는 카카오 모빌리티 자동차 길찾기 실제 도로 기준입니다. 순서를 바꾸면 다시 계산돼요."
-                  : "이동 시간·거리는 도보·대중교통 소요시간 근사치예요(실제 노선·배차는 반영하지 않아요). 지도의 경로선은 참고용 도로 기준이에요."}
-              </p>
-            )}
-            {sidebar}
-          </div>
-        </aside>
+        {actionBar}
       </div>
+      {showMap && (
+        // 제목, 시간표, 지도 순으로 읽히게 뒤에 두고, 좁은 화면에서는 보이는
+        // 자리만 위로 올린다. 두 번 그리면 SDK와 상태가 중복된다.
+        <div className="max-lg:order-first lg:border-l lg:border-border">
+          <DayMapPanel
+            days={days}
+            mapData={mapData}
+            selectedDayIndex={safeIndex}
+            travelMode={travelMode}
+            className="max-lg:border-b max-lg:border-border lg:sticky lg:top-[var(--header-h)] lg:h-[calc(100dvh-var(--header-h))]"
+            heightClassName={cn(
+              isMapExpanded ? "h-[60dvh]" : "h-60",
+              "lg:h-full",
+            )}
+            expandable={{
+              expanded: isMapExpanded,
+              onToggle: () => setIsMapExpanded((prev) => !prev),
+              buttonClassName: "lg:hidden",
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -366,7 +382,8 @@ function buildLoginPreviewItinerary(
       contentId: item.content.id,
       title: item.content.name,
       order: day.items.length,
-      reason: "담아주신 콘텐츠를 기반으로 만든 미리보기 일정입니다.",
+      // 예시라는 안내는 시간표 위에 한 번만 둔다.
+      reason: "",
       pinned: item.priority === "MUST",
       startTime: timeRange?.startTime,
       endTime: timeRange?.endTime,
@@ -456,46 +473,19 @@ function SavedItineraryPanel({ data }: { data: ItineraryResponse }) {
       travelDate={data.travelDate}
       days={editor.days}
       mapData={mapData}
-      actions={
+      toolbar={
         <>
+          <HomeLink />
           <ShareButton
             itineraryId={data.itineraryId}
-            linkBoxClassName="w-full sm:w-[28rem]"
+            linkBoxClassName="w-full"
           />
-          <Button variant="outline" asChild>
-            <Link href="/dashboard">홈으로 가기</Link>
-          </Button>
         </>
       }
       banner={
-        <p className="text-sm font-semibold text-primary">
-          일정이 저장되었습니다.
+        <p role="status" className="text-sm leading-5 font-medium">
+          일정을 저장했어요. 순서를 바꾸거나 다른 곳으로 바꿀 수 있어요.
         </p>
-      }
-      sidebar={
-        <>
-          <TripSummary
-            regions={[data.region]}
-            startDate={data.travelDate}
-            nights={data.duration}
-            companions={[]}
-            items={[]}
-            showItemList={false}
-            itemCount={editor.days.reduce(
-              (sum, day) => sum + day.items.length,
-              0,
-            )}
-            days={editor.days}
-            // 편집 중이면 서버가 계산한 이동값이 어긋나므로 숫자 대신 안내를 둔다.
-            travelSummary={editor.isDirty ? null : sumDayTravel(editor.days)}
-            departureTime={departureTime}
-          />
-          {editor.isDirty && (
-            <p className="px-1 text-[12.5px] text-muted-foreground">
-              일정을 바꿔 이동 시간을 다시 계산해야 해요
-            </p>
-          )}
-        </>
       }
     >
       {(selectedDayIndex, onSelectDay) => (
@@ -507,6 +497,33 @@ function SavedItineraryPanel({ data }: { data: ItineraryResponse }) {
             onSelectDay={onSelectDay}
             hideMap
             hideAdjustments
+            summary={
+              <>
+                <TripSummary
+                  regions={[data.region]}
+                  startDate={data.travelDate}
+                  nights={data.duration}
+                  companions={[]}
+                  items={[]}
+                  showItemList={false}
+                  itemCount={editor.days.reduce(
+                    (sum, day) => sum + day.items.length,
+                    0,
+                  )}
+                  days={editor.days}
+                  // 편집 중이면 서버가 계산한 이동값이 어긋나므로 숫자 대신 안내를 둔다.
+                  travelSummary={
+                    editor.isDirty ? null : sumDayTravel(editor.days)
+                  }
+                  departureTime={departureTime}
+                />
+                {editor.isDirty && (
+                  <p className="mt-3 text-[13px] text-muted-foreground">
+                    일정을 바꿔 이동 시간을 다시 계산해야 해요
+                  </p>
+                )}
+              </>
+            }
             editor={{
               region: data.region,
               travelDate: data.travelDate,
@@ -603,7 +620,7 @@ export function ItineraryClient({
   const mapData = useItineraryMapData(previewDays);
   const mapDataRef = useLatestMapDataRef(mapData);
 
-  // generate 성공/AUTH_REQUIRED로 비운 바구니의 스냅샷. "로그인하고 계속하기"나
+  // generate 성공/AUTH_REQUIRED로 비운 바구니의 스냅샷. "로그인하고 일정 만들기"이나
   // 선택 화면(VariantSelector) 닫기로 흐름을 이어갈 때만 복원하고, 그냥
   // 페이지를 벗어나면 복원하지 않아 다른 화면에 담아둔 상태가 남지 않는다.
   const basketSnapshotRef = useRef<BasketItem[]>([]);
@@ -878,8 +895,8 @@ export function ItineraryClient({
   }
 
   if (phase.status === "loginPreview") {
-    // 로그인 전/후 결과 화면을 통일한다: 사이드바는 preview와 동일한
-    // TripSummary, "예시" 안내는 일차 카드 위 작은 배너로 둔다. 위에서 계산한
+    // 로그인 전/후 결과 화면을 통일한다: 요약은 preview와 동일한
+    // TripSummary, "예시" 안내는 시간표 위에 둔다. 위에서 계산한
     // previewDays가 곧 이 안(activeVariant)에 순서변경·AI 추천 지우기를
     // 반영한 결과다.
     const activeVariant = activeVariantOf(phase.data, selectedVariantIndex);
@@ -895,20 +912,20 @@ export function ItineraryClient({
         days={previewDays}
         mapData={mapData}
         travelMode={activeVariant.travelMode}
-        actions={
-          <>
-            <Button asChild>
-              <Link href={`/login?next=${encodeURIComponent(loginNext)}`}>
-                로그인하고 계속하기
-              </Link>
-            </Button>
+        actionBar={
+          <ActionBar>
             <Button
               variant="outline"
               onClick={() => setPhase({ status: "idle" })}
             >
-              다시 생성
+              다시 만들기
             </Button>
-          </>
+            <Button asChild className="flex-1">
+              <Link href={`/login?next=${encodeURIComponent(loginNext)}`}>
+                로그인하고 일정 만들기
+              </Link>
+            </Button>
+          </ActionBar>
         }
         banner={
           <>
@@ -920,32 +937,10 @@ export function ItineraryClient({
                 onAccept={handleAcceptSuggestion}
               />
             )}
-            <p className="rounded-xl border border-primary/25 bg-primary/5 px-4 py-2.5 text-[13px] text-primary">
-              담아주신 콘텐츠를 순서대로 놓은 예시예요. AI가 짠 일정은
-              로그인하면 만들 수 있어요.
+            <p className="rounded-lg bg-muted px-4 py-3 text-sm leading-5">
+              담은 곳을 순서대로 놓은 예시예요. AI가 짠 일정은 로그인하면 만들
+              수 있어요.
             </p>
-          </>
-        }
-        sidebar={
-          <>
-            <TripSummary
-              regions={parsedRegions}
-              startDate={startDate}
-              nights={parsedNights}
-              companions={parsedCompanions}
-              items={basketSnapshotRef.current}
-              showItemList={false}
-              itemCount={previewItemCount}
-              days={previewDays}
-              travelSummary={null}
-              departureTime={previewDays[0]?.items[0]?.startTime ?? null}
-              walkingMinutes={activeVariant.metrics.totalWalkingMinutes}
-            />
-            <TripDistanceCard
-              mapDays={mapData.days}
-              days={previewDays}
-              travelMode={activeVariant.travelMode}
-            />
           </>
         }
       >
@@ -959,6 +954,28 @@ export function ItineraryClient({
             selectedDayIndex={selectedDayIndex}
             onSelectDay={onSelectDay}
             hideMap
+            summary={
+              <>
+                <TripSummary
+                  regions={parsedRegions}
+                  startDate={startDate}
+                  nights={parsedNights}
+                  companions={parsedCompanions}
+                  items={basketSnapshotRef.current}
+                  showItemList={false}
+                  itemCount={previewItemCount}
+                  days={previewDays}
+                  travelSummary={null}
+                  departureTime={previewDays[0]?.items[0]?.startTime ?? null}
+                  walkingMinutes={activeVariant.metrics.totalWalkingMinutes}
+                />
+                <TripDistanceCard
+                  mapDays={mapData.days}
+                  days={previewDays}
+                  travelMode={activeVariant.travelMode}
+                />
+              </>
+            }
             hideAdjustments
             onDismissAiSuggestion={handleDismissAiSuggestion}
             travelMode={activeVariant.travelMode}
@@ -977,6 +994,15 @@ export function ItineraryClient({
     // 추천 지우기를 반영한 결과다.
     const activeVariant = activeVariantOf(phase.data, selectedVariantIndex);
     const blockedByEmptyDay = hasEmptyDay(previewDays);
+    const travelSummary = sumDayTravel(previewDays);
+    // "이동 거리 합계" 줄이 있으면 요약의 "총 이동 거리"는 뺀다. 같은 표에 산출
+    // 기준이 다른 거리가 두 번 나오면 어느 쪽이 맞는지 알 수 없다.
+    const hasDistanceTotal =
+      tripDistance({
+        mapDays: mapData.days,
+        days: previewDays,
+        travelMode: activeVariant.travelMode,
+      }) !== null;
     return (
       <ItineraryResultLayout
         region={phase.data.region}
@@ -985,27 +1011,46 @@ export function ItineraryClient({
         days={previewDays}
         mapData={mapData}
         travelMode={activeVariant.travelMode}
-        actions={
-          <>
+        toolbar={<HomeLink />}
+        actionBar={
+          <ActionBar
+            notice={
+              <>
+                {phase.status === "preview" && phase.error && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {phase.error.message}
+                    {phase.error.traceId && ` (참고: ${phase.error.traceId})`}
+                  </p>
+                )}
+                {blockedByEmptyDay && (
+                  <p className="text-sm text-muted-foreground">
+                    장소가 없는 날이 있어 저장할 수 없어요. 기간을 줄이거나 다시
+                    만들어 주세요.
+                  </p>
+                )}
+              </>
+            }
+          >
             {titleDraft === null ? (
               <>
-                <Button
-                  disabled={isSaving || blockedByEmptyDay}
-                  onClick={() => setTitleDraft(activeVariant.title)}
-                >
-                  저장
-                </Button>
                 <Button
                   variant="outline"
                   disabled={isSaving}
                   onClick={() => setPhase({ status: "idle" })}
                 >
-                  다시 생성
+                  다시 만들기
+                </Button>
+                <Button
+                  className="flex-1"
+                  disabled={isSaving || blockedByEmptyDay}
+                  onClick={() => setTitleDraft(activeVariant.title)}
+                >
+                  저장
                 </Button>
               </>
             ) : (
               <form
-                className="flex flex-wrap gap-2"
+                className="flex w-full flex-wrap gap-2"
                 onSubmit={(e) => {
                   e.preventDefault();
                   const trimmed = titleDraft.trim();
@@ -1013,16 +1058,24 @@ export function ItineraryClient({
                   handleSave(trimmed);
                 }}
               >
-                <label htmlFor="itinerary-title" className="sr-only">
-                  일정명
-                </label>
-                <input
-                  id="itinerary-title"
-                  className="w-80 rounded-md border border-input px-3 py-2 text-sm sm:w-[28rem]"
-                  value={titleDraft}
-                  disabled={isSaving}
-                  onChange={(e) => setTitleDraft(e.target.value)}
-                />
+                <div className="flex w-full flex-col gap-1.5">
+                  <label
+                    htmlFor="itinerary-title"
+                    className="text-[13px] leading-5 font-medium"
+                  >
+                    일정명
+                  </label>
+                  <input
+                    id="itinerary-title"
+                    className={cn(
+                      "h-11 w-full rounded-md border border-input bg-background px-3 text-base shadow-xs disabled:opacity-50 md:text-sm",
+                      FOCUS_CLASS,
+                    )}
+                    value={titleDraft}
+                    disabled={isSaving}
+                    onChange={(e) => setTitleDraft(e.target.value)}
+                  />
+                </div>
                 <Button
                   type="button"
                   variant="outline"
@@ -1033,16 +1086,14 @@ export function ItineraryClient({
                 </Button>
                 <Button
                   type="submit"
+                  className="flex-1"
                   disabled={isSaving || titleDraft.trim() === ""}
                 >
                   {isSaving ? "저장 중..." : "저장하기"}
                 </Button>
               </form>
             )}
-            <Button variant="outline" asChild>
-              <Link href="/dashboard">홈으로 가기</Link>
-            </Button>
-          </>
+          </ActionBar>
         }
         banner={
           <>
@@ -1055,45 +1106,6 @@ export function ItineraryClient({
               />
             )}
             <AdjustmentsNotice adjustments={activeVariant.adjustments} />
-            {phase.status === "preview" && phase.error && (
-              <p className="text-sm text-destructive">
-                {phase.error.message}
-                {phase.error.traceId && ` (참고: ${phase.error.traceId})`}
-              </p>
-            )}
-            {blockedByEmptyDay && (
-              <p className="text-sm text-muted-foreground">
-                장소가 없는 날이 있어 저장할 수 없어요. 기간을 줄이거나 다시
-                생성해보세요.
-              </p>
-            )}
-          </>
-        }
-        sidebar={
-          <>
-            <TripSummary
-              regions={parsedRegions}
-              startDate={startDate}
-              nights={parsedNights}
-              companions={parsedCompanions}
-              items={items}
-              showItemList={false}
-              // 생성 성공 시 로컬 바구니를 비우므로(handleGenerate), 결과 화면의
-              // "담은 콘텐츠" 수는 실제 일정에 배치된 장소 수로 표시한다.
-              itemCount={previewDays.reduce(
-                (sum, day) => sum + day.items.length,
-                0,
-              )}
-              days={previewDays}
-              travelSummary={sumDayTravel(previewDays)}
-              departureTime={previewDays[0]?.items[0]?.startTime ?? null}
-              walkingMinutes={activeVariant.metrics.totalWalkingMinutes}
-            />
-            <TripDistanceCard
-              mapDays={mapData.days}
-              days={previewDays}
-              travelMode={activeVariant.travelMode}
-            />
           </>
         }
       >
@@ -1107,6 +1119,36 @@ export function ItineraryClient({
             selectedDayIndex={selectedDayIndex}
             onSelectDay={onSelectDay}
             hideMap
+            summary={
+              <>
+                <TripSummary
+                  regions={parsedRegions}
+                  startDate={startDate}
+                  nights={parsedNights}
+                  companions={parsedCompanions}
+                  items={items}
+                  showItemList={false}
+                  // 생성 성공 시 로컬 바구니를 비우므로(handleGenerate), 결과 화면의
+                  // "담은 콘텐츠" 수는 실제 일정에 배치된 장소 수로 표시한다.
+                  itemCount={previewDays.reduce(
+                    (sum, day) => sum + day.items.length,
+                    0,
+                  )}
+                  days={previewDays}
+                  travelSummary={{
+                    ...travelSummary,
+                    totalKm: hasDistanceTotal ? null : travelSummary.totalKm,
+                  }}
+                  departureTime={previewDays[0]?.items[0]?.startTime ?? null}
+                  walkingMinutes={activeVariant.metrics.totalWalkingMinutes}
+                />
+                <TripDistanceCard
+                  mapDays={mapData.days}
+                  days={previewDays}
+                  travelMode={activeVariant.travelMode}
+                />
+              </>
+            }
             hideAdjustments
             travelMode={activeVariant.travelMode}
             onDismissAiSuggestion={handleDismissAiSuggestion}
@@ -1117,13 +1159,12 @@ export function ItineraryClient({
     );
   }
 
-  // 생성 중에는 핸드오프 스펙(§9 "생성 중")대로 화면 전체를 스피너로 채운다.
   if (phase.status === "loading") {
     return <GeneratingState />;
   }
 
   // 생성 전(idle) · 생성 실패(error) 화면. 오류는 재시도 버튼과 함께
-  // PreGenerateView 상단에 배너로 노출한다.
+  // PreGenerateView 위쪽에 노출한다.
   return (
     <PreGenerateView
       regions={regions}

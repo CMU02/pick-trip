@@ -133,6 +133,22 @@ describe("ItineraryMap", () => {
     expect(instances.overlays).toHaveLength(0);
   });
 
+  it("안내는 기본 좌표의 타일이 비치지 않게 지도 위를 불투명하게 덮는다", async () => {
+    const { rerender } = render(
+      <ItineraryMap variant="day" days={[mapDay(1, 0)]} isResolving />,
+    );
+    await waitFor(() => expect(instances.maps).toHaveLength(1));
+    expect(screen.getByText("지도를 불러오는 중…")).toHaveClass(
+      "absolute",
+      "inset-0",
+      "z-[1]",
+      "bg-muted",
+    );
+
+    rerender(<ItineraryMap variant="day" days={[mapDay(1, 2)]} />);
+    expect(screen.queryByText("지도를 불러오는 중…")).not.toBeInTheDocument();
+  });
+
   it("확대 상태에서 day를 바꾸고 축소하면 옛 day의 구도가 아니라 현재 day 기준으로 다시 맞춘다", async () => {
     const day1 = mapDay(1, 2);
     const day2 = mapDay(2, 3);

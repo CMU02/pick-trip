@@ -85,138 +85,61 @@ export function TripSummary({
     items: items.filter((item) => item.priority === priority),
   })).filter(({ items: groupItems }) => groupItems.length > 0);
 
+  const rows: { label: string; value: string | null }[] = [
+    { label: "지역", value: regionText },
+    { label: "날짜", value: formattedDate },
+    { label: "기간", value: duration },
+    {
+      label: "동행 조건",
+      value: companions.map((c) => COMPANION_CONDITION_LABELS[c]).join(", "),
+    },
+    { label: "출발 시각", value: departureTime ?? null },
+    {
+      label: "일정 규모",
+      value: hasDays ? `${summaryDays.length}일 · 총 ${totalPlaces}곳` : null,
+    },
+    { label: "하루 평균", value: hasDays ? `약 ${avgPerDay}곳` : null },
+    { label: "총 머무는 시간", value: stayTotal },
+    { label: "총 이동 시간", value: travelDuration },
+    { label: "총 이동 거리", value: travelDistance },
+    { label: "총 도보 시간", value: walkingDuration },
+    { label: "담은 콘텐츠", value: showItemList ? null : `${displayCount}개` },
+  ];
+
   return (
-    <section className="rounded-[20px] border border-border bg-card p-5.5">
-      <h2 className="text-[17px] font-bold tracking-tight text-foreground">
-        여행 요약
-      </h2>
-      <dl className="mt-4 flex flex-col gap-2.5 text-[13.5px]">
-        <div className="flex items-start justify-between gap-3">
-          <dt className="text-muted-foreground">지역</dt>
-          <dd className="text-right font-bold text-foreground">{regionText}</dd>
-        </div>
-        <div className="flex items-start justify-between gap-3">
-          <dt className="text-muted-foreground">날짜</dt>
-          <dd className="text-right font-bold text-foreground">
-            {formattedDate}
-          </dd>
-        </div>
-        <div className="flex items-start justify-between gap-3">
-          <dt className="text-muted-foreground">기간</dt>
-          <dd className="text-right font-bold text-foreground">{duration}</dd>
-        </div>
-        {companions.length > 0 && (
-          <div className="flex items-start justify-between gap-3">
-            <dt className="shrink-0 text-muted-foreground">동행 조건</dt>
-            <dd className="flex flex-wrap justify-end gap-1">
-              {companions.map((c) => (
-                <span
-                  key={c}
-                  className="rounded-full bg-muted px-2 py-0.5 text-xs text-foreground"
-                >
-                  {COMPANION_CONDITION_LABELS[c]}
-                </span>
-              ))}
-            </dd>
-          </div>
+    <section className="mt-8 border-t border-border pt-6">
+      <h2 className="text-base leading-6 font-semibold">여행 요약</h2>
+      <dl className="mt-1 divide-y divide-border text-sm leading-5">
+        {rows.map(
+          ({ label, value }) =>
+            value && (
+              <div key={label} className="flex justify-between gap-4 py-3">
+                <dt className="flex-none text-muted-foreground">{label}</dt>
+                <dd className="text-right font-medium tabular-nums">{value}</dd>
+              </div>
+            ),
         )}
-        {departureTime && (
-          <div className="flex items-start justify-between gap-3">
-            <dt className="text-muted-foreground">출발 시각</dt>
-            <dd className="text-right font-bold tabular-nums text-foreground">
-              {departureTime}
-            </dd>
-          </div>
-        )}
-        {hasDays && (
-          <div className="flex items-start justify-between gap-3">
-            <dt className="text-muted-foreground">일정 규모</dt>
-            <dd className="text-right font-bold text-foreground">
-              {summaryDays.length}일 · 총 {totalPlaces}곳
-            </dd>
-          </div>
-        )}
-        {hasDays && (
-          <div className="flex items-start justify-between gap-3">
-            <dt className="text-muted-foreground">하루 평균</dt>
-            <dd className="text-right font-bold text-foreground">
-              약 {avgPerDay}곳
-            </dd>
-          </div>
-        )}
-        {stayTotal && (
-          <div className="flex items-start justify-between gap-3">
-            <dt className="text-muted-foreground">총 머무는 시간</dt>
-            <dd className="text-right font-bold text-foreground">
-              {stayTotal}
-            </dd>
-          </div>
-        )}
-        {travelDuration && (
-          <div className="flex items-start justify-between gap-3">
-            <dt className="text-muted-foreground">총 이동 시간</dt>
-            <dd className="text-right font-bold text-foreground">
-              {travelDuration}
-            </dd>
-          </div>
-        )}
-        {travelDistance && (
-          <div className="flex items-start justify-between gap-3">
-            <dt className="text-muted-foreground">총 이동 거리</dt>
-            <dd className="text-right font-bold text-foreground">
-              {travelDistance}
-            </dd>
-          </div>
-        )}
-        {walkingDuration && (
-          <div className="flex items-start justify-between gap-3">
-            <dt className="text-muted-foreground">총 도보 시간</dt>
-            <dd className="text-right font-bold text-foreground">
-              {walkingDuration}
-            </dd>
-          </div>
-        )}
-        {showItemList ? (
-          <div>
+        {showItemList && (
+          <div className="py-3">
             <dt className="text-muted-foreground">담은 콘텐츠</dt>
             {items.length === 0 ? (
               <dd className="mt-1 text-muted-foreground">
                 담은 콘텐츠가 없습니다
               </dd>
             ) : (
-              <dd className="mt-1.5 space-y-2">
-                {groupedItems.map(({ priority, items: groupItems }) => (
-                  <div key={priority ?? "none"}>
-                    <span
-                      className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${
-                        priority
-                          ? "bg-primary text-primary-foreground"
-                          : "bg-muted text-muted-foreground"
-                      }`}
-                    >
-                      {priority ? PRIORITY_LABELS[priority] : "미분류"}
-                    </span>
-                    <ul className="mt-1 space-y-0.5">
-                      {groupItems.map((item) => (
-                        <li
-                          key={item.content.id}
-                          className="text-sm text-foreground"
-                        >
-                          {item.content.name}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
-              </dd>
+              groupedItems.map(({ priority, items: groupItems }) => (
+                <dd key={priority ?? "none"} className="mt-2">
+                  <p className="text-[13px] font-medium">
+                    {priority ? PRIORITY_LABELS[priority] : "미분류"}
+                  </p>
+                  <ul className="mt-1 space-y-0.5">
+                    {groupItems.map((item) => (
+                      <li key={item.content.id}>{item.content.name}</li>
+                    ))}
+                  </ul>
+                </dd>
+              ))
             )}
-          </div>
-        ) : (
-          <div className="flex items-start justify-between gap-3">
-            <dt className="text-muted-foreground">담은 콘텐츠</dt>
-            <dd className="text-right font-bold text-foreground">
-              {displayCount}개
-            </dd>
           </div>
         )}
       </dl>
