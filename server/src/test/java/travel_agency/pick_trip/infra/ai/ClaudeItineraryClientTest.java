@@ -1,5 +1,8 @@
 package travel_agency.pick_trip.infra.ai;
 
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -9,10 +12,18 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import com.anthropic.errors.AnthropicIoException;
 import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.model.anthropic.autoconfigure.AnthropicChatAutoConfiguration;
+import org.springframework.ai.model.chat.client.autoconfigure.ChatClientAutoConfiguration;
+import org.springframework.ai.model.tool.autoconfigure.ToolCallingAutoConfiguration;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import travel_agency.pick_trip.gloal.error.ErrorCode;
 import travel_agency.pick_trip.gloal.error.exception.PickTripException;
 import travel_agency.pick_trip.infra.ai.dto.AiItineraryRequest;
@@ -129,6 +140,84 @@ class ClaudeItineraryClientTest {
 
             // then
             assertThat(result.days().get(0).items().get(0).contentId()).isEqualTo("c1");
+        }
+    }
+
+    @Nested
+    @DisplayName("generate - 요청 본문")
+    class RequestBody {
+
+        private static final JsonMapper JSON = new JsonMapper();
+
+        /** 허용되지 않는 키(format: int32, minimum 등)가 끼어들면 API 가 요청을 거절할 수 있어 스키마 전체를 비교한다. */
+        private static final String EXPECTED_SCHEMA = """
+                {"type": "object",
+                 "properties": {
+                   "days": {"type": "array", "items": {
+                     "type": "object",
+                     "properties": {
+                       "dayIndex": {"type": "integer"},
+                       "items": {"type": "array", "items": {
+                         "type": "object",
+                         "properties": {
+                           "contentId": {"type": "string"},
+                           "order": {"type": "integer"},
+                           "reason": {"type": "string"}},
+                         "required": ["contentId", "order", "reason"],
+                         "additionalProperties": false}}},
+                     "required": ["dayIndex", "items"],
+                     "additionalProperties": false}},
+                   "title": {"type": "string"}},
+                 "required": ["days", "title"],
+                 "additionalProperties": false}
+                """;
+
+        @Test
+        @DisplayName("스키마를 output_config 로 보내고 모델·max-tokens 는 설정값을 그대로 쓴다")
+        void sendsSchemaAsOutputConfigAndKeepsConfiguredOptions() throws Exception {
+            // given: 요청 본문만 기록하는 가짜 Anthropic 서버와 운영과 같은 자동 구성을 쓴다
+            AtomicReference<String> requestBody = new AtomicReference<>();
+            HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            server.createContext("/", exchange -> {
+                requestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                byte[] body = """
+                        {"id":"msg_1","type":"message","role":"assistant","model":"claude-test-model",
+                         "content":[{"type":"text","text":%s}],"stop_reason":"end_turn","stop_sequence":null,
+                         "usage":{"input_tokens":1,"output_tokens":1}}"""
+                        .formatted(JSON.writeValueAsString(VALID_JSON)).getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().add("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+                exchange.close();
+            });
+            server.start();
+
+            // when
+            try {
+                new ApplicationContextRunner()
+                        .withConfiguration(AutoConfigurations.of(ToolCallingAutoConfiguration.class,
+                                AnthropicChatAutoConfiguration.class, ChatClientAutoConfiguration.class))
+                        .withBean(ClaudeItineraryClient.class)
+                        .withPropertyValues(
+                                "spring.ai.anthropic.api-key=dummy-key",
+                                "spring.ai.anthropic.base-url=http://127.0.0.1:" + server.getAddress().getPort(),
+                                "spring.ai.anthropic.chat.model=claude-test-model",
+                                "spring.ai.anthropic.chat.max-tokens=12345")
+                        .run(context -> assertThat(context.getBean(ClaudeItineraryClient.class)
+                                .generate(request()).days()).hasSize(1));
+            } finally {
+                server.stop(0);
+            }
+
+            // then
+            JsonNode sent = JSON.readTree(requestBody.get());
+            assertThat(sent.path("model").asString()).isEqualTo("claude-test-model");
+            assertThat(sent.path("max_tokens").asInt()).isEqualTo(12345);
+            assertThat(sent.at("/output_config/format/type").asString()).isEqualTo("json_schema");
+            assertThat(sent.at("/output_config/format/schema")).isEqualTo(JSON.readTree(EXPECTED_SCHEMA));
+            assertThat(sent.path("messages").toString())
+                    .contains("[선택한 장소 목록]")
+                    .doesNotContain("JSON");
         }
     }
 
