@@ -60,33 +60,46 @@ describe("RecommendedCard", () => {
     mockFavoriteItems = [];
   });
 
-  it("이름/주소/카테고리 배지를 렌더한다", () => {
-    render(<RecommendedCard content={stub} />);
+  it("이름과 종류, 지역과 읍·면을 보여 준다", () => {
+    render(
+      <RecommendedCard
+        content={{ ...stub, address: "경상남도 하동군 화개면 탑리" }}
+      />,
+    );
 
-    expect(screen.getByText("쌍계사")).toBeInTheDocument();
-    expect(screen.getByText("경남 하동군")).toBeInTheDocument();
-    expect(screen.getByText("문화")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 3, name: "쌍계사" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("문화 · 하동 화개면")).toBeInTheDocument();
   });
 
-  it("지역 라벨을 썸네일 우상단 반투명 배지로 렌더한다", () => {
-    render(<RecommendedCard content={stub} />);
+  it("한 지역만 볼 때는 읍·면만, 읍·면을 모르면 지역 이름을 보여 준다", () => {
+    const { rerender } = render(
+      <RecommendedCard
+        content={{ ...stub, address: "경상남도 하동군 화개면 탑리" }}
+        hasRegion={false}
+      />,
+    );
+    expect(screen.getByText("문화 · 화개면")).toBeInTheDocument();
 
-    const regionBadge = screen.getByText("하동");
-    expect(regionBadge).toHaveClass("bg-white/90");
+    rerender(<RecommendedCard content={stub} hasRegion={false} />);
+    expect(screen.getByText("문화 · 하동")).toBeInTheDocument();
   });
 
-  it("요약을 렌더한다", () => {
-    render(<RecommendedCard content={stub} />);
+  it("종류를 모르면 위치만 보여 준다", () => {
+    render(<RecommendedCard content={{ ...stub, category: undefined }} />);
 
-    expect(screen.getByText("천년 고찰")).toBeInTheDocument();
+    expect(screen.getByText("하동")).toBeInTheDocument();
   });
 
-  it("담기 버튼 클릭 시 바구니에 담기고 담김으로 바뀐다", async () => {
+  it("담기 버튼 클릭 시 바구니에 담기고 담았어요로 바뀐다", async () => {
     render(<RecommendedCard content={stub} />);
 
     await userEvent.click(screen.getByRole("button", { name: "담기" }));
 
-    expect(screen.getByRole("button", { name: "담김" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "담았어요" }),
+    ).toBeInTheDocument();
     expect(useBasketStore.getState().items).toHaveLength(1);
   });
 
@@ -120,12 +133,17 @@ describe("RecommendedCard", () => {
     );
   });
 
-  it("visitorStats가 없으면 방문자수 캡션을 렌더하지 않는다", () => {
-    render(<RecommendedCard content={stub} />);
-    expect(screen.queryByText(/지역 방문자/)).not.toBeInTheDocument();
+  it("링크를 카드 전체로 넓히고 담기와 찜은 그 위에 둔다", () => {
+    render(<RecommendedCard content={stub} detailHref="/contents/1" />);
+
+    const link = screen.getByRole("link");
+    expect(link).toHaveClass("after:absolute", "after:inset-0");
+    const add = screen.getByRole("button", { name: "담기" });
+    expect(link).not.toContainElement(add);
+    expect(add.closest(".relative.z-1")).not.toBeNull();
   });
 
-  it("visitorStats가 있으면 방문자수 캡션을 렌더한다", () => {
+  it("카드마다 같은 숫자가 되는 지역 방문자 수는 보여 주지 않는다", () => {
     render(
       <RecommendedCard
         content={{
@@ -141,8 +159,6 @@ describe("RecommendedCard", () => {
         }}
       />,
     );
-    expect(
-      screen.getByText("지역 방문자 608,859명 · 지역 기준 근사값"),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/지역 방문자/)).not.toBeInTheDocument();
   });
 });

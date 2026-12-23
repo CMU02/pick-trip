@@ -77,6 +77,15 @@ describe("FavoritesClient", () => {
     expect(mockReplace).toHaveBeenCalledWith("/");
   });
 
+  it("세션을 확인하는 동안에는 회원에게만 보이는 자리표시를 둔다", () => {
+    mockUseAuth.mockReturnValue({ status: "loading", user: null });
+
+    const { container } = render(<FavoritesClient />);
+
+    expect(container.firstChild).toHaveClass("member-only");
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
   it("로딩 중이면 스켈레톤을 보여준다", () => {
     mockUseAuth.mockReturnValue({ status: "authenticated", user: null });
     mockFavorites({ isLoading: true });
@@ -85,7 +94,7 @@ describe("FavoritesClient", () => {
 
     expect(screen.getByTestId("favorites-loading")).toBeInTheDocument();
     expect(
-      screen.queryByText("아직 찜한 콘텐츠가 없습니다"),
+      screen.queryByText("아직 찜한 콘텐츠가 없어요"),
     ).not.toBeInTheDocument();
   });
 
@@ -96,7 +105,7 @@ describe("FavoritesClient", () => {
     render(<FavoritesClient />);
 
     expect(
-      screen.getByText(/찜한 콘텐츠를 불러오지 못했습니다/),
+      screen.getByText("찜한 콘텐츠를 불러오지 못했어요"),
     ).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "다시 시도" }));
     expect(mockRefetch).toHaveBeenCalled();
@@ -107,7 +116,7 @@ describe("FavoritesClient", () => {
 
     render(<FavoritesClient />);
 
-    expect(screen.getByText("아직 찜한 콘텐츠가 없습니다")).toBeInTheDocument();
+    expect(screen.getByText("아직 찜한 콘텐츠가 없어요")).toBeInTheDocument();
   });
 
   it("찜한 콘텐츠를 카드로 렌더하고 상세 페이지 링크에 from=favorites를 붙인다", () => {

@@ -3,11 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
-import { BasketLayout } from "@/components/BasketLayout";
+import { BrowseSkeleton } from "@/components/BrowseSkeleton";
 import { useAuth } from "@/hooks/useAuth";
 import type { ContentQueryParams } from "@/hooks/useLoadMoreContents";
 import type { Content } from "@/types/content";
-import { ALL_REGIONS_QUERY } from "@/types/region";
 
 import { ForYouGrid } from "./ForYouGrid";
 
@@ -32,27 +31,22 @@ export function ForYouClient({
     }
   }, [status, router]);
 
-  if (status === "unauthenticated" || status === "loading") return null;
+  if (status === "unauthenticated") return null;
+  // 세션을 확인하는 동안의 자리표시. 비회원에게는 CSS(.member-only)가 감춘다.
+  if (status === "loading") {
+    return (
+      <div className="member-only">
+        <BrowseSkeleton />
+      </div>
+    );
+  }
 
   return (
-    <BasketLayout
-      generateHref={`/select/conditions?regions=${ALL_REGIONS_QUERY}`}
-    >
-      <div className="flex flex-col gap-6">
-        <div>
-          <p className="text-xs font-semibold tracking-wide text-primary uppercase">
-            For You
-          </p>
-          <h2 className="text-lg font-bold text-foreground">
-            {user?.nickname}님을 위한 추천 더보기
-          </h2>
-        </div>
-        <ForYouGrid
-          initialContents={initialContents}
-          initialTotal={initialTotal}
-          queryParams={queryParams}
-        />
-      </div>
-    </BasketLayout>
+    <ForYouGrid
+      nickname={user?.nickname}
+      initialContents={initialContents}
+      initialTotal={initialTotal}
+      queryParams={queryParams}
+    />
   );
 }

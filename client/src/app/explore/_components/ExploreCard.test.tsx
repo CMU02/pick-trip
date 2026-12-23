@@ -1,6 +1,8 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it } from "vitest";
 
+import { useBasketStore } from "@/stores/basketStore";
 import type { Content } from "@/types/content";
 
 import { ExploreCard } from "./ExploreCard";
@@ -17,54 +19,57 @@ const stub: Content = {
 };
 
 describe("ExploreCard", () => {
-  it("콘텐츠 이름을 렌더한다", () => {
-    render(<ExploreCard content={stub} />);
-    expect(screen.getByText("쌍계사")).toBeInTheDocument();
+  beforeEach(() => {
+    localStorage.clear();
+    useBasketStore.setState({ items: [], hydrated: true });
   });
 
-  it("카테고리 한글 라벨을 렌더한다", () => {
-    render(<ExploreCard content={stub} />);
-    expect(screen.getByText("문화")).toBeInTheDocument();
-  });
+  it("이름과 종류, 읍·면을 보여 준다", () => {
+    render(<ExploreCard content={stub} hasRegion={false} />);
 
-  it("주소를 렌더한다", () => {
-    render(<ExploreCard content={stub} />);
-    expect(screen.getByText("경남 하동군 화개면")).toBeInTheDocument();
-  });
-
-  it("요약 설명을 렌더한다", () => {
-    render(<ExploreCard content={stub} />);
     expect(
-      screen.getByText("천년 고찰, 봄이면 벚꽃이 만발한다"),
+      screen.getByRole("heading", { level: 3, name: "쌍계사" }),
     ).toBeInTheDocument();
+    expect(screen.getByText("문화 · 화개면")).toBeInTheDocument();
   });
 
-  it("카드 본문이 상세 페이지 링크를 포함한다", () => {
-    render(<ExploreCard content={stub} />);
-    const links = screen.getAllByRole("link");
-    expect(links[0]).toHaveAttribute("href", "/contents/1?from=explore");
+  it("여러 지역이 섞이면 지역 이름도 보여 준다", () => {
+    render(<ExploreCard content={stub} hasRegion={true} />);
+
+    expect(screen.getByText("문화 · 하동 화개면")).toBeInTheDocument();
   });
 
-  it("'상세 설명' 버튼은 상세 페이지로 이동하는 링크다", () => {
-    render(<ExploreCard content={stub} />);
-    const detailLink = screen.getByRole("link", { name: "상세 설명" });
-    expect(detailLink).toHaveAttribute("href", "/contents/1?from=explore");
+  it("카드가 ?from=explore를 붙인 상세 링크다", () => {
+    render(<ExploreCard content={stub} hasRegion={false} />);
+
+    expect(screen.getByRole("link", { name: /쌍계사/ })).toHaveAttribute(
+      "href",
+      "/contents/1?from=explore",
+    );
   });
 
-  it("지역 라벨을 썸네일 우상단 배지로 렌더한다", () => {
-    render(<ExploreCard content={stub} />);
-    const badge = screen.getByText("하동");
-    expect(badge).toHaveClass("bg-white/90");
+  it("담기를 누르면 바구니에 담기고, 다시 누르면 빠진다", async () => {
+    render(<ExploreCard content={stub} hasRegion={false} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "담기" }));
+    expect(useBasketStore.getState().items).toHaveLength(1);
+
+    await userEvent.click(screen.getByRole("button", { name: "담았어요" }));
+    expect(useBasketStore.getState().items).toHaveLength(0);
   });
 
-  it("visitorStats가 없으면 방문자수 캡션을 렌더하지 않는다", () => {
-    render(<ExploreCard content={stub} />);
-    expect(screen.queryByText(/지역 방문자/)).not.toBeInTheDocument();
+  it("찜 버튼은 두지 않는다", () => {
+    render(<ExploreCard content={stub} hasRegion={false} />);
+
+    expect(
+      screen.queryByRole("button", { name: "찜하기" }),
+    ).not.toBeInTheDocument();
   });
 
-  it("visitorStats가 있으면 방문자수 캡션을 렌더한다", () => {
+  it("카드마다 같은 숫자가 되는 지역 방문자 수는 보여 주지 않는다", () => {
     render(
       <ExploreCard
+        hasRegion={false}
         content={{
           ...stub,
           visitorStats: {
@@ -78,8 +83,7 @@ describe("ExploreCard", () => {
         }}
       />,
     );
-    expect(
-      screen.getByText("지역 방문자 608,859명 · 지역 기준 근사값"),
-    ).toBeInTheDocument();
+
+    expect(screen.queryByText(/지역 방문자/)).not.toBeInTheDocument();
   });
 });

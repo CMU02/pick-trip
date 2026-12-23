@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 
+import { PAGE_CLASS } from "@/components/PageHeading";
 import { getFirstContents } from "@/lib/firstContents";
 import { formatDuration } from "@/lib/itinerary";
+import { regionNames } from "@/lib/regions";
 import { SITE_URL } from "@/lib/site";
-import { ALL_REGIONS_QUERY, REGION_LABELS, type Region } from "@/types/region";
+import { koreanDate } from "@/lib/weekPicks";
+import { ALL_REGIONS_QUERY, REGIONS } from "@/types/region";
 
 import { ContentGrid } from "../_components/ContentGrid";
 
@@ -11,8 +14,7 @@ import { ContentGrid } from "../_components/ContentGrid";
 // 검색 조건 쿼리스트링마다 별도 페이지로 취급되지 않도록 canonical은 조건 없는 목록으로 모은다.
 export const metadata: Metadata = {
   title: "여행 콘텐츠 고르기",
-  description:
-    "선택한 지역과 여행 조건에 맞는 하동, 영주, 예천의 여행 콘텐츠를 골라 일정에 담아보세요.",
+  description: `선택한 지역과 여행 조건에 맞는 ${regionNames()}의 여행 콘텐츠를 골라 일정에 담아보세요.`,
   alternates: { canonical: new URL("/contents", SITE_URL).toString() },
 };
 
@@ -31,12 +33,9 @@ function formatConditionLine(
   startDate: string,
   nights: string,
 ) {
-  const regionText = regions
-    ? regions
-        .split(",")
-        .map((r) => REGION_LABELS[r as Region] ?? r)
-        .join(", ")
-    : "전체 지역";
+  const codes = regions.split(",");
+  const knownRegions = REGIONS.filter((region) => codes.includes(region));
+  const regionText = regionNames(", ", knownRegions) || "전체 지역";
   const dateText = startDate
     ? new Intl.DateTimeFormat("ko-KR", {
         year: "numeric",
@@ -66,7 +65,7 @@ export default async function ContentsPage({
 
   const queryParams = {
     regions: (regions || ALL_REGIONS_QUERY).split(","),
-    startDate: startDate || new Date().toISOString().split("T")[0],
+    startDate: startDate || koreanDate(new Date()),
     nights: Number(nights),
     companions: companions ? companions.split(",") : undefined,
   };
@@ -75,8 +74,10 @@ export default async function ContentsPage({
 
   if (error) {
     return (
-      <main className="mx-auto w-full max-w-7xl px-4 py-10">
-        <p className="py-16 text-center text-sm text-destructive">{error}</p>
+      <main className={PAGE_CLASS}>
+        <p role="alert" className="py-16 text-center text-sm text-destructive">
+          {error}
+        </p>
       </main>
     );
   }
@@ -95,7 +96,7 @@ export default async function ContentsPage({
     : `/select/conditions?regions=${ALL_REGIONS_QUERY}`;
 
   return (
-    <main className="mx-auto w-full max-w-7xl px-4 py-10">
+    <main className={PAGE_CLASS}>
       <ContentGrid
         initialContents={contents}
         initialTotal={total}

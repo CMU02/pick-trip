@@ -97,6 +97,26 @@ describe("ContentGrid", () => {
     vi.restoreAllMocks();
   });
 
+  it("고른 조건과 조건을 바꾸러 가는 길을 보여 준다", () => {
+    renderContentGrid({ initialContents: [makeContent()] });
+
+    expect(screen.getByText(defaultConditionLine)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "조건 바꾸기" })).toHaveAttribute(
+      "href",
+      "/select/conditions?regions=HADONG,YEONGJU,YECHEON",
+    );
+  });
+
+  it("고른 지역만 지역 선택에 넣고, 모든 지역은 고른 지역 전체다", async () => {
+    renderContentGrid({ initialContents: [makeContent()] });
+
+    await userEvent.click(screen.getByRole("button", { name: /지역 선택/ }));
+
+    expect(
+      screen.getAllByRole("option").map((option) => option.textContent),
+    ).toEqual(["모든 지역", "하동", "영주"]);
+  });
+
   it("전달받은 콘텐츠 카드를 모두 렌더한다", () => {
     const contents = [
       makeContent({ id: "1", name: "쌍계사" }),
@@ -144,15 +164,13 @@ describe("ContentGrid", () => {
 
     await userEvent.type(screen.getByRole("searchbox"), "없는콘텐츠xyz");
 
-    expect(
-      screen.getByText(/조건에 맞는 콘텐츠가 없습니다/),
-    ).toBeInTheDocument();
+    expect(screen.getByText("조건에 맞는 곳이 없어요")).toBeInTheDocument();
   });
 
   it("콘텐츠가 없을 때 빈 상태 메시지를 표시한다", () => {
     renderContentGrid({ initialContents: [] });
 
-    expect(screen.getByText("콘텐츠가 없습니다")).toBeInTheDocument();
+    expect(screen.getByText("아직 보여 드릴 곳이 없어요")).toBeInTheDocument();
   });
 
   it("콘텐츠 목록이 비어 있어도 이미 담아둔 바구니 항목은 계속 보여준다", () => {
@@ -170,33 +188,35 @@ describe("ContentGrid", () => {
 
     renderContentGrid({ initialContents: [] });
 
-    expect(screen.getByText("콘텐츠가 없습니다")).toBeInTheDocument();
-    expect(screen.getAllByText("여행 바구니").length).toBeGreaterThan(0);
+    expect(screen.getByText("아직 보여 드릴 곳이 없어요")).toBeInTheDocument();
+    expect(screen.getAllByText("바구니").length).toBeGreaterThan(0);
     expect(screen.getAllByText("쌍계사").length).toBeGreaterThan(0);
   });
 
-  it("담기 버튼 클릭 시 새로고침 없이 담김으로 즉시 바뀐다", async () => {
+  it("담기 버튼 클릭 시 새로고침 없이 담았어요로 즉시 바뀐다", async () => {
     renderContentGrid({
       initialContents: [makeContent({ id: "1", name: "쌍계사" })],
     });
 
     await userEvent.click(screen.getByRole("button", { name: "담기" }));
 
-    expect(screen.getByRole("button", { name: "담김" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "담았어요" }),
+    ).toBeInTheDocument();
   });
 
-  it("담김 버튼을 다시 누르면 담기로 즉시 바뀐다", async () => {
+  it("담았어요 버튼을 다시 누르면 담기로 즉시 바뀐다", async () => {
     renderContentGrid({
       initialContents: [makeContent({ id: "1", name: "쌍계사" })],
     });
 
     await userEvent.click(screen.getByRole("button", { name: "담기" }));
-    await userEvent.click(screen.getByRole("button", { name: "담김" }));
+    await userEvent.click(screen.getByRole("button", { name: "담았어요" }));
 
     expect(screen.getByRole("button", { name: "담기" })).toBeInTheDocument();
   });
 
-  it("지역 탭 전환 시 그 지역으로만 getContents를 호출하고, 이전 지역 카드는 사라진다", async () => {
+  it("지역을 고르면 그 지역으로만 getContents를 호출하고, 이전 지역 카드는 사라진다", async () => {
     mockGetContents.mockResolvedValueOnce({
       contents: [makeContent({ id: "2", name: "부석사", region: "YEONGJU" })],
       total: 1,
@@ -208,7 +228,8 @@ describe("ContentGrid", () => {
       ],
     });
 
-    await userEvent.click(screen.getByRole("tab", { name: "영주" }));
+    await userEvent.click(screen.getByRole("button", { name: /지역 선택/ }));
+    await userEvent.click(screen.getByRole("option", { name: "영주" }));
 
     await waitFor(() =>
       expect(mockGetContents).toHaveBeenCalledWith({

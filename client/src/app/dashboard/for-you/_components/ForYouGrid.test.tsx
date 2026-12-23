@@ -146,18 +146,16 @@ describe("ForYouGrid", () => {
 
     await userEvent.type(screen.getByRole("searchbox"), "없는콘텐츠xyz");
 
-    expect(
-      screen.getByText(/조건에 맞는 콘텐츠가 없습니다/),
-    ).toBeInTheDocument();
+    expect(screen.getByText("조건에 맞는 곳이 없어요")).toBeInTheDocument();
   });
 
   it("콘텐츠가 없을 때 빈 상태 메시지를 표시한다", () => {
     renderForYouGrid({ initialContents: [] });
 
-    expect(screen.getByText("콘텐츠가 없습니다")).toBeInTheDocument();
+    expect(screen.getByText("아직 보여 드릴 곳이 없어요")).toBeInTheDocument();
   });
 
-  it("지역 탭 전환 시 그 지역으로만 getContents를 호출하고, 이전 지역 카드는 사라진다", async () => {
+  it("지역을 고르면 그 지역으로만 getContents를 호출하고, 이전 지역 카드는 사라진다", async () => {
     mockGetContents.mockResolvedValueOnce({
       contents: [makeContent({ id: "2", name: "부석사", region: "YEONGJU" })],
       total: 1,
@@ -169,7 +167,8 @@ describe("ForYouGrid", () => {
       ],
     });
 
-    await userEvent.click(screen.getByRole("tab", { name: "영주" }));
+    await userEvent.click(screen.getByRole("button", { name: /지역 선택/ }));
+    await userEvent.click(screen.getByRole("option", { name: "영주" }));
 
     await waitFor(() =>
       expect(mockGetContents).toHaveBeenCalledWith({

@@ -40,16 +40,41 @@ describe("BasketDrawer", () => {
     expect(screen.getByText("쌍계사")).toBeInTheDocument();
   });
 
-  it("isOpen=false일 때도 DOM에 존재하지만 pointer-events가 없다", () => {
+  it("닫혀 있으면 아무것도 누르거나 읽을 수 없다", () => {
     render(<BasketDrawer {...defaultProps} isOpen={false} />);
-    const wrapper = screen.getByTestId("basket-drawer-overlay");
-    expect(wrapper).toHaveClass("pointer-events-none");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("isOpen=true일 때 pointer-events가 활성화된다", () => {
+  it("열리면 바구니라는 이름의 대화상자다", () => {
     render(<BasketDrawer {...defaultProps} isOpen={true} />);
-    const wrapper = screen.getByTestId("basket-drawer-overlay");
-    expect(wrapper).toHaveClass("pointer-events-auto");
+    expect(screen.getByRole("dialog", { name: "바구니" })).toBeInTheDocument();
+  });
+
+  it("Esc와 닫기 버튼으로 닫는다", async () => {
+    const onClose = vi.fn();
+    render(<BasketDrawer {...defaultProps} isOpen={true} onClose={onClose} />);
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(screen.getByRole("button", { name: "바구니 닫기" }));
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("삭제와 우선순위를 해당 id로 알린다", async () => {
+    const onRemove = vi.fn();
+    const onSetPriority = vi.fn();
+    render(
+      <BasketDrawer
+        {...defaultProps}
+        isOpen={true}
+        items={[makeItem("1", "쌍계사")]}
+        onRemove={onRemove}
+        onSetPriority={onSetPriority}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "꼭 가기" }));
+    expect(onSetPriority).toHaveBeenCalledWith("1", "MUST");
+    await userEvent.click(screen.getByRole("button", { name: "쌍계사 삭제" }));
+    expect(onRemove).toHaveBeenCalledWith("1");
   });
 
   it("오버레이 클릭 시 onClose를 호출한다", async () => {

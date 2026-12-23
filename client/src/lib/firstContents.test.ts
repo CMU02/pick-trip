@@ -1,10 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/errors";
 import { getContents } from "@/services/contentService";
 import type { Content } from "@/types/content";
 
-import { getFirstContents } from "./firstContents";
+import { getFirstContents, getStaticFirstContents } from "./firstContents";
 
 vi.mock("@/services/contentService", () => ({ getContents: vi.fn() }));
 
@@ -31,5 +32,42 @@ describe("getFirstContents", () => {
       total: 0,
       error: "서버 오류입니다.",
     });
+  });
+});
+
+describe("getStaticFirstContents", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("받으면 그대로 돌려준다", async () => {
+    vi.mocked(getContents).mockResolvedValueOnce({ contents: [], total: 0 });
+
+    expect(await getStaticFirstContents(params)).toEqual({
+      contents: [],
+      total: 0,
+      error: null,
+    });
+  });
+
+  it("다시 만들다 실패하면 던져서 앞서 만든 화면이 남게 한다", async () => {
+    vi.mocked(getContents).mockRejectedValueOnce(
+      new ApiError(500, "서버 오류입니다."),
+    );
+
+    await expect(getStaticFirstContents(params)).rejects.toThrow(
+      "서버 오류입니다.",
+    );
+  });
+
+  it("빌드 중에는 던지지 않고 안내 문구를 돌려준다", async () => {
+    vi.stubEnv("NEXT_PHASE", PHASE_PRODUCTION_BUILD);
+    vi.mocked(getContents).mockRejectedValueOnce(
+      new ApiError(500, "서버 오류입니다."),
+    );
+
+    expect((await getStaticFirstContents(params)).error).toBe(
+      "서버 오류입니다.",
+    );
   });
 });

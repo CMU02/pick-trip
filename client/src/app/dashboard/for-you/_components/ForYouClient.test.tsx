@@ -90,11 +90,12 @@ describe("ForYouClient", () => {
     expect(mockReplace).toHaveBeenCalledWith("/");
   });
 
-  it("loading이면 아무것도 렌더하지 않고 리다이렉트하지 않는다", () => {
+  it("loading이면 회원에게만 보이는 자리표시를 두고 리다이렉트하지 않는다", () => {
     mockUseAuth.mockReturnValue({ status: "loading", user: null });
 
-    renderForYouClient([makeContent()]);
+    const { container } = renderForYouClient([makeContent()]);
 
+    expect(container.firstChild).toHaveClass("member-only");
     expect(screen.queryByText("쌍계사")).not.toBeInTheDocument();
     expect(mockReplace).not.toHaveBeenCalled();
   });
@@ -107,6 +108,9 @@ describe("ForYouClient", () => {
 
     renderForYouClient([makeContent()]);
 
+    expect(
+      screen.getByRole("heading", { level: 1, name: "김여행님을 위한 추천" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("쌍계사")).toBeInTheDocument();
     expect(mockReplace).not.toHaveBeenCalled();
   });

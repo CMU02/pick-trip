@@ -1,34 +1,28 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 
+import { FOCUS_CLASS } from "@/components/surfaceStyles";
 import { Icon } from "@/components/ui/icon";
+import { cn } from "@/lib/utils";
 import {
-  CATEGORY_ICONS,
   CATEGORY_LABELS,
   CONTENT_CATEGORIES,
   type ContentCategory,
 } from "@/types/content";
-import { REGION_LABELS, type Region } from "@/types/region";
 
 interface ContentFilterProps {
-  // 탭으로 보여줄 허용된 지역 집합. 항상 전체 REGIONS는 아니다 — 예를
-  // 들어 /contents는 사용자가 여행 조건에서 고른 지역만 넘긴다.
-  regions: Region[];
-  selectedRegion: Region | "ALL";
   selectedCategories: ContentCategory[];
   keyword: string;
-  onRegionChange: (region: Region | "ALL") => void;
   onCategoryChange: (categories: ContentCategory[]) => void;
   onKeywordChange: (keyword: string) => void;
 }
 
+// 검색창과 종류. 자리가 있으면 한 줄, 좁으면 두 줄로 두고 종류 줄만 옆으로 넘긴다.
+// 폭은 이 필터를 담은 @container를 기준으로 한다.
 export function ContentFilter({
-  regions,
-  selectedRegion,
   selectedCategories,
   keyword,
-  onRegionChange,
   onCategoryChange,
   onKeywordChange,
 }: ContentFilterProps) {
@@ -41,151 +35,72 @@ export function ContentFilter({
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <div
-        role="tablist"
-        aria-label="지역"
-        className="flex gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        <RegionTab
-          label="전체"
-          selected={selectedRegion === "ALL"}
-          onClick={() => onRegionChange("ALL")}
-        />
-        {regions.map((region) => (
-          <RegionTab
-            key={region}
-            label={REGION_LABELS[region]}
-            selected={selectedRegion === region}
-            onClick={() => onRegionChange(region)}
-          />
-        ))}
-      </div>
-
-      <CategoryChipRow
-        selectedCategories={selectedCategories}
-        onToggle={toggleCategory}
-      />
-
-      <div className="flex h-11 items-center gap-2.5 rounded-xl border border-border bg-card px-3.5 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
+    <div className="flex flex-col gap-3 @min-[620px]:flex-row">
+      <div className="flex h-11 items-center gap-2 rounded-lg border border-input bg-background px-3 shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/30 md:h-9 @min-[620px]:min-w-0 @min-[620px]:flex-1 pointer-coarse:h-11">
         <Icon
           name="search"
           size={16}
-          className="shrink-0 text-muted-foreground"
+          className="flex-none text-muted-foreground"
         />
         <input
           type="search"
+          aria-label="장소 검색"
           placeholder="장소 이름이나 주소로 검색"
           value={keyword}
           onChange={(e) => onKeywordChange(e.target.value)}
-          className="h-full flex-1 border-0 bg-transparent text-sm outline-none"
+          // 16px보다 작으면 iOS가 화면을 확대한다.
+          className="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground md:text-sm"
         />
+      </div>
+
+      {/* 화면 끝까지 넘겨 볼 수 있게 본문 여백만큼 넓힌다. */}
+      {/* biome-ignore lint/a11y/useSemanticElements: 이름만 붙이는 버튼 묶음이라 fieldset의 모양이 필요 없다 */}
+      <div
+        role="group"
+        aria-label="종류"
+        className="-mx-4 flex gap-1 overflow-x-auto px-4 py-1 [scrollbar-width:none] @min-[620px]:mx-0 @min-[620px]:flex-none @min-[620px]:overflow-visible @min-[620px]:p-0 [&::-webkit-scrollbar]:hidden"
+      >
+        <CategoryButton
+          selected={selectedCategories.length === 0}
+          onClick={() => onCategoryChange([])}
+        >
+          전체
+        </CategoryButton>
+        {CONTENT_CATEGORIES.map((category) => (
+          <CategoryButton
+            key={category}
+            selected={selectedCategories.includes(category)}
+            onClick={() => toggleCategory(category)}
+          >
+            {CATEGORY_LABELS[category]}
+          </CategoryButton>
+        ))}
       </div>
     </div>
   );
 }
 
-function RegionTab({
-  label,
+function CategoryButton({
   selected,
   onClick,
+  children,
 }: {
-  label: string;
   selected: boolean;
   onClick: () => void;
+  children: ReactNode;
 }) {
   return (
     <button
       type="button"
-      role="tab"
-      aria-selected={selected}
+      aria-pressed={selected}
       onClick={onClick}
-      className={
-        selected
-          ? "relative px-3.5 pt-2 pb-2.5 text-[15px] font-bold whitespace-nowrap text-primary after:absolute after:right-2 after:bottom-0 after:left-2 after:h-[2.5px] after:rounded-full after:bg-primary after:content-['']"
-          : "px-3.5 pt-2 pb-2.5 text-[15px] font-bold whitespace-nowrap text-muted-foreground hover:text-foreground"
-      }
+      className={cn(
+        FOCUS_CLASS,
+        "h-11 min-w-11 flex-none rounded-md px-2.5 text-sm font-medium whitespace-nowrap transition-colors hover:bg-muted md:h-9 md:min-w-0 pointer-coarse:h-11 pointer-coarse:min-w-11",
+        selected && "bg-muted font-semibold",
+      )}
     >
-      {label}
+      {children}
     </button>
-  );
-}
-
-function CategoryChipRow({
-  selectedCategories,
-  onToggle,
-}: {
-  selectedCategories: ContentCategory[];
-  onToggle: (category: ContentCategory) => void;
-}) {
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(false);
-
-  const updateScrollState = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    setCanScrollLeft(el.scrollLeft > 4);
-    setCanScrollRight(el.scrollLeft < el.scrollWidth - el.clientWidth - 4);
-  }, []);
-
-  useEffect(() => {
-    updateScrollState();
-    window.addEventListener("resize", updateScrollState);
-    return () => window.removeEventListener("resize", updateScrollState);
-  }, [updateScrollState]);
-
-  function scrollByAmount(delta: number) {
-    scrollRef.current?.scrollBy({ left: delta, behavior: "smooth" });
-  }
-
-  return (
-    <div className="relative">
-      {canScrollLeft && (
-        <button
-          type="button"
-          aria-label="이전 카테고리"
-          onClick={() => scrollByAmount(-220)}
-          className="absolute top-1/2 left-0 z-10 flex size-7 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-card shadow-sm"
-        >
-          <Icon name="chevron-left" size={14} />
-        </button>
-      )}
-      <div
-        ref={scrollRef}
-        onScroll={updateScrollState}
-        className="flex gap-2 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        {CONTENT_CATEGORIES.map((category) => {
-          const selected = selectedCategories.includes(category);
-          return (
-            <button
-              key={category}
-              type="button"
-              aria-pressed={selected}
-              onClick={() => onToggle(category)}
-              className={
-                selected
-                  ? "flex shrink-0 items-center gap-1.5 rounded-full border border-primary bg-accent px-3 py-1.5 text-sm font-medium whitespace-nowrap text-accent-foreground"
-                  : "flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-sm whitespace-nowrap hover:border-primary/40"
-              }
-            >
-              <Icon name={CATEGORY_ICONS[category]} size={14} />
-              {CATEGORY_LABELS[category]}
-            </button>
-          );
-        })}
-      </div>
-      {canScrollRight && (
-        <button
-          type="button"
-          aria-label="다음 카테고리"
-          onClick={() => scrollByAmount(220)}
-          className="absolute top-1/2 right-0 z-10 flex size-7 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-card shadow-sm"
-        >
-          <Icon name="chevron-right" size={14} />
-        </button>
-      )}
-    </div>
   );
 }
