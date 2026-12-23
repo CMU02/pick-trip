@@ -1,14 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { SITE_URL } from "@/lib/site";
+
 import { FaqAccordion } from "./_components/FaqAccordion";
 import { FaqSidebar } from "./_components/FaqSidebar";
 import { buildFaqJsonLd } from "./_lib/faqs";
 
 export const metadata: Metadata = {
-  title: "자주 묻는 질문 | PickTrip",
+  title: "자주 묻는 질문",
   description:
     "PickTrip 이용, AI 일정 생성, 콘텐츠 정보, 계정에 대해 자주 묻는 질문과 답변을 모았습니다.",
+  alternates: { canonical: new URL("/faq", SITE_URL).toString() },
 };
 
 export default function FaqPage() {

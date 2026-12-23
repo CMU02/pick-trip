@@ -11,6 +11,7 @@ import { LoginPendingReset } from "./_components/LoginPendingReset";
 
 export const metadata: Metadata = {
   title: "로그인",
+  robots: { index: false },
 };
 
 interface LoginPageProps {
