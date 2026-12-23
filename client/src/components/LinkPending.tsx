@@ -15,7 +15,7 @@ export function LinkPendingOverlay() {
     <span
       aria-hidden="true"
       data-testid="link-pending"
-      className="absolute inset-0 flex animate-in items-center justify-center bg-black/25 fade-in fill-mode-both delay-150"
+      className="absolute inset-0 flex animate-in items-center justify-center bg-black/25 fade-in fill-mode-both delay-150 motion-reduce:animate-none"
     >
       <span className="size-6 rounded-full border-[3px] border-white/40 border-t-white motion-safe:animate-spin" />
     </span>
@@ -31,7 +31,7 @@ export function LinkPendingSpinner() {
     <span
       aria-hidden="true"
       data-testid="link-pending"
-      className="ml-1.5 inline-flex animate-in align-middle fade-in fill-mode-both delay-150"
+      className="ml-1.5 inline-flex animate-in align-middle fade-in fill-mode-both delay-150 motion-reduce:animate-none"
     >
       <span className="size-3 rounded-full border-2 border-current/30 border-t-current motion-safe:animate-spin" />
     </span>

@@ -139,6 +139,9 @@ export interface Content {
   address: string;
   summary?: string;
   indoor?: boolean;
+  // 탐색 목록과 담이가 알려 준 장소에만 있다. 바구니에 담으면 함께 남는다.
+  latitude?: number;
+  longitude?: number;
   // 찜 목록(favoriteToContent)에서만 채워지는 ISO 문자열 — 찜한 시각순
   // 정렬(src/lib/favorites.ts)에 쓴다. 다른 출처(탐색·바구니 등)의
   // Content에는 없다.

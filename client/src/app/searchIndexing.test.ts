@@ -2,7 +2,7 @@ import { existsSync, globSync } from "node:fs";
 import path from "node:path";
 
 import type { Metadata } from "next";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { PUBLIC_PATHS, SITE_URL } from "@/lib/site";
 
@@ -35,6 +35,12 @@ const privatePages = staticPages.filter(
 );
 
 describe("검색 노출", () => {
+  // 처음 불러올 때 화면 전체를 변환하느라 오래 걸린다. 한 번에 불러 두어 뒤의
+  // 검사가 시간 제한에 걸리지 않게 한다.
+  beforeAll(async () => {
+    await Promise.all(staticPages.map(({ file }) => import(file)));
+  }, 60_000);
+
   it("공개 목록의 주소마다 페이지가 있다", () => {
     expect(publicPages.map(({ route }) => route).sort()).toEqual(
       [...PUBLIC_PATHS].sort(),

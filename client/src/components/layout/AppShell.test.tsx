@@ -377,7 +377,6 @@ describe("AppShell 모바일 서랍", () => {
 
     await userEvent.click(opener);
     const drawer = screen.getByRole("dialog", { name: "사이드바" });
-    expect(drawer).toHaveClass("theme-next");
     await userEvent.click(
       within(drawer).getByRole("button", { name: "메뉴 닫기" }),
     );

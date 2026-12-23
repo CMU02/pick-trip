@@ -13,7 +13,7 @@ export function MemberTopBar() {
   const { isMobileOpen, setIsMobileOpen, mobileTriggerRef } = useSidebar();
 
   return (
-    <header className="theme-next sticky top-0 z-30 flex h-[60px] flex-none items-center gap-1.5 border-b border-border bg-background pr-4 pl-2 md:hidden">
+    <header className="sticky top-0 z-30 flex h-[60px] flex-none items-center gap-1.5 border-b border-border bg-background pr-4 pl-2 md:hidden">
       <button
         ref={mobileTriggerRef}
         type="button"

@@ -1,3 +1,5 @@
+import { PAGE_CLASS, PageHeading } from "@/components/PageHeading";
+
 interface LegalSection {
   readonly title: string;
   readonly body: readonly string[];
@@ -16,25 +18,21 @@ export function LegalDocument({
   sections,
 }: LegalDocumentProps) {
   return (
-    <main className="mx-auto w-full max-w-3xl px-4 py-14">
-      <h1 className="text-2xl font-extrabold tracking-[-0.02em] text-foreground">
-        {title}
-      </h1>
-      <p className="mt-2 text-[13px] text-muted-foreground">
-        시행일: {effectiveDate}
-      </p>
+    <main className={PAGE_CLASS}>
+      <PageHeading title={title} description={`시행일: ${effectiveDate}`} />
 
-      <div className="mt-10 flex flex-col gap-8">
+      {/* 긴 글은 본문 너비를 다 쓰면 줄이 길어 읽기 어렵다. */}
+      <div className="mt-8 max-w-[720px] divide-y divide-border border-t border-border">
         {sections.map((section) => (
-          <section key={section.title}>
-            <h2 className="text-[15px] font-bold text-foreground">
+          <section key={section.title} className="py-6">
+            <h2 className="text-base leading-6 font-semibold">
               {section.title}
             </h2>
-            <div className="mt-2.5 flex flex-col gap-2">
+            <div className="mt-3 flex flex-col gap-2">
               {section.body.map((paragraph) => (
                 <p
                   key={paragraph}
-                  className="text-[13.5px] leading-relaxed text-muted-foreground"
+                  className="text-sm leading-6 break-words text-muted-foreground"
                 >
                   {paragraph}
                 </p>

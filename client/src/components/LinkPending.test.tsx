@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { useLinkStatus } from "next/link";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -41,5 +41,19 @@ describe("링크 이동 중 표시", () => {
     mockLinkStatus.mockReturnValue({ pending: true });
     rerender(<LinkPendingSpinner key="pending" />);
     expect(screen.getByTestId("link-pending")).toBeInTheDocument();
+  });
+});
+
+describe("ContentImage", () => {
+  it("사진을 못 불러온 뒤 다른 사진으로 바뀌면 다시 보여준다", () => {
+    const { rerender } = render(
+      <ContentImage src="/a.jpg" alt="a" size="lg" />,
+    );
+    fireEvent.error(screen.getByAltText("a"));
+    expect(screen.queryByAltText("a")).not.toBeInTheDocument();
+
+    rerender(<ContentImage src="/b.jpg" alt="b" size="lg" />);
+
+    expect(screen.getByAltText("b")).toBeInTheDocument();
   });
 });

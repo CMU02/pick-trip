@@ -6,11 +6,10 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 
 import { DamiFace } from "@/components/DamiFace";
+import { FOCUS_CLASS, SMALL_BUTTON_CLASS } from "@/components/surfaceStyles";
 import { cn } from "@/lib/utils";
 import { useDamiStore } from "@/stores/damiStore";
 import { REGION_LABELS, REGIONS } from "@/types/region";
-
-import { FOCUS_CLASS, SMALL_BUTTON_CLASS } from "./homeStyles";
 
 const EXAMPLE_TAILS = [
   " 당일치기, 아이와 함께",

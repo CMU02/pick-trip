@@ -115,7 +115,7 @@ function Sidebar({ children }: { children: React.ReactNode }) {
       <Sheet open={isMobileOpen} onOpenChange={setIsMobileOpen}>
         <SheetContent
           aria-describedby={undefined}
-          className="theme-next bg-sidebar p-3"
+          className="bg-sidebar p-3"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             mobileTriggerRef.current?.focus();
@@ -132,7 +132,7 @@ function Sidebar({ children }: { children: React.ReactNode }) {
     <aside
       aria-label={SIDEBAR_NAME}
       data-slot="sidebar"
-      className="theme-next sticky top-0 z-20 hidden h-dvh w-(--sidebar-width) flex-none flex-col self-start overflow-hidden border-r border-border bg-sidebar p-3 transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none md:flex"
+      className="sticky top-0 z-20 hidden h-dvh w-(--sidebar-width) flex-none flex-col self-start overflow-hidden border-r border-border bg-sidebar p-3 transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none md:flex"
     >
       {children}
     </aside>

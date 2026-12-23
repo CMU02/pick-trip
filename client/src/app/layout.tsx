@@ -5,6 +5,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
 import { PRE_PAINT_SCRIPT } from "@/lib/memberHint";
+import { regionNames } from "@/lib/regions";
 import { SITE_URL } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { Providers } from "./providers";
@@ -33,13 +34,12 @@ export const metadata: Metadata = {
   // 기준 origin을 지정한다. 없으면 배포 환경에서 localhost로 대체된다.
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "PickTrip | 하동·영주·예천 여행 콘텐츠와 AI 일정",
+    default: `PickTrip | ${regionNames("·")} 여행 콘텐츠와 AI 일정`,
     // 하위 라우트가 title을 문자열로 선언하면 뒤에 브랜드가 붙는다.
     // (루트 layout과 같은 세그먼트인 app/page.tsx에는 적용되지 않는다)
     template: "%s | PickTrip",
   },
-  description:
-    "하동, 영주, 예천의 여행 콘텐츠와 AI 맞춤 일정을 제공하는 PickTrip",
+  description: `${regionNames()}의 여행 콘텐츠와 AI 맞춤 일정을 제공하는 PickTrip`,
   openGraph: {
     type: "website",
     siteName: "PickTrip",

@@ -90,52 +90,34 @@ describe("Header", () => {
     );
   });
 
-  it("홈/콘텐츠 탐색/AI일정 네비게이션 링크를 올바른 href로 보여준다", () => {
+  it.each([
+    ["/explore", "탐색"],
+    ["/contents/1", "탐색"],
+    ["/basket", "바구니"],
+    ["/select/conditions", "바구니"],
+    ["/itinerary", "바구니"],
+  ])("%s 화면에서는 %s 메뉴만 현재 위치로 표시한다", (pathname, active) => {
+    mockUsePathname.mockReturnValue(pathname);
     mockUseAuth.mockReturnValue({ status: "unauthenticated" });
 
     render(<Header />);
 
-    expect(screen.getByRole("link", { name: "홈" })).toHaveAttribute(
-      "href",
-      "/",
-    );
-    expect(screen.getByRole("link", { name: "콘텐츠 탐색" })).toHaveAttribute(
-      "href",
-      "/explore",
-    );
-    expect(screen.getByRole("link", { name: "AI일정" })).toHaveAttribute(
-      "href",
-      "/select/conditions?regions=HADONG,YEONGJU,YECHEON",
-    );
+    const current = screen
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("aria-current") === "page");
+    expect(current).toHaveLength(1);
+    expect(current[0]).toHaveTextContent(active);
   });
 
-  it("현재 경로와 일치하는 nav 항목만 활성 상태로 표시한다", () => {
-    mockUsePathname.mockReturnValue("/select/conditions");
-    mockUseAuth.mockReturnValue({ status: "unauthenticated" });
-
-    render(<Header />);
-
-    expect(screen.getByRole("link", { name: "AI일정" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    expect(screen.getByRole("link", { name: "홈" })).not.toHaveAttribute(
-      "aria-current",
-    );
-    expect(
-      screen.getByRole("link", { name: "콘텐츠 탐색" }),
-    ).not.toHaveAttribute("aria-current");
-  });
-
-  it("/exploredetail 경로에서는 콘텐츠 탐색(/explore) 링크를 활성화하지 않는다", () => {
+  it("/exploredetail처럼 이름만 비슷한 주소는 탐색으로 보지 않는다", () => {
     mockUsePathname.mockReturnValue("/exploredetail");
     mockUseAuth.mockReturnValue({ status: "unauthenticated" });
 
     render(<Header />);
 
-    expect(
-      screen.getByRole("link", { name: "콘텐츠 탐색" }),
-    ).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("link", { name: "탐색" })).not.toHaveAttribute(
+      "aria-current",
+    );
   });
 
   describe('랜딩("/")', () => {
@@ -150,7 +132,7 @@ describe("Header", () => {
       });
     });
 
-    it("탐색·바구니(담은 개수)와 홈으로 돌아오는 로그인 링크를 보여주고 AI일정은 없다", () => {
+    it("탐색·바구니(담은 개수)와 홈으로 돌아오는 로그인 링크를 보여준다", () => {
       setAuth("unauthenticated");
 
       render(<Header />);
@@ -166,9 +148,6 @@ describe("Header", () => {
         "href",
         `/login?next=${encodeURIComponent("/dashboard")}`,
       );
-      expect(
-        screen.queryByRole("link", { name: "AI일정" }),
-      ).not.toBeInTheDocument();
     });
 
     it("바구니가 비어 있으면 개수 0을 보여준다", () => {
@@ -191,35 +170,15 @@ describe("Header", () => {
         screen.queryByRole("link", { name: "로그인" }),
       ).not.toBeInTheDocument();
     });
-
-    it("랜딩이 아닌 화면에서는 기존 메뉴를 그대로 보여준다", () => {
-      mockUsePathname.mockReturnValue("/contents");
-      setAuth("unauthenticated");
-
-      render(<Header />);
-
-      for (const name of ["홈", "콘텐츠 탐색", "AI일정"]) {
-        expect(screen.getByRole("link", { name })).toBeInTheDocument();
-      }
-      expect(
-        screen.queryByRole("link", { name: "탐색" }),
-      ).not.toBeInTheDocument();
-      expect(
-        screen.queryByRole("link", { name: /바구니/ }),
-      ).not.toBeInTheDocument();
-    });
   });
 
-  it("담이 채팅에서는 랜딩과 같은 짧은 메뉴를 보여 주고, 로그인하면 대화로 돌아온다", () => {
+  it("담이 채팅에서 로그인하면 대화로 돌아온다", () => {
     mockUsePathname.mockReturnValue("/chat");
     mockUseAuth.mockReturnValue({ status: "unauthenticated" });
 
     render(<Header />);
 
     expect(screen.getByRole("link", { name: "탐색" })).toBeInTheDocument();
-    expect(
-      screen.queryByRole("link", { name: "AI일정" }),
-    ).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "로그인" })).toHaveAttribute(
       "href",
       "/login?next=%2Fchat",

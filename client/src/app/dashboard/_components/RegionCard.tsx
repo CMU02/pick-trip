@@ -4,9 +4,14 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { ContentImage } from "@/components/ContentImage";
+import {
+  CARD_CLASS,
+  CARD_HEAD_CLASS,
+  FOCUS_CLASS,
+  SMALL_BUTTON_CLASS,
+} from "@/components/surfaceStyles";
 import { COVER_REGIONS, type CoverRegion } from "@/lib/coverRegions";
 import { cn } from "@/lib/utils";
-
 import {
   MAP_CENTER,
   MAP_IMAGE,
@@ -16,12 +21,6 @@ import {
   toStage,
 } from "../_lib/regionMap";
 import styles from "./home.module.css";
-import {
-  CARD_CLASS,
-  CARD_HEAD_CLASS,
-  FOCUS_CLASS,
-  SMALL_BUTTON_CLASS,
-} from "./homeStyles";
 
 const LABEL_HEIGHT = 58;
 

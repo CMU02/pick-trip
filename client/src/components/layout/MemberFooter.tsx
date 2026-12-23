@@ -11,7 +11,7 @@ const LINKS = [
 
 export function MemberFooter() {
   return (
-    <footer className="theme-next border-t border-border">
+    <footer className="border-t border-border">
       <div className="mx-auto flex w-full max-w-[1104px] flex-col gap-x-6 gap-y-2 px-4 py-5 text-[13px] text-muted-foreground md:flex-row md:items-center md:justify-between md:px-8">
         <p>© 2026 PickTrip</p>
         <nav aria-label="고객 지원과 약관">

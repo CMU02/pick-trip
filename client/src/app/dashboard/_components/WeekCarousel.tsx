@@ -6,17 +6,16 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { ContentImage } from "@/components/ContentImage";
-import { cn } from "@/lib/utils";
-import { CATEGORY_LABELS, type Content } from "@/types/content";
-import { REGION_LABELS } from "@/types/region";
-
-import styles from "./home.module.css";
 import {
   CARD_CLASS,
   CARD_HEAD_CLASS,
   FOCUS_CLASS,
   SMALL_BUTTON_CLASS,
-} from "./homeStyles";
+} from "@/components/surfaceStyles";
+import { cn } from "@/lib/utils";
+import { CATEGORY_LABELS, type Content } from "@/types/content";
+import { REGION_LABELS } from "@/types/region";
+import styles from "./home.module.css";
 
 const ARROW_CLASS = cn(SMALL_BUTTON_CLASS, "w-8 px-0");
 

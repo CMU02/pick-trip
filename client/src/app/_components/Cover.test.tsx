@@ -2,14 +2,11 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
-import {
-  COVER_REGIONS,
-  type CoverArea,
-  type CoverRegion,
-} from "@/lib/coverRegions";
+import { COVER_REGIONS, type CoverRegion } from "@/lib/coverRegions";
+import type { RegionArea } from "@/types/region";
 import { Cover } from "./Cover";
 
-const makeRegion = (name: string, area: CoverArea): CoverRegion => ({
+const makeRegion = (name: string, area: RegionArea): CoverRegion => ({
   id: name,
   name,
   area,

@@ -1,48 +1,42 @@
 import {
+  REGION_AREAS,
   REGION_IMAGE_URLS,
   REGION_LABELS,
   REGIONS,
   type Region,
+  type RegionArea,
 } from "@/types/region";
 
 export const COVER_PAGE_SIZE = 3;
 
-export type CoverArea = "국내" | "해외";
-
 export interface CoverRegion {
   id: string;
   name: string;
-  area: CoverArea;
+  area: RegionArea;
   highlights: string[];
   imageUrl: string;
   imageAlt: string;
   href: string;
 }
 
-type CoverDetail = Pick<
-  CoverRegion,
-  "area" | "highlights" | "imageUrl" | "imageAlt"
->;
+type CoverDetail = Pick<CoverRegion, "highlights" | "imageUrl" | "imageAlt">;
 
 // 지역을 늘릴 때 빠뜨리지 않도록 Record로 둔다. Region에 값을 더하면 여기서
 // 타입 오류가 난다.
 const COVER_DETAILS: Record<Region, CoverDetail> = {
   HADONG: {
-    area: "국내",
     highlights: ["녹차체험", "섬진강", "십리벚꽃길"],
     imageUrl:
       "https://tong.visitkorea.or.kr/cms/resource/29/3589529_image2_1.jpg",
     imageAlt: "산을 배경으로 이어지는 악양면의 녹차밭",
   },
   YEONGJU: {
-    area: "국내",
     highlights: ["부석사", "소수서원", "무섬마을"],
     imageUrl:
       "https://tong.visitkorea.or.kr/cms/resource/48/3105948_image2_1.jpg",
     imageAlt: "산자락에 자리 잡은 국립산림치유원",
   },
   YECHEON: {
-    area: "국내",
     highlights: ["회룡포", "삼강주막", "곤충생태원"],
     imageUrl: REGION_IMAGE_URLS.YECHEON,
     imageAlt: "내성천이 마을을 휘감아 도는 회룡포",
@@ -52,6 +46,7 @@ const COVER_DETAILS: Record<Region, CoverDetail> = {
 export const COVER_REGIONS: CoverRegion[] = REGIONS.map((region) => ({
   id: region,
   name: REGION_LABELS[region],
+  area: REGION_AREAS[region],
   href: `/explore?region=${region}`,
   ...COVER_DETAILS[region],
 }));
@@ -68,7 +63,7 @@ export function coverTitle(regions: CoverRegion[]): [string, string] {
 }
 
 export interface CoverIndexGroup {
-  area: CoverArea;
+  area: RegionArea;
   regions: { id: string; name: string; page: number }[];
 }
 
