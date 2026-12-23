@@ -73,6 +73,15 @@ const NO_FILTER: UrlFilter = {
   ids: [],
 };
 
+function isSameFilter(a: UrlFilter, b: UrlFilter): boolean {
+  return (
+    a.region === b.region &&
+    a.keyword === b.keyword &&
+    a.categories.join() === b.categories.join() &&
+    a.ids.join() === b.ids.join()
+  );
+}
+
 const subscribeNothing = () => () => {};
 
 function readUrlFilter(): UrlFilter {
@@ -165,15 +174,12 @@ export function ContentBrowser({
   // 되돌아왔을 때 바깥에서 바뀐 것과 구분한다.
   const syncedSearch = useRef<string | null>(null);
   useEffect(() => {
-    if (syncedSearch.current === null && initialFilter === NO_FILTER) {
-      const filter = readUrlFilter();
+    if (syncedSearch.current === null) {
+      // 링크로 넘어온 첫 렌더에서는 주소가 아직 이전 화면의 것이다. 바뀐 주소는
+      // 여기서야 읽을 수 있으므로, 다르게 시작했으면 주소에 맞춘다.
       syncedSearch.current = currentSearch();
-      if (
-        filter.region ||
-        filter.categories.length > 0 ||
-        filter.keyword ||
-        filter.ids.length > 0
-      ) {
+      const filter = readUrlFilter();
+      if (!isSameFilter(filter, initialFilter)) {
         applyFirstFilter(filter);
         return;
       }

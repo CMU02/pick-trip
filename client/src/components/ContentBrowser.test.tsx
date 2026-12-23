@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { StrictMode, useSyncExternalStore } from "react";
+import { StrictMode, useInsertionEffect, useSyncExternalStore } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -79,6 +79,14 @@ const ui = (regions: readonly string[]) => (
   </QueryClientProvider>
 );
 
+// Next는 화면을 그린 뒤 커밋할 때 주소를 바꾼다. 첫 렌더에서는 이전 화면의 주소가 보인다.
+function Arriving({ search }: { search: string }) {
+  useInsertionEffect(() => {
+    window.history.pushState(null, "", `/explore${search}`);
+  }, [search]);
+  return ui(REGIONS);
+}
+
 const heading = () => screen.getByRole("heading", { level: 1 }).textContent;
 
 function moveTo(search: string) {
@@ -98,6 +106,26 @@ describe("ContentBrowser", () => {
       total: regions.length,
     }));
   });
+
+  it.each([
+    ["조건 없는 화면에서", "/", "?region=R3&cat=FOOD", "지역3 보기"],
+    [
+      "다른 지역을 보던 화면에서",
+      "/contents?region=R7",
+      "?region=R3",
+      "지역3 보기",
+    ],
+    ["지역을 고른 화면에서 조건 없이", "/contents?region=R7", "", "모두 보기"],
+  ])(
+    "%s 링크로 넘어와도 새 주소의 조건을 따른다",
+    async (_, from, search, title) => {
+      window.history.replaceState(null, "", from);
+      render(<Arriving search={search} />);
+
+      await waitFor(() => expect(heading()).toBe(title));
+      expect(decodeURIComponent(window.location.search)).toBe(search);
+    },
+  );
 
   it("지역이 20곳이어도 검색해서 고르고 주소에 남긴다", async () => {
     render(ui(REGIONS));
