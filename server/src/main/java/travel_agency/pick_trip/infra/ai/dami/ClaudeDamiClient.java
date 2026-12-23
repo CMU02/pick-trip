@@ -134,13 +134,14 @@ public class ClaudeDamiClient implements DamiAiClient {
         return reply(request, tools, false);
     }
 
-    /** 시스템 프롬프트가 부품 안내 유무로 두 종류가 되므로 프롬프트 캐시 항목도 두 개가 된다. */
+    /** 시스템 프롬프트(지시문 + 출력 형식)가 부품 안내 유무로 두 종류가 되므로 프롬프트 캐시 항목도 두 개가 된다. */
     @Override
     public DamiModelReply reply(DamiMessageRequest request, DamiTools tools, boolean withUi) {
         try {
             ChatResponse response = chatClient.prompt()
-                    .system(systemPrompt(withUi))
-                    .user(buildUserPrompt(request) + System.lineSeparator() + outputFormat(withUi))
+                    // 요청마다 같은 출력 형식은 캐시되는 시스템 프롬프트에 둔다. 사용자 메시지는 캐시되지 않는다.
+                    .system(systemPrompt(withUi) + System.lineSeparator() + outputFormat(withUi))
+                    .user(buildUserPrompt(request))
                     .tools(tools)
                     .call()
                     .chatResponse();
