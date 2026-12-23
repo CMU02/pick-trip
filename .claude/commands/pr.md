@@ -13,8 +13,8 @@
 
 ## PR 형식
 
-**제목:** `[타입] 변경 내용 요약` (50자 이내)
-- 타입: feat / fix / refactor / docs / chore
+**제목:** `<타입>(범위, 선택): 변경 내용 요약` (50자 이내). 예: `fix: 로그인 실패 시 에러메시지 개선`
+- 타입: `.claude/skills/git-convention/SKILL.md`의 커밋 타입 표를 따른다
 
 **본문:** `.github/pull_request_template.md` 의 구조를 그대로 따른다.
 ```
