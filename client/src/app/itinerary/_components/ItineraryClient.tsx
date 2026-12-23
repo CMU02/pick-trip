@@ -809,9 +809,11 @@ export function ItineraryClient({
   // VariantSelector를 닫고 조건을 다시 만지러 간다. generate 성공 시 이미
   // 비운 바구니를 되돌리지 않으면 PreGenerateView가 콘텐츠 0개로 뜨고
   // 생성 버튼이 막혀(2개 이상 필요) 다시 시도할 방법이 없다. useCallback으로
+  // 만들기 전 화면으로 돌아간다. 생성에 성공하면 바구니가 비워지므로 되돌려 놓아야
+  // 다시 만들 수 있다.
   // 참조를 고정해 VariantSelector의 Escape 키 리스너가 렌더마다 해제·재등록되지
   // 않게 한다(saveBasket은 zustand 액션이라 참조가 이미 안정적이다).
-  const handleCancelVariantSelection = useCallback(() => {
+  const handleStartOver = useCallback(() => {
     saveBasket(basketSnapshotRef.current);
     setPhase({ status: "idle" });
   }, [saveBasket]);
@@ -889,7 +891,7 @@ export function ItineraryClient({
       <VariantSelector
         variants={phase.data.variants}
         onSelect={handleSelectVariant}
-        onClose={handleCancelVariantSelection}
+        onClose={handleStartOver}
       />
     );
   }
@@ -1036,7 +1038,7 @@ export function ItineraryClient({
                 <Button
                   variant="outline"
                   disabled={isSaving}
-                  onClick={() => setPhase({ status: "idle" })}
+                  onClick={handleStartOver}
                 >
                   다시 만들기
                 </Button>

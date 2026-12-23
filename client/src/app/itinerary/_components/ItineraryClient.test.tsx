@@ -265,6 +265,18 @@ describe("ItineraryClient", () => {
     expect(
       screen.queryByText("어떤 루트로 일정을 만들까요?"),
     ).not.toBeInTheDocument();
+
+    // 생성하면서 비운 바구니를 되돌려 놓아야 다시 만들 수 있다.
+    await userEvent.click(screen.getByRole("button", { name: "다시 만들기" }));
+    expect(mockSaveBasket).toHaveBeenLastCalledWith([
+      expect.objectContaining({
+        content: expect.objectContaining({ name: "쌍계사" }),
+      }),
+      expect.anything(),
+    ]);
+    expect(
+      screen.getByRole("button", { name: "일정 만들기" }),
+    ).toBeInTheDocument();
   });
 
   it("시작 장소를 지정해 생성하면 결과 화면에서 그 장소에 출발 배지를 보여준다", async () => {
