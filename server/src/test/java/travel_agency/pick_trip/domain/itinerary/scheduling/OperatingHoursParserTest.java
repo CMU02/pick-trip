@@ -973,6 +973,19 @@ class OperatingHoursParserTest {
         assertThat(closedDatesIn2027(hours)).isEmpty();
     }
 
+    @Test
+    @DisplayName("요일이 아주 길게 이어져도 스택이 넘치지 않는다")
+    void readsVeryLongWeekdayList() {
+        // given
+        String restDate = "매주 " + "월/".repeat(4_000);
+
+        // when
+        OperatingHours hours = parse(null, restDate);
+
+        // then
+        assertThat(hours.closedDays()).containsExactly(DayOfWeek.MONDAY);
+    }
+
     private static List<String> holidaysExcept(String... excluded) {
         return HOLIDAYS_2027.stream()
                 .map(date -> date.toString().substring(5))
