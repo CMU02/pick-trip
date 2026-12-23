@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 
-import { CONTENT_PAGE_SIZE, getContentFetchErrorMessage } from "@/lib/content";
+import { getFirstContents } from "@/lib/firstContents";
 import { formatDuration } from "@/lib/itinerary";
 import { SITE_URL } from "@/lib/site";
-import { getContents } from "@/services/contentService";
 import { ALL_REGIONS_QUERY, REGION_LABELS, type Region } from "@/types/region";
 
 import { ContentGrid } from "../_components/ContentGrid";
@@ -72,22 +71,7 @@ export default async function ContentsPage({
     companions: companions ? companions.split(",") : undefined,
   };
 
-  let contents: Awaited<ReturnType<typeof getContents>>["contents"] = [];
-  let total = 0;
-  let error: string | null = null;
-
-  try {
-    // getContents가 size를 지역별로 쪼개 fan-out 하므로, 첫 화면은 정확히
-    // CONTENT_PAGE_SIZE(20)개가 온다.
-    const res = await getContents({
-      ...queryParams,
-      size: CONTENT_PAGE_SIZE,
-    });
-    contents = res.contents;
-    total = res.total;
-  } catch (err) {
-    error = getContentFetchErrorMessage(err);
-  }
+  const { contents, total, error } = await getFirstContents(queryParams);
 
   if (error) {
     return (
