@@ -818,6 +818,20 @@ class OperatingHoursParserTest {
                 // 줄바꿈으로 나눈 다른 휴무는 그대로 따로 읽는다.
                 Arguments.of("매주 월요일\n일요일을 제외한 공휴일", Set.of(DayOfWeek.MONDAY), exceptSunday),
                 Arguments.of("일요일 정상운영\n월요일 휴관", Set.of(DayOfWeek.MONDAY), List.of()),
+                // '제외' 로 끝난 줄은 다음 줄의 공휴일을 꾸미지 않는다. 공휴일에서도 뺀다는 뜻인지 갈려 공휴일은 읽지 않는다.
+                Arguments.of("매주 월요일~금요일 휴무\n수요일 제외\n공휴일 휴무",
+                        Set.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY), List.of()),
+                // 정상개관으로 끝난 줄의 다음 줄은 대신 쉬는 요일이 아니다.
+                Arguments.of("매주 월요일 휴관\n월요일이 공휴일인 경우 정상개관\n수요일 정기휴관",
+                        Set.of(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY), List.of()),
+                Arguments.of("매주 월요일 휴관\n월요일이 공휴일인 경우 정상 개관하며\n화요일 휴관",
+                        Set.of(DayOfWeek.MONDAY), List.of()),
+                // 괄호가 겹친 날로 좁히면 그날만 쉬고, 절이 나뉘면 공휴일 전체에 더해진다.
+                Arguments.of("공휴일 (일요일과 공휴일이 겹치는 경우 휴무)", none, SUNDAY_HOLIDAYS),
+                Arguments.of("법정공휴일 (토·일요일과 공휴일이 겹칠 시 휴무)", none,
+                        all.stream().filter(date -> !exceptWeekend.contains(date)).toList()),
+                Arguments.of("공휴일 휴무 / 일요일과 공휴일이 겹치는 경우 휴관", none, all),
+                Arguments.of("일요일을 제외한 공휴일 (단, 일요일과 공휴일이 겹치는 경우 휴관)", none, all),
                 Arguments.of("월요일이 공휴일인 경우 정상운영, 매주 일요일 휴관", sunday, List.of()),
                 // 공휴일에서 뺀 요일이라도 따로 적힌 매주 휴무는 남는다.
                 Arguments.of("매주 일요일 / 일요일을 제외한 공휴일", sunday, exceptSunday),

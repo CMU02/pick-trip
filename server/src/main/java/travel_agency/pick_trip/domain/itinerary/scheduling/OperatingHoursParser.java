@@ -120,9 +120,12 @@ public final class OperatingHoursParser {
 
     private static final String HOLIDAY_CONDITION = "(?:이면|[인일]\\s?(?:경우|때|시)(?:에는|에|는)?)";
 
-    /** 공휴일 조건 뒤에 "(개관,) 화요일 휴관" 처럼 이어진 요일. '매주' 가 붙은 요일은 조건과 상관없이 쉰다. */
+    /**
+     * 공휴일 조건 뒤에 "(개관,) 화요일 휴관" 처럼 이어진 요일. '매주' 가 붙은 요일은 조건과 상관없이 쉰다.
+     * "정상개관" 으로 끝난 줄은 뜻이 끝난 것이라 다음 줄의 요일과 잇지 않는다.
+     */
     private static final String DAYS_AFTER_CONDITION =
-            ",?\\s?(?:(?:정상\\s?)?(?:개관|개장|운영|영업)(?:하며|하고)?)?,?\\s?"
+            ",?\\s?(?:(?:정상\\s?)?(?:개관|개장|운영|영업)(?:(?:하며|하고),?\\s?|,\\s?| )?)?"
                     + "(?:(?!매주)[^,/;※*\\n()]){0,12}?" + DAY_LIST + "[^,/;※*\\n()]*";
 
     /**
@@ -130,7 +133,8 @@ public final class OperatingHoursParser {
      * "월요일이 공휴일이면 화요일 휴관" 처럼 공휴일일 때만 대신 쉬는 요일이다.
      */
     private static final Pattern HOLIDAY_ONLY_DAYS = Pattern.compile(
-            EXCLUDED_DAYS + "\\s?[^,/;※*\\n()]{0,12}휴일"
+            // '제외' 로 끝난 줄은 다음 줄을 꾸미지 않으므로 '제외한' 일 때만 줄바꿈을 넘는다.
+            EXCLUDED_DAYS + "(?:(?<=제외한)\\s)?[^,/;※*\\n()]{0,12}휴일"
                     + "|" + HOLIDAY_OVERLAP + "(?:" + DAYS_AFTER_CONDITION + "|,?\\s?휴[무관장])?"
                     + "|(?:" + OVERLAP_WITHOUT_DAY
                     + "|(?:[월화수목금토일]요일이\\s?)?(?:법정\\s?)?공?휴일" + HOLIDAY_CONDITION + ")" + DAYS_AFTER_CONDITION);
@@ -595,8 +599,12 @@ public final class OperatingHoursParser {
         rest = solar.replaceAll(" ");
 
         Set<LocalDate> closedHolidays = new HashSet<>();
+        // "공휴일 (일요일을 제외한 공휴일)", "공휴일 (일요일과 공휴일이 겹치는 경우 휴무)" 처럼
+        // 한 절에 되풀이해 적으면 요일을 밝힌 쪽이 뜻을 좁힌 것이다.
+        boolean everyHoliday = true;
         Matcher overlap = CLOSED_ON_OVERLAP.matcher(rest);
         while (overlap.find()) {
+            everyHoliday = false;
             // "매월 첫째 일요일과 공휴일이 겹치는 경우" 는 겹치는 날마다 쉬는 것이 아니다.
             if (NON_WEEKLY_RULE.matcher(rest).find()) {
                 return false;
@@ -606,8 +614,6 @@ public final class OperatingHoursParser {
         }
         rest = overlap.replaceAll(" ");
         Matcher except = HOLIDAY_EXCEPT_DAYS.matcher(rest);
-        // "공휴일 (일요일을 제외한 공휴일)" 처럼 되풀이해 적으면 요일을 뺀 쪽이 뜻을 좁힌 것이다.
-        boolean everyHoliday = true;
         while (except.find()) {
             everyHoliday = false;
             Set<DayOfWeek> days = daysIn(except.group(1));
