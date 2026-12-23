@@ -44,6 +44,9 @@ public class ClaudeDamiClient implements DamiAiClient {
 
     private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
 
+    /** "이번 주말" 같은 말을 날짜로 바꿀 수 있게 요일을 함께 준다. 요일 이름은 JVM 로케일 설정에 좌우되지 않게 직접 고정한다. */
+    private static final String WEEKDAYS = "월화수목금토일";
+
     static final String SYSTEM_PROMPT = """
             당신은 PickTrip의 AI 여행 길잡이 "담이"입니다. 짧고 다정한 존댓말로 2~4문장으로 답합니다.
 
@@ -301,7 +304,8 @@ public class ClaudeDamiClient implements DamiAiClient {
         DamiTrip trip = request.trip();
         String regionName = regionName(trip.region());
         StringBuilder sb = new StringBuilder();
-        sb.append("[오늘] ").append(request.today()).append("\n\n");
+        sb.append("[오늘] ").append(request.today()).append(" (")
+                .append(WEEKDAYS.charAt(request.today().getDayOfWeek().getValue() - 1)).append(")\n\n");
 
         sb.append("[지금 여행 상태]\n");
         sb.append("- 지역: ").append(trip.region() == null ? "-" : regionName + " (" + trip.region() + ")").append('\n');
