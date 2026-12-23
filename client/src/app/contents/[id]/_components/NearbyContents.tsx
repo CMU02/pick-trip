@@ -92,12 +92,7 @@ export function NearbyContents({
   const suffix = fromParam ? `?from=${encodeURIComponent(fromParam)}` : "";
 
   return (
-    <section
-      className={cn(
-        CARD_CLASS,
-        "@container min-w-0 lg:col-start-1 lg:row-start-2",
-      )}
-    >
+    <section className={cn(CARD_CLASS, "@container min-w-0")}>
       <div className={CARD_HEAD_CLASS}>
         <div className="min-w-0 flex-1">
           <h2 className="text-base font-semibold">같이 가기 좋은 근처 장소</h2>

@@ -8,7 +8,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { FavoriteIcon } from "@/components/FavoriteIcon";
 import { PAGE_CLASS } from "@/components/PageHeading";
 import {
@@ -22,6 +22,7 @@ import { useBasket } from "@/hooks/useBasket";
 import { useFavoriteHeart } from "@/hooks/useFavoriteHeart";
 import { useRecentViews } from "@/hooks/useRecentViews";
 import { splitBrLines } from "@/lib/content";
+import { isServiceRegion, regionPath } from "@/lib/regionPages";
 import { cn } from "@/lib/utils";
 import {
   CATEGORY_LABELS,
@@ -41,6 +42,8 @@ interface ContentDetailViewProps {
   backHref?: string;
   // 상세 진입 경로(?from=). 근처 콘텐츠 카드 링크에 그대로 이어 붙인다.
   fromParam?: string;
+  // 같은 지역의 다른 콘텐츠. 링크가 서버 HTML에 들어가도록 page.tsx가 만들어 넘긴다.
+  moreContents?: ReactNode;
 }
 
 interface InfoRowProps {
@@ -131,6 +134,7 @@ export function ContentDetailView({
   content,
   backHref,
   fromParam,
+  moreContents,
 }: ContentDetailViewProps) {
   const router = useRouter();
   const { items, add, remove } = useBasket();
@@ -238,15 +242,17 @@ export function ContentDetailView({
               </Link>
               {crumbArrow}
             </li>
-            <li className="flex flex-none items-center gap-1.5">
-              <Link
-                href={`/explore?region=${content.region}`}
-                className={CRUMB_LINK_CLASS}
-              >
-                {regionLabel}
-              </Link>
-              {crumbArrow}
-            </li>
+            {isServiceRegion(content.region) && (
+              <li className="flex flex-none items-center gap-1.5">
+                <Link
+                  href={regionPath(content.region)}
+                  className={CRUMB_LINK_CLASS}
+                >
+                  {regionLabel}
+                </Link>
+                {crumbArrow}
+              </li>
+            )}
             <li
               aria-current="page"
               className="min-w-0 truncate text-foreground"
@@ -379,15 +385,19 @@ export function ContentDetailView({
           </div>
         </div>
 
-        {/* 좌표 기반 조회라 원본에 좌표가 있을 때만. 근처에 결과가 없거나
-            조회가 실패하면 컴포넌트가 스스로 아무것도 렌더하지 않는다. */}
-        {hasCoord && (
-          <NearbyContents
-            contentId={content.id}
-            contentName={content.name}
-            fromParam={fromParam}
-          />
-        )}
+        {/* 둘 다 없으면 빈 칸의 간격이 남지 않게 감춘다. */}
+        <div className="flex min-w-0 flex-col gap-6 empty:hidden lg:col-start-1 lg:row-start-2 lg:gap-8">
+          {/* 좌표 기반 조회라 원본에 좌표가 있을 때만. 근처에 결과가 없거나
+              조회가 실패하면 컴포넌트가 스스로 아무것도 렌더하지 않는다. */}
+          {hasCoord && (
+            <NearbyContents
+              contentId={content.id}
+              contentName={content.name}
+              fromParam={fromParam}
+            />
+          )}
+          {moreContents}
+        </div>
       </div>
     </main>
   );
