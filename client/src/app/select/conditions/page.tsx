@@ -6,6 +6,7 @@ import { TravelDateForm } from "./_components/TravelDateForm";
 
 export const metadata: Metadata = {
   title: "여행 조건 설정",
+  robots: { index: false },
 };
 
 interface ConditionsPageProps {

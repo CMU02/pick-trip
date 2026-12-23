@@ -40,7 +40,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   let content: Awaited<ReturnType<typeof getContent>>;
   try {
     content = await getContent(id);
-  } catch {
+  } catch (err) {
+    // 없는 주소의 canonical이 404 응답에 실리지 않게 본문과 같은 기준으로 끝낸다.
+    if (parseApiError(err).code === "CONTENT_NOT_FOUND") notFound();
     // 상세를 못 불러와도 화면은 안내 문구로 렌더되므로, 메타데이터만 기본값으로 둔다.
     return {
       title: "여행 콘텐츠",
@@ -70,6 +72,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
+// 이 라우트와 상위 contents/ 바로 아래에는 loading.tsx를 두지 않는다. 있으면
+// 스켈레톤과 함께 200 응답이 먼저 나가, 없는 콘텐츠를 404로 응답할 수 없고
+// 본문도 스크립트가 실행돼야 보이는 숨은 영역에 담긴다. 이동 중 표시는 링크
+// 안의 LinkPending이 맡는다. (docs/adr/client/0001)
 export default async function ContentDetailPage({
   params,
   searchParams,

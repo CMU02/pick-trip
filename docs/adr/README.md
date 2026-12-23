@@ -6,7 +6,7 @@
 | --- | --- |
 | `server/` | Spring Boot API 서버 |
 | `app/` | Expo(React Native) 모바일 앱 (아직 없음, 첫 ADR을 쓸 때 만든다) |
-| `client/` | Next.js 웹 클라이언트 (아직 없음, 첫 ADR을 쓸 때 만든다) |
+| `client/` | Next.js 웹 클라이언트 |
 
 ## 작성 규칙
 
@@ -82,3 +82,9 @@
 | [0026](server/0026-reason-without-placement.md) | 일정 설명에는 배치를 쓰지 않고 장소를 고른 이유만 씀 | 2026-12-22 |
 | [0027](server/0027-login-session-per-device.md) | 로그인을 기기마다 따로 저장하고 회원당 5개까지 유지 | 2026-12-22 |
 | [0028](server/0028-public-holidays-from-kasi.md) | 공휴일은 특일 정보 API에서 날마다 받아 저장하고, 일정 생성은 저장된 것만 읽음 | 2026-12-22 |
+
+### client
+
+| 번호 | 결정 | 날짜 |
+| --- | --- | --- |
+| [0001](client/0001-content-detail-without-loading.md) | 콘텐츠 상세는 스켈레톤 없이 한 번에 응답해 없는 콘텐츠를 404로 알림 | 2026-12-23 |

@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { ContentImage } from "@/components/ContentImage";
+import { LinkPendingSpinner } from "@/components/LinkPending";
 import { Button } from "@/components/ui/button";
 import { VisitorStatsCaption } from "@/components/VisitorStatsCaption";
 import { CATEGORY_LABELS, type Content } from "@/types/content";
@@ -49,7 +50,10 @@ export function ExploreCard({ content }: ExploreCardProps) {
 
       <div className="mt-auto p-4 pt-2">
         <Button asChild variant="outline" size="sm" className="mt-1 w-full">
-          <Link href={`/contents/${content.id}?from=explore`}>상세 설명</Link>
+          <Link href={`/contents/${content.id}?from=explore`}>
+            상세 설명
+            <LinkPendingSpinner />
+          </Link>
         </Button>
       </div>
     </div>

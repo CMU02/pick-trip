@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { ContentImage } from "@/components/ContentImage";
+import { LinkPendingSpinner } from "@/components/LinkPending";
 import { Button } from "@/components/ui/button";
 import {
   Item,
@@ -90,6 +91,7 @@ export function PlaceList({
                       className="min-w-0 after:absolute after:inset-0"
                     >
                       {content.name}
+                      <LinkPendingSpinner />
                     </Link>
                   </span>
                 </ItemTitle>

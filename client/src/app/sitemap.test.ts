@@ -24,8 +24,10 @@ function content(id: string): Content {
 const STATIC_URLS = [
   "https://www.pick-trip.app/",
   "https://www.pick-trip.app/account-deletion",
+  "https://www.pick-trip.app/chat",
   "https://www.pick-trip.app/contents",
   "https://www.pick-trip.app/explore",
+  "https://www.pick-trip.app/faq",
   "https://www.pick-trip.app/privacy",
   "https://www.pick-trip.app/terms",
 ];

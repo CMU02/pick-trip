@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+import { LinkPendingSpinner } from "@/components/LinkPending";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -55,6 +56,7 @@ export function ComparePart({
               >
                 {number !== undefined && <NumberBadge value={number} />}
                 <span className="min-w-0 break-keep">{content.name}</span>
+                <LinkPendingSpinner />
               </Link>
               <ul className="flex flex-1 flex-col gap-1 text-[13px] text-muted-foreground">
                 {facts.map((fact, index) => (

@@ -7,6 +7,7 @@ import {
   ContentImageFallback,
   type FallbackSize,
 } from "@/components/ContentImageFallback";
+import { LinkPendingOverlay } from "@/components/LinkPending";
 import type { ContentCategory } from "@/types/content";
 
 interface Props {
@@ -24,18 +25,21 @@ interface Props {
 export function ContentImage({ src, alt, category, size, sizes }: Props) {
   const [failed, setFailed] = useState(false);
 
-  if (!src || failed) {
-    return <ContentImageFallback category={category} size={size} />;
-  }
-
   return (
-    <Image
-      src={src}
-      alt={alt}
-      fill
-      className="object-cover"
-      sizes={sizes}
-      onError={() => setFailed(true)}
-    />
+    <>
+      {!src || failed ? (
+        <ContentImageFallback category={category} size={size} />
+      ) : (
+        <Image
+          src={src}
+          alt={alt}
+          fill
+          className="object-cover"
+          sizes={sizes}
+          onError={() => setFailed(true)}
+        />
+      )}
+      <LinkPendingOverlay />
+    </>
   );
 }
