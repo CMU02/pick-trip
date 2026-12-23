@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -153,6 +154,6 @@ public final class RouteOptimizer {
 
     /** 좌표를 가진 장소끼리만 부르므로 구간이 null 로 돌아오지 않는다. */
     private static double kilometers(SchedulingContext context, SchedulingPlace from, SchedulingPlace to) {
-        return context.legBetween(from, to).km();
+        return Objects.requireNonNull(context.legBetween(from, to)).km();
     }
 }
