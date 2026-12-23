@@ -1,5 +1,6 @@
 package travel_agency.pick_trip.domain.share.dto.response;
 
+import org.springframework.util.StringUtils;
 import travel_agency.pick_trip.domain.share.entity.ShareToken;
 
 /**
@@ -16,7 +17,7 @@ public record ShareCreateResponse(
     public static ShareCreateResponse from(ShareToken shareToken, String linkBaseUrl) {
         return new ShareCreateResponse(
                 shareToken.getToken(),
-                linkBaseUrl.replaceAll("/+$", "") + "/" + shareToken.getToken()
+                StringUtils.trimTrailingCharacter(linkBaseUrl, '/') + "/" + shareToken.getToken()
         );
     }
 }

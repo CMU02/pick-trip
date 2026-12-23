@@ -54,9 +54,9 @@ public final class OperatingHoursParser {
     private static final Pattern NON_WEEKLY_RULE = Pattern.compile(
             "매월|매달|격주|홀수|짝수|마지막"
                     // 첫째 / 첫번째 / 다섯번째 … 한글 서수를 접미사 형태와 무관하게 잡는다.
-                    + "|(?:첫|둘|두|셋|세|넷|네|다섯|여섯|일곱)\\s*(?:번)?\\s*째"
+                    + "|(?:첫|둘|두|셋|세|넷|네|다섯|여섯|일곱)\\s*+(?:번\\s*+)?째"
                     // "2, 4주째", "둘째 주", "3번째" 같은 숫자 서수.
-                    + "|\\d+\\s*(?:주\\s*째|번\\s*째|째\\s*주)");
+                    + "|(?<!\\d)\\d++\\s*+(?:주\\s*+째|번\\s*+째|째\\s*+주)");
 
     private static final Pattern DAY_WITH_SUFFIX = Pattern.compile("([월화수목금토일])요일");
 
@@ -67,7 +67,8 @@ public final class OperatingHoursParser {
     private static final Pattern PARENTHESES = Pattern.compile("\\([^)]*\\)");
 
     /** 휴무 절과 영업 절을 가르는 구분자. */
-    private static final Pattern CLAUSE_DELIMITER = Pattern.compile("[,;/*·\\n]|단\\s|except", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CLAUSE_DELIMITER = Pattern.compile("[,;/*·\\n]|단\\s|except",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private static final Pattern CLOSE_KEYWORD = Pattern.compile("휴무|휴관|휴장|휴점|휴업|쉬는\\s*날|정기\\s*휴|미\\s*운영|폐관");
 
@@ -86,7 +87,7 @@ public final class OperatingHoursParser {
             "휴게|브레이크|점심|중식|석식|식사|준비\\s*시간|매표|발권|접수|입장\\s*마감");
 
     /** "매주 월", "매주 월/화" 처럼 '요일' 접미사가 생략된 나열. '매일'·'매월'의 월/일과 섞이지 않도록 '매주' 뒤에서만 읽는다. */
-    private static final Pattern WEEKLY_SHORT = Pattern.compile("매주\\s*((?:[월화수목금토일][\\s,·/및~와과]*)+)");
+    private static final Pattern WEEKLY_SHORT = Pattern.compile("매주\\s*+([월화수목금토일][월화수목금토일\\s,·/및~와과]*+)");
 
     /** "3~8월" 처럼 날짜 없이 달만 적은 표기. */
     private static final Pattern MONTH_ONLY = Pattern.compile("(\\d{1,2})\\s*월(?!\\s*\\d{1,2}\\s*일)");
