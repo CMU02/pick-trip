@@ -1,3 +1,5 @@
+import { regionNames } from "@/lib/regions";
+
 // FAQ 원본 데이터. 페이지 본문 아코디언과 JSON-LD(FAQPage) 스키마가
 // 같은 배열을 쓰므로 질문/답변은 여기 한 곳에서만 관리한다.
 //
@@ -11,6 +13,9 @@
 // 구현이 바뀌면 답변도 함께 고친다.
 
 export const CONTACT_EMAIL = "hyeonjun1968@naver.com";
+
+// 지역이 늘어도 질문과 답을 손으로 고치지 않도록 지역 목록에서 읽는다.
+const REGION_NAMES = regionNames("·");
 
 export const FAQ_CATEGORIES = [
   "전체",
@@ -91,9 +96,9 @@ export const FAQS: FaqItem[] = [
   {
     id: "other-regions",
     category: "콘텐츠",
-    question: "하동·영주·예천 외 지역도 추가되나요?",
+    question: `${REGION_NAMES} 외 다른 곳도 추가되나요?`,
     answer: [
-      "지금은 경상도 소도시 세 곳(하동·영주·예천)에 집중하고 있습니다. 먼저 이 지역들의 콘텐츠와 일정 품질을 탄탄하게 다지는 단계입니다.",
+      `지금은 ${REGION_NAMES}에 집중하고 있습니다. 먼저 이 지역들의 콘텐츠와 일정 품질을 탄탄하게 다지는 단계입니다.`,
       "확대 여부는 이용 데이터와 요청을 보며 검토할 예정입니다. 원하는 지역이 있다면 문의로 알려주세요.",
     ],
   },

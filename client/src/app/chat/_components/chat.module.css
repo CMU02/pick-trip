@@ -1,14 +1,6 @@
-/* 대화 화면 전용 값. 색은 확정 시안을 따르고, 전역 토큰은 웹 개편 4단계(#293)에서
-   바꾼다. 확인 창은 body 아래에 그려져서 .theme을 따로 붙인다. */
+/* 대화 화면 전용 값. 색과 모서리는 전역 토큰을 쓴다. 확인 창은 body 아래에
+   그려져서 .theme을 따로 붙인다. */
 .theme {
-  --primary: #c5372d;
-  --foreground: #0a0a0a;
-  --muted: #f5f5f5;
-  --muted-foreground: #696969;
-  --border: #e5e5e5;
-  --input: #e5e5e5;
-  --ring: #a3a3a3;
-  --radius: 0.625rem;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   color: var(--foreground);
   word-break: keep-all;

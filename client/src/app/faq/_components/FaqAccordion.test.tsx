@@ -1,7 +1,9 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import { FAQS } from "../_lib/faqs";
 import { FaqAccordion } from "./FaqAccordion";
 
 const FIRST_Q = "로그인하지 않아도 이용할 수 있나요?";
@@ -88,5 +90,16 @@ describe("FaqAccordion", () => {
       name: "콘텐츠 정보 오류 신고",
     });
     expect(reportLink).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it("접힌 답도 서버 HTML에 들어 있다", () => {
+    const container = document.createElement("div");
+    container.innerHTML = renderToStaticMarkup(<FaqAccordion />);
+
+    for (const faq of FAQS) {
+      for (const paragraph of faq.answer) {
+        expect(container.textContent).toContain(paragraph);
+      }
+    }
   });
 });

@@ -148,7 +148,7 @@ export function DamiTalk() {
             key={question}
             type="button"
             onClick={() => handleAsk(answer)}
-            className="h-11 rounded-full border border-[#0a0a0a] bg-white px-3.5 text-sm font-medium transition-colors hover:bg-[#0a0a0a] hover:text-white lg:px-4.5 lg:text-[15px]"
+            className="h-11 rounded-full border border-foreground bg-background px-3.5 text-sm font-medium transition-colors hover:bg-foreground hover:text-background lg:px-4.5 lg:text-[15px]"
           >
             {question}
           </button>

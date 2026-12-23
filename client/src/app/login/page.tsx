@@ -23,7 +23,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   const next = postLoginPath(rawNext);
 
   return (
-    <main className="grid min-h-screen break-keep text-[#0a0a0a] grid-cols-1 grid-rows-[auto_1fr] lg:grid-cols-[1.15fr_1fr] lg:grid-rows-1">
+    <main className="grid min-h-screen break-keep text-foreground grid-cols-1 grid-rows-[auto_1fr] lg:grid-cols-[1.15fr_1fr] lg:grid-rows-1">
       <LoginPendingReset />
       <DamiTalk />
 
@@ -67,7 +67,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
             둘러보고 담는 것은 로그인 없이도 돼요.{" "}
             <Link
               href="/explore"
-              className="font-medium whitespace-nowrap text-[#0a0a0a] underline underline-offset-4 hover:text-[#c5372d]"
+              className="font-medium whitespace-nowrap text-foreground underline underline-offset-4 hover:text-primary"
             >
               그냥 둘러보기
             </Link>

@@ -25,6 +25,7 @@ import type {
   DamiMessage,
   DamiReplyMessage,
 } from "@/types/dami";
+import { REGION_LABELS, REGIONS } from "@/types/region";
 
 import { loginHref } from "../_lib/plan";
 import { ChangeCard } from "./ChangeCard";
@@ -32,11 +33,16 @@ import styles from "./chat.module.css";
 import { DamiSurfaceView } from "./parts/DamiSurfaceView";
 import { PlaceList } from "./parts/PlaceList";
 
-const EXAMPLES = [
-  "하동 당일치기, 아이와 함께",
-  "영주 1박 2일, 부모님과",
-  "예천에서 비 와도 갈 만한 곳",
+const EXAMPLE_TAILS = [
+  " 당일치기, 아이와 함께",
+  " 1박 2일, 부모님과",
+  "에서 비 와도 갈 만한 곳",
 ];
+
+// 지역이 셋보다 적거나 많아도 맞도록 지역을 돌려 쓴다.
+const EXAMPLES = EXAMPLE_TAILS.map(
+  (tail, i) => `${REGION_LABELS[REGIONS[i % REGIONS.length]]}${tail}`,
+);
 
 interface MessageListProps {
   chat: ReturnType<typeof useDamiChat>;
