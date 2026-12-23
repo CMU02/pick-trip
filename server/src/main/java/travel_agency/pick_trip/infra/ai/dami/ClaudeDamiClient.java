@@ -45,6 +45,9 @@ public class ClaudeDamiClient implements DamiAiClient {
 
     private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
 
+    /** "이번 주말" 같은 말을 날짜로 바꿀 수 있게 요일을 함께 준다. 요일 이름은 JVM 로케일 설정에 좌우되지 않게 직접 고정한다. */
+    private static final String WEEKDAYS = "월화수목금토일";
+
     static final String SYSTEM_PROMPT = """
             당신은 PickTrip의 AI 여행 길잡이 "담이"입니다. 짧고 다정한 존댓말로 2~4문장으로 답합니다.
 
@@ -135,14 +138,15 @@ public class ClaudeDamiClient implements DamiAiClient {
         return reply(request, tools, false);
     }
 
-    /** 시스템 프롬프트가 부품 안내 유무로 두 종류가 되므로 프롬프트 캐시 항목도 두 개가 된다. */
+    /** 시스템 프롬프트(지시문 + 출력 형식)가 부품 안내 유무로 두 종류가 되므로 프롬프트 캐시 항목도 두 개가 된다. */
     @Override
     public DamiModelReply reply(DamiMessageRequest request, DamiTools tools, boolean withUi) {
         long startNanos = System.nanoTime();
         try {
             ChatResponse response = chatClient.prompt()
-                    .system(systemPrompt(withUi))
-                    .user(buildUserPrompt(request) + System.lineSeparator() + outputFormat(withUi))
+                    // 요청마다 같은 출력 형식은 캐시되는 시스템 프롬프트에 둔다. 사용자 메시지는 캐시되지 않는다.
+                    .system(systemPrompt(withUi) + System.lineSeparator() + outputFormat(withUi))
+                    .user(buildUserPrompt(request))
                     .tools(tools)
                     .call()
                     .chatResponse();
@@ -307,7 +311,8 @@ public class ClaudeDamiClient implements DamiAiClient {
         DamiTrip trip = request.trip();
         String regionName = regionName(trip.region());
         StringBuilder sb = new StringBuilder();
-        sb.append("[오늘] ").append(request.today()).append("\n\n");
+        sb.append("[오늘] ").append(request.today()).append(" (")
+                .append(WEEKDAYS.charAt(request.today().getDayOfWeek().getValue() - 1)).append(")\n\n");
 
         sb.append("[지금 여행 상태]\n");
         sb.append("- 지역: ").append(trip.region() == null ? "-" : regionName + " (" + trip.region() + ")").append('\n');
