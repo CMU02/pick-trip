@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -35,7 +36,7 @@ public record SaveItineraryRequest(
             @NotBlank String contentId,
             String title,
             int order,
-            String reason,
+            @Size(max = 500) String reason,
             boolean pinned,
             // 미리보기 응답과 동일한 "HH:mm" 문자열을 그대로 되돌려받기 위해 역직렬화 형식을 고정한다.
             @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm") LocalTime startTime,

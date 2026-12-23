@@ -197,6 +197,23 @@ class ItineraryControllerTest {
             assertThat(result.getBody().itineraryId()).isEqualTo(ITINERARY_ID);
             assertThat(result.getBody().title()).isEqualTo("하동 1박 2일");
         }
+
+        @Test
+        @DisplayName("이유가 500자를 넘으면 400을 반환한다")
+        void save_reasonTooLong_returns400() throws Exception {
+            // given
+            String body = """
+                    {"title": "하동 1박 2일", "region": "HADONG", "duration": 2, "days": [
+                      {"dayIndex": 1, "items": [{"contentId": "c1", "order": 1, "pinned": false, "reason": "%s"}]}]}
+                    """;
+
+            // when / then
+            mockMvc.perform(post("/api/v1/itineraries")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body.formatted("가".repeat(501))))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        }
     }
 
     @Nested

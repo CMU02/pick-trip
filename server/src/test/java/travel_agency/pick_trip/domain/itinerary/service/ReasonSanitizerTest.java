@@ -1,7 +1,9 @@
 package travel_agency.pick_trip.domain.itinerary.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import java.time.Duration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -130,6 +132,21 @@ class ReasonSanitizerTest {
 
             // then
             assertThat(result).isEqualTo("쌍계사 근처");
+        }
+
+        @Test
+        @DisplayName("공백이 아주 길어도 곧바로 끝난다")
+        void finishesQuicklyOnLongWhitespace() {
+            // given
+            String spaces = " ".repeat(50_000);
+            String reason = "쌍계사" + spaces + "contentId" + spaces + "근처";
+
+            // when
+            String result = assertTimeoutPreemptively(
+                    Duration.ofSeconds(2), () -> ReasonSanitizer.sanitize(reason));
+
+            // then
+            assertThat(result).isEqualTo("쌍계사 contentId 근처");
         }
 
         @Test

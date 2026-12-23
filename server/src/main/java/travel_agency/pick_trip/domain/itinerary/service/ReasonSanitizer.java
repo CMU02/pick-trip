@@ -24,12 +24,12 @@ final class ReasonSanitizer {
 
     /** {@code contentId=773075} / {@code contentId : 773075} / {@code 콘텐츠 ID 773075} (괄호 유무 무관) */
     private static final Pattern CONTENT_ID_TOKEN = Pattern.compile(
-            "[(（]?\\s*(?:contentId|콘텐츠\\s*ID)\\s*[=:]?\\s*\\d+\\s*[)）]?",
-            Pattern.CASE_INSENSITIVE);
+            "(?:[(（]\\s*+)?(?:contentId|콘텐츠\\s*+ID)\\s*+(?:[=:]\\s*+)?\\d++\\s*+[)）]?",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
-    /** 괄호 안 순수 숫자 4자리 이상 (앞 공백까지 함께 제거) */
+    /** 괄호 안 순수 숫자 4자리 이상 (앞 공백까지 함께 제거). 공백 중간에서는 찾기를 시작하지 않아 긴 공백에도 느려지지 않는다. */
     private static final Pattern PARENTHESIZED_LONG_NUMBER =
-            Pattern.compile("\\s*[(（]\\s*\\d{4,}\\s*[)）]");
+            Pattern.compile("(?<!\\s)\\s*+[(（]\\s*+\\d{4,}+\\s*+[)）]");
 
     /** enum 코드 패턴 → 한국어 라벨 */
     private static final Map<Pattern, String> ENUM_TOKENS = buildEnumTokenMap();
@@ -106,7 +106,7 @@ final class ReasonSanitizer {
     private static String tidy(String text) {
         String result = text.replaceAll("\\s{2,}", " ");
         result = result.replaceAll("\\(\\s*\\)", "");
-        result = result.replaceAll("\\s+([,.)\\]}])", "$1");
+        result = result.replaceAll("(?<!\\s)\\s++([,.)\\]}])", "$1");
         result = result.replaceAll("([(\\[{])\\s+", "$1");
         return result.strip();
     }
