@@ -44,7 +44,7 @@ class DaySchedulerTest {
         // 이른 마감 장소를 뒤에 두면 10:50 도착 + 90분 = 12:20 으로 11:00 폐장을 넘긴다.
         SchedulingPlace earlyClose = new SchedulingPlace(
                 "1", "이른마감관", null, null, null,
-                new OperatingHours(9 * 60, 11 * 60, Set.of(), Set.of(), Set.of(), true), 90, false);
+                new OperatingHours(9 * 60, 11 * 60, Set.of(), Set.of(), Set.of(), Set.of(), true), 90, false);
         SchedulingPlace anytime = new SchedulingPlace(
                 "2", "종일관", null, null, null, OperatingHours.unknown(), 90, false);
 
@@ -63,7 +63,7 @@ class DaySchedulerTest {
         // given
         SchedulingPlace lateOpen = new SchedulingPlace(
                 "1", "늦개장관", null, null, null,
-                new OperatingHours(10 * 60 + 30, 18 * 60, Set.of(), Set.of(), Set.of(), true), 90, false);
+                new OperatingHours(10 * 60 + 30, 18 * 60, Set.of(), Set.of(), Set.of(), Set.of(), true), 90, false);
 
         // when
         ScheduledDay day = DayScheduler.schedule(1, DATE, List.of(lateOpen), Map.of(), SchedulingContext.car(null));
@@ -81,7 +81,7 @@ class DaySchedulerTest {
         // given
         SchedulingPlace earlyClose = new SchedulingPlace(
                 "1", "이른마감관", null, null, null,
-                new OperatingHours(9 * 60, 10 * 60, Set.of(), Set.of(), Set.of(), true), 90, false);
+                new OperatingHours(9 * 60, 10 * 60, Set.of(), Set.of(), Set.of(), Set.of(), true), 90, false);
 
         // when
         ScheduledDay day = DayScheduler.schedule(1, DATE, List.of(earlyClose), Map.of(), SchedulingContext.car(null));

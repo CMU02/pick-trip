@@ -107,6 +107,7 @@ public class ItineraryService {
     private final RoadMatrixResolver roadMatrixResolver;
     private final ItineraryCostProperties costProperties;
     private final ElevationResolver elevationResolver;
+    private final PublicHolidayService publicHolidayService;
 
     /** 바디 없이 호출한 기존 클라이언트를 위한 기본(STRICT) 생성. */
     @Transactional(readOnly = true)
@@ -464,10 +465,11 @@ public class ItineraryService {
     private PlannedVariants planByMode(AiItineraryResult cleaned, List<AiPlace> places,
                                        Basket basket, GenerateItineraryRequest generateRequest) {
         // AI 입력을 만들 때 이미 콘텐츠 상세를 보강해뒀으므로, 안마다 다시 만들지 않고 한 번만 변환해 재사용한다.
+        Set<LocalDate> holidays = publicHolidayService.findDates();
         Map<String, SchedulingPlace> placesById = places.stream()
                 .collect(Collectors.toMap(
                         AiPlace::contentId,
-                        this::toSchedulingPlace,
+                        place -> toSchedulingPlace(place, holidays),
                         (first, ignored) -> first,
                         LinkedHashMap::new));
         // 장소 집합은 안마다 같으므로 고도는 variant 루프 밖에서 한 번만 조회해 모든 안이 공유한다.
@@ -638,7 +640,7 @@ public class ItineraryService {
                 false);
     }
 
-    private SchedulingPlace toSchedulingPlace(AiPlace place) {
+    private SchedulingPlace toSchedulingPlace(AiPlace place, Set<LocalDate> holidays) {
         Integer contentTypeId = parseContentTypeId(place.category());
         int stayMinutes = place.desiredStayMinutes() != null
                 ? place.desiredStayMinutes()
@@ -649,7 +651,7 @@ public class ItineraryService {
                 contentTypeId,
                 place.latitude(),
                 place.longitude(),
-                OperatingHoursParser.parse(place.useTime(), place.restDate()),
+                OperatingHoursParser.parse(place.useTime(), place.restDate(), holidays),
                 stayMinutes,
                 // AiPlace 는 우선순위를 한국어 라벨로만 들고 있다(AUGMENT 로 추가된 장소는 null 이라 false).
                 Priority.MUST_VISIT.getLabel().equals(place.priority())

@@ -16,6 +16,9 @@ class ItineraryPlannerTest {
     /** 2026-03-02 은 월요일이다. 1일차 월요일 / 2일차 화요일이 되도록 기준일로 삼는다. */
     private static final LocalDate MONDAY = LocalDate.of(2026, 3, 2);
 
+    /** 2027-03-01(월)은 삼일절이다. */
+    private static final LocalDate HOLIDAY_MONDAY = LocalDate.of(2027, 3, 1);
+
     @Test
     @DisplayName("바구니에 없는 contentId 는 AI 환각으로 보고 제거한다.")
     void dropContentIdsOutsideBasket() {
@@ -59,7 +62,7 @@ class ItineraryPlannerTest {
         // given
         SchedulingPlace closedOnMonday = new SchedulingPlace(
                 "m", "월요일휴무관", null, null, null,
-                new OperatingHours(null, null, Set.of(DayOfWeek.MONDAY), Set.of(), Set.of(), true), 90, false);
+                new OperatingHours(null, null, Set.of(DayOfWeek.MONDAY), Set.of(), Set.of(), Set.of(), true), 90, false);
         Map<String, SchedulingPlace> basket = Map.of("m", closedOnMonday, "x", place("x", "상시관"));
 
         // when
@@ -80,7 +83,7 @@ class ItineraryPlannerTest {
         // given
         SchedulingPlace alwaysClosed = new SchedulingPlace(
                 "m", "주중휴무관", null, null, null,
-                new OperatingHours(null, null, Set.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY), Set.of(), Set.of(), true), 90, false);
+                new OperatingHours(null, null, Set.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY), Set.of(), Set.of(), Set.of(), true), 90, false);
         Map<String, SchedulingPlace> basket = Map.of("m", alwaysClosed, "x", place("x", "상시관"));
 
         // when
@@ -183,7 +186,7 @@ class ItineraryPlannerTest {
         // given
         SchedulingPlace closedOnMonday = new SchedulingPlace(
                 "m", "월요일휴무관", null, null, null,
-                new OperatingHours(null, null, Set.of(DayOfWeek.MONDAY), Set.of(), Set.of(), true), 90, false);
+                new OperatingHours(null, null, Set.of(DayOfWeek.MONDAY), Set.of(), Set.of(), Set.of(), true), 90, false);
         Map<String, SchedulingPlace> basket = Map.of("m", closedOnMonday);
 
         // when
@@ -376,7 +379,7 @@ class ItineraryPlannerTest {
         // 재배분하면 1일차(월요일)에 a-m 이 묶이지만, m 은 월요일 휴무라 2일차로 밀려야 한다.
         SchedulingPlace closedOnMonday = new SchedulingPlace(
                 "m", "월요일휴무관", null, 35.05, 127.0,
-                new OperatingHours(null, null, Set.of(DayOfWeek.MONDAY), Set.of(), Set.of(), true), 90, false);
+                new OperatingHours(null, null, Set.of(DayOfWeek.MONDAY), Set.of(), Set.of(), Set.of(), true), 90, false);
         Map<String, SchedulingPlace> basket = Map.of(
                 "a", coordinatePlace("a", 35.0),
                 "b", coordinatePlace("b", 35.5),
@@ -418,6 +421,41 @@ class ItineraryPlannerTest {
                 .containsExactlyInAnyOrder("a", "b", "c", "d");
     }
 
+    @Test
+    @DisplayName("공휴일에 쉬는 장소는 공휴일이 아닌 날로 옮긴다.")
+    void moveStopClosedOnPublicHoliday() {
+        // given
+        Map<String, SchedulingPlace> basket = Map.of("m", museum("일요일, 공휴일", null), "x", place("x", "상시관"));
+
+        // when
+        PlannedItinerary itinerary = ItineraryPlanner.plan(
+                "여행", List.of(List.of("m"), List.of("x")), basket, Map.of(), HOLIDAY_MONDAY,
+                SchedulingContext.car(null));
+
+        // then
+        assertThat(itinerary.days().get(1).stops()).extracting(ScheduledStop::contentId).containsExactly("x", "m");
+        assertThat(itinerary.adjustments())
+                .containsExactly("'박물관'은 1일차(3월 1일)에 휴무여서 2일차로 옮겼습니다.");
+    }
+
+    @Test
+    @DisplayName("월요일이 공휴일이면 여는 장소는 대신 쉬는 화요일에서 월요일로 옮긴다.")
+    void moveStopFromSubstituteClosingToHolidayMonday() {
+        // given
+        Map<String, SchedulingPlace> basket = Map.of(
+                "m", museum("매주 월요일 (단, 월요일이 공휴일인 경우 다음날 휴관)", null), "x", place("x", "상시관"));
+
+        // when
+        PlannedItinerary itinerary = ItineraryPlanner.plan(
+                "여행", List.of(List.of("x"), List.of("m")), basket, Map.of(), HOLIDAY_MONDAY,
+                SchedulingContext.car(null));
+
+        // then
+        assertThat(itinerary.days().get(0).stops()).extracting(ScheduledStop::contentId).containsExactly("x", "m");
+        assertThat(itinerary.adjustments())
+                .containsExactly("'박물관'은 2일차(3월 2일)에 휴무여서 1일차로 옮겼습니다.");
+    }
+
     private static Map<String, SchedulingPlace> coordinatePlaces() {
         return Map.of(
                 "a", coordinatePlace("a", 35.0),
@@ -443,7 +481,7 @@ class ItineraryPlannerTest {
 
     private static SchedulingPlace museum(String restDate, Double latitude) {
         return new SchedulingPlace("m", "박물관", null, latitude, latitude == null ? null : 127.0,
-                OperatingHoursParser.parse(null, restDate), 90, false);
+                OperatingHoursParser.parse(null, restDate, Set.of(HOLIDAY_MONDAY)), 90, false);
     }
 
     private static SchedulingPlace place(String contentId, String title) {
