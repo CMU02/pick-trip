@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { FOCUS_CLASS, SMALL_BUTTON_CLASS } from "@/components/surfaceStyles";
 import { Icon } from "@/components/ui/icon";
 import { dateToKey, formatDateKey } from "@/lib/date";
 import { cn } from "@/lib/utils";
@@ -19,6 +20,11 @@ interface TravelDateCalendarProps {
 }
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+
+const MONTH_BUTTON = cn(
+  SMALL_BUTTON_CLASS,
+  "size-8 px-0 max-md:size-11 pointer-coarse:size-11",
+);
 
 function toDateOnly(date: Date) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -201,59 +207,49 @@ export function TravelDateCalendar({
 
   return (
     <div>
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="text-sm font-bold text-foreground">출발일</div>
-          <div className="mt-1 text-[12.5px] text-muted-foreground">
-            {subtitle}
-          </div>
+      <h2 className="text-base leading-6 font-semibold">출발일</h2>
+      <p className="text-sm leading-5 text-muted-foreground">{subtitle}</p>
+
+      <div className="mt-4 flex items-center justify-between">
+        <button
+          type="button"
+          onClick={goPrevMonth}
+          aria-label="이전 달"
+          className={MONTH_BUTTON}
+        >
+          <Icon name="chevron-left" size={16} />
+        </button>
+        <div className="text-sm font-semibold tabular-nums">
+          {cal.year}년 {cal.month + 1}월
         </div>
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={goPrevMonth}
-            aria-label="이전 달"
-            className="flex h-11 w-11 items-center justify-center rounded-[11px] border border-border text-muted-foreground transition-colors hover:bg-muted"
-          >
-            <Icon name="chevron-left" size={16} />
-          </button>
-          <div className="min-w-[118px] text-center text-[16px] font-bold tracking-tight">
-            {cal.year}년 {cal.month + 1}월
-          </div>
-          <button
-            type="button"
-            onClick={goNextMonth}
-            aria-label="다음 달"
-            className="flex h-11 w-11 items-center justify-center rounded-[11px] border border-border text-muted-foreground transition-colors hover:bg-muted"
-          >
-            <Icon name="chevron-right" size={16} />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={goNextMonth}
+          aria-label="다음 달"
+          className={MONTH_BUTTON}
+        >
+          <Icon name="chevron-right" size={16} />
+        </button>
       </div>
 
-      <div className="mt-5 grid grid-cols-7 gap-1">
-        {WEEKDAYS.map((label, i) => (
+      <div className="mt-2 grid grid-cols-7 gap-0.5">
+        {WEEKDAYS.map((label) => (
           <div
             key={label}
-            className={cn(
-              "flex h-[30px] items-center justify-center text-[11.5px] font-bold",
-              i === 0 && "text-[oklch(0.6_0.16_25)]",
-              i === 6 && "text-[oklch(0.55_0.09_250)]",
-              i !== 0 && i !== 6 && "text-muted-foreground",
-            )}
+            className="flex h-8 items-center justify-center text-xs text-muted-foreground"
           >
             {label}
           </div>
         ))}
       </div>
 
-      <div className="mt-1 grid grid-cols-7 gap-1">
+      <div className="grid grid-cols-7 gap-0.5">
         {cells.map((d, idx) => {
           if (d === null) {
             // 월 시작 전 빈 칸: 다른 식별자가 없고 달 전환마다 그리드 전체가
             // 다시 만들어져 순서가 바뀌지 않으므로 인덱스 키를 써도 안전하다.
             // biome-ignore lint/suspicious/noArrayIndexKey: 빈 칸은 다른 식별자가 없음
-            return <div key={`blank-${idx}`} className="h-[46px]" />;
+            return <div key={`blank-${idx}`} className="h-11" />;
           }
 
           const cur = new Date(cal.year, cal.month, d);
@@ -265,18 +261,16 @@ export function TravelDateCalendar({
             start !== null &&
             ts > start.getTime() &&
             (endTs === null || ts < endTs);
-          const dow = idx % 7;
-
           const radius =
             isStart && isEnd
-              ? "12px"
+              ? "8px"
               : isStart
-                ? "12px 4px 4px 12px"
+                ? "8px 2px 2px 8px"
                 : isEnd
-                  ? "4px 12px 12px 4px"
+                  ? "2px 8px 8px 2px"
                   : inRange
-                    ? "4px"
-                    : "12px";
+                    ? "2px"
+                    : "8px";
 
           return (
             <button
@@ -298,41 +292,19 @@ export function TravelDateCalendar({
               }}
               style={{ borderRadius: radius }}
               className={cn(
-                "relative flex h-[46px] items-center justify-center text-sm transition-colors select-none",
+                FOCUS_CLASS,
+                "flex h-11 items-center justify-center text-sm tabular-nums transition-colors select-none",
                 isPast && "cursor-not-allowed text-muted-foreground/40",
                 !isPast &&
                   (isStart || isEnd) &&
-                  "bg-primary font-bold text-primary-foreground",
+                  "bg-primary font-semibold text-primary-foreground",
                 !isPast &&
                   !isStart &&
                   !isEnd &&
-                  inRange &&
-                  "bg-accent font-bold text-accent-foreground",
-                !isPast &&
-                  !isStart &&
-                  !isEnd &&
-                  !inRange &&
-                  dow === 0 &&
-                  "text-[oklch(0.6_0.16_25)]",
-                !isPast &&
-                  !isStart &&
-                  !isEnd &&
-                  !inRange &&
-                  dow === 6 &&
-                  "text-[oklch(0.55_0.09_250)]",
-                !isPast &&
-                  !isStart &&
-                  !isEnd &&
-                  !inRange &&
-                  dow !== 0 &&
-                  dow !== 6 &&
-                  "text-foreground",
+                  (inRange ? "bg-muted font-semibold" : "hover:bg-accent"),
               )}
             >
               {d}
-              {(isStart || isEnd) && (
-                <span className="absolute bottom-[7px] h-1 w-1 rounded-full bg-white/70" />
-              )}
             </button>
           );
         })}
