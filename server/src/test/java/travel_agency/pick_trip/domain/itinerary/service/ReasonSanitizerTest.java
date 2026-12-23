@@ -198,7 +198,7 @@ class ReasonSanitizerTest {
                     Duration.ofSeconds(2), () -> ReasonSanitizer.sanitize(reason));
 
             // then
-            assertThat(result).startsWith("쌍계사").endsWith("근처").doesNotContain("(");
+            assertThat(result).isEqualTo("쌍계사 근처");
         }
 
         @Test

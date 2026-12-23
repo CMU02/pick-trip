@@ -117,9 +117,10 @@ final class ReasonSanitizer {
     }
 
     private static String tidy(String text) {
-        String result = text.replaceAll("\\s{2,}", " ");
-        result = result.replaceAll("\\(\\s*\\)", "");
-        result = result.replaceAll("(?<!\\s)\\s++([,.)\\]}])", "$1");
+        // 빈 괄호를 지운 자리에도 공백이 이어지므로 그 뒤에 줄인다. 이후 공백은 한 칸뿐이다.
+        String result = text.replaceAll("\\(\\s*\\)", "");
+        result = result.replaceAll("\\s{2,}", " ");
+        result = result.replaceAll("\\s([,.)\\]}])", "$1");
         result = result.replaceAll("([(\\[{])\\s+", "$1");
         return result.strip();
     }
