@@ -12,3 +12,5 @@ node_modules/
 # 디자인 초안 (로고·시안, 커밋하지 않음)
 design-drafts/
 
+# SEO 감사 산출물 (로컬 보관, 커밋하지 않음)
+pick-trip.app-audit/
