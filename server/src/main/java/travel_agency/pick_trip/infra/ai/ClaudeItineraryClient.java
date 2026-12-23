@@ -3,6 +3,7 @@ package travel_agency.pick_trip.infra.ai;
 import java.util.List;
 import com.anthropic.errors.AnthropicIoException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.ai.anthropic.AnthropicChatOptions;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
@@ -18,7 +19,7 @@ import travel_agency.pick_trip.infra.ai.dto.AiPlace;
  * Claude 기반 AI 일정 생성 구현체 (Spring AI {@link ChatClient} 사용).
  * 사용 모델은 {@code spring.ai.anthropic.chat.model} 설정으로 주입한다.
  *
- * <p>일정 JSON 스키마는 {@link BeanOutputConverter} 의 형식 안내와 변환으로 강제해 파싱 실패를 최소화하고,
+ * <p>일정 JSON 스키마는 Anthropic 구조화 출력으로 강제하고 {@link BeanOutputConverter} 로 변환하며,
  * 호출 실패·타임아웃·파싱 실패는 {@link ItineraryException} 으로 변환해 던진다.
  * 보안 규칙상 프롬프트 전문과 AI 응답 원문은 운영 로그에 남기지 않는다(디버그 레벨만 허용).
  */
@@ -62,11 +63,15 @@ public class ClaudeItineraryClient implements AiItineraryClient {
 
     private final ChatClient chatClient;
 
-    /** 응답 형식 안내문과 파싱을 같은 변환기로 처리해 둘이 어긋나지 않게 한다. */
+    /** 응답 스키마와 파싱을 같은 변환기로 처리해 둘이 어긋나지 않게 한다. */
     private final BeanOutputConverter<AiItineraryResult> outputConverter =
             new BeanOutputConverter<>(AiItineraryResult.class);
 
     public ClaudeItineraryClient(ChatClient.Builder chatClientBuilder) {
+        // 스키마를 프롬프트가 아니라 API 필드로 보내 응답 형식을 강제한다. 모델·max-tokens 는 설정값이 그대로 쓰인다.
+        // Spring AI 가 int 에 붙이는 "format": "int32" 는 API 지원 목록에 없는 값이라 뺀다.
+        String schema = outputConverter.getJsonSchema().replaceAll(",\\s*\"format\"\\s*:\\s*\"int32\"", "");
+        chatClientBuilder.defaultOptions(AnthropicChatOptions.builder().outputSchema(schema));
         this.chatClient = chatClientBuilder.build();
     }
 
@@ -76,7 +81,7 @@ public class ClaudeItineraryClient implements AiItineraryClient {
         try {
             ChatResponse response = chatClient.prompt()
                     .system(buildSystemPrompt(request))
-                    .user(buildUserPrompt(request) + System.lineSeparator() + outputConverter.getFormat())
+                    .user(buildUserPrompt(request))
                     .call()
                     .chatResponse();
             String stopReason = AiCallLog.record("itinerary", response, startNanos);
