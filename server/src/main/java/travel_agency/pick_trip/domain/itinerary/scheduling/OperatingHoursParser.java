@@ -4,6 +4,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.Month;
 import java.time.MonthDay;
+import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -22,6 +23,8 @@ import java.util.regex.Pattern;
 public final class OperatingHoursParser {
 
     private static final Pattern HTML_TAG = Pattern.compile("<[^>]*>");
+
+    private static final Pattern SPACES = Pattern.compile("\\s+");
 
     /**
      * 범위를 잇는 물결·붙임표. 지자체 원문이 제각각이라 실데이터에서 확인된 변형을 모두 받는다.
@@ -98,6 +101,43 @@ public final class OperatingHoursParser {
     private static final Pattern WEEKDAYS_LIMITED_BY_MONTH = Pattern.compile(
             "[^/;※*\\n()]*\\((?![^)]*(?:요일|휴관|휴무(?!\\s*없)|휴장))[^)]*" + MONTH_ONLY.pattern() + "[^)]*\\)");
 
+    // 아래 조각은 줄바꿈이 남은 원문에도 쓰여 공백 자리에 줄바꿈도 받는다. 공백은 parse 에서 하나로 줄어 있다.
+
+    /** "월요일", "토·일요일", "월요일~금요일" 처럼 이어 적은 요일. "1월 1일," 의 일은 요일이 아니다. */
+    private static final String DAY_LIST = "(?:(?:[월화수목금토일]요일|(?<![\\d가-힣])[월화수목금토일])\\s?"
+            + "(?:[,·ㆍ・‧•∙⋅]|및|과|와|" + DASH + ")\\s?){0,6}[월화수목금토일]요일";
+
+    private static final String EXCLUDED_DAYS = "(" + DAY_LIST + ")만?[을를은는]?\\s?제외(?:한|하고)?";
+
+    private static final String OVERLAPPING = "겹(?:치면|(?:치는|칠|친)\\s?(?:경우|때|시)(?:에는|에|은|는)?)";
+
+    /** "일요일과 공휴일이 겹치는 경우". 1, 2: 겹치는 요일 */
+    private static final String HOLIDAY_OVERLAP = "(?:(" + DAY_LIST + ")[과와이]\\s?(?:법정\\s?)?공휴일[이과]?\\s?"
+            + "|(?:법정\\s?)?공휴일[이과]\\s?(" + DAY_LIST + ")[과와이]?\\s?)" + OVERLAPPING;
+
+    /** 요일 없이 적은 "공휴일과 겹치는 경우". */
+    private static final String OVERLAP_WITHOUT_DAY = "(?:법정\\s?)?공휴일[과와]\\s?" + OVERLAPPING;
+
+    private static final String HOLIDAY_CONDITION = "(?:이면|[인일]\\s?(?:경우|때|시)(?:에는|에|는)?)";
+
+    /** 공휴일 조건 뒤에 "(개관,) 화요일 휴관" 처럼 이어진 요일. '매주' 가 붙은 요일은 조건과 상관없이 쉰다. */
+    private static final String DAYS_AFTER_CONDITION =
+            ",?\\s?(?:(?:정상\\s?)?(?:개관|개장|운영|영업)(?:하며|하고)?)?,?\\s?"
+                    + "(?:(?!매주)[^,/;※*\\n()]){0,12}?" + DAY_LIST + "[^,/;※*\\n()]*";
+
+    /**
+     * 요일이 적혀 있지만 매주 쉰다는 말이 아닌 구간. 공휴일에서 뺀 요일, 공휴일과 겹치는 요일,
+     * "월요일이 공휴일이면 화요일 휴관" 처럼 공휴일일 때만 대신 쉬는 요일이다.
+     */
+    private static final Pattern HOLIDAY_ONLY_DAYS = Pattern.compile(
+            EXCLUDED_DAYS + "\\s?[^,/;※*\\n()]{0,12}휴일"
+                    + "|" + HOLIDAY_OVERLAP + "(?:" + DAYS_AFTER_CONDITION + "|,?\\s?휴[무관장])?"
+                    + "|(?:" + OVERLAP_WITHOUT_DAY
+                    + "|(?:[월화수목금토일]요일이\\s?)?(?:법정\\s?)?공?휴일" + HOLIDAY_CONDITION + ")" + DAYS_AFTER_CONDITION);
+
+    /** "월요일~금요일 휴무, 수요일 제외" 처럼 휴무에서 뺀 요일. */
+    private static final Pattern DAYS_EXCLUDED_FROM_CLOSING = Pattern.compile(EXCLUDED_DAYS);
+
     // --- 날짜 휴무 ---
 
     /**
@@ -171,18 +211,34 @@ public final class OperatingHoursParser {
     /** 임시공휴일·대체공휴일만 쉰다는 말은 공휴일마다 쉰다는 뜻이 아니다. */
     private static final Pattern PUBLIC_HOLIDAY = Pattern.compile("(?<!임시 ?|대체 ?)공휴일");
 
+    /** 관공서가 쉬는 토·일요일까지 말하는지는 갈리므로 확실한 공휴일로만 읽는다. */
+    private static final Pattern OFFICE_HOLIDAY = Pattern.compile("관공서(?:의)?\\s*(?:법정\\s*)?공?휴일");
+
+    /** "일요일을 제외한 공휴일". 임시공휴일처럼 일부 공휴일만 말하는 표기는 받지 않는다. */
+    private static final Pattern HOLIDAY_EXCEPT_DAYS = Pattern.compile(EXCLUDED_DAYS + " ?(?:법정 ?)?공휴일");
+
+    private static final Pattern CLOSED_ON_OVERLAP = Pattern.compile(
+            HOLIDAY_OVERLAP + ",? ?" + CLOSED_WORD.pattern());
+
+    /** 요일로 적은 대체 휴무는 "화요일 정상운영" 과 갈리도록 휴무라고 적혀 있을 때만 읽는다. */
     private static final String NEXT_CLOSING =
-            "(?:그 ?|공휴일 ?)?(?:(다음 ?날|익일)|다음(?:의)? ?(?:첫 ?(?:번째)? ?)?평일)(?:에)? ?(?:대체 ?)?(?:"
-                    + CLOSED_WORD.pattern() + ")?";
+            "(?:(?:그 ?|공휴일 ?)?(?:(다음 ?날|익일)|다음(?:의)? ?(?:첫 ?(?:번째)? ?)?평일)(?:에)? ?(?:대체 ?)?(?:"
+                    + CLOSED_WORD.pattern() + ")?"
+                    + "|(?:그 ?)?(?:(?:(다음 ?날|익일)(?:인)?|다음) ?)?([월화수목금토일])요일(?:에)? ?(?:대체 ?)?" + CLOSED_WORD.pattern() + ")";
 
     /**
-     * "월요일이 공휴일인 경우 (정상 개관하며,) 다음날 휴관". 1: 요일, 2: 대신 쉬는 날이 있는지, 3: 그날이 평일이 아닌 다음날인지.
+     * "월요일이 공휴일인 경우 (정상 개관하며,) 다음날 휴관". 1: 요일, 2: 대신 쉬는 날이 있는지, 3: 그날이 평일이 아닌 다음날인지,
+     * 4: 그날을 다음날이라고도 밝혔는지, 5: 요일로 적힌 대신 쉬는 날. 쉬는 요일이 '휴일' 이라는 말은 공휴일이라는 뜻이다.
      * 조건 뒤에 모르는 말이 이어지면 뜻이 달라질 수 있어 절 끝까지 풀릴 때만 읽는다.
      */
     private static final Pattern HOLIDAY_SHIFT = Pattern.compile(
-            "(?:^|[(,/;※*]) ?(?:단 ?,? ?)?(?:([월화수목금토일])요일이 ?|휴[무관장]일이 ?)?(?:법정 ?)?공휴일"
-                    + "(?:이면|[인일] ?(?:경우|때)(?:에는|에|는)?),? ?"
-                    + "(?=정상|그|공휴일|다음|익일)(?:정상 ?(?:개관|개장|운영|영업)(?:하며|하고)?)?,? ?(" + NEXT_CLOSING + ")? ?(?=[)/;※*]|$)");
+            "(?:^|[(,/;※*]) ?(?:단 ?,? ?)?(?:(?:([월화수목금토일])요일이 ?|휴[무관장]일이 ?)(?:(?:법정 ?)?공)?휴일|(?:법정 ?)?공휴일)"
+                    + HOLIDAY_CONDITION + ",? ?"
+                    + "(?=정상|그|공휴일|다음|익일|[월화수목금토일]요일)(?:정상 ?(?:개관|개장|운영|영업)(?:하며|하고)?)?,? ?(" + NEXT_CLOSING + ")? ?(?=[)/;※*]|$)");
+
+    private static final Pattern DAYS_OVERLAPPING_HOLIDAY = Pattern.compile(HOLIDAY_OVERLAP);
+
+    private static final Pattern OVERLAPPING_HOLIDAY = Pattern.compile(OVERLAP_WITHOUT_DAY);
 
     private static final Pattern SEASON_FILLER = Pattern.compile(
             "매년|겨울철?|동절기|동계|여름철?|하절기|하계|기간|까지|은|는|[\\s,.:()]");
@@ -209,7 +265,7 @@ public final class OperatingHoursParser {
     public static OperatingHours parse(String useTime, String restDate, Set<LocalDate> holidays) {
         try {
             String time = clean(useTime);
-            String rest = clean(restDate);
+            String rest = joinHolidayPhrases(OFFICE_HOLIDAY.matcher(clean(restDate)).replaceAll("공휴일"));
 
             int[] hours = parseTimeRange(time);
             boolean timeRecognized = hours != null || (!time.isEmpty() && ALWAYS_OPEN.matcher(time).find());
@@ -240,6 +296,13 @@ public final class OperatingHoursParser {
             // 파싱 실패가 일정 생성을 막아서는 안 된다. 정보 없음으로 처리하고 넘어간다.
             return OperatingHours.unknown();
         }
+    }
+
+    /** 줄바꿈은 휴무를 나누는 구분자지만, "일요일을(줄바꿈)제외한 공휴일" 처럼 한 표기 안에 낀 것은 공백으로 바꾼다. */
+    private static String joinHolidayPhrases(String text) {
+        String singleSpaced = SPACES.matcher(text).replaceAll(spaces -> spaces.group().contains("\n") ? "\n" : " ");
+        return HOLIDAY_ONLY_DAYS.matcher(singleSpaced)
+                .replaceAll(phrase -> Matcher.quoteReplacement(phrase.group().replace('\n', ' ')));
     }
 
     /** @return {개장분, 폐장분} 또는 유효한 시간 범위를 못 찾으면 null */
@@ -290,7 +353,11 @@ public final class OperatingHoursParser {
         if (stripped.isEmpty() || NO_REST.matcher(stripped).find()) {
             return days;
         }
-        collectDays(maskNonClosingSegments(stripped), days);
+        String weekly = HOLIDAY_ONLY_DAYS.matcher(stripped.replaceAll(" +", " ")).replaceAll(" ");
+        String closing = maskNonClosingSegments(weekly);
+        Matcher excluded = DAYS_EXCLUDED_FROM_CLOSING.matcher(closing);
+        collectDays(excluded.replaceAll(" "), days);
+        excluded.reset().results().forEach(match -> days.removeAll(daysIn(match.group(1))));
         return days;
     }
 
@@ -352,6 +419,20 @@ public final class OperatingHoursParser {
         }
     }
 
+    /** DAY_LIST 로 찾은 요일 목록을 펼친다. */
+    private static Set<DayOfWeek> daysIn(String dayList) {
+        Set<DayOfWeek> days = EnumSet.noneOf(DayOfWeek.class);
+        collectDays(dayList, days);
+        // "토·일요일" 의 앞 요일은 '요일' 이 생략돼 있어 글자로 읽는다.
+        for (char c : dayList.replace("요일", "").toCharArray()) {
+            DayOfWeek day = DAY_BY_CHAR.get(c);
+            if (day != null) {
+                days.add(day);
+            }
+        }
+        return days;
+    }
+
     /**
      * 요일과 달리 절 전체를 아는 말로 풀어낼 수 있을 때만 휴무로 읽는다.
      * "정상운영", "제외", "공휴일인 경우" 처럼 뜻을 뒤집는 말을 하나씩 걸러내면 반드시 빠뜨리기 때문이다.
@@ -405,7 +486,10 @@ public final class OperatingHoursParser {
     private static void shiftClosingOffHolidays(String text, Set<LocalDate> holidays, Set<DayOfWeek> closedDays,
                                                 Set<MonthDay> closedMonthDays, Set<LocalDate> openDates,
                                                 Set<LocalDate> closedDates) {
-        Matcher shift = HOLIDAY_SHIFT.matcher(squeeze(text));
+        // "월요일과 공휴일이 겹치는 경우", "공휴일과 겹치는 경우" 는 "(월요일이) 공휴일인 경우" 와 같은 뜻이다.
+        String sameDay = DAYS_OVERLAPPING_HOLIDAY.matcher(squeeze(text)).replaceAll(overlap ->
+                (overlap.group(1) == null ? overlap.group(2) : overlap.group(1)) + "이 공휴일인 경우");
+        Matcher shift = HOLIDAY_SHIFT.matcher(OVERLAPPING_HOLIDAY.matcher(sameDay).replaceAll("공휴일인 경우"));
         if (!shift.find()) {
             return;
         }
@@ -418,6 +502,17 @@ public final class OperatingHoursParser {
             }
             // 1월 1일이나 설 연휴로 어차피 쉬는 날이면 대신 쉴 이유가 없다.
             if (closedDates.contains(holiday) || closedMonthDays.contains(MonthDay.from(holiday))) {
+                continue;
+            }
+            if (shift.group(5) != null) {
+                DayOfWeek substituteDay = DAY_BY_CHAR.get(shift.group(5).charAt(0));
+                int daysAhead = Math.floorMod(substituteDay.getValue() - day.getValue(), 7);
+                // 앞쪽이 더 가까운 요일이면 공휴일 전에 쉬는지 다음 주에 쉬는지 알 수 없다.
+                if (daysAhead == 0 || daysAhead > 3 || (shift.group(4) != null && daysAhead != 1)) {
+                    continue;
+                }
+                openDates.add(holiday);
+                substitutes.add(holiday.with(TemporalAdjusters.next(substituteDay)));
                 continue;
             }
             openDates.add(holiday);
@@ -499,13 +594,35 @@ public final class OperatingHoursParser {
         }
         rest = solar.replaceAll(" ");
 
+        Set<LocalDate> closedHolidays = new HashSet<>();
+        Matcher overlap = CLOSED_ON_OVERLAP.matcher(rest);
+        while (overlap.find()) {
+            // "매월 첫째 일요일과 공휴일이 겹치는 경우" 는 겹치는 날마다 쉬는 것이 아니다.
+            if (NON_WEEKLY_RULE.matcher(rest).find()) {
+                return false;
+            }
+            Set<DayOfWeek> days = daysIn(overlap.group(1) == null ? overlap.group(2) : overlap.group(1));
+            holidays.stream().filter(date -> days.contains(date.getDayOfWeek())).forEach(closedHolidays::add);
+        }
+        rest = overlap.replaceAll(" ");
+        Matcher except = HOLIDAY_EXCEPT_DAYS.matcher(rest);
+        // "공휴일 (일요일을 제외한 공휴일)" 처럼 되풀이해 적으면 요일을 뺀 쪽이 뜻을 좁힌 것이다.
+        boolean everyHoliday = true;
+        while (except.find()) {
+            everyHoliday = false;
+            Set<DayOfWeek> days = daysIn(except.group(1));
+            holidays.stream().filter(date -> !days.contains(date.getDayOfWeek())).forEach(closedHolidays::add);
+        }
+        rest = except.replaceAll(" ");
+
         String unknown = DATE_FILLER.matcher(CLOSED_WORD.matcher(rest).replaceAll(" ")).replaceAll(" ");
         if (!unknown.isBlank()) {
             return false;
         }
         closings.monthDays().addAll(solarDates);
         closings.lunarDates().addAll(lunarDates);
-        if (PUBLIC_HOLIDAY.matcher(rest).find()) {
+        closings.holidays().addAll(closedHolidays);
+        if (everyHoliday && PUBLIC_HOLIDAY.matcher(rest).find()) {
             closings.holidays().addAll(holidays);
         }
         // "매월 둘째 주말" 은 매주 쉬는 것이 아니다.
