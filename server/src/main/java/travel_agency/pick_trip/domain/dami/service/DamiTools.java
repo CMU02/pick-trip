@@ -30,6 +30,10 @@ public class DamiTools {
     private static final int DEFAULT_SIZE = 5;
     private static final int MAX_SIZE = 12;
     private static final ToolNotice LIMIT = new ToolNotice("도구 호출 한도에 닿았어요. 지금까지의 정보로 답하세요.");
+    private static final ToolNotice UNKNOWN_PLACE = new ToolNotice(
+            "이 contentId의 장소를 찾지 못했어요. findPlaces로 다시 찾아 그 결과의 contentId를 쓰세요.");
+    private static final ToolNotice NO_DETAIL = new ToolNotice(
+            "이 장소는 운영시간·주차 같은 상세 정보가 아직 없어요. 모른다고 말하고 상세 화면을 안내하세요.");
 
     public record RegionInfo(String id, String name, String provinceName, String intro) {}
 
@@ -106,9 +110,14 @@ public class DamiTools {
         if (r == null) {
             return new ToolNotice("지원하지 않는 지역이에요. listRegions로 지원 지역을 확인하세요.");
         }
+        ContentCategory parsedCategory = parseCategory(category);
+        if (parsedCategory == null && category != null && !category.isBlank()) {
+            return new ToolNotice("모르는 category예요. " + Arrays.toString(ContentCategory.values())
+                    + " 중 하나로 다시 부르거나 category를 빼세요.");
+        }
         int n = size == null ? DEFAULT_SIZE : Math.max(1, Math.min(size, MAX_SIZE));
         var criteria = new RecommendationCriteria(1, parseConditions(conditions),
-                cleanIds(excludeIds), n, parseCategory(category));
+                cleanIds(excludeIds), n, parsedCategory);
         return recommendationService.recommend(r, criteria, keyword).stream()
                 .map(i -> new PlaceHit(i.content().contentId(), i.content().title(),
                         i.content().category() == null ? null : i.content().category().name(),
@@ -121,15 +130,17 @@ public class DamiTools {
         if (overLimit()) {
             return LIMIT;
         }
-        var notice = new ToolNotice("자세한 정보는 상세 화면에서 확인해 주세요.");
         if (contentId == null || contentId.isBlank()) {
-            return notice;
+            return UNKNOWN_PLACE;
         }
         contentId = contentId.strip();
         var detail = detailRepository.findById(contentId).orElse(null);
-        var content = detail == null ? null : contentRepository.findById(contentId).orElse(null);
+        var content = contentRepository.findById(contentId).orElse(null);
         if (content == null || content.getDataStatus() != DataStatus.ACTIVE) {
-            return notice;
+            return UNKNOWN_PLACE;
+        }
+        if (detail == null) {
+            return NO_DETAIL;
         }
         // 검수 필드(태그 컬렉션)는 지연 로딩이라 트랜잭션을 가진 traitService 로 읽는다.
         var traits = traitService.findTraits(Set.of(contentId)).get(contentId);
