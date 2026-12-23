@@ -10,7 +10,7 @@
 
 ## 결정
 
-MySQL을 쓴다. 운영으로 옮길 때는 RDS MySQL을 쓸 예정이다.
+MySQL을 쓴다. 운영으로 옮길 때는 RDS MySQL을 쓸 예정이다. (운영 DB의 위치는 [0029](0029-mysql-container-on-ec2.md)에서 바꿨다)
 
 ## 논쟁
 
