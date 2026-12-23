@@ -41,6 +41,18 @@ describe("buildContentJsonLd", () => {
     });
   });
 
+  it("음식 분류는 FoodEstablishment, 그 밖은 TouristAttraction으로 둔다", () => {
+    expect(buildContentJsonLd(detail({ category: "FOOD" }))["@type"]).toBe(
+      "FoodEstablishment",
+    );
+
+    for (const category of ["FESTIVAL", "NATURE", undefined] as const) {
+      expect(buildContentJsonLd(detail({ category }))["@type"]).toBe(
+        "TouristAttraction",
+      );
+    }
+  });
+
   it("유효한 한국 좌표만 geo로 내보낸다", () => {
     expect(buildContentJsonLd(detail())).toHaveProperty("geo", {
       "@type": "GeoCoordinates",
@@ -65,17 +77,20 @@ describe("buildContentJsonLd", () => {
     );
   });
 
-  it("imageUrls를 우선 쓰고 없으면 imageUrl로 폴백한다", () => {
+  it("대표 사진을 맨 앞에 두고 나머지 사진을 잇는다", () => {
     expect(
-      buildContentJsonLd(detail({ imageUrls: ["a.jpg", "b.jpg"] })),
-    ).toHaveProperty("image", ["a.jpg", "b.jpg"]);
-
-    expect(buildContentJsonLd(detail({ imageUrl: "c.jpg" }))).toHaveProperty(
-      "image",
-      ["c.jpg"],
-    );
+      buildContentJsonLd(
+        detail({ imageUrl: "a.jpg", imageUrls: ["b.jpg", "c.jpg"] }),
+      ),
+    ).toHaveProperty("image", ["a.jpg", "b.jpg", "c.jpg"]);
 
     expect(buildContentJsonLd(detail())).not.toHaveProperty("image");
+  });
+
+  it("주소가 비어 있으면 넣지 않는다", () => {
+    expect(buildContentJsonLd(detail({ address: "" }))).not.toHaveProperty(
+      "address",
+    );
   });
 
   // 이 JSON-LD는 TourAPI 원본 텍스트를 그대로 싣는다. page.tsx가 문자열
