@@ -72,12 +72,18 @@ public class ClaudeItineraryClient implements AiItineraryClient {
 
     @Override
     public AiItineraryResult generate(AiItineraryRequest request) {
+        long startNanos = System.nanoTime();
         try {
             ChatResponse response = chatClient.prompt()
                     .system(buildSystemPrompt(request))
                     .user(buildUserPrompt(request) + System.lineSeparator() + outputConverter.getFormat())
                     .call()
                     .chatResponse();
+            String stopReason = AiCallLog.record("itinerary", response, startNanos);
+            if (AiCallLog.isCutOff(stopReason)) {
+                log.warn("AI 일정 생성 응답이 중간에 끝났습니다. stopReason={}", stopReason);
+                throw new ItineraryException(ErrorCode.ITINERARY_PROVIDER_FAILED);
+            }
             String text = lastText(response);
             AiItineraryResult result = (text == null) ? null : outputConverter.convert(text);
 
