@@ -100,6 +100,7 @@ class ItineraryServiceTest {
     // 설정값이라 mock 이 아닌 실제 값으로 주입해야 교통비 계산을 검증할 수 있다(application.yaml 기본값과 동일).
     @Spy private ItineraryCostProperties costProperties = new ItineraryCostProperties(142, 1500);
     @Mock private ElevationResolver elevationResolver;
+    @Mock private PublicHolidayService publicHolidayService;
     @InjectMocks private ItineraryService itineraryService;
 
     private static final UUID USER_ID = UUID.randomUUID();
@@ -454,6 +455,30 @@ class ItineraryServiceTest {
                 assertThat(response.days().get(0).items().get(0).startTime()).isNull();
                 assertThat(response.adjustments()).isEmpty();
             }
+        }
+
+        @Test
+        @DisplayName("저장된 공휴일에 쉬는 장소는 다른 날로 옮긴다")
+        void closedOnStoredHoliday_isMoved() {
+            // given: 여행 첫날이 공휴일이다.
+            Basket basket = basketWith(Region.HADONG, 2, "c1", "c2");
+            given(basketRepository.findByUserId(USER_ID)).willReturn(Optional.of(basket));
+            given(publicHolidayService.findDates()).willReturn(Set.of(LocalDate.of(2026, 7, 1)));
+            given(contentService.getContentDetail(anyString())).willAnswer(invocation -> new ContentDetailResponse(
+                    invocation.getArgument(0), "제목", 12, "주소", "010", "home",
+                    35.0, 127.0, "요약", "09:00-18:00", "공휴일", "가능", "무료",
+                    "없음", "불가", "2시간", Boolean.FALSE, "TourAPI", List.of(),
+                    ContentCategory.ATTRACTION, false, "HADONG", null));
+            given(aiItineraryClient.generate(any())).willReturn(new AiItineraryResult("하동 여행", List.of(
+                    new AiDay(1, List.of(new AiItem("c1", 1, "이유"))),
+                    new AiDay(2, List.of(new AiItem("c2", 1, "이유"))))));
+
+            // when
+            ItineraryGenerateResponse response = itineraryService.generate(USER_ID);
+
+            // then
+            assertThat(response.days().get(0).items()).isEmpty();
+            assertThat(response.days().get(1).items()).hasSize(2);
         }
 
         @Test

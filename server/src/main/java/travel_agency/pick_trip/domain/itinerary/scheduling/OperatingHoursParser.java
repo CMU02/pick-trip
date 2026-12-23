@@ -131,8 +131,10 @@ public final class OperatingHoursParser {
     private static final Pattern LUNAR_MENTION = Pattern.compile(LUNAR_NAME + "|연휴|^(?!.*공휴일).*당일");
 
     /** 문의 안내나 "(단, 월요일이 공휴일인 경우 …)" 처럼 요일 휴무에만 걸리는 괄호. */
-    private static final Pattern HARMLESS_NOTE = Pattern.compile(
-            "요일이|^(?!.*(?:정상|운영|영업|개관|개장|무휴|없음|여부|오전|오후)).*(?:문의|참고|참조)");
+    private static final Pattern CONTACT_NOTE = Pattern.compile(
+            "^(?!.*(?:정상|운영|영업|개관|개장|무휴|없음|여부|오전|오후)).*(?:문의|참고|참조)");
+
+    private static final Pattern HARMLESS_NOTE = Pattern.compile("요일이|" + CONTACT_NOTE.pattern());
 
     /** 어느 날짜의 예외인지 밝힌 괄호. "(당일 정상운영)" 은 어느 날인지 몰라 여기에 들지 않는다. */
     private static final Pattern EXPLICIT_DATE = Pattern.compile(LUNAR_NAME + "|" + MONTH_DAY.pattern());
@@ -148,6 +150,16 @@ public final class OperatingHoursParser {
     private static final Pattern EXCLUDED_FROM_YEAR_ROUND = Pattern.compile(
             "(?:[을를은는] ?)?제외 ?(?:하고|한)?[ ,]*(?:연중 ?무휴)?$");
 
+    /**
+     * "5월 5일, 6월 6일 제외", "5월 5일 정상운영" 처럼 뺄 날짜만 적은 예외에서 날짜를 지우고 남는 말.
+     * "5월 5일 제외 정상운영" 은 그날만 쉰다는 반대 뜻이라 둘을 함께 받지 않는다.
+     */
+    private static final String EXCEPTION_JOINT = "(?:에는|에|은|는|및|과|와|단|[\\s,·.:()])*+";
+    private static final Pattern DATE_EXCEPTION = Pattern.compile(
+            EXCEPTION_JOINT + "(?:제외|(?:정상\\s*)?(?:운영|영업|개관|개장))" + EXCEPTION_JOINT);
+
+    private static final Pattern MENTIONS_CLOSING_DAY = Pattern.compile("제외|공휴일|주말|요일");
+
     /** 날짜 휴무와 한 절에 적혀도 그 뜻을 바꾸지 않는 말. 여기 없는 말이 남으면 그 절은 읽지 않는다. */
     private static final Pattern DATE_FILLER = Pattern.compile(
             "(?:[월화수목금토일](?:요일)?\\s*(?:[,·]|" + DASH + ")\\s*)*[월화수목금토일]요일"
@@ -155,6 +167,22 @@ public final class OperatingHoursParser {
                     + "|" + NON_WEEKLY_RULE.pattern()
                     + "|(?:기타\\s*)?(?:법정|임시)?\\s*공휴일"
                     + "|매년|기간|에는|에|은|는|및|과|와|주|단|[\\s,·.:()]");
+
+    /** 임시공휴일·대체공휴일만 쉰다는 말은 공휴일마다 쉰다는 뜻이 아니다. */
+    private static final Pattern PUBLIC_HOLIDAY = Pattern.compile("(?<!임시 ?|대체 ?)공휴일");
+
+    private static final String NEXT_CLOSING =
+            "(?:그 ?|공휴일 ?)?(?:(다음 ?날|익일)|다음(?:의)? ?(?:첫 ?(?:번째)? ?)?평일)(?:에)? ?(?:대체 ?)?(?:"
+                    + CLOSED_WORD.pattern() + ")?";
+
+    /**
+     * "월요일이 공휴일인 경우 (정상 개관하며,) 다음날 휴관". 1: 요일, 2: 대신 쉬는 날이 있는지, 3: 그날이 평일이 아닌 다음날인지.
+     * 조건 뒤에 모르는 말이 이어지면 뜻이 달라질 수 있어 절 끝까지 풀릴 때만 읽는다.
+     */
+    private static final Pattern HOLIDAY_SHIFT = Pattern.compile(
+            "(?:^|[(,/;※*]) ?(?:단 ?,? ?)?(?:([월화수목금토일])요일이 ?|휴[무관장]일이 ?)?(?:법정 ?)?공휴일"
+                    + "(?:이면|[인일] ?(?:경우|때)(?:에는|에|는)?),? ?"
+                    + "(?=정상|그|공휴일|다음|익일)(?:정상 ?(?:개관|개장|운영|영업)(?:하며|하고)?)?,? ?(" + NEXT_CLOSING + ")? ?(?=[)/;※*]|$)");
 
     private static final Pattern SEASON_FILLER = Pattern.compile(
             "매년|겨울철?|동절기|동계|여름철?|하절기|하계|기간|까지|은|는|[\\s,.:()]");
@@ -169,10 +197,16 @@ public final class OperatingHoursParser {
             '일', DayOfWeek.SUNDAY
     );
 
+    /** 날짜 휴무를 절마다 모으는 그릇. 나중에 나온 예외가 뺄 수 있도록 종류별로 나눠 담는다. */
+    private record Closings(Set<MonthDay> monthDays, Set<LocalDate> lunarDates, Set<LocalDate> holidays,
+                            Set<DayOfWeek> weekend) {
+    }
+
     private OperatingHoursParser() {
     }
 
-    public static OperatingHours parse(String useTime, String restDate) {
+    /** @param holidays 공휴일 날짜. 자료가 없는 해의 공휴일은 휴무 판단에서 빠진다 */
+    public static OperatingHours parse(String useTime, String restDate, Set<LocalDate> holidays) {
         try {
             String time = clean(useTime);
             String rest = clean(restDate);
@@ -180,10 +214,14 @@ public final class OperatingHoursParser {
             int[] hours = parseTimeRange(time);
             boolean timeRecognized = hours != null || (!time.isEmpty() && ALWAYS_OPEN.matcher(time).find());
 
+            Closings closings = parseClosedDates(rest, holidays);
             Set<DayOfWeek> closedDays = parseClosedDays(rest);
-            Set<MonthDay> closedMonthDays = new HashSet<>();
-            Set<LocalDate> closedDates = new HashSet<>();
-            parseClosedDates(rest, closedMonthDays, closedDates);
+            closedDays.addAll(closings.weekend());
+            Set<MonthDay> closedMonthDays = closings.monthDays();
+            Set<LocalDate> closedDates = closings.lunarDates();
+            closedDates.addAll(closings.holidays());
+            Set<LocalDate> openDates = new HashSet<>();
+            shiftClosingOffHolidays(rest, holidays, closedDays, closedMonthDays, openDates, closedDates);
             boolean restRecognized = !closedDays.isEmpty() || !closedMonthDays.isEmpty() || !closedDates.isEmpty()
                     || (!rest.isEmpty() && NO_REST.matcher(rest).find());
 
@@ -196,6 +234,7 @@ public final class OperatingHoursParser {
                     closedDays,
                     closedMonthDays,
                     closedDates,
+                    openDates,
                     true);
         } catch (RuntimeException e) {
             // 파싱 실패가 일정 생성을 막아서는 안 된다. 정보 없음으로 처리하고 넘어간다.
@@ -247,10 +286,10 @@ public final class OperatingHoursParser {
         String yearLong = WEEKDAYS_LIMITED_BY_MONTH.matcher(text).replaceAll(" ");
         String withoutNotes = PARENTHESES.matcher(yearLong).replaceAll(" ");
         String stripped = SEASONAL_WEEKDAYS.matcher(withoutNotes).replaceAll(" ").trim();
-        if (stripped.isEmpty() || NO_REST.matcher(stripped).find()) {
-            return Set.of();
-        }
         Set<DayOfWeek> days = EnumSet.noneOf(DayOfWeek.class);
+        if (stripped.isEmpty() || NO_REST.matcher(stripped).find()) {
+            return days;
+        }
         collectDays(maskNonClosingSegments(stripped), days);
         return days;
     }
@@ -318,34 +357,86 @@ public final class OperatingHoursParser {
      * "정상운영", "제외", "공휴일인 경우" 처럼 뜻을 뒤집는 말을 하나씩 걸러내면 반드시 빠뜨리기 때문이다.
      * 읽지 못한 절이 언급한 날짜는 "설·추석 당일 (단, 추석은 정상운영)" 같은 예외일 수 있어 다른 절에서 읽었더라도 뺀다.
      */
-    private static void parseClosedDates(String text, Set<MonthDay> monthDays, Set<LocalDate> dates) {
+    private static Closings parseClosedDates(String text, Set<LocalDate> holidays) {
         String normalized = text.replaceAll("[ㆍ・‧•∙⋅]", "·")
                 .replace("신정", "1월 1일")
                 .replaceAll("근로자의\\s*날|노동절", "5월 1일")
+                .replace("삼일절", "3월 1일")
+                .replace("어린이날", "5월 5일")
+                .replace("현충일", "6월 6일")
+                .replace("제헌절", "7월 17일")
+                .replace("광복절", "8월 15일")
+                .replace("개천절", "10월 3일")
+                .replace("한글날", "10월 9일")
+                .replaceAll("성탄절|크리스마스(?!\\s*이브)", "12월 25일")
                 // 절 구분자인 '/' 로 이은 "설/추석 전날" 도 "설·추석 전날" 과 같은 뜻이다.
                 .replaceAll("(설날?|구정)\\s*/\\s*추석", "$1·추석");
         boolean yearRound = YEAR_ROUND.matcher(normalized).find();
         // 따로 적힌 휴무가 있으면 '제외' 는 연중무휴가 아니라 그 휴무에서 뺀다는 뜻이다.
         boolean excludedMeansClosed = yearRound && !CLOSED_WORD.matcher(normalized).find();
 
+        Closings closings = new Closings(
+                new HashSet<>(), new HashSet<>(), new HashSet<>(), EnumSet.noneOf(DayOfWeek.class));
         List<String> unread = new ArrayList<>();
         for (String clause : DATE_CLAUSE_DELIMITER.split(normalized)) {
             // "설날(당일)", "11월~3월 (겨울 휴관)" 처럼 괄호가 본문을 잇는 경우를 먼저 본다.
             String whole = clause.replaceAll("[()]", " ");
-            if (readMonthRange(whole, monthDays) || readDates(whole, yearRound, excludedMeansClosed, monthDays, dates)) {
+            List<String> notes = PARENTHESES.matcher(clause).results().map(MatchResult::group).toList();
+            // "공휴일(설·추석 당일)" 은 괄호가 어느 공휴일인지 좁힌 것이라 공휴일마다 쉰다는 뜻이 아니다.
+            boolean narrowed = notes.stream().anyMatch(note -> EXPLICIT_DATE.matcher(note).find());
+            if (readMonthRange(whole, closings.monthDays())
+                    || readDates(whole, yearRound, excludedMeansClosed, narrowed ? Set.of() : holidays, closings)) {
                 continue;
             }
             // 괄호까지 한 번에 풀리지 않으면 괄호 안은 예외로만 본다. "1월 1일(정상운영)" 처럼 바깥 날짜의 뜻을
             // 바꾸는 말일 수 있어, 안내 문구이거나 어느 날짜의 예외인지 밝힌 경우에만 바깥을 읽는다.
-            List<String> notes = PARENTHESES.matcher(clause).results().map(MatchResult::group).toList();
             String body = PARENTHESES.matcher(clause).replaceAll(" ");
             if (!notes.stream().allMatch(OperatingHoursParser::keepsBodyDates)
-                    || !readDates(body, yearRound, excludedMeansClosed, monthDays, dates)) {
+                    || !readDates(body, yearRound, excludedMeansClosed, holidays, closings)) {
                 unread.add(body);
             }
             unread.addAll(notes);
         }
-        unread.forEach(part -> removeMentionedDates(part, monthDays, dates));
+        unread.forEach(part -> removeMentionedDates(part, closings));
+        return closings;
+    }
+
+    /** 쉬는 요일이 공휴일이면 그날은 열고 대신 다음날이나 다음 평일에 쉰다는 조건을 날짜로 푼다. */
+    private static void shiftClosingOffHolidays(String text, Set<LocalDate> holidays, Set<DayOfWeek> closedDays,
+                                                Set<MonthDay> closedMonthDays, Set<LocalDate> openDates,
+                                                Set<LocalDate> closedDates) {
+        Matcher shift = HOLIDAY_SHIFT.matcher(squeeze(text));
+        if (!shift.find()) {
+            return;
+        }
+        DayOfWeek onlyDay = shift.group(1) == null ? null : DAY_BY_CHAR.get(shift.group(1).charAt(0));
+        Set<LocalDate> substitutes = new HashSet<>();
+        for (LocalDate holiday : holidays) {
+            DayOfWeek day = holiday.getDayOfWeek();
+            if (!closedDays.contains(day) || (onlyDay != null && onlyDay != day)) {
+                continue;
+            }
+            // 1월 1일이나 설 연휴로 어차피 쉬는 날이면 대신 쉴 이유가 없다.
+            if (closedDates.contains(holiday) || closedMonthDays.contains(MonthDay.from(holiday))) {
+                continue;
+            }
+            openDates.add(holiday);
+            if (shift.group(2) == null) {
+                continue;
+            }
+            LocalDate substitute = holiday.plusDays(1);
+            while (shift.group(3) == null && (isWeekend(substitute) || holidays.contains(substitute))) {
+                substitute = substitute.plusDays(1);
+            }
+            substitutes.add(substitute);
+        }
+        // 이틀 연속 쉬는 요일이 모두 공휴일이면 첫날의 다음날도 여는 날이다.
+        substitutes.removeAll(openDates);
+        closedDates.addAll(substitutes);
+    }
+
+    private static boolean isWeekend(LocalDate date) {
+        return date.getDayOfWeek() == DayOfWeek.SATURDAY || date.getDayOfWeek() == DayOfWeek.SUNDAY;
     }
 
     private static boolean keepsBodyDates(String note) {
@@ -378,7 +469,7 @@ public final class OperatingHoursParser {
 
     /** @return 절 전체를 풀어냈으면 true. 하나라도 모르는 말이 남으면 아무것도 담지 않고 false */
     private static boolean readDates(String clause, boolean yearRound, boolean excludedMeansClosed,
-                                     Set<MonthDay> monthDays, Set<LocalDate> dates) {
+                                     Set<LocalDate> holidays, Closings closings) {
         String rest = squeeze(LEADING_YEAR_ROUND.matcher(clause).replaceFirst(""));
         // 연중무휴와 함께 적힌 날짜는 쉬는 날인지 그날도 연다는 뜻인지 갈리므로 휴무·제외가 명시돼야 읽는다.
         if (yearRound && !CLOSED_WORD.matcher(rest).find()) {
@@ -408,12 +499,19 @@ public final class OperatingHoursParser {
         }
         rest = solar.replaceAll(" ");
 
-        rest = DATE_FILLER.matcher(CLOSED_WORD.matcher(rest).replaceAll(" ")).replaceAll(" ");
-        if (!rest.isBlank()) {
+        String unknown = DATE_FILLER.matcher(CLOSED_WORD.matcher(rest).replaceAll(" ")).replaceAll(" ");
+        if (!unknown.isBlank()) {
             return false;
         }
-        monthDays.addAll(solarDates);
-        dates.addAll(lunarDates);
+        closings.monthDays().addAll(solarDates);
+        closings.lunarDates().addAll(lunarDates);
+        if (PUBLIC_HOLIDAY.matcher(rest).find()) {
+            closings.holidays().addAll(holidays);
+        }
+        // "매월 둘째 주말" 은 매주 쉬는 것이 아니다.
+        if (rest.contains("주말") && !NON_WEEKLY_RULE.matcher(rest).find()) {
+            closings.weekend().addAll(EnumSet.of(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY));
+        }
         return true;
     }
 
@@ -439,17 +537,35 @@ public final class OperatingHoursParser {
         }
     }
 
-    private static void removeMentionedDates(String clause, Set<MonthDay> monthDays, Set<LocalDate> dates) {
+    private static void removeMentionedDates(String clause, Closings closings) {
         if (LUNAR_MENTION.matcher(clause).find()) {
-            dates.clear();
+            closings.lunarDates().clear();
         }
-        MONTH_DAY.matcher(clause).results().forEach(solar -> monthDays.removeIf(date ->
-                date.getMonthValue() == Integer.parseInt(solar.group(1))
-                        && date.getDayOfMonth() == Integer.parseInt(solar.group(2))));
+        // 공휴일·주말은 걸리는 날이 많아, 읽지 못한 말이 남으면 휴무로 확정하지 않는다.
+        // 뺄 날짜만 적은 예외면 공휴일은 그 날짜만 빼면 되지만, 요일로 담는 주말에서는 뺄 수 없다.
+        if (!isUnrelatedNote(clause)) {
+            closings.weekend().clear();
+            if (!DATE_EXCEPTION.matcher(MONTH_DAY.matcher(clause).replaceAll(" ")).matches()
+                    || !MONTH_DAY.matcher(clause).find()) {
+                closings.holidays().clear();
+            }
+        }
+        MONTH_DAY.matcher(clause).results().forEach(solar -> {
+            int month = Integer.parseInt(solar.group(1));
+            int day = Integer.parseInt(solar.group(2));
+            closings.monthDays().removeIf(date -> date.getMonthValue() == month && date.getDayOfMonth() == day);
+            closings.holidays().removeIf(date -> date.getMonthValue() == month && date.getDayOfMonth() == day);
+        });
         // "1~2월 정상운영", "1월 1일~3일 정상운영" 처럼 기간을 말하면 어디까지 여는지 따지지 않고 모두 뺀다.
         if (MONTH_ONLY.matcher(clause).find() || DATE_SPAN.matcher(clause).find()) {
-            monthDays.clear();
+            closings.monthDays().clear();
         }
+    }
+
+    /** 읽지 못한 절이 "연중무휴" 뿐이거나 쉬는 날을 말하지 않는 문의 안내인지. */
+    private static boolean isUnrelatedNote(String clause) {
+        return YEAR_ROUND.matcher(clause).replaceAll(" ").isBlank()
+                || (CONTACT_NOTE.matcher(clause).find() && !MENTIONS_CLOSING_DAY.matcher(clause).find());
     }
 
     /** 공백을 하나로 줄인다. 패턴마다 임의 길이의 공백을 허용하면 긴 입력에서 되짚기가 크게 늘어난다. */
