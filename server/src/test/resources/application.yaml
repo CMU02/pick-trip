@@ -68,6 +68,9 @@ tour-api:
 visitor-stats:
   base-url: http://localhost
 
+public-holiday:
+  base-url: http://localhost
+
 kakao-mobility:
   base-url: http://localhost
   rest-api-key: ci-dummy-kakao-rest-api-key
