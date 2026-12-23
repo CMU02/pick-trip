@@ -11,7 +11,7 @@ description: Use when adding new ErrorCode entries, creating domain exception cl
 
 ## 1. ErrorCode Enum
 
-`global/error/ErrorCode.java`에 정의. 새 도메인 추가 시 여기에 먼저 에러 코드를 추가한다.
+`gloal/error/ErrorCode.java`에 정의. 새 도메인 추가 시 여기에 먼저 에러 코드를 추가한다.
 
 ```java
 @Getter

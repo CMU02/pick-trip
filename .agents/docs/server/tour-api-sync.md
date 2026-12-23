@@ -109,7 +109,7 @@
 
 - `TourApiClient`에 Feign 메서드 4종 추가:
   `getAreaCode`, `getLdongCode`, `getCategoryCode`, `getLclsSystmCode`
-- `CodeSeedService` (`domain/content` 또는 `global`):
+- `CodeSeedService` (`domain/content` 또는 `gloal`):
   - 네 API를 호출해 코드 테이블을 조회·upsert
   - **TourAPI 호출은 반드시 try/catch로 감싸고**, 실패 시 기존 데이터를 유지하며 원인을 로그로 남긴다 (예외 없는 외부 API 호출 금지).
   - 트리거: 수동(프로파일 가드된 `ApplicationRunner` 또는 관리용 진입점). 운영 `@Scheduled` 자동화는 이슈 C 동기화에서 다룬다.
@@ -120,7 +120,7 @@
 - `/areaBasedSyncList2`로 변경 콘텐츠 감지 → `contentid` 기준 상세 API 재호출.
 - 삭제/비표시 콘텐츠는 `dataStatus`를 `INACTIVE`/`DELETED`로 변경.
 - 갱신 주기: 기본 정보 주 1회 / 운영시간·휴무 일 1회 / 축제 일 1회(시작 1주 전~종료일).
-- 스케줄러는 `global/scheduler` 패키지, `@EnableScheduling`은 운영 프로파일에서 활성화.
+- 스케줄러는 `gloal/scheduler` 패키지, `@EnableScheduling`은 운영 프로파일에서 활성화.
 - 관광사진은 `galUseFlag=1`만 사용.
 
 ### 콘텐츠·축제 일일 증분 수집 (`ContentSyncScheduler.collectDaily`)

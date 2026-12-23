@@ -61,7 +61,7 @@ dependencyManagement {
 ```
 
 - 메인 클래스 또는 설정 클래스에 `@EnableFeignClients`를 추가한다.
-- Feign 클라이언트 인터페이스는 `global/client` 패키지에 위치시킨다.
+- Feign 클라이언트 인터페이스는 `gloal/client` 패키지에 위치시킨다.
 
 ### 공공데이터 포털 인증키 주입
 
@@ -121,7 +121,7 @@ TourAPI 데이터 갱신은 Spring `@Scheduled`로 실행한다.
 // 메인 클래스 또는 설정 클래스에 @EnableScheduling 추가
 ```
 
-스케줄러 클래스는 `global/scheduler` 패키지에 위치시킨다.
+스케줄러 클래스는 `gloal/scheduler` 패키지에 위치시킨다.
 
 ## 검증 기준
 

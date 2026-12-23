@@ -30,4 +30,4 @@ public class TraceIdFilter extends OncePerRequestFilter {
 
 - `traceId`는 에러 응답 본문에 포함하고 로그에도 함께 출력한다.
 - 개인정보, 토큰, 외부 API key는 MDC에 저장하지 않는다.
-- `TraceIdFilter`는 `global/filter` 패키지에 위치시키고 Spring Security 필터 체인보다 앞에 등록한다.
+- `TraceIdFilter`는 `gloal/filter` 패키지에 위치시키고 Spring Security 필터 체인보다 앞에 등록한다.
