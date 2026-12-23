@@ -14,17 +14,22 @@ interface TripDistanceCardProps {
   travelMode?: TravelMode;
 }
 
-// 일정 결과 사이드바의 "이동 거리 합계" 박스(디자인 핸드오프 §9). CAR는 Kakao
-// 실도로 거리, TRANSIT은 백엔드 대중교통 모델 거리를 쓴다. 기준값을 하나도
-// 구하지 못하면 렌더하지 않는다.
-export function TripDistanceCard({
+interface TripDistance {
+  total: string;
+  average: string;
+  basis: string;
+}
+
+// CAR는 Kakao 실도로 거리, TRANSIT은 백엔드 대중교통 모델 거리를 쓴다. 기준값을
+// 하나도 구하지 못하면 null.
+export function tripDistance({
   mapDays,
   days,
   travelMode = "CAR",
-}: TripDistanceCardProps) {
+}: TripDistanceCardProps): TripDistance | null {
   let totalKm: number;
   let avgKm: number;
-  let basisLabel: string;
+  let basis: string;
 
   if (travelMode === "CAR") {
     const daysWithRoute = mapDays.filter((d) => d.route);
@@ -34,27 +39,34 @@ export function TripDistanceCard({
       0,
     );
     avgKm = totalKm / mapDays.length;
-    basisLabel = "차량 이동 기준";
+    basis = "차량 이동 기준";
   } else {
     const { totalKm: sumKm } = sumDayTravel(days);
     if (!sumKm) return null;
     totalKm = sumKm;
     avgKm = totalKm / days.length;
-    basisLabel = "대중교통 이동 기준(도보 포함 근사치)";
+    basis = "대중교통 이동 기준(도보 포함 근사치)";
   }
 
   const total = formatDistanceKm(totalKm);
   if (!total) return null;
+  return { total, average: formatDistanceKm(avgKm) ?? total, basis };
+}
+
+// 여행 요약(TripSummary) 바로 아래에 이어지는 "이동 거리 합계" 줄.
+export function TripDistanceCard(props: TripDistanceCardProps) {
+  const distance = tripDistance(props);
+  if (!distance) return null;
 
   return (
-    <section className="rounded-[20px] bg-gradient-to-br from-[oklch(0.63_0.2_30)] to-[oklch(0.53_0.2_16)] p-5 text-white">
-      <p className="text-sm font-bold">이동 거리 합계</p>
-      <p className="mt-2 font-heading text-[30px] font-extrabold tracking-[-0.03em]">
-        {total}
-      </p>
-      <p className="mt-1.5 text-[12.5px] text-white/85">
-        {basisLabel} · 하루 평균 {formatDistanceKm(avgKm) ?? total}
-      </p>
-    </section>
+    <dl className="flex justify-between gap-4 border-t border-border py-3 text-sm leading-5">
+      <dt className="flex-none text-muted-foreground">이동 거리 합계</dt>
+      <dd className="text-right tabular-nums">
+        <p className="font-medium">{distance.total}</p>
+        <p className="text-[13px] text-muted-foreground">
+          {distance.basis} · 하루 평균 {distance.average}
+        </p>
+      </dd>
+    </dl>
   );
 }

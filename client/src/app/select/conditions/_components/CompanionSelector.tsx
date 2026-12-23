@@ -1,5 +1,7 @@
 "use client";
 
+import { SMALL_BUTTON_CLASS } from "@/components/surfaceStyles";
+import { cn } from "@/lib/utils";
 import {
   COMPANION_CONDITIONS,
   type CompanionCondition,
@@ -29,11 +31,11 @@ export function CompanionSelector({ value, onChange }: CompanionSelectorProps) {
             type="button"
             aria-pressed={selected}
             onClick={() => toggle(c.value)}
-            className={
-              selected
-                ? "rounded-full border-[1.5px] border-primary bg-primary px-4 py-2.5 text-[13px] font-semibold text-primary-foreground"
-                : "rounded-full border-[1.5px] border-border bg-card px-4 py-2.5 text-[13px] font-semibold text-muted-foreground hover:border-primary/40"
-            }
+            className={cn(
+              SMALL_BUTTON_CLASS,
+              "h-10 text-sm",
+              selected && "border-foreground bg-accent font-semibold",
+            )}
           >
             {c.label}
           </button>

@@ -8,6 +8,14 @@ export const REGION_LABELS: Record<Region, string> = {
   YECHEON: "예천",
 };
 
+export type RegionArea = "국내" | "해외";
+
+export const REGION_AREAS: Record<Region, RegionArea> = {
+  HADONG: "국내",
+  YEONGJU: "국내",
+  YECHEON: "국내",
+};
+
 export const REGION_DESCRIPTIONS: Record<Region, string> = {
   HADONG: "천년 야생차의 향기와 맑은 강물이 어우러진 휴식과 힐링의 공간",
   YEONGJU: "소백산 노을과 천년 고찰 부석사의 고즈넉함이 머무는 선비의 고장",

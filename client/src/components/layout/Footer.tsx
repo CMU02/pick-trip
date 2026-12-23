@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { Icon } from "@/components/ui/icon";
+import { regionNames } from "@/lib/regions";
 import { cn } from "@/lib/utils";
 import { REGION_LABELS, REGIONS } from "@/types/region";
 
@@ -35,32 +36,36 @@ const LEGAL_NAV = [
   { href: "/account-deletion", label: "계정 삭제 안내", strong: false },
 ] as const;
 
-const COLUMN_TITLE_CLASS =
-  "text-[11.5px] font-extrabold tracking-[0.1em] text-[oklch(0.45_0.02_30)]";
+// 지역이 늘면 앞의 몇 곳만 두고 나머지는 탐색에서 고르게 한다.
+const MAX_FOOTER_REGIONS = 6;
+const FOOTER_REGIONS = REGIONS.slice(0, MAX_FOOTER_REGIONS);
+
+const COLUMN_TITLE_CLASS = "text-[13px] font-semibold";
 const NAV_LINK_CLASS =
-  "text-[13.5px] text-[oklch(0.3_0.015_30)] transition-colors hover:text-primary";
+  "inline-flex items-center text-[13px] text-muted-foreground transition-colors hover:text-foreground max-md:min-h-11";
 
 export function Footer() {
   return (
-    <footer className="border-t border-border bg-[oklch(0.985_0.008_30)]">
-      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-[34px] px-4 pt-12 pb-[34px] sm:grid-cols-[1.55fr_0.9fr_0.9fr_1.05fr]">
-        <div className="flex items-start gap-2">
-          <Image src="/pick-trip-icon.svg" alt="" width={24} height={24} />
-          <div>
-            <p className="text-[15px] font-extrabold tracking-[-0.02em] text-foreground">
-              Pick<span className="text-primary">Trip</span>
-            </p>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
-              하동·영주·예천의 여행 콘텐츠와
-              <br />
-              AI 맞춤 일정을 제공해요.
-            </p>
-          </div>
+    <footer className="border-t border-border bg-sidebar">
+      <div className="mx-auto grid max-w-[1104px] grid-cols-2 gap-8 px-4 pt-12 pb-8 md:px-8 sm:grid-cols-[1.55fr_0.9fr_0.9fr_1.05fr]">
+        <div className="max-sm:col-span-2">
+          <Image
+            src="/wordmark.png"
+            alt="PickTrip"
+            width={350}
+            height={102}
+            className="-ml-1.5 h-7 w-auto"
+          />
+          <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
+            {regionNames("·")}의 여행 콘텐츠와
+            <br />
+            AI 맞춤 일정을 제공해요.
+          </p>
         </div>
 
         <div>
           <p className={COLUMN_TITLE_CLASS}>서비스</p>
-          <ul className="mt-3 flex flex-col gap-[11px]">
+          <ul className="mt-3 flex flex-col md:gap-3">
             {SITE_NAV.map((item) => (
               <li key={item.href}>
                 <Link href={item.href} className={NAV_LINK_CLASS}>
@@ -73,24 +78,33 @@ export function Footer() {
 
         <div>
           <p className={COLUMN_TITLE_CLASS}>지역</p>
-          <ul className="mt-3 flex flex-col gap-[11px]">
-            {REGIONS.map((region) => (
+          <ul className="mt-3 flex flex-col md:gap-3">
+            {/* Link로 두면 /explore?region=…를 바로 연 화면에서 다른 지역으로 옮겨 가지
+                못한다(Next.js 16.2의 라우터가 처음 연 주소의 쿼리를 다시 쓴다). */}
+            {FOOTER_REGIONS.map((region) => (
               <li key={region}>
-                <Link
-                  href={`/select/conditions?regions=${region}`}
+                <a
+                  href={`/explore?region=${region}`}
                   className={NAV_LINK_CLASS}
                 >
                   {REGION_LABELS[region]}
-                </Link>
+                </a>
               </li>
             ))}
+            {REGIONS.length > MAX_FOOTER_REGIONS && (
+              <li>
+                <Link href="/explore" className={NAV_LINK_CLASS}>
+                  모든 지역
+                </Link>
+              </li>
+            )}
           </ul>
         </div>
 
         {/* 연락처 블록 때문에 다른 세 열보다 세로로 길다. 의도된 것. */}
-        <div>
+        <div className="max-sm:col-span-2">
           <p className={COLUMN_TITLE_CLASS}>문의 · 지원</p>
-          <ul className="mt-3 flex flex-col gap-[11px]">
+          <ul className="mt-3 flex flex-col md:gap-3">
             {SUPPORT_NAV.map((item) =>
               item.external ? (
                 <li key={item.href}>
@@ -117,15 +131,15 @@ export function Footer() {
             )}
           </ul>
 
-          <div className="mt-[18px] border-t border-[oklch(0.94_0.012_30)] pt-4">
-            <p className="text-[12px] text-[oklch(0.5_0.015_30)]">이메일</p>
+          <div className="mt-5 border-t border-border pt-4">
+            <p className="text-[12px] text-muted-foreground">이메일</p>
             <a
               href="mailto:support@pick-trip.app"
-              className="text-[13px] font-bold text-[oklch(0.52_0.19_28)] transition-colors hover:text-primary"
+              className="text-[13px] font-medium transition-colors hover:text-primary"
             >
               support@pick-trip.app
             </a>
-            <p className="mt-2 text-[12px] leading-[1.6] text-[oklch(0.5_0.015_30)]">
+            <p className="mt-2 text-[12px] leading-[1.6] text-muted-foreground">
               평일 09:00 – 18:00 응답
               <br />
               (주말·공휴일 제외)
@@ -135,7 +149,7 @@ export function Footer() {
       </div>
 
       <div className="border-t border-border py-4">
-        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mx-auto flex max-w-[1104px] flex-col gap-3 px-4 md:px-8 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-muted-foreground">
             © 2026 PickTrip. All rights reserved.
           </p>
@@ -146,9 +160,9 @@ export function Footer() {
                   <Link
                     href={item.href}
                     className={cn(
-                      "text-xs transition-colors hover:text-primary",
+                      "inline-flex items-center text-xs transition-colors hover:text-foreground max-md:min-h-11",
                       item.strong
-                        ? "font-bold text-foreground"
+                        ? "font-semibold text-foreground"
                         : "text-muted-foreground",
                     )}
                   >

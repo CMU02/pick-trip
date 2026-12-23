@@ -6,18 +6,13 @@ import { Icon } from "@/components/ui/icon";
 import { useContentCoordinates } from "@/hooks/useContentCoordinates";
 import { useKakaoMap } from "@/hooks/useKakaoMap";
 import { numberedPlaces } from "@/lib/dami/chat";
+import { contentCoord } from "@/lib/geo";
+import { REGION_CENTERS } from "@/lib/regionCenters";
 import { cn } from "@/lib/utils";
 import type { BasketItem } from "@/types/basket";
 import type { DamiMessage } from "@/types/dami";
-import { buildMapPins, type MapPin, ownCoord } from "../_lib/mapPins";
+import { buildMapPins, type MapPin } from "../_lib/mapPins";
 import styles from "./chat-map.module.css";
-
-// 핀이 없을 때 보여 줄 구도: 하동·영주·예천.
-const REGION_CENTERS = [
-  { lat: 35.067, lng: 127.751 },
-  { lat: 36.806, lng: 128.624 },
-  { lat: 36.657, lng: 128.452 },
-];
 
 interface PinEntry {
   overlay: kakao.maps.CustomOverlay;
@@ -110,6 +105,7 @@ function fitMap(
     return;
   }
   const bounds = new maps.LatLngBounds();
+  // 핀이 없으면 지원 지역이 모두 들어오게 잡는다.
   for (const p of pins.length > 0 ? pins : REGION_CENTERS) {
     bounds.extend(new maps.LatLng(p.lat, p.lng));
   }
@@ -140,7 +136,7 @@ export function ChatMap({
   const { coords } = useContentCoordinates(
     basket
       .map((item) => item.content)
-      .filter((c) => !numberedIds.has(c.id) && !ownCoord(c))
+      .filter((c) => !numberedIds.has(c.id) && !contentCoord(c))
       .map((c) => c.id),
   );
   const pins = buildMapPins({ numbered, basket, coords });

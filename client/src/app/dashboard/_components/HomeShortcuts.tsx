@@ -9,11 +9,9 @@ import {
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-
+import { CARD_CLASS, FOCUS_CLASS } from "@/components/surfaceStyles";
 import { useBasket } from "@/hooks/useBasket";
 import { cn } from "@/lib/utils";
-
-import { CARD_CLASS, FOCUS_CLASS } from "./homeStyles";
 
 interface ShortcutProps {
   href: string;

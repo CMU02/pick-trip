@@ -2,32 +2,21 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { type ReactNode, useEffect } from "react";
 
 import { BasketLayout } from "@/components/BasketLayout";
+import {
+  BrowseSkeleton,
+  PLACE_GRID_CLASS,
+  PlaceSkeletons,
+} from "@/components/BrowseSkeleton";
+import { PageHeading } from "@/components/PageHeading";
 import { RecommendedCard } from "@/components/RecommendedCard";
+import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useFavorites } from "@/hooks/useFavorites";
 import { sortByRecentlyFavorited } from "@/lib/favorites";
 import { ALL_REGIONS_QUERY } from "@/types/region";
-
-// RecommendedCard와 크기 비율(썸네일 높이·텍스트 줄 수)을 맞춘 로딩 자리표시자.
-// 로딩 전후로 레이아웃이 튀지 않게 한다.
-function FavoritesCardSkeleton() {
-  return (
-    <div
-      className="flex h-full flex-col overflow-hidden rounded-2xl border border-border"
-      aria-hidden="true"
-    >
-      <div className="h-[140px] animate-pulse bg-muted" />
-      <div className="flex flex-col gap-1.5 p-4">
-        <div className="h-4 w-2/3 animate-pulse rounded bg-muted" />
-        <div className="h-3 w-1/2 animate-pulse rounded bg-muted" />
-        <div className="mt-1 h-8 w-full animate-pulse rounded-full bg-muted" />
-      </div>
-    </div>
-  );
-}
 
 // 비로그인 직접 접근 가드. DashboardClient/ForYouClient와 동일한 리다이렉트 패턴이다.
 export function FavoritesClient() {
@@ -41,64 +30,48 @@ export function FavoritesClient() {
     }
   }, [status, router]);
 
-  if (status === "unauthenticated" || status === "loading") return null;
+  if (status === "unauthenticated") return null;
+  // 세션을 확인하는 동안의 자리표시. 비회원에게는 CSS(.member-only)가 감춘다.
+  if (status === "loading") {
+    return (
+      <div className="member-only">
+        <BrowseSkeleton hasFilter={false} />
+      </div>
+    );
+  }
 
   return (
-    <BasketLayout
-      generateHref={`/select/conditions?regions=${ALL_REGIONS_QUERY}`}
-    >
-      <div className="flex flex-col gap-6">
-        <div className="flex items-center gap-2.5">
-          <span className="h-[22px] w-1 rounded-full bg-primary" />
-          <h1 className="text-[28px] font-extrabold tracking-tight text-foreground">
-            찜한 콘텐츠
-          </h1>
-          {!isLoading && !isError && (
-            <span className="rounded-full bg-accent px-3 py-1 text-[12.5px] font-bold text-accent-foreground">
-              {items.length}개
-            </span>
-          )}
-        </div>
-
+    <div className="flex flex-col gap-7 md:gap-9">
+      <PageHeading
+        title="찜한 콘텐츠"
+        description={
+          isLoading || isError || items.length === 0
+            ? "마음에 드는 곳을 찜하면 여기에 모여요."
+            : `마음에 들어 찜해 둔 곳이 ${items.length}곳 있어요.`
+        }
+      />
+      <BasketLayout
+        generateHref={`/select/conditions?regions=${ALL_REGIONS_QUERY}`}
+      >
+        <h2 className="sr-only">장소 목록</h2>
         {isLoading ? (
-          <div
-            data-testid="favorites-loading"
-            className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4"
-          >
-            {["a", "b", "c", "d"].map((key) => (
-              <FavoritesCardSkeleton key={key} />
-            ))}
+          <div data-testid="favorites-loading" className={PLACE_GRID_CLASS}>
+            <PlaceSkeletons count={6} />
           </div>
         ) : isError ? (
-          <div className="flex flex-col items-center gap-3 rounded-[22px] border border-border bg-[oklch(0.99_0.012_30)] py-[70px] text-center">
-            <p className="text-[15px] font-bold text-foreground/80">
-              찜한 콘텐츠를 불러오지 못했습니다
-            </p>
-            <button
-              type="button"
-              onClick={() => refetch()}
-              className="mt-1 rounded-xl border border-border px-5.5 py-3 text-[13.5px] font-bold text-foreground transition-colors hover:bg-muted"
-            >
+          <Note text="찜한 콘텐츠를 불러오지 못했어요" role="alert">
+            <Button variant="outline" onClick={() => refetch()}>
               다시 시도
-            </button>
-          </div>
+            </Button>
+          </Note>
         ) : items.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 rounded-[22px] border-[1.5px] border-dashed border-[oklch(0.88_0.055_30)] bg-[oklch(0.99_0.012_30)] py-[70px] text-center">
-            <span className="flex h-[52px] w-[52px] items-center justify-center rounded-2xl bg-accent text-[22px] text-primary">
-              ♡
-            </span>
-            <p className="text-[15px] font-bold text-foreground/80">
-              아직 찜한 콘텐츠가 없습니다
-            </p>
-            <Link
-              href="/explore"
-              className="mt-1 rounded-xl bg-primary px-5.5 py-3 text-[13.5px] font-bold text-primary-foreground transition-colors hover:bg-primary/90"
-            >
-              추천 콘텐츠 보러 가기 →
-            </Link>
-          </div>
+          <Note text="아직 찜한 콘텐츠가 없어요">
+            <Button asChild variant="outline">
+              <Link href="/explore">둘러보러 가기</Link>
+            </Button>
+          </Note>
         ) : (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+          <div className={PLACE_GRID_CLASS}>
             {sortByRecentlyFavorited(items).map((content) => (
               <RecommendedCard
                 key={content.id}
@@ -108,7 +81,27 @@ export function FavoritesClient() {
             ))}
           </div>
         )}
-      </div>
-    </BasketLayout>
+      </BasketLayout>
+    </div>
+  );
+}
+
+function Note({
+  text,
+  role,
+  children,
+}: {
+  text: string;
+  role?: "alert";
+  children: ReactNode;
+}) {
+  return (
+    <div
+      role={role}
+      className="flex flex-col items-center gap-4 rounded-xl border border-dashed border-border px-6 py-12 text-center"
+    >
+      <p className="text-base leading-6 font-medium">{text}</p>
+      {children}
+    </div>
   );
 }

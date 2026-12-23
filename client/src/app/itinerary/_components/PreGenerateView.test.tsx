@@ -75,7 +75,7 @@ describe("PreGenerateView — 여행 조건 표시", () => {
     expect(screen.getAllByText("걷기 적게").length).toBeGreaterThan(0);
   });
 
-  it("지역·출발일이 비면 NaN 대신 '미선택'을 표시하고 생성 버튼을 비활성화한다", () => {
+  it("지역·출발일이 비면 NaN 대신 고르러 가는 링크를 두고 생성 버튼을 비활성화한다", () => {
     setBasket([
       { content: content("1", "쌍계사"), priority: "MUST" },
       { content: content("2", "화개장터"), priority: "SHOULD" },
@@ -86,10 +86,14 @@ describe("PreGenerateView — 여행 조건 표시", () => {
     );
 
     expect(screen.queryByText(/NaN/)).not.toBeInTheDocument();
-    expect(screen.getAllByText("미선택").length).toBeGreaterThan(0);
-    expect(
-      screen.getByRole("button", { name: "일정 생성하기" }),
-    ).toBeDisabled();
+    for (const link of screen.getAllByRole("link", { name: "골라 주세요" })) {
+      expect(link).toHaveAttribute(
+        "href",
+        "/select/conditions?nights=0&companions=LESS_WALKING",
+      );
+    }
+    expect(screen.getAllByRole("link", { name: "골라 주세요" }).length).toBe(3);
+    expect(screen.getByRole("button", { name: "일정 만들기" })).toBeDisabled();
   });
 });
 
@@ -106,7 +110,7 @@ describe("PreGenerateView — 생성 버튼 활성 조건", () => {
 
     render(<PreGenerateView {...baseProps} />);
 
-    const button = screen.getByRole("button", { name: "일정 생성하기" });
+    const button = screen.getByRole("button", { name: "일정 만들기" });
     expect(button).toBeEnabled();
 
     await userEvent.click(button);
@@ -122,9 +126,7 @@ describe("PreGenerateView — 생성 버튼 활성 조건", () => {
 
     render(<PreGenerateView {...baseProps} />);
 
-    expect(
-      screen.getByRole("button", { name: "일정 생성하기" }),
-    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "일정 만들기" })).toBeDisabled();
   });
 });
 
@@ -143,9 +145,7 @@ describe("PreGenerateView — 일정 생성 옵션", () => {
   it("아무것도 바꾸지 않아도 이동수단은 항상 CAR·TRANSIT 전체를 실어 보낸다", async () => {
     render(<PreGenerateView {...baseProps} />);
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "일정 생성하기" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "일정 만들기" }));
 
     expect(baseProps.onGenerate).toHaveBeenCalledWith({
       travelModes: ["CAR", "TRANSIT"],
@@ -169,9 +169,7 @@ describe("PreGenerateView — 일정 생성 옵션", () => {
     await userEvent.click(
       screen.getByRole("button", { name: /AI 추천 장소도 추가/ }),
     );
-    await userEvent.click(
-      screen.getByRole("button", { name: "일정 생성하기" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "일정 만들기" }));
 
     expect(baseProps.onGenerate).toHaveBeenCalledWith({
       mode: "AUGMENT",
@@ -183,9 +181,7 @@ describe("PreGenerateView — 일정 생성 옵션", () => {
     render(<PreGenerateView {...baseProps} />);
 
     await userEvent.selectOptions(screen.getByLabelText("시작 장소"), "쌍계사");
-    await userEvent.click(
-      screen.getByRole("button", { name: "일정 생성하기" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "일정 만들기" }));
 
     expect(baseProps.onGenerate).toHaveBeenCalledWith({
       travelModes: ["CAR", "TRANSIT"],
@@ -225,9 +221,7 @@ describe("PreGenerateView — 일정 생성 옵션", () => {
 
     expect(select).toHaveValue("");
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "일정 생성하기" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "일정 만들기" }));
     expect(baseProps.onGenerate).toHaveBeenCalledWith({
       travelModes: ["CAR", "TRANSIT"],
     });
@@ -241,9 +235,7 @@ describe("PreGenerateView — 일정 생성 옵션", () => {
     expect(screen.getByLabelText("1일차")).toHaveValue("09:00");
     expect(screen.getByLabelText("2일차")).toHaveValue("09:00");
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "일정 생성하기" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "일정 만들기" }));
     expect(baseProps.onGenerate).toHaveBeenCalledWith({
       travelModes: ["CAR", "TRANSIT"],
     });
@@ -253,9 +245,7 @@ describe("PreGenerateView — 일정 생성 옵션", () => {
     render(<PreGenerateView {...baseProps} />);
 
     await userEvent.selectOptions(screen.getByLabelText("1일차"), "10:30");
-    await userEvent.click(
-      screen.getByRole("button", { name: "일정 생성하기" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "일정 만들기" }));
 
     expect(baseProps.onGenerate).toHaveBeenCalledWith({
       travelModes: ["CAR", "TRANSIT"],
@@ -269,9 +259,7 @@ describe("PreGenerateView — 일정 생성 옵션", () => {
     const select = screen.getByLabelText("1일차");
     await userEvent.selectOptions(select, "10:30");
     await userEvent.selectOptions(select, "09:00");
-    await userEvent.click(
-      screen.getByRole("button", { name: "일정 생성하기" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "일정 만들기" }));
 
     expect(baseProps.onGenerate).toHaveBeenCalledWith({
       travelModes: ["CAR", "TRANSIT"],
@@ -310,14 +298,14 @@ describe("PreGenerateView — 담은 콘텐츠", () => {
     expect(screen.queryByText("쌍계사")).not.toBeInTheDocument();
   });
 
-  it("바구니가 비면 빈 상태 안내와 콘텐츠 둘러보기 링크를 보여준다", () => {
+  it("바구니가 비면 빈 상태 안내와 콘텐츠를 담으러 가는 링크를 보여준다", () => {
     setBasket([]);
 
     render(<PreGenerateView {...baseProps} />);
 
-    expect(screen.getByText("담은 콘텐츠가 없습니다")).toBeInTheDocument();
+    expect(screen.getByText("아직 담은 곳이 없어요")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: /콘텐츠 둘러보기/ }),
+      screen.getByRole("link", { name: "콘텐츠 더 담기" }),
     ).toBeInTheDocument();
   });
 });
@@ -370,24 +358,53 @@ describe("PreGenerateView — 체류 시간", () => {
 });
 
 describe("PreGenerateView — 파생 지표", () => {
-  it("담은 콘텐츠 수, 여행 기간(=박+1), 하루 평균 장소 수를 계산해 보여준다", () => {
-    setBasket([
-      { content: content("1", "쌍계사"), priority: "MUST" },
-      {
-        content: content("2", "화개장터"),
-        priority: null,
-        desiredStayMinutes: null,
-      },
-      { content: content("3", "최참판댁"), priority: "SHOULD" },
-    ]);
+  const three = [
+    { content: content("1", "쌍계사"), priority: null },
+    { content: content("2", "화개장터"), priority: "MUST" as const },
+    { content: content("3", "최참판댁"), priority: "SHOULD" as const },
+  ];
+
+  it("담은 수를 제목에, 기간(=박+1)과 하루 평균을 예상 규모에 보여준다", () => {
+    setBasket(three);
 
     render(<PreGenerateView {...baseProps} nights="1" />);
 
-    // 담은 콘텐츠 3개
-    expect(screen.getAllByText("3").length).toBeGreaterThan(0);
-    // 여행 기간 2일 (1박 + 1)
-    expect(screen.getAllByText("2").length).toBeGreaterThan(0);
-    // 하루 평균 2곳 (round(3 / 2))
+    expect(
+      screen.getByRole("heading", {
+        level: 1,
+        name: "담은 3곳으로 일정 만들기",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("예상 규모").nextElementSibling).toHaveTextContent(
+      "2일 동안 3곳, 하루 2곳쯤",
+    );
+  });
+
+  it("번호는 화면에 보이는 묶음 순서대로 이어진다", () => {
+    setBasket(three);
+
+    render(<PreGenerateView {...baseProps} />);
+
+    const rows = screen
+      .getAllByRole("listitem")
+      .map((row) => row.textContent ?? "");
+    expect(rows[0]).toMatch(/^1화개장터/);
+    expect(rows[1]).toMatch(/^2최참판댁/);
+    expect(rows[2]).toMatch(/^3쌍계사/);
+  });
+
+  it("바구니를 읽기 전에는 비었다고 하지 않는다", () => {
+    // 훅이 마운트 때 저장소를 읽으므로, 읽기를 막아 그 전 상태를 만든다.
+    const { hydrate } = useBasketStore.getState();
+    useBasketStore.setState({ items: [], hydrated: false, hydrate: () => {} });
+
+    render(<PreGenerateView {...baseProps} />);
+
+    expect(screen.queryByText("아직 담은 곳이 없어요")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("예상 규모").nextElementSibling,
+    ).toBeEmptyDOMElement();
+    useBasketStore.setState({ hydrate });
   });
 });
 

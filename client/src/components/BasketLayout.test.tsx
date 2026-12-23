@@ -7,6 +7,11 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mockPush }),
 }));
 
+const mockUseMediaQuery = vi.fn((_query: string) => false);
+vi.mock("@/hooks/useMediaQuery", () => ({
+  useMediaQuery: (query: string) => mockUseMediaQuery(query),
+}));
+
 import { useBasketStore } from "@/stores/basketStore";
 import type { Content } from "@/types/content";
 
@@ -27,6 +32,7 @@ const makeContent = (overrides: Partial<Content> = {}): Content => ({
 describe("BasketLayout", () => {
   beforeEach(() => {
     mockPush.mockClear();
+    mockUseMediaQuery.mockReturnValue(false);
     localStorage.clear();
     useBasketStore.setState({ items: [], hydrated: true });
   });
@@ -66,7 +72,7 @@ describe("BasketLayout", () => {
       </BasketLayout>,
     );
 
-    expect(screen.getAllByText("2개").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("2곳").length).toBeGreaterThan(0);
     expect(
       screen.getByRole("button", { name: "여행 바구니 열기" }),
     ).toBeInTheDocument();
@@ -139,8 +145,47 @@ describe("BasketLayout", () => {
       screen.getByRole("button", { name: "여행 바구니 열기" }),
     );
 
-    expect(screen.getByTestId("basket-drawer-overlay")).toHaveClass(
-      "pointer-events-auto",
+    expect(screen.getByRole("dialog", { name: "바구니" })).toBeInTheDocument();
+  });
+
+  it("서랍을 연 채 화면이 넓어지면 닫고, 다시 좁혀도 저절로 열지 않는다", async () => {
+    const ui = () => (
+      <BasketLayout generateHref="/select/conditions?regions=HADONG">
+        <p>본문</p>
+      </BasketLayout>
     );
+    const setWide = (isWide: boolean) => {
+      mockUseMediaQuery.mockReturnValue(isWide);
+      view.rerender(ui());
+    };
+    const view = render(ui());
+    await userEvent.click(
+      screen.getByRole("button", { name: "여행 바구니 열기" }),
+    );
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    // Tailwind lg와 같은 rem 기준이어야 글꼴을 키워도 CSS와 어긋나지 않는다.
+    expect(mockUseMediaQuery).toHaveBeenCalledWith("(min-width: 64rem)");
+    setWide(true);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    setWide(false);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("generateHref가 없으면 일정을 만드는 대신 바구니로 보낸다", () => {
+    render(
+      <BasketLayout>
+        <p>본문</p>
+      </BasketLayout>,
+    );
+
+    expect(screen.getByRole("link", { name: "바구니 보기" })).toHaveAttribute(
+      "href",
+      "/basket",
+    );
+    expect(
+      screen.queryByRole("button", { name: "AI 일정 생성" }),
+    ).not.toBeInTheDocument();
   });
 });

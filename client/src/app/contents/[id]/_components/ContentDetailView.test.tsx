@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { installKakaoMock, uninstallKakaoMock } from "@/test/kakaoMapMock";
@@ -60,6 +61,7 @@ import { useBasketStore } from "@/stores/basketStore";
 import { useRecentViewsStore } from "@/stores/recentViewsStore";
 
 import { ContentDetailView } from "./ContentDetailView";
+import { ContentSummary } from "./ContentSummary";
 
 const stub: ContentDetail = {
   id: "1",
@@ -107,7 +109,9 @@ describe("ContentDetailView", () => {
 
   it("콘텐츠 이름을 렌더한다", () => {
     render(<ContentDetailView content={stub} />);
-    expect(screen.getByText("쌍계사")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "쌍계사" }),
+    ).toBeInTheDocument();
   });
 
   it("운영시간을 렌더한다", () => {
@@ -162,13 +166,14 @@ describe("ContentDetailView", () => {
     expect(screen.queryByText("데이터 출처")).not.toBeInTheDocument();
   });
 
-  it("visitorStats가 없으면 방문자수 관련 행을 렌더하지 않는다", () => {
+  it("visitorStats가 없으면 방문자수 관련 항목을 렌더하지 않는다", () => {
     render(<ContentDetailView content={{ ...stub, visitorStats: null }} />);
-    expect(screen.queryByText("지역 방문자수")).not.toBeInTheDocument();
+
+    expect(screen.queryByText("하동 방문자")).not.toBeInTheDocument();
     expect(screen.queryByText("관심도")).not.toBeInTheDocument();
   });
 
-  it("지역 통계 visitorStats가 있으면 '지역 방문자수' 행에 기간과 근사값 문구를 담는다", () => {
+  it("지역 통계가 있으면 누적·하루 평균과 기간, 근삿값, 출처를 보여준다", () => {
     render(
       <ContentDetailView
         content={{
@@ -185,13 +190,16 @@ describe("ContentDetailView", () => {
       />,
     );
 
-    expect(screen.getByText("지역 방문자수")).toBeInTheDocument();
+    expect(screen.getByText("608,859명")).toBeInTheDocument();
+    expect(screen.getByText("19,640명")).toBeInTheDocument();
     expect(
-      screen.getByText("608,859명 (2026-07~2026-08 누적) · 지역 기준 근사값"),
+      screen.getByText(
+        "2026-07~2026-08 누적, 하동 기준 근삿값. 한국관광공사 지역별 방문자수",
+      ),
     ).toBeInTheDocument();
   });
 
-  it("자체 프록시 visitorStats(PickTrip 내부 지표)면 '관심도' 행으로 담긴 횟수를 보여준다", () => {
+  it("자체 지표면 방문자수가 아니라 '관심도'로 담긴 횟수를 보여준다", () => {
     render(
       <ContentDetailView
         content={{
@@ -210,29 +218,151 @@ describe("ContentDetailView", () => {
 
     expect(screen.getByText("관심도")).toBeInTheDocument();
     expect(screen.getByText("여행 일정에 12번 담김")).toBeInTheDocument();
-    expect(screen.queryByText("지역 방문자수")).not.toBeInTheDocument();
+    expect(screen.queryByText("하동 방문자")).not.toBeInTheDocument();
   });
 
-  it("담기 버튼을 렌더한다", () => {
+  it("담기 버튼을 누르면 새로고침 없이 '담았어요'로 바뀌고 다시 누르면 뺀다", async () => {
     render(<ContentDetailView content={stub} />);
-    expect(screen.getByRole("button", { name: /담기/ })).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "바구니에 담기" }),
+    );
+    expect(useBasketStore.getState().items).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "담았어요" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "담았어요" }));
+    expect(useBasketStore.getState().items).toHaveLength(0);
   });
 
-  it("담기 버튼 클릭 시 새로고침 없이 담김으로 즉시 바뀐다", async () => {
-    render(<ContentDetailView content={stub} />);
-
-    await userEvent.click(screen.getByRole("button", { name: "일정에 담기" }));
+  it("탐색에서 들어와도(backHref=/explore) 담기와 찜을 보여준다", () => {
+    render(
+      <ContentDetailView
+        content={stub}
+        backHref="/explore"
+        fromParam="explore"
+      />,
+    );
 
     expect(
-      screen.getByRole("button", { name: "일정에 담김" }),
+      screen.getByRole("button", { name: "바구니에 담기" }),
     ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "찜하기" })).toBeInTheDocument();
   });
 
-  it("showBasketAction이 false이면 담기 버튼을 렌더하지 않는다", () => {
-    render(<ContentDetailView content={stub} showBasketAction={false} />);
+  it("경로 표시에 탐색, 지역, 이름을 보여준다", () => {
+    render(<ContentDetailView content={stub} />);
+
+    const crumb = screen.getByRole("navigation", { name: "현재 위치" });
+    expect(crumb).toHaveTextContent("탐색하동쌍계사");
+    expect(screen.getByRole("link", { name: "탐색" })).toHaveAttribute(
+      "href",
+      "/explore",
+    );
+    expect(screen.getByRole("link", { name: "하동" })).toHaveAttribute(
+      "href",
+      "/explore?region=HADONG",
+    );
+  });
+
+  it("공유 기능이 있으면 ?from= 없는 주소를 공유한다", async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { share });
+    render(<ContentDetailView content={stub} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "공유하기" }));
+
+    expect(share).toHaveBeenCalledWith({
+      title: "쌍계사",
+      url: `${window.location.origin}${window.location.pathname}`,
+    });
+    expect(clipboardWriteText).not.toHaveBeenCalled();
+    Reflect.deleteProperty(navigator, "share");
+  });
+
+  it("공유 창을 닫으면 주소를 복사하지 않는다", async () => {
+    const share = vi
+      .fn()
+      .mockRejectedValue(new DOMException("cancel", "AbortError"));
+    Object.assign(navigator, { share });
+    render(<ContentDetailView content={stub} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "공유하기" }));
+
+    expect(clipboardWriteText).not.toHaveBeenCalled();
+    Reflect.deleteProperty(navigator, "share");
+  });
+
+  it("공유 기능이 없으면 주소를 복사하고 알린다", async () => {
+    render(<ContentDetailView content={stub} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "공유하기" }));
+
+    expect(clipboardWriteText).toHaveBeenCalledWith(
+      `${window.location.origin}${window.location.pathname}`,
+    );
+    expect(await screen.findByText("주소를 복사했어요")).toBeInTheDocument();
+  });
+
+  // jsdom은 배치를 하지 않아 잘림 여부를 높이 값으로 흉내 낸다.
+  function mockSummaryHeight(scrollHeight: number) {
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(
+      scrollHeight,
+    );
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(112);
+  }
+
+  it("소개가 잘리면 전체 글을 담은 채 '더 보기'로 편다", async () => {
+    mockSummaryHeight(280);
+    render(<ContentDetailView content={stub} />);
+
+    expect(screen.getByText(stub.summary as string)).toBeInTheDocument();
+    const more = screen.getByRole("button", { name: "더 보기" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+
+    await userEvent.click(more);
+
+    expect(screen.getByRole("button", { name: "접기" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  });
+
+  it("소개가 잘리지 않으면 '더 보기'가 없다", () => {
+    mockSummaryHeight(112);
+    render(
+      <ContentDetailView
+        content={{ ...stub, summary: "마을 이야기. ".repeat(40) }}
+      />,
+    );
+
     expect(
-      screen.queryByRole("button", { name: /담기|담김/ }),
+      screen.queryByRole("button", { name: "더 보기" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("서버 HTML에는 동작하지 않는 '더 보기'를 넣지 않는다", () => {
+    const html = renderToString(<ContentSummary text="천년 고찰" />);
+
+    expect(html).toContain("천년 고찰");
+    expect(html).not.toContain("<button");
+  });
+
+  it("DOM 순서가 좁은 화면의 읽는 순서(소개, 이용 정보, 위치)와 같다", () => {
+    render(<ContentDetailView content={stub} />);
+
+    const summary = screen.getByText(stub.summary as string);
+    const info = screen.getByRole("heading", { name: "이용 정보" });
+    const location = screen.getByRole("heading", { name: "위치" });
+
+    expect(summary.compareDocumentPosition(info)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(info.compareDocumentPosition(location)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
   });
 
   it("앱 내 히스토리가 있으면 '목록으로'가 router.back으로 직전 화면에 복귀한다", async () => {
@@ -286,13 +416,6 @@ describe("ContentDetailView", () => {
     expect(mockPush).toHaveBeenCalledWith("/login?next=%2Fcontents%2F1");
     // 비로그인 상태라 add/remove가 호출되지 않고 하트는 그대로 비활성이다.
     expect(screen.getByRole("button", { name: "찜하기" })).toBeInTheDocument();
-  });
-
-  it("showBasketAction이 false이면 찜 버튼도 렌더하지 않는다", () => {
-    render(<ContentDetailView content={stub} showBasketAction={false} />);
-    expect(
-      screen.queryByRole("button", { name: /찜하기|찜 해제/ }),
-    ).not.toBeInTheDocument();
   });
 
   it("마운트 시 최근 본 콘텐츠로 기록한다", () => {

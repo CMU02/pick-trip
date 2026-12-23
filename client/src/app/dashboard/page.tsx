@@ -38,7 +38,7 @@ async function getWeekPicks(): Promise<Content[]> {
 
 export default async function DashboardPage() {
   return (
-    <main className="theme-next">
+    <main>
       <HomeClient picks={await getWeekPicks()} />
     </main>
   );

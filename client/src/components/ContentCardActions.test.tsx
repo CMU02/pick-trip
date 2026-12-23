@@ -67,12 +67,14 @@ describe("ContentCardActions", () => {
     mockFavoriteItems = [];
   });
 
-  it("담기 버튼 클릭 시 바구니에 담기고 담김으로 바뀐다", async () => {
+  it("담기 버튼 클릭 시 바구니에 담기고 담았어요로 바뀐다", async () => {
     render(<ContentCardActions content={stub} />);
 
     await userEvent.click(screen.getByRole("button", { name: "담기" }));
 
-    expect(screen.getByRole("button", { name: "담김" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "담았어요" }),
+    ).toBeInTheDocument();
     expect(useBasketStore.getState().items).toHaveLength(1);
   });
 
@@ -84,6 +86,15 @@ describe("ContentCardActions", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "찜 해제" }));
     expect(screen.getByRole("button", { name: "찜하기" })).toBeInTheDocument();
+  });
+
+  it("hasFavorite를 끄면 담기만 보여 준다", () => {
+    render(<ContentCardActions content={stub} hasFavorite={false} />);
+
+    expect(screen.getByRole("button", { name: "담기" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "찜하기" }),
+    ).not.toBeInTheDocument();
   });
 
   it("비로그인 상태에서는 이미 찜한 콘텐츠라도 하트가 비활성이다", () => {

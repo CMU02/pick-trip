@@ -195,3 +195,44 @@ describe("TravelDateForm — 달력만으로 기간 선택", () => {
     expect(screen.getByRole("button", { name: "다음" })).toBeEnabled();
   });
 });
+
+describe("TravelDateForm — 지역", () => {
+  beforeEach(() => {
+    mockPush.mockClear();
+  });
+
+  async function goNext() {
+    await userEvent.click(screen.getByRole("button", { name: "당일치기" }));
+    await userEvent.click(screen.getByRole("button", { name: "다음" }));
+    return new URLSearchParams(mockPush.mock.lastCall?.[0].split("?")[1]);
+  }
+
+  it("지역 없이 들어오면 전체이고, 그대로 넘기면 모든 지역을 담아 보낸다", async () => {
+    render(<TravelDateForm regions="" />);
+
+    expect(
+      screen.getByRole("button", { name: "지역 선택, 모든 지역" }),
+    ).toBeInTheDocument();
+    expect((await goNext()).get("regions")).toBe("HADONG,YEONGJU,YECHEON");
+  });
+
+  it("지역 없이 들어오면 한 곳을 골라 넘길 수 있다", async () => {
+    render(<TravelDateForm regions="" />);
+
+    await userEvent.click(screen.getByRole("button", { name: /지역 선택/ }));
+    await userEvent.click(screen.getByRole("option", { name: "영주" }));
+
+    expect((await goNext()).get("regions")).toBe("YEONGJU");
+  });
+
+  it("여러 지역이 넘어오면 바꿀 수 없고 바구니로 안내한다", async () => {
+    render(<TravelDateForm regions="HADONG,UNKNOWN,YEONGJU" />);
+
+    expect(screen.queryByRole("button", { name: /지역 선택/ })).toBeNull();
+    expect(screen.getByText("하동, 영주")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "바구니에서 바꾸기" }),
+    ).toHaveAttribute("href", "/basket");
+    expect((await goNext()).get("regions")).toBe("HADONG,YEONGJU");
+  });
+});

@@ -46,53 +46,44 @@ describe("ContentCard", () => {
     useBasketStore.setState({ items: [], hydrated: true });
   });
 
-  it("콘텐츠 이름/카테고리/주소/요약/지역을 렌더한다", () => {
-    render(<ContentCard content={stub} />);
+  it("이름과 종류, 지역과 읍·면을 보여 준다", () => {
+    render(<ContentCard content={stub} hasRegion={true} />);
 
     expect(screen.getByText("쌍계사")).toBeInTheDocument();
-    expect(screen.getByText("문화")).toBeInTheDocument();
-    expect(screen.getByText("경남 하동군 화개면")).toBeInTheDocument();
-    expect(
-      screen.getByText("천년 고찰, 봄이면 벚꽃이 만발한다"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("하동")).toBeInTheDocument();
-  });
-
-  it("지역 배지를 썸네일 우상단에 반투명 배지로 렌더한다", () => {
-    render(<ContentCard content={stub} />);
-
-    const regionBadge = screen.getByText("하동");
-    expect(regionBadge).toHaveClass("bg-white/90");
+    expect(screen.getByText("문화 · 하동 화개면")).toBeInTheDocument();
   });
 
   it("담기지 않은 상태면 '담기' 버튼을 렌더한다", () => {
-    render(<ContentCard content={stub} />);
+    render(<ContentCard content={stub} hasRegion={true} />);
     expect(screen.getByRole("button", { name: "담기" })).toBeInTheDocument();
   });
 
   it("담기 버튼 클릭 시 바구니에 담긴다", async () => {
-    render(<ContentCard content={stub} />);
+    render(<ContentCard content={stub} hasRegion={true} />);
 
     await userEvent.click(screen.getByRole("button", { name: "담기" }));
 
     expect(useBasketStore.getState().items).toHaveLength(1);
-    expect(screen.getByRole("button", { name: "담김" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "담았어요" }),
+    ).toBeInTheDocument();
+  });
+
+  it("찜 버튼을 함께 둔다", () => {
+    render(<ContentCard content={stub} hasRegion={true} />);
+    expect(screen.getByRole("button", { name: "찜하기" })).toBeInTheDocument();
   });
 
   it("카드 본문이 상세 페이지 링크를 포함한다", () => {
-    render(<ContentCard content={stub} />);
+    render(<ContentCard content={stub} hasRegion={true} />);
     const link = screen.getByRole("link");
     expect(link).toHaveAttribute("href", "/contents/1");
   });
 
-  it("visitorStats가 없으면 방문자수 캡션을 렌더하지 않는다", () => {
-    render(<ContentCard content={stub} />);
-    expect(screen.queryByText(/지역 방문자/)).not.toBeInTheDocument();
-  });
-
-  it("visitorStats가 있으면 방문자수 캡션을 렌더한다", () => {
+  it("카드마다 같은 숫자가 되는 지역 방문자 수는 보여 주지 않는다", () => {
     render(
       <ContentCard
+        hasRegion={true}
         content={{
           ...stub,
           visitorStats: {
@@ -106,8 +97,6 @@ describe("ContentCard", () => {
         }}
       />,
     );
-    expect(
-      screen.getByText("지역 방문자 608,859명 · 지역 기준 근사값"),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/지역 방문자/)).not.toBeInTheDocument();
   });
 });

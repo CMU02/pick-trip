@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
 
+import type { RegionArea } from "@/types/region";
+
 import {
   COVER_REGIONS,
-  type CoverArea,
   type CoverRegion,
   coverTitle,
   groupByArea,
 } from "./coverRegions";
 
-const makeRegion = (name: string, area: CoverArea = "국내"): CoverRegion => ({
+const makeRegion = (name: string, area: RegionArea = "국내"): CoverRegion => ({
   id: name,
   name,
   area,

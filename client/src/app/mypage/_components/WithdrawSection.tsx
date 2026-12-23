@@ -3,8 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { CARD_CLASS } from "@/components/surfaceStyles";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
+import { cn } from "@/lib/utils";
 
 // 마이페이지 하단 위험 구역. radix dialog 의존성과 알려진 레이아웃 시프트를
 // 피하려고 모달 대신 인라인 2단계 확인을 쓴다.
@@ -29,12 +31,9 @@ export function WithdrawSection() {
   }
 
   return (
-    <section className="mt-6 rounded-[18px] border border-[oklch(0.9_0.05_25)] bg-[oklch(0.985_0.012_25)] p-5.5">
-      <div className="flex items-center gap-2.5">
-        <span className="h-[18px] w-1 rounded-full bg-destructive" />
-        <h2 className="text-[19px] font-bold tracking-tight">회원 탈퇴</h2>
-      </div>
-      <p className="mt-3 text-[13.5px] leading-relaxed text-muted-foreground">
+    <section className={cn(CARD_CLASS, "p-5")}>
+      <h2 className="text-base leading-6 font-semibold">회원 탈퇴</h2>
+      <p className="mt-2 text-sm leading-6 text-muted-foreground">
         탈퇴해도 30일 안에 같은 소셜 계정으로 다시 로그인하면 계정이 복구됩니다.
         30일이 지나면 저장한 일정·바구니·찜이 모두 삭제됩니다.
       </p>
@@ -42,7 +41,7 @@ export function WithdrawSection() {
       {failed && (
         <p
           role="alert"
-          className="mt-3 text-[13px] font-semibold text-destructive"
+          className="mt-3 text-[13px] font-medium text-destructive"
         >
           탈퇴 처리에 실패했습니다. 잠시 후 다시 시도해주세요.
         </p>
@@ -50,9 +49,7 @@ export function WithdrawSection() {
 
       {confirming ? (
         <div className="mt-4 flex flex-wrap items-center gap-2.5">
-          <span className="text-[13.5px] font-semibold text-foreground">
-            정말 탈퇴하시겠어요?
-          </span>
+          <span className="text-sm font-medium">정말 탈퇴하시겠어요?</span>
           <Button
             type="button"
             variant="destructive"

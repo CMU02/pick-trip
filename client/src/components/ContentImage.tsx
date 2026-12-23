@@ -23,11 +23,12 @@ interface Props {
 // 같은 카테고리 아이콘 플레이스홀더로 대체한다. 부모가 크기/overflow를
 // 관리한다는 전제로 항상 fill로 채운다.
 export function ContentImage({ src, alt, category, size, sizes }: Props) {
-  const [failed, setFailed] = useState(false);
+  // 실패한 주소를 기억해, 다른 장소로 바뀌면 새 사진을 다시 시도한다.
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
   return (
     <>
-      {!src || failed ? (
+      {!src || failedSrc === src ? (
         <ContentImageFallback category={category} size={size} />
       ) : (
         <Image
@@ -36,7 +37,7 @@ export function ContentImage({ src, alt, category, size, sizes }: Props) {
           fill
           className="object-cover"
           sizes={sizes}
-          onError={() => setFailed(true)}
+          onError={() => setFailedSrc(src)}
         />
       )}
       <LinkPendingOverlay />

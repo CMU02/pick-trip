@@ -1,13 +1,19 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { cache } from "react";
+import { cache, type ReactNode } from "react";
 
 import { ItineraryResult } from "@/app/itinerary/_components/ItineraryResult";
+import type { ItemPlaces } from "@/app/itinerary/_lib/useItemPlaces";
+import { DamiFace } from "@/components/DamiFace";
 import { KakaoMapsPreload } from "@/components/layout/KakaoMapsPreload";
+import { PAGE_CLASS, PageHeading } from "@/components/PageHeading";
+import { FOCUS_CLASS } from "@/components/surfaceStyles";
 import { Button } from "@/components/ui/button";
 import { toLatLng } from "@/lib/geo";
+import { formatDayDate } from "@/lib/itinerary";
 import { fetchKakaoDirections } from "@/lib/kakaoDirections";
+import { cn } from "@/lib/utils";
 import { getContentById } from "@/services/contentService";
 import { getSharedItinerary } from "@/services/shareService";
 import type { Day } from "@/types/itinerary";
@@ -20,27 +26,39 @@ import { CopyLinkBox } from "./_components/CopyLinkBox";
 // cache로 요청 단위 메모이제이션을 걸어 같은 요청 안에서 한 번만 호출한다.
 const getShared = cache(getSharedItinerary);
 
+// 일정에 담긴 장소의 상세. 좌표(지도)와 사진·분류(시간표)를 함께 여기서 꺼낸다.
+const resolveDetails = cache(async (days: Day[]) => {
+  const ids = [
+    ...new Set(days.flatMap((d) => d.items.map((it) => it.contentId))),
+  ];
+  const details = await Promise.all(
+    ids.map((id) => getContentById(id).catch(() => null)),
+  );
+  return new Map(ids.map((id, i) => [id, details[i]]));
+});
+
+async function resolvePlaces(days: Day[]): Promise<ItemPlaces> {
+  const details = await resolveDetails(days);
+  return Object.fromEntries(
+    [...details].flatMap(([id, detail]) =>
+      detail
+        ? [[id, { imageUrl: detail.imageUrl, category: detail.category }]]
+        : [],
+    ),
+  );
+}
+
 // 공유 페이지는 서버 컴포넌트라 클라이언트 지도 훅을 못 쓴다. 좌표·길찾기를
 // 서버에서 미리 풀어 클라이언트 ItineraryMap island 에 props 로 넘긴다.
 const resolveShareMapData = cache(
   async (days: Day[]): Promise<ItineraryMapData> => {
-    const ids = [
-      ...new Set(days.flatMap((d) => d.items.map((it) => it.contentId))),
-    ];
-    const details = await Promise.all(
-      ids.map((id) => getContentById(id).catch(() => null)),
-    );
-    const coordById = new Map(
-      details.map((d, i) => [
-        ids[i],
-        d ? toLatLng(d.latitude, d.longitude) : null,
-      ]),
-    );
+    const details = await resolveDetails(days);
 
     const mapDays = await Promise.all(
       days.map(async (d) => {
         const points = d.items.flatMap((it) => {
-          const c = coordById.get(it.contentId);
+          const detail = details.get(it.contentId);
+          const c = detail && toLatLng(detail.latitude, detail.longitude);
           return c ? [{ ...c, contentId: it.contentId, title: it.title }] : [];
         });
         const route =
@@ -89,74 +107,102 @@ export async function generateMetadata({
   };
 }
 
+function ShareFrame({ children }: { children: ReactNode }) {
+  return (
+    <main className={cn(PAGE_CLASS, "md:pt-8")}>
+      <Link
+        href="/"
+        aria-label="PickTrip 홈"
+        className={cn(
+          "-ml-1.5 inline-flex min-h-11 items-center rounded-md",
+          FOCUS_CLASS,
+        )}
+      >
+        <Image
+          src="/wordmark.png"
+          alt=""
+          width={350}
+          height={102}
+          preload
+          className="h-7 w-auto"
+        />
+      </Link>
+      {children}
+    </main>
+  );
+}
+
 export default async function SharePage({ params }: SharePageProps) {
   const { id: token } = await params;
 
   try {
     const data = await getShared(token);
-    const durationText = formatDurationText(data.duration);
     const placeCount = data.days.reduce(
       (sum, day) => sum + day.items.length,
       0,
     );
     // 좌표/길찾기 조회가 실패해도 공유 페이지 자체는 뜨게 한다.
-    const mapData = await resolveShareMapData(data.days).catch(() => undefined);
+    const [mapData, places] = await Promise.all([
+      resolveShareMapData(data.days).catch(() => undefined),
+      resolvePlaces(data.days).catch(() => undefined),
+    ]);
     // 서버 해석이 실패하면(undefined) ItineraryResult가 클라이언트에서 다시
     // 풀어 지도를 그릴 수 있으므로 SDK가 필요하다. 해석은 됐는데 유효 좌표가
-    // 하나도 없으면 DayMapPanel이 아무것도 그리지 않으므로 받지 않는다.
+    // 하나도 없으면 ItineraryResult가 지도를 두지 않으므로 받지 않는다.
     const drawsMap =
       !mapData || mapData.days.some((day) => day.points.length > 0);
+    const meta = [
+      REGION_LABELS[data.region],
+      formatDayDate(data.travelDate) ?? data.travelDate,
+      formatDurationText(data.duration),
+      `${placeCount}곳`,
+    ];
 
     return (
-      <main className="min-h-full bg-[oklch(0.985_0.008_30)]">
+      <ShareFrame>
         {/* 이 화면은 바로 일차 지도를 그린다. 하이드레이션을 기다리지 않고
             HTML 파싱 시점부터 Kakao Maps SDK를 받기 시작하게 한다. */}
         {drawsMap && <KakaoMapsPreload />}
-        <section className="bg-gradient-to-br from-[oklch(0.63_0.2_30)] to-[oklch(0.53_0.2_16)] px-4 py-12 text-white">
-          <div className="mx-auto max-w-[900px]">
-            <div className="flex items-center gap-2">
-              <Image src="/pick-trip-icon.svg" alt="" width={22} height={22} />
-              <p className="text-lg font-extrabold tracking-[-0.035em]">
-                PickTrip
-              </p>
-            </div>
-            <span className="mt-4 inline-flex items-center rounded-full bg-white/15 px-3 py-1.5 text-xs font-bold">
-              공유된 일정 · 읽기 전용
-            </span>
-            <h1 className="mt-4 text-[34px] font-extrabold tracking-[-0.04em]">
-              {data.title}
-            </h1>
-            <p className="mt-1.5 text-sm text-white/80">
-              {REGION_LABELS[data.region]} · {data.travelDate} · {durationText}{" "}
-              · {placeCount}곳
-            </p>
+        <div className="mt-6 border-b border-border pb-6 md:mt-10">
+          <PageHeading title={data.title} description={meta.join(" · ")}>
             <CopyLinkBox />
-          </div>
-        </section>
-
-        <div className="mx-auto max-w-[900px] px-4 py-8">
-          <ItineraryResult data={data} mapData={mapData} />
-
-          <div className="mt-8 rounded-2xl border border-[oklch(0.91_0.05_30)] bg-white p-6 text-center">
-            <p className="text-base font-bold text-foreground">
-              나도 이런 일정 만들어볼까요?
-            </p>
-            <Button asChild className="mt-4">
-              <Link href="/">PickTrip 시작하기</Link>
-            </Button>
-          </div>
+          </PageHeading>
+          <p className="mt-3 text-[13px] leading-5 text-muted-foreground">
+            공유된 일정이에요. 보기만 할 수 있어요.
+          </p>
         </div>
-      </main>
+
+        <div className="mt-6 md:mt-8">
+          <ItineraryResult data={data} mapData={mapData} places={places} />
+        </div>
+
+        <div className="mt-8 flex flex-col items-start gap-4 border-t border-border pt-8 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-lg leading-7 font-semibold">
+            나도 이런 일정 만들어볼까요?
+          </p>
+          <Button asChild>
+            <Link href="/">PickTrip 시작하기</Link>
+          </Button>
+        </div>
+      </ShareFrame>
     );
   } catch {
     return (
-      <main className="flex min-h-full items-center justify-center bg-[oklch(0.985_0.008_30)] px-4 py-8">
-        <div className="rounded-2xl border border-border bg-white p-8 text-center">
-          <p className="text-sm text-destructive">
-            유효하지 않거나 만료된 공유 링크입니다.
+      <ShareFrame>
+        <div className="flex flex-col items-center py-20 text-center md:py-28">
+          <DamiFace mood="surprised" className="size-24 rounded-full" />
+          <h1 className="mt-6 text-[26px] leading-8 font-semibold tracking-[-0.025em]">
+            열 수 없는 링크예요
+          </h1>
+          <p className="mt-2 text-[15px] leading-6 text-muted-foreground">
+            공유 기간이 끝났거나 주소가 잘못됐어요. 보낸 사람에게 새 링크를 받아
+            주세요.
           </p>
+          <Button asChild variant="outline" className="mt-6">
+            <Link href="/">PickTrip 둘러보기</Link>
+          </Button>
         </div>
-      </main>
+      </ShareFrame>
     );
   }
 }

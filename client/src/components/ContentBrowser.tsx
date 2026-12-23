@@ -1,8 +1,23 @@
 "use client";
 
-import { type ReactNode, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import {
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
+import { BasketLayout } from "@/components/BasketLayout";
+import { PLACE_GRID_CLASS, PlaceSkeletons } from "@/components/BrowseSkeleton";
 import { ContentFilter } from "@/components/ContentFilter";
+import { PageHeading } from "@/components/PageHeading";
+import { RegionSelect } from "@/components/RegionSelect";
+import { FOCUS_CLASS } from "@/components/surfaceStyles";
+import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import {
   type ContentQueryParams,
@@ -13,6 +28,8 @@ import {
   filterContentsByIds,
   sortContentsByCategory,
 } from "@/lib/content";
+import { toRegionOptions } from "@/lib/regions";
+import { cn } from "@/lib/utils";
 import {
   CATEGORY_LABELS,
   CONTENT_CATEGORIES,
@@ -25,25 +42,49 @@ import { REGION_LABELS, REGIONS, type Region } from "@/types/region";
 interface ContentBrowserProps {
   initialContents: Content[];
   initialTotal: number;
-  // .regions는 이 화면에서 탐색을 허용할 지역 집합(탭 소스)이기도 하다.
+  // .regions는 이 화면에서 탐색을 허용할 지역 집합(지역 선택의 목록)이기도 하다.
   // /explore는 항상 REGIONS 전체, /contents는 사용자가 조건 선택 단계에서
   // 고른 지역만 들어온다 — 여기서 REGIONS 전체로 되돌리면 안 된다.
   queryParams: ContentQueryParams;
-  renderCard: (content: Content) => ReactNode;
-  gridClassName: string;
+  /** 화면 제목. 지역 하나만 보고 있으면 그 이름을, 아니면 null을 받는다. */
+  title: (regionName: string | null) => string;
+  description: string;
+  /** 제목 오른쪽, 지역 선택 앞에 둘 버튼. */
+  actions?: ReactNode;
+  /** hasRegion은 여러 지역이 섞여 있어 카드에 지역 이름이 필요한지다. */
+  renderCard: (content: Content, hasRegion: boolean) => ReactNode;
+  /** 지도 핀을 눌렀을 때 갈 상세 주소. 카드의 링크와 같아야 한다. */
+  detailHref: (contentId: string) => string;
+  /** 바구니에서 일정을 만들러 갈 주소. 없으면 바구니 화면으로 보낸다. */
+  generateHref?: string;
 }
 
-// 마운트 시 한 번만 호출한다. SSR에는 window가 없으므로 빈 필터를 돌려준다
-// (이 컴포넌트는 SSR에서도 렌더되지만, 초기 필터는 클라이언트에서 확정된다).
-function readInitialFilter(): {
+interface UrlFilter {
   region: string | null;
   categories: ContentCategory[];
   keyword: string;
   ids: string[];
-} {
-  if (typeof window === "undefined") {
-    return { region: null, categories: [], keyword: "", ids: [] };
-  }
+}
+
+const NO_FILTER: UrlFilter = {
+  region: null,
+  categories: [],
+  keyword: "",
+  ids: [],
+};
+
+function isSameFilter(a: UrlFilter, b: UrlFilter): boolean {
+  return (
+    a.region === b.region &&
+    a.keyword === b.keyword &&
+    a.categories.join() === b.categories.join() &&
+    a.ids.join() === b.ids.join()
+  );
+}
+
+const subscribeNothing = () => () => {};
+
+function readUrlFilter(): UrlFilter {
   const params = new URLSearchParams(window.location.search);
   const rawCat = params.get("cat");
   const rawIds = params.get("ids");
@@ -71,27 +112,42 @@ export function ContentBrowser({
   initialContents,
   initialTotal,
   queryParams,
+  title,
+  description,
+  actions,
   renderCard,
-  gridClassName,
+  detailHref,
+  generateHref,
 }: ContentBrowserProps) {
   const allowedRegions = REGIONS.filter((r) => queryParams.regions.includes(r));
 
-  // 지역 탭·카테고리·검색어를 URL 쿼리(?region=&cat=&q=)에 싣는다. 상세에
+  function toAllowedRegion(region: string | null): Region | "ALL" {
+    return allowedRegions.find((allowed) => allowed === region) ?? "ALL";
+  }
+
+  // 지역·카테고리·검색어를 URL 쿼리(?region=&cat=&q=)에 싣는다. 상세에
   // 들어갔다 "목록으로"로 돌아오면(뒤로가기) 필터가 그대로 살아나고, 새로고침·
   // 링크 공유도 된다.
   //
-  // URL은 마운트 시 딱 한 번 읽어 초기 state를 만들고, 이후로는 state만
-  // 신뢰한다(단방향). next/navigation의 useSearchParams는 쓰지 않는다 — 이
-  // 훅을 쓰면 Suspense 경계가 없을 때 이 클라이언트 트리 전체가 프리렌더에서
-  // 빠지고(CSR 바일아웃), 로드 직후 첫 클릭이 유실되는 문제가 생긴다. 초기값만
-  // 필요하므로 window.location.search를 직접 읽으면 그 문제가 사라진다.
-  const [initialFilter] = useState(readInitialFilter);
+  // URL은 마운트할 때 읽어 초기 state를 만들고, 이후로는 state를 신뢰한다. 이
+  // 컴포넌트에서 useSearchParams를 쓰면 Suspense 경계가 없을 때 이 클라이언트 트리
+  // 전체가 프리렌더에서 빠지고(CSR 바일아웃), 로드 직후 첫 클릭이 유실되는 문제가
+  // 생긴다. 바깥에서 주소가 바뀐 것만 아래 UrlListener가 따로 알려 준다.
+  //
+  // 서버가 만든 HTML에는 필터가 없으므로 하이드레이션에서는 똑같이 필터 없이 시작하고
+  // 바로 다음에 주소를 읽는다. 앱 안에서 넘어올 때는 첫 렌더부터 읽어야 뒤로 가기에서
+  // 스크롤 위치가 살아난다.
+  const isClient = useSyncExternalStore(
+    subscribeNothing,
+    () => true,
+    () => false,
+  );
+  const [initialFilter] = useState(() =>
+    isClient ? readUrlFilter() : NO_FILTER,
+  );
 
   const [selectedRegion, setSelectedRegion] = useState<Region | "ALL">(() =>
-    initialFilter.region &&
-    allowedRegions.includes(initialFilter.region as Region)
-      ? (initialFilter.region as Region)
-      : "ALL",
+    toAllowedRegion(initialFilter.region),
   );
   const [selectedCategories, setSelectedCategories] = useState<
     ContentCategory[]
@@ -101,11 +157,34 @@ export function ContentBrowser({
   // 같은 성격의 클라이언트 필터다.
   const [idFilter, setIdFilter] = useState<string[]>(initialFilter.ids);
 
+  function applyFilter(filter: UrlFilter) {
+    setSelectedRegion(toAllowedRegion(filter.region));
+    setSelectedCategories(filter.categories);
+    setKeyword(filter.keyword);
+    setIdFilter(filter.ids);
+  }
+  const applyFirstFilter = useEffectEvent(applyFilter);
+
   // 필터 state → URL. router.replace 대신 history.replaceState를 쓰면 Next가
   // 서버 컴포넌트를 다시 부르지 않고(재fetch 없음) URL만 갱신한다. 히스토리
   // 엔트리도 안 쌓인다. 다른 페이지 조건(?regions=&startDate= 등)은
   // window.location.search를 베이스로 삼아 보존한다.
+  //
+  // syncedSearch는 state와 맞춰 둔 마지막 주소다. 여기서 바꾼 주소가 UrlListener로
+  // 되돌아왔을 때 바깥에서 바뀐 것과 구분한다.
+  const syncedSearch = useRef<string | null>(null);
   useEffect(() => {
+    if (syncedSearch.current === null) {
+      // 링크로 넘어온 첫 렌더에서는 주소가 아직 이전 화면의 것이다. 바뀐 주소는
+      // 여기서야 읽을 수 있으므로, 다르게 시작했으면 주소에 맞춘다.
+      syncedSearch.current = currentSearch();
+      const filter = readUrlFilter();
+      if (!isSameFilter(filter, initialFilter)) {
+        applyFirstFilter(filter);
+        return;
+      }
+    }
+
     const params = new URLSearchParams(window.location.search);
     if (selectedRegion === "ALL") params.delete("region");
     else params.set("region", selectedRegion);
@@ -118,22 +197,35 @@ export function ContentBrowser({
     else params.set("ids", idFilter.join(","));
 
     const next = params.toString();
-    if (next === new URLSearchParams(window.location.search).toString()) return;
+    syncedSearch.current = next;
+    if (next === currentSearch()) return;
     window.history.replaceState(
       null,
       "",
       next ? `?${next}` : window.location.pathname,
     );
-  }, [selectedRegion, selectedCategories, keyword, idFilter]);
+  }, [selectedRegion, selectedCategories, keyword, idFilter, initialFilter]);
+
+  // 이 화면에 머문 채 주소만 바뀐 경우(푸터의 지역 링크, 뒤로 가기) 필터를 맞춘다.
+  function handleUrlChange() {
+    const search = currentSearch();
+    if (syncedSearch.current === null || search === syncedSearch.current) {
+      return;
+    }
+    syncedSearch.current = search;
+    applyFilter(readUrlFilter());
+  }
 
   const isInitial = selectedRegion === "ALL";
   const effectiveRegions = isInitial ? allowedRegions : [selectedRegion];
+  const onlyRegion = effectiveRegions.length === 1 ? effectiveRegions[0] : null;
+  const hasRegion = onlyRegion === null;
   const effectiveParams: ContentQueryParams = {
     ...queryParams,
     regions: effectiveRegions,
   };
   // getContents가 size를 지역별로 쪼개 fan-out 하므로, 여러 지역을 동시에
-  // ("전체" 탭) 조회해도 한 페이지 합계가 CONTENT_PAGE_SIZE(20)로 유지된다.
+  // (전체) 조회해도 한 페이지 합계가 CONTENT_PAGE_SIZE(20)로 유지된다.
   const {
     contents: loadedContents,
     total,
@@ -221,81 +313,138 @@ export function ContentBrowser({
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <ContentFilter
-        regions={allowedRegions}
-        selectedRegion={selectedRegion}
-        selectedCategories={selectedCategories}
-        keyword={keyword}
-        onRegionChange={setSelectedRegion}
-        onCategoryChange={setSelectedCategories}
-        onKeywordChange={setKeyword}
-      />
+    <div className="flex flex-col gap-7 md:gap-9">
+      <Suspense fallback={null}>
+        <UrlListener onChange={handleUrlChange} />
+      </Suspense>
+      <PageHeading
+        title={title(onlyRegion && REGION_LABELS[onlyRegion])}
+        description={description}
+      >
+        {actions}
+        {allowedRegions.length > 1 && (
+          <RegionSelect
+            options={toRegionOptions(allowedRegions)}
+            value={isInitial ? null : selectedRegion}
+            onChange={(id) => setSelectedRegion(toAllowedRegion(id))}
+          />
+        )}
+      </PageHeading>
 
-      <ResultHeader
-        total={total}
-        loadedCount={loadedContents.length}
-        filteredCount={filtered.length}
-        shownCount={visibleFiltered.length}
-        categoryTotal={categoryTotal}
-        hasClientFilter={hasClientFilter}
-        selectedRegion={selectedRegion}
-        selectedCategories={selectedCategories}
-        keyword={keyword}
-        idFilterCount={idFilter.length}
-        onClearRegion={() => setSelectedRegion("ALL")}
-        onClearCategory={(c) =>
-          setSelectedCategories(selectedCategories.filter((x) => x !== c))
-        }
-        onClearKeyword={() => setKeyword("")}
-        onClearIdFilter={() => setIdFilter([])}
-        onResetAll={resetFilters}
-      />
+      <BasketLayout
+        generateHref={generateHref}
+        places={visibleFiltered}
+        detailHref={detailHref}
+      >
+        <div className="flex flex-col gap-4">
+          <ContentFilter
+            selectedCategories={selectedCategories}
+            keyword={keyword}
+            onCategoryChange={setSelectedCategories}
+            onKeywordChange={setKeyword}
+          />
 
-      {isLoading ? (
-        <div className={`grid gap-4 ${gridClassName}`}>
-          <SkeletonCards count={8} />
+          <ResultHeader
+            total={total}
+            loadedCount={loadedContents.length}
+            filteredCount={filtered.length}
+            shownCount={visibleFiltered.length}
+            categoryTotal={categoryTotal}
+            hasClientFilter={hasClientFilter}
+            selectedRegion={selectedRegion}
+            selectedCategories={selectedCategories}
+            keyword={keyword}
+            idFilterCount={idFilter.length}
+            onClearRegion={() => setSelectedRegion("ALL")}
+            onClearCategory={(c) =>
+              setSelectedCategories(selectedCategories.filter((x) => x !== c))
+            }
+            onClearKeyword={() => setKeyword("")}
+            onClearIdFilter={() => setIdFilter([])}
+            onResetAll={resetFilters}
+          />
+
+          <h2 className="sr-only">장소 목록</h2>
+          {isLoading ? (
+            <div className={PLACE_GRID_CLASS}>
+              <PlaceSkeletons count={6} />
+            </div>
+          ) : visibleFiltered.length === 0 ? (
+            backgroundLoading && !errorMessage ? (
+              // 아직 남은 페이지를 다 안 뒤져봤으니 "없다"고 단정하지 않는다.
+              <div className={PLACE_GRID_CLASS}>
+                <PlaceSkeletons count={3} />
+              </div>
+            ) : (
+              !errorMessage && <EmptyNote isFiltered={hasClientFilter} />
+            )
+          ) : (
+            <div className={PLACE_GRID_CLASS}>
+              {visibleFiltered.map((c) => renderCard(c, hasRegion))}
+              {!hasClientFilter && isLoadingMore && (
+                <PlaceSkeletons count={3} />
+              )}
+            </div>
+          )}
+
+          {errorMessage && (
+            <p
+              role="alert"
+              className="py-2 text-center text-sm text-destructive"
+            >
+              {errorMessage}
+            </p>
+          )}
+
+          {hasClientFilter ? (
+            <FilteredMoreZone
+              visibleCount={visibleFiltered.length}
+              filteredTotal={filtered.length}
+              backgroundLoading={backgroundLoading && !errorMessage}
+              onReveal={() => setVisibleCount((v) => v + CONTENT_PAGE_SIZE)}
+            />
+          ) : (
+            <MoreZone
+              loadedCount={loadedContents.length}
+              total={total}
+              hasMore={hasMore}
+              isLoadingMore={isLoadingMore}
+              onLoadMore={loadMore}
+            />
+          )}
         </div>
-      ) : visibleFiltered.length === 0 ? (
-        backgroundLoading ? (
-          // 아직 남은 페이지를 다 안 뒤져봤으니 "없다"고 단정하지 않는다.
-          <div className={`grid gap-4 ${gridClassName}`}>
-            <SkeletonCards count={4} />
-          </div>
-        ) : (
-          <p className="flex min-h-[40vh] items-center justify-center text-center text-sm text-muted-foreground">
-            {loadedContents.length === 0
-              ? "콘텐츠가 없습니다"
-              : "조건에 맞는 콘텐츠가 없습니다"}
-          </p>
-        )
-      ) : (
-        <div className={`grid gap-4 ${gridClassName}`}>
-          {visibleFiltered.map((c) => renderCard(c))}
-          {!hasClientFilter && isLoadingMore && <SkeletonCards count={4} />}
-        </div>
-      )}
+      </BasketLayout>
+    </div>
+  );
+}
 
-      {errorMessage && (
-        <p className="text-center text-sm text-destructive">{errorMessage}</p>
-      )}
+function currentSearch(): string {
+  return new URLSearchParams(window.location.search).toString();
+}
 
-      {hasClientFilter ? (
-        <FilteredMoreZone
-          visibleCount={visibleFiltered.length}
-          filteredTotal={filtered.length}
-          backgroundLoading={backgroundLoading}
-          onReveal={() => setVisibleCount((v) => v + CONTENT_PAGE_SIZE)}
-        />
-      ) : (
-        <MoreZone
-          loadedCount={loadedContents.length}
-          total={total}
-          hasMore={hasMore}
-          isLoadingMore={isLoadingMore}
-          onLoadMore={loadMore}
-        />
-      )}
+// 주소가 바뀐 것만 알린다. useSearchParams 때문에 프리렌더에서 빠지는 범위를 아무것도
+// 그리지 않는 이 컴포넌트로 가둔다.
+function UrlListener({ onChange }: { onChange: () => void }) {
+  const search = useSearchParams().toString();
+  const handleChange = useEffectEvent(onChange);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 값을 읽지 않고 변경 트리거로만 사용
+  useEffect(() => {
+    handleChange();
+  }, [search]);
+
+  return null;
+}
+
+function EmptyNote({ isFiltered }: { isFiltered: boolean }) {
+  return (
+    <div className="rounded-xl border border-dashed border-border px-6 py-12 text-center">
+      <p className="text-base leading-6 font-medium">
+        {isFiltered ? "조건에 맞는 곳이 없어요" : "아직 보여 드릴 곳이 없어요"}
+      </p>
+      <p className="mt-1 text-sm leading-5 text-muted-foreground">
+        종류를 바꾸거나 다른 지역을 골라 보세요.
+      </p>
     </div>
   );
 }
@@ -349,8 +498,10 @@ function ResultHeader({
           : `${total}개 결과`;
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="text-sm font-bold">{summary}</span>
+    <div className="flex min-h-7 flex-wrap items-center gap-2">
+      <p role="status" className="mr-1 text-sm text-muted-foreground">
+        {summary}
+      </p>
 
       {selectedRegion !== "ALL" && (
         <FilterPill
@@ -375,16 +526,13 @@ function ResultHeader({
         <button
           type="button"
           onClick={onResetAll}
-          className="text-sm font-semibold text-muted-foreground underline underline-offset-2 hover:text-foreground"
+          className={cn(
+            FOCUS_CLASS,
+            "h-7 rounded-md px-1.5 text-[13px] text-muted-foreground underline underline-offset-4 hover:text-foreground max-md:h-11 pointer-coarse:h-11",
+          )}
         >
           초기화
         </button>
-      )}
-
-      {!hasClientFilter && total > 0 && (
-        <span className="ml-auto text-xs text-muted-foreground">
-          {loadedCount} / {total} 표시 중
-        </span>
       )}
     </div>
   );
@@ -398,13 +546,16 @@ function FilterPill({
   onClear: () => void;
 }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-accent py-1 pr-2 pl-2.5 text-[13px] font-bold text-accent-foreground">
+    <span className="inline-flex h-7 items-center rounded-full bg-muted pl-3 text-[13px] font-medium max-md:h-11 pointer-coarse:h-11">
       {label}
       <button
         type="button"
         aria-label={`${label} 해제`}
         onClick={onClear}
-        className="opacity-65 hover:opacity-100"
+        className={cn(
+          FOCUS_CLASS,
+          "flex h-full w-7 items-center justify-center rounded-full text-muted-foreground hover:text-foreground focus-visible:-outline-offset-2 max-md:w-11 pointer-coarse:w-11",
+        )}
       >
         <Icon name="close" size={12} />
       </button>
@@ -427,35 +578,22 @@ function MoreZone({
 }) {
   if (!hasMore) {
     return total > 0 ? (
-      <p className="flex items-center justify-center gap-1.5 py-6 text-sm font-medium text-muted-foreground">
+      <p className="py-6 text-center text-sm text-muted-foreground">
         {total}개를 모두 확인했어요
       </p>
     ) : null;
   }
 
-  const pct = total > 0 ? Math.round((loadedCount / total) * 100) : 0;
   const nextCount = Math.min(CONTENT_PAGE_SIZE, total - loadedCount);
 
   return (
-    <div className="flex flex-col items-center gap-3 py-6">
-      <button
-        type="button"
-        onClick={onLoadMore}
-        disabled={isLoadingMore}
-        className="inline-flex h-11 items-center gap-2 rounded-full border border-border bg-card px-6 text-[15px] font-bold shadow-sm transition hover:border-primary hover:text-primary disabled:opacity-60"
-      >
-        {isLoadingMore ? "불러오는 중" : `${nextCount}개 더보기`}
-      </button>
-      <div className="h-[3px] w-48 overflow-hidden rounded-full bg-border">
-        <div
-          className="h-full rounded-full bg-primary transition-[width]"
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-      <span className="text-xs text-muted-foreground tabular-nums">
-        {loadedCount} / {total}
-      </span>
-    </div>
+    <MoreButton
+      label={isLoadingMore ? "불러오는 중" : `${nextCount}개 더보기`}
+      disabled={isLoadingMore}
+      onClick={onLoadMore}
+      count={loadedCount}
+      total={total}
+    />
   );
 }
 
@@ -476,43 +614,29 @@ function FilteredMoreZone({
   const hasUnrevealed = visibleCount < filteredTotal;
 
   if (hasUnrevealed) {
-    const pct =
-      filteredTotal > 0 ? Math.round((visibleCount / filteredTotal) * 100) : 0;
     const nextCount = Math.min(CONTENT_PAGE_SIZE, filteredTotal - visibleCount);
 
     return (
-      <div className="flex flex-col items-center gap-3 py-6">
-        <button
-          type="button"
-          onClick={onReveal}
-          className="inline-flex h-11 items-center gap-2 rounded-full border border-border bg-card px-6 text-[15px] font-bold shadow-sm transition hover:border-primary hover:text-primary"
-        >
-          {`${nextCount}개 더보기`}
-        </button>
-        <div className="h-[3px] w-48 overflow-hidden rounded-full bg-border">
-          <div
-            className="h-full rounded-full bg-primary transition-[width]"
-            style={{ width: `${pct}%` }}
-          />
-        </div>
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {visibleCount} / {filteredTotal}
-        </span>
-      </div>
+      <MoreButton
+        label={`${nextCount}개 더보기`}
+        onClick={onReveal}
+        count={visibleCount}
+        total={filteredTotal}
+      />
     );
   }
 
   if (backgroundLoading) {
     return (
-      <p className="flex items-center justify-center py-6 text-sm text-muted-foreground">
-        더 있는지 확인하는 중...
+      <p className="py-6 text-center text-sm text-muted-foreground">
+        더 있는지 확인하고 있어요
       </p>
     );
   }
 
   if (filteredTotal > 0) {
     return (
-      <p className="flex items-center justify-center gap-1.5 py-6 text-sm font-medium text-muted-foreground">
+      <p className="py-6 text-center text-sm text-muted-foreground">
         {filteredTotal}개를 모두 확인했어요
       </p>
     );
@@ -521,23 +645,27 @@ function FilteredMoreZone({
   return null;
 }
 
-function SkeletonCards({ count }: { count: number }) {
+function MoreButton({
+  label,
+  disabled = false,
+  onClick,
+  count,
+  total,
+}: {
+  label: string;
+  disabled?: boolean;
+  onClick: () => void;
+  count: number;
+  total: number;
+}) {
   return (
-    <>
-      {Array.from({ length: count }).map((_, i) => (
-        <div
-          // biome-ignore lint/suspicious/noArrayIndexKey: 고정 개수 스켈레톤이라 순서/식별자가 의미 없음
-          key={i}
-          className="animate-pulse overflow-hidden rounded-[18px] border border-border bg-card"
-        >
-          <div className="h-[150px] bg-muted" />
-          <div className="flex flex-col gap-2 p-4">
-            <div className="h-3 w-2/3 rounded-full bg-muted" />
-            <div className="h-2.5 w-2/5 rounded-full bg-muted" />
-            <div className="h-2.5 w-4/5 rounded-full bg-muted" />
-          </div>
-        </div>
-      ))}
-    </>
+    <div className="flex flex-col items-center gap-2 py-6">
+      <Button variant="outline" onClick={onClick} disabled={disabled}>
+        {label}
+      </Button>
+      <span className="text-[13px] text-muted-foreground tabular-nums">
+        {count} / {total}
+      </span>
+    </div>
   );
 }

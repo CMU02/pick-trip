@@ -35,6 +35,10 @@ const {
 vi.mock("@/services/basketService");
 vi.mock("@/services/itineraryService");
 vi.mock("@/services/shareService");
+// 시간표의 사진과 분류. 여기서는 조회하지 못한 상태로 둔다.
+vi.mock("@/services/contentService", () => ({
+  getContentById: () => Promise.reject(new Error("offline")),
+}));
 // 지도 좌표/경로 해석은 별도 훅 테스트에서 검증한다. 기본은 비활성이고,
 // 이동 거리 카드를 검증하는 테스트만 경로가 붙은 결과를 돌려준다.
 vi.mock("@/hooks/useItineraryMapData", () => ({
@@ -190,7 +194,7 @@ describe("ItineraryClient", () => {
     });
   });
 
-  it("일정 생성하기 클릭 시 바구니/조건을 서버에 동기화한 뒤 generate를 호출하고 미리보기를 표시한다", async () => {
+  it("일정 만들기 클릭 시 바구니/조건을 서버에 동기화한 뒤 generate를 호출하고 미리보기를 표시한다", async () => {
     mockUpdateBasketConditions.mockResolvedValue({
       basketId: "basket-1",
       conditions: {
@@ -219,7 +223,7 @@ describe("ItineraryClient", () => {
     );
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "일정 생성하기" }),
+      await screen.findByRole("button", { name: "일정 만들기" }),
     );
 
     await waitFor(() => {
@@ -261,6 +265,18 @@ describe("ItineraryClient", () => {
     expect(
       screen.queryByText("어떤 루트로 일정을 만들까요?"),
     ).not.toBeInTheDocument();
+
+    // 생성하면서 비운 바구니를 되돌려 놓아야 다시 만들 수 있다.
+    await userEvent.click(screen.getByRole("button", { name: "다시 만들기" }));
+    expect(mockSaveBasket).toHaveBeenLastCalledWith([
+      expect.objectContaining({
+        content: expect.objectContaining({ name: "쌍계사" }),
+      }),
+      expect.anything(),
+    ]);
+    expect(
+      screen.getByRole("button", { name: "일정 만들기" }),
+    ).toBeInTheDocument();
   });
 
   it("시작 장소를 지정해 생성하면 결과 화면에서 그 장소에 출발 배지를 보여준다", async () => {
@@ -295,9 +311,7 @@ describe("ItineraryClient", () => {
       await screen.findByLabelText("시작 장소"),
       "쌍계사",
     );
-    await userEvent.click(
-      screen.getByRole("button", { name: "일정 생성하기" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "일정 만들기" }));
 
     await waitFor(() => {
       expect(mockGenerateItinerary).toHaveBeenCalledWith(
@@ -405,7 +419,7 @@ describe("ItineraryClient", () => {
     );
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "일정 생성하기" }),
+      await screen.findByRole("button", { name: "일정 만들기" }),
     );
 
     // 안이 2개면 결과 화면 대신 먼저 카드 선택 화면이 뜬다 — 결과가 아직 안 보인다.
@@ -506,7 +520,7 @@ describe("ItineraryClient", () => {
     );
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "일정 생성하기" }),
+      await screen.findByRole("button", { name: "일정 만들기" }),
     );
 
     expect(await screen.findByText("화개장터")).toBeInTheDocument();
@@ -629,7 +643,7 @@ describe("ItineraryClient", () => {
     );
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "일정 생성하기" }),
+      await screen.findByRole("button", { name: "일정 만들기" }),
     );
 
     expect(
@@ -696,7 +710,7 @@ describe("ItineraryClient", () => {
     );
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "일정 생성하기" }),
+      await screen.findByRole("button", { name: "일정 만들기" }),
     );
 
     await screen.findByText("쌍계사");
@@ -760,11 +774,13 @@ describe("ItineraryClient", () => {
     );
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "일정 생성하기" }),
+      await screen.findByRole("button", { name: "일정 만들기" }),
     );
 
     expect(await screen.findByText("이동 거리 합계")).toBeInTheDocument();
     expect(screen.getByText("18km")).toBeInTheDocument();
+    // 산출 기준이 다른 거리를 요약에 나란히 두지 않는다.
+    expect(screen.queryByText("총 이동 거리")).not.toBeInTheDocument();
   });
 
   it("서버 바구니를 로컬 바구니에 맞춰 정리한다: 로컬에 없는 서버 항목은 지우고, 이미 서버에 있는 항목은 다시 추가하지 않는다", async () => {
@@ -822,7 +838,7 @@ describe("ItineraryClient", () => {
     );
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "일정 생성하기" }),
+      await screen.findByRole("button", { name: "일정 만들기" }),
     );
 
     await waitFor(() => {
@@ -876,7 +892,7 @@ describe("ItineraryClient", () => {
     );
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "일정 생성하기" }),
+      await screen.findByRole("button", { name: "일정 만들기" }),
     );
 
     await waitFor(() => {
@@ -916,7 +932,7 @@ describe("ItineraryClient", () => {
     );
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "일정 생성하기" }),
+      await screen.findByRole("button", { name: "일정 만들기" }),
     );
     await screen.findByRole("button", { name: "저장" });
 
@@ -961,7 +977,7 @@ describe("ItineraryClient", () => {
     );
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "일정 생성하기" }),
+      await screen.findByRole("button", { name: "일정 만들기" }),
     );
 
     expect(
@@ -1002,7 +1018,7 @@ describe("ItineraryClient", () => {
     );
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "일정 생성하기" }),
+      await screen.findByRole("button", { name: "일정 만들기" }),
     );
     await screen.findByRole("button", { name: "저장" });
 
@@ -1034,7 +1050,7 @@ describe("ItineraryClient", () => {
       );
     });
 
-    expect(await screen.findByText(/저장되었습니다/)).toBeInTheDocument();
+    expect(await screen.findByText(/일정을 저장했어요/)).toBeInTheDocument();
   });
 
   it("저장 버튼 클릭 시 일정명 입력 폼이 열리고, 입력을 마치기 전까지는 save API가 호출되지 않는다", async () => {
@@ -1067,7 +1083,7 @@ describe("ItineraryClient", () => {
     );
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "일정 생성하기" }),
+      await screen.findByRole("button", { name: "일정 만들기" }),
     );
     await userEvent.click(await screen.findByRole("button", { name: "저장" }));
 
@@ -1137,7 +1153,7 @@ describe("ItineraryClient", () => {
     );
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "일정 생성하기" }),
+      await screen.findByRole("button", { name: "일정 만들기" }),
     );
     await screen.findByRole("button", { name: "저장" });
 
@@ -1196,7 +1212,7 @@ describe("ItineraryClient", () => {
     );
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "일정 생성하기" }),
+      await screen.findByRole("button", { name: "일정 만들기" }),
     );
 
     expect(
@@ -1212,7 +1228,9 @@ describe("ItineraryClient", () => {
     expect(
       screen.queryByRole("button", { name: "저장" }),
     ).not.toBeInTheDocument();
-    const loginLink = screen.getByRole("link", { name: "로그인하고 계속하기" });
+    const loginLink = screen.getByRole("link", {
+      name: "로그인하고 일정 만들기",
+    });
     expect(loginLink).toHaveAttribute(
       "href",
       expect.stringContaining("/login?next="),
@@ -1221,7 +1239,7 @@ describe("ItineraryClient", () => {
       "/itinerary?regions=HADONG",
     );
     expect(
-      screen.getByRole("button", { name: "다시 생성" }),
+      screen.getByRole("button", { name: "다시 만들기" }),
     ).toBeInTheDocument();
     // 예시일 뿐 일정을 만든 것이 아니므로 담은 곳은 그대로 남는다.
     expect(mockClearBasket).not.toHaveBeenCalled();
@@ -1261,9 +1279,7 @@ describe("ItineraryClient", () => {
       await screen.findByLabelText("1일차"),
       "10:30",
     );
-    await userEvent.click(
-      screen.getByRole("button", { name: "일정 생성하기" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "일정 만들기" }));
 
     await screen.findByText("쌍계사");
     // 실제 스케줄러 없이 지정한 시작 시각부터 가짜로 이어 붙인 값이다.
@@ -1301,9 +1317,7 @@ describe("ItineraryClient", () => {
       />,
     );
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "일정 생성하기" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "일정 만들기" }));
 
     // 이동·운영 시간을 모르는 근사치라, 사용자가 시작 시각을 건드리지 않았으면
     // 진짜 일정처럼 보이는 시각표를 만들지 않고 "·" 자리표시만 남긴다.
@@ -1346,9 +1360,7 @@ describe("ItineraryClient", () => {
       await screen.findByLabelText("시작 장소"),
       "쌍계사",
     );
-    await userEvent.click(
-      screen.getByRole("button", { name: "일정 생성하기" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "일정 만들기" }));
 
     // buildLoginPreviewItinerary(로컬 목데이터)는 startContentId를 반영하지
     // 않고 순번대로 날짜를 배분하므로, 배지를 표시하면 엉뚱한 장소가
@@ -1357,7 +1369,7 @@ describe("ItineraryClient", () => {
     expect(screen.queryByText("출발")).not.toBeInTheDocument();
   });
 
-  it("로그인 미리보기의 '로그인하고 계속하기'는 돌아와 생성을 이어 가는 주소로 보낸다", async () => {
+  it("로그인 미리보기의 '로그인하고 일정 만들기'은 돌아와 생성을 이어 가는 주소로 보낸다", async () => {
     mockUpdateBasketConditions.mockRejectedValue(
       new ApiError(401, "로그인이 필요합니다.", "AUTH_REQUIRED"),
     );
@@ -1372,11 +1384,11 @@ describe("ItineraryClient", () => {
     );
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "일정 생성하기" }),
+      await screen.findByRole("button", { name: "일정 만들기" }),
     );
 
     const loginLink = await screen.findByRole("link", {
-      name: "로그인하고 계속하기",
+      name: "로그인하고 일정 만들기",
     });
     // 로그인 복귀용 링크에 resume 표시가 붙는다.
     expect(decodeURIComponent(loginLink.getAttribute("href") ?? "")).toContain(
@@ -1479,7 +1491,7 @@ describe("ItineraryClient", () => {
       />,
     );
 
-    // "일정 생성하기" 버튼을 누르지 않아도 생성 결과가 나온다.
+    // "일정 만들기" 버튼을 누르지 않아도 생성 결과가 나온다.
     expect(
       await screen.findByRole("button", { name: "저장" }),
     ).toBeInTheDocument();
@@ -1552,7 +1564,7 @@ describe("ItineraryClient", () => {
     );
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "일정 생성하기" }),
+      await screen.findByRole("button", { name: "일정 만들기" }),
     );
 
     expect(
@@ -1594,13 +1606,13 @@ describe("ItineraryClient", () => {
     );
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "일정 생성하기" }),
+      await screen.findByRole("button", { name: "일정 만들기" }),
     );
     await userEvent.click(await screen.findByRole("button", { name: "저장" }));
     await userEvent.click(
       await screen.findByRole("button", { name: "저장하기" }),
     );
-    await screen.findByText(/저장되었습니다/);
+    await screen.findByText(/일정을 저장했어요/);
 
     expect(mockAddSavedItinerary).toHaveBeenCalledTimes(1);
     expect(mockAddSavedItinerary).toHaveBeenCalledWith(
@@ -1646,13 +1658,13 @@ describe("ItineraryClient", () => {
     );
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "일정 생성하기" }),
+      await screen.findByRole("button", { name: "일정 만들기" }),
     );
     await userEvent.click(await screen.findByRole("button", { name: "저장" }));
     await userEvent.click(
       await screen.findByRole("button", { name: "저장하기" }),
     );
-    await screen.findByText(/저장되었습니다/);
+    await screen.findByText(/일정을 저장했어요/);
 
     await userEvent.click(screen.getByRole("button", { name: /고정/ }));
 
@@ -1720,13 +1732,13 @@ describe("ItineraryClient", () => {
     );
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "일정 생성하기" }),
+      await screen.findByRole("button", { name: "일정 만들기" }),
     );
     await userEvent.click(await screen.findByRole("button", { name: "저장" }));
     await userEvent.click(
       await screen.findByRole("button", { name: "저장하기" }),
     );
-    await screen.findByText(/저장되었습니다/);
+    await screen.findByText(/일정을 저장했어요/);
 
     await userEvent.click(screen.getByRole("button", { name: "공유하기" }));
 
@@ -1767,7 +1779,7 @@ describe("ItineraryClient", () => {
     );
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "일정 생성하기" }),
+      await screen.findByRole("button", { name: "일정 만들기" }),
     );
     await screen.findByRole("button", { name: "저장" });
 
@@ -1805,13 +1817,13 @@ describe("ItineraryClient", () => {
     );
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "일정 생성하기" }),
+      await screen.findByRole("button", { name: "일정 만들기" }),
     );
     await userEvent.click(await screen.findByRole("button", { name: "저장" }));
     await userEvent.click(
       await screen.findByRole("button", { name: "저장하기" }),
     );
-    await screen.findByText(/저장되었습니다/);
+    await screen.findByText(/일정을 저장했어요/);
 
     const homeLink = screen.getByRole("link", { name: /홈으로 가기/ });
     expect(homeLink).toHaveAttribute("href", "/dashboard");
@@ -1848,10 +1860,10 @@ describe("ItineraryClient", () => {
     );
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "일정 생성하기" }),
+      await screen.findByRole("button", { name: "일정 만들기" }),
     );
 
-    await screen.findByRole("link", { name: "로그인하고 계속하기" });
+    await screen.findByRole("link", { name: "로그인하고 일정 만들기" });
 
     expect(
       screen.queryByRole("link", { name: /홈으로 가기/ }),
@@ -1955,13 +1967,13 @@ describe("ItineraryClient 지도 스냅샷", () => {
     );
     const view = render(ui());
     await userEvent.click(
-      await screen.findByRole("button", { name: "일정 생성하기" }),
+      await screen.findByRole("button", { name: "일정 만들기" }),
     );
     await userEvent.click(await screen.findByRole("button", { name: "저장" }));
     await userEvent.click(
       await screen.findByRole("button", { name: "저장하기" }),
     );
-    await screen.findByText(/저장되었습니다/);
+    await screen.findByText(/일정을 저장했어요/);
     return { rerender: () => view.rerender(ui()) };
   }
 

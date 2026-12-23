@@ -8,31 +8,20 @@ import { useAuth } from "@/hooks/useAuth";
 import { useBasket } from "@/hooks/useBasket";
 import { MEMBER_HOME } from "@/lib/memberHint";
 import { cn } from "@/lib/utils";
-import { ALL_REGIONS_QUERY } from "@/types/region";
 
 const NAV_ITEMS = [
-  { href: "/", matchPath: "/", label: "홈" },
+  { href: "/explore", matchPaths: ["/explore", "/contents"], label: "탐색" },
   {
-    href: "/explore",
-    matchPath: "/explore",
-    label: "콘텐츠 탐색",
-  },
-  {
-    href: `/select/conditions?regions=${ALL_REGIONS_QUERY}`,
-    matchPath: "/select/conditions",
-    label: "AI일정",
+    href: "/basket",
+    matchPaths: ["/basket", "/select", "/itinerary"],
+    label: "바구니",
   },
 ] as const;
 
-// 랜딩("/")에서는 둘러보기에 필요한 것만 남긴다. AI 일정은 표지 버튼이 맡는다.
-const LANDING_NAV_ITEMS = [
-  { href: "/explore", matchPath: "/explore", label: "탐색" },
-  { href: "/basket", matchPath: "/basket", label: "바구니" },
-] as const;
-
-function isNavActive(pathname: string, matchPath: string) {
-  if (matchPath === "/") return pathname === "/";
-  return pathname === matchPath || pathname.startsWith(`${matchPath}/`);
+function isNavActive(pathname: string, matchPaths: readonly string[]) {
+  return matchPaths.some(
+    (path) => pathname === path || pathname.startsWith(`${path}/`),
+  );
 }
 
 // 랜딩은 비로그인 화면이고, 콘텐츠 탐색(/explore)이나 AI일정 생성 흐름(/select, /itinerary)에서 로그인하면
@@ -52,98 +41,84 @@ function loginNextPath(pathname: string) {
 export function Header() {
   const { status } = useAuth();
   const pathname = usePathname();
-  const { items: basketItems } = useBasket();
+  const { items: basketItems, hydrated: isBasketReady } = useBasket();
   const isChat = pathname === "/chat";
-  // 랜딩과 담이 채팅은 메뉴가 짧은 같은 헤더를 쓴다.
-  const isLanding = pathname === "/" || isChat;
-  const navItems = isLanding ? LANDING_NAV_ITEMS : NAV_ITEMS;
-
   // 랜딩의 "하루 따라가기"가 화면 맨 위에 붙어 움직이므로, 랜딩에서는 헤더를
   // 고정하지 않는다.
+  const isLanding = pathname === "/";
+
   return (
     <header
       className={cn(
-        "z-40",
-        isLanding
-          ? "relative h-16 bg-white"
-          : "sticky top-0 h-[66px] border-b border-border bg-white/[.93] backdrop-blur-[14px]",
-        isLanding && (isChat ? "border-b border-[#e5e5e5]" : "md:h-22"),
+        "z-40 h-16 bg-background",
+        isLanding ? "relative md:h-22" : "border-b border-border",
+        isChat ? "relative" : !isLanding && "sticky top-0",
       )}
     >
       <div
         className={cn(
-          "mx-auto flex h-full items-center justify-between px-4",
-          isLanding ? "max-w-[1264px] md:px-8" : "max-w-7xl",
-          isChat && "max-w-none md:px-5",
+          "mx-auto flex h-full items-center justify-between gap-2 px-4",
+          isChat ? "md:px-5" : "md:px-8",
+          !isChat && (isLanding ? "max-w-[1264px]" : "max-w-[1104px]"),
         )}
       >
-        <div
-          className={cn(
-            "flex items-center gap-6",
-            isLanding && "flex-1 justify-between gap-2",
-          )}
+        <Link
+          href="/"
+          aria-label="PickTrip 홈"
+          className="flex min-h-11 flex-none items-center"
         >
-          {isLanding ? (
-            <Link href="/" aria-label="PickTrip 홈">
-              <Image
-                src="/wordmark.png"
-                alt=""
-                width={350}
-                height={102}
-                preload
-                className="-ml-1.5 h-7 w-auto md:h-9"
-              />
-            </Link>
-          ) : (
-            <Link href="/" className="flex items-center gap-2">
-              <Image src="/pick-trip-icon.svg" alt="" width={24} height={24} />
-              <span className="text-[20px] font-extrabold tracking-[-0.035em] text-foreground">
-                Pick<span className="text-primary">Trip</span>
-              </span>
-            </Link>
-          )}
-          <nav className="flex items-center gap-1 text-sm font-medium">
-            {navItems.map((item) => {
-              const active = isNavActive(pathname, item.matchPath);
+          <Image
+            src="/wordmark.png"
+            alt=""
+            width={350}
+            height={102}
+            preload
+            className={cn("-ml-1.5 h-7 w-auto", isLanding && "md:h-9")}
+          />
+        </Link>
+        <div className="flex items-center gap-1 min-[360px]:gap-1.5 md:gap-3">
+          <nav
+            aria-label="주 메뉴"
+            className="flex items-center text-sm font-medium md:gap-1 md:text-[15px]"
+          >
+            {NAV_ITEMS.map((item) => {
+              const isActive = isNavActive(pathname, item.matchPaths);
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  aria-current={active ? "page" : undefined}
+                  aria-current={isActive ? "page" : undefined}
                   className={cn(
-                    "inline-flex min-h-11 min-w-11 items-center justify-center rounded-full px-[13px] py-2 transition-colors",
-                    active
-                      ? "bg-accent font-bold text-accent-foreground"
-                      : "text-muted-foreground hover:text-foreground",
-                    isLanding &&
-                      "px-2 whitespace-nowrap text-foreground hover:bg-muted md:px-3.5 md:text-[15px]",
+                    "relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-md px-1.5 whitespace-nowrap min-[360px]:px-2 transition-colors hover:bg-muted md:px-3.5",
+                    isActive &&
+                      "font-semibold after:absolute after:inset-x-2 after:bottom-1 after:h-0.5 after:bg-primary md:after:inset-x-3.5",
                   )}
                 >
                   {item.label}
-                  {isLanding && item.href === "/basket" && (
-                    <span className="ml-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#0a0a0a] px-1.5 text-xs font-medium text-white tabular-nums">
-                      {basketItems.length}
-                    </span>
+                  {item.href === "/basket" && (
+                    <>
+                      {/* 담은 곳을 불러오기 전에 0이 잠깐 보이지 않게 자리만 둔다. */}
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "ml-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-foreground px-1.5 text-xs font-medium text-background tabular-nums",
+                          !isBasketReady && "invisible",
+                        )}
+                      >
+                        {basketItems.length}
+                      </span>{" "}
+                      <span className="sr-only">
+                        담은 곳 {basketItems.length}곳
+                      </span>
+                    </>
                   )}
                 </Link>
               );
             })}
           </nav>
-        </div>
 
-        <div
-          className={cn(
-            "flex items-center gap-3",
-            isLanding && "ml-1.5 md:ml-3",
-          )}
-        >
           {status === "unauthenticated" && (
-            <Button
-              asChild
-              size="sm"
-              variant={isLanding ? "outline" : "default"}
-              className={cn(isLanding && "rounded-lg bg-white px-3.5")}
-            >
+            <Button asChild size="sm" variant="outline" className="px-3.5">
               <Link
                 href={`/login?next=${encodeURIComponent(loginNextPath(pathname))}`}
               >
@@ -151,9 +126,8 @@ export function Header() {
               </Link>
             </Button>
           )}
-
           {status === "loading" && (
-            <div className="h-8 w-20" aria-hidden="true" />
+            <div className="h-11 w-[66px]" aria-hidden="true" />
           )}
         </div>
       </div>

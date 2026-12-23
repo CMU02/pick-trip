@@ -3,6 +3,12 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => "/explore",
+}));
+
 vi.mock("@/services/contentService", () => ({
   getContents: vi.fn(),
 }));
@@ -73,6 +79,26 @@ describe("ExploreGrid", () => {
     vi.restoreAllMocks();
   });
 
+  it("지역을 고르면 제목에 지역 이름을 넣고, 바구니 버튼은 바구니로 보낸다", async () => {
+    mockGetContents.mockResolvedValue({ contents: [], total: 0 });
+    renderExploreGrid({ initialContents: [makeContent()] });
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: "가 볼 곳" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "바구니 보기" })).toHaveAttribute(
+      "href",
+      "/basket",
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: /지역 선택/ }));
+    await userEvent.click(screen.getByRole("option", { name: "예천" }));
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: "예천에서 가 볼 곳" }),
+    ).toBeInTheDocument();
+  });
+
   it("전달받은 콘텐츠 카드를 모두 렌더한다", () => {
     const contents = [
       makeContent({ id: "1", name: "쌍계사" }),
@@ -120,18 +146,16 @@ describe("ExploreGrid", () => {
 
     await userEvent.type(screen.getByRole("searchbox"), "없는콘텐츠xyz");
 
-    expect(
-      screen.getByText(/조건에 맞는 콘텐츠가 없습니다/),
-    ).toBeInTheDocument();
+    expect(screen.getByText("조건에 맞는 곳이 없어요")).toBeInTheDocument();
   });
 
   it("콘텐츠가 없을 때 빈 상태 메시지를 표시한다", () => {
     renderExploreGrid({ initialContents: [] });
 
-    expect(screen.getByText(/콘텐츠가 없습니다/)).toBeInTheDocument();
+    expect(screen.getByText("아직 보여 드릴 곳이 없어요")).toBeInTheDocument();
   });
 
-  it("지역 탭 전환 시 그 지역으로만 getContents를 호출하고, 이전 지역 카드는 사라진다", async () => {
+  it("지역을 고르면 그 지역으로만 getContents를 호출하고, 이전 지역 카드는 사라진다", async () => {
     mockGetContents.mockResolvedValueOnce({
       contents: [makeContent({ id: "2", name: "부석사", region: "YEONGJU" })],
       total: 1,
@@ -143,7 +167,8 @@ describe("ExploreGrid", () => {
       ],
     });
 
-    await userEvent.click(screen.getByRole("tab", { name: "영주" }));
+    await userEvent.click(screen.getByRole("button", { name: /지역 선택/ }));
+    await userEvent.click(screen.getByRole("option", { name: "영주" }));
 
     await waitFor(() =>
       expect(mockGetContents).toHaveBeenCalledWith({

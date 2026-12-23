@@ -11,7 +11,7 @@ interface DayRouteLegsProps {
   travelMode?: TravelMode;
 }
 
-// 사이드바 지도 아래 구간 목록. "1→2  최참판댁 → 고하버거  9분 · 4.8km" 한 줄씩.
+// 시간표 아래 구간 목록. "1→2  최참판댁 → 고하버거  9분 · 4.8km" 한 줄씩.
 // 실도로 길찾기(route) 결과가 없으면 아무것도 그리지 않는다 — 직선 근사로
 // 채우지 않는다.
 export function DayRouteLegs({
@@ -23,7 +23,7 @@ export function DayRouteLegs({
     return null;
 
   return (
-    <ul className="mt-3 flex flex-col gap-1.5">
+    <ul className="w-full divide-y divide-border border-y border-border">
       {route.segments.map((seg, i) => {
         const from = points[i];
         const to = points[i + 1];
@@ -35,16 +35,16 @@ export function DayRouteLegs({
         return (
           <li
             key={`${from.contentId}-${to.contentId}`}
-            className="flex items-center gap-2 text-[12px] text-muted-foreground"
+            className="flex items-center gap-3 py-2.5 text-[13px] leading-5 text-muted-foreground"
           >
-            <span className="w-[34px] shrink-0 font-extrabold tabular-nums text-primary">
+            <span className="flex-none font-medium text-foreground tabular-nums">
               {i + 1}→{i + 2}
             </span>
             <span className="min-w-0 flex-1 truncate">
               {from.title} → {to.title}
             </span>
             {parts.length > 0 && (
-              <span className="shrink-0 font-bold tabular-nums text-foreground/80">
+              <span className="flex-none font-medium text-foreground tabular-nums">
                 {parts.join(" · ")}
               </span>
             )}

@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { installKakaoMock, uninstallKakaoMock } from "@/test/kakaoMapMock";
@@ -10,7 +11,7 @@ vi.mock("@/lib/kakaoMapLoader", () => ({
   onKakaoMapsLateReady: () => () => {},
 }));
 
-import { DayMapPanel } from "./DayMapPanel";
+import { DayMapPanel, hasMapArea } from "./DayMapPanel";
 
 const day = (overrides: Partial<Day> = {}): Day => ({
   dayId: "d1",
@@ -41,6 +42,7 @@ const day = (overrides: Partial<Day> = {}): Day => ({
 const mapData = (
   route: ItineraryMapData["days"][number]["route"] = null,
 ): ItineraryMapData => ({
+  status: "ready",
   days: [
     {
       dayIndex: 1,
@@ -53,6 +55,20 @@ const mapData = (
   ],
 });
 
+const layoutProps = {
+  selectedDayIndex: 0,
+  heightClassName: "h-60",
+  expandable: { expanded: false, onToggle: () => {} },
+};
+
+describe("hasMapArea", () => {
+  it("좌표를 푸는 중이면 자리를 잡고, 다 풀었는데 하나도 없으면 두지 않는다", () => {
+    expect(hasMapArea({ status: "loading", days: [] })).toBe(true);
+    expect(hasMapArea({ status: "ready", days: [] })).toBe(false);
+    expect(hasMapArea(mapData())).toBe(true);
+  });
+});
+
 describe("DayMapPanel", () => {
   beforeEach(() => {
     installKakaoMock();
@@ -61,59 +77,67 @@ describe("DayMapPanel", () => {
     uninstallKakaoMock();
   });
 
-  it("좌표가 없으면 아무것도 렌더하지 않는다", () => {
-    const { container } = render(
+  it("좌표를 푸는 동안에는 위치가 없다고 하지 않고, 다 풀고도 없으면 안내한다", async () => {
+    const { rerender } = render(
       <DayMapPanel
+        {...layoutProps}
         days={[day()]}
-        mapData={{ days: [] }}
-        selectedDayIndex={0}
+        mapData={{ status: "loading", days: [] }}
       />,
     );
-    expect(container).toBeEmptyDOMElement();
+    expect(await screen.findByText("지도를 불러오는 중…")).toBeInTheDocument();
+    expect(
+      screen.queryByText("위치 정보가 있는 장소가 없어요"),
+    ).not.toBeInTheDocument();
+
+    rerender(
+      <DayMapPanel
+        {...layoutProps}
+        days={[day()]}
+        mapData={{ status: "ready", days: [] }}
+      />,
+    );
+    expect(
+      await screen.findByText("위치 정보가 있는 장소가 없어요"),
+    ).toBeInTheDocument();
   });
 
-  it("구간 헤더행에 '{n}일차 구간'과 이동 합계를 보여준다", () => {
-    render(
+  it("펼치기 버튼은 상태에 맞는 이름을 갖고 누르면 토글을 부른다", async () => {
+    const onToggle = vi.fn();
+    const { rerender } = render(
       <DayMapPanel
+        {...layoutProps}
         days={[day()]}
-        mapData={mapData({
-          totalDistanceMeters: 8300,
-          totalDurationSeconds: 1200,
-          segments: [{ distanceMeters: 8300, durationSeconds: 1200 }],
-          path: [],
-        })}
-        selectedDayIndex={0}
+        mapData={mapData()}
+        expandable={{ expanded: false, onToggle }}
       />,
     );
+    await userEvent.click(screen.getByRole("button", { name: "지도 확대" }));
+    expect(onToggle).toHaveBeenCalledTimes(1);
 
-    const header = screen.getByText("1일차 구간");
-    expect(header).toBeInTheDocument();
-    expect(header.nextElementSibling).toHaveTextContent("20분 · 8.3km");
+    rerender(
+      <DayMapPanel
+        {...layoutProps}
+        days={[day()]}
+        mapData={mapData()}
+        expandable={{ expanded: true, onToggle }}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: "지도 축소" }),
+    ).toBeInTheDocument();
   });
 
   it("route가 없으면 백엔드 이동 합계로 폴백한다", () => {
-    render(
-      <DayMapPanel days={[day()]} mapData={mapData()} selectedDayIndex={0} />,
-    );
+    render(<DayMapPanel {...layoutProps} days={[day()]} mapData={mapData()} />);
 
-    expect(screen.getByText("30분 · 12km")).toBeInTheDocument();
-  });
-
-  it("카카오맵 링크를 마지막 지점 기준으로 만든다", () => {
-    render(
-      <DayMapPanel days={[day()]} mapData={mapData()} selectedDayIndex={0} />,
-    );
-
-    const link = screen.getByRole("link", { name: /카카오맵에서 경로 열기/ });
-    expect(link).toHaveAttribute(
-      "href",
-      "https://map.kakao.com/link/to/B,35.2,127.8",
-    );
+    expect(screen.getByText("2곳 · 30분 · 12km")).toBeInTheDocument();
   });
 
   it("지도 위 요약 배지에 일차와 장소 수를 보여준다", () => {
     render(
       <DayMapPanel
+        {...layoutProps}
         days={[day()]}
         mapData={mapData({
           totalDistanceMeters: 8300,
@@ -121,7 +145,6 @@ describe("DayMapPanel", () => {
           segments: [{ distanceMeters: 8300, durationSeconds: 1200 }],
           path: [],
         })}
-        selectedDayIndex={0}
       />,
     );
 
@@ -132,9 +155,9 @@ describe("DayMapPanel", () => {
   it("이동 요약이 없어도 배지에 '·'로 끝나는 빈 값이 남지 않는다", () => {
     render(
       <DayMapPanel
+        {...layoutProps}
         days={[day({ totalTravelMinutes: null, totalTravelKm: null })]}
         mapData={mapData()}
-        selectedDayIndex={0}
       />,
     );
 
@@ -143,7 +166,7 @@ describe("DayMapPanel", () => {
 
   it("요약 배지에 pointer-events-none이 걸려 있다", () => {
     const { container } = render(
-      <DayMapPanel days={[day()]} mapData={mapData()} selectedDayIndex={0} />,
+      <DayMapPanel {...layoutProps} days={[day()]} mapData={mapData()} />,
     );
 
     const badge = screen.getByText("1일차").closest("div.pointer-events-none");

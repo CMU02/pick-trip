@@ -1,4 +1,4 @@
-// 홈의 카드와 버튼이 함께 쓰는 모양. 자리표시도 같은 값을 써서 확인 뒤 튀지 않는다.
+// 화면마다 카드와 버튼이 함께 쓰는 모양. 자리표시도 같은 값을 써서 확인 뒤 튀지 않는다.
 export const CARD_CLASS =
   "overflow-hidden rounded-xl border border-border bg-card shadow-xs";
 

@@ -1,17 +1,22 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render as baseRender, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as contentServiceModule from "@/services/contentService";
 import { installKakaoMock, uninstallKakaoMock } from "@/test/kakaoMapMock";
 import type { Day } from "@/types/itinerary";
+import type { ItineraryMapData } from "@/types/map";
 import { ItineraryResult } from "./ItineraryResult";
 
 vi.mock("@/services/contentService");
 
 // 지도 데이터 해석은 별도 훅 테스트에서 검증한다. 여기서는 비활성으로 둔다.
+const useItineraryMapData = vi.fn(
+  (_days: Day[]): ItineraryMapData => ({ status: "ready", days: [] }),
+);
 vi.mock("@/hooks/useItineraryMapData", () => ({
-  useItineraryMapData: () => ({ status: "ready", days: [] }),
+  useItineraryMapData: (days: Day[]) => useItineraryMapData(days),
 }));
 
 // hideMap=false(standalone)에서 route가 있는 mapData를 넘기면 DayMapPanel이
@@ -37,9 +42,25 @@ const makeDay = (overrides: Partial<Day> = {}): Day => ({
   ...overrides,
 });
 
+// 시간표의 사진(useItemPlaces)과 대체 장소 피커가 useQueries/useQuery를 쓴다.
+function render(ui: ReactElement) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return baseRender(ui, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
+}
+
 describe("ItineraryResult", () => {
   beforeEach(() => {
     installKakaoMock();
+    vi.mocked(contentServiceModule.getContentById).mockReset();
+    vi.mocked(contentServiceModule.getContentById).mockRejectedValue(
+      new Error("offline"),
+    );
   });
   afterEach(() => {
     uninstallKakaoMock();
@@ -85,7 +106,7 @@ describe("ItineraryResult", () => {
   it("일자가 없으면 빈 상태 메시지를 표시한다", () => {
     render(<ItineraryResult data={{ days: [] }} />);
 
-    expect(screen.getByText("생성된 일정이 없습니다")).toBeInTheDocument();
+    expect(screen.getByText("아직 만든 일정이 없어요")).toBeInTheDocument();
   });
 
   it("editor가 없으면 편집 컨트롤과 저장 버튼을 렌더하지 않는다", () => {
@@ -138,7 +159,8 @@ describe("ItineraryResult", () => {
     ).not.toBeInTheDocument();
   });
 
-  const mapDataWithRoute = {
+  const mapDataWithRoute: ItineraryMapData = {
+    status: "ready",
     days: [
       {
         dayIndex: 1,
@@ -181,7 +203,7 @@ describe("ItineraryResult", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("hideMap이면 경로가 있어도 이동값 안내문을 렌더하지 않는다(호출부가 지도 옆에 둔다)", () => {
+  it("hideMap이면 지도는 호출부에 맡기고 이동값 안내문만 시간표 아래에 둔다", () => {
     render(
       <ItineraryResult
         data={{ days: [makeDay()] }}
@@ -191,8 +213,119 @@ describe("ItineraryResult", () => {
     );
 
     expect(
-      screen.queryByText(/카카오 모빌리티 자동차 길찾기 실제 도로/),
+      screen.getByText(/카카오 모빌리티 자동차 길찾기 실제 도로/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "일정 지도" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("위치를 아는 장소가 하나도 없으면 지도를 두지 않는다", () => {
+    render(<ItineraryResult data={{ days: [makeDay()] }} />);
+
+    expect(
+      screen.queryByRole("region", { name: "일정 지도" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("장소 분류를 조회해 시간표에 넣고, 이미 받은 것이 있으면 조회하지 않는다", async () => {
+    const getContentById = vi.mocked(contentServiceModule.getContentById);
+    getContentById.mockResolvedValue({
+      category: "CULTURE",
+      imageUrl: null,
+    } as Awaited<ReturnType<typeof contentServiceModule.getContentById>>);
+
+    const { unmount } = render(
+      <ItineraryResult data={{ days: [makeDay()] }} />,
+    );
+    expect(await screen.findByText("문화")).toBeInTheDocument();
+    unmount();
+    getContentById.mockClear();
+
+    render(
+      <ItineraryResult
+        data={{ days: [makeDay()] }}
+        places={{ "content-1": { imageUrl: null, category: "FOOD" } }}
+      />,
+    );
+    expect(screen.getByText("음식")).toBeInTheDocument();
+    expect(getContentById).not.toHaveBeenCalled();
+  });
+
+  describe("단독으로 쓸 때(저장한 일정, 공유)", () => {
+    const days = [
+      makeDay(),
+      makeDay({
+        dayId: "day-2",
+        dayIndex: 2,
+        items: [
+          { ...makeDay().items[0], itemId: "item-2", contentId: "content-2" },
+        ],
+      }),
+    ];
+    const mapData: ItineraryMapData = {
+      status: "ready",
+      days: days.map(({ dayIndex, items }) => ({
+        dayIndex,
+        points: [
+          {
+            lat: 35 + dayIndex / 10,
+            lng: 127.7,
+            contentId: items[0].contentId,
+            title: items[0].title,
+          },
+        ],
+        route: null,
+      })),
+    };
+
+    it("일차 탭, 시간표, 지도 순으로 읽히고 지도는 하나만 둔다", () => {
+      render(<ItineraryResult data={{ days }} mapData={mapData} />);
+
+      const [map, ...others] = screen.getAllByRole("region", {
+        name: "일정 지도",
+      });
+      expect(others).toHaveLength(0);
+      const heading = screen.getByRole("heading", { name: "1일차" });
+      const isAfter = (a: Element, b: Element) =>
+        Boolean(
+          a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING,
+        );
+      expect(isAfter(screen.getByRole("tablist"), heading)).toBe(true);
+      expect(isAfter(heading, map)).toBe(true);
+    });
+
+    it("일차 탭을 누르면 지도도 같은 일차를 보여준다", async () => {
+      render(<ItineraryResult data={{ days }} mapData={mapData} />);
+      const map = () => screen.getByRole("region", { name: "일정 지도" });
+
+      expect(map()).toHaveTextContent("1일차");
+      await userEvent.click(screen.getAllByRole("tab")[1]);
+      await waitFor(() => expect(map()).toHaveTextContent("2일차"));
+    });
+
+    it("mapData(스냅샷)를 주면 다시 풀지 않고, 없으면 실제 days로 푼다", () => {
+      useItineraryMapData.mockClear();
+      const { unmount } = render(
+        <ItineraryResult data={{ days }} mapData={mapData} />,
+      );
+      expect(useItineraryMapData).toHaveBeenCalledWith([]);
+      unmount();
+
+      useItineraryMapData.mockClear();
+      render(<ItineraryResult data={{ days }} />);
+      expect(useItineraryMapData).toHaveBeenCalledWith(days);
+    });
+
+    it("지도 확대 버튼을 누르면 축소 버튼으로 바뀐다", async () => {
+      render(<ItineraryResult data={{ days }} mapData={mapData} />);
+
+      await userEvent.click(screen.getByRole("button", { name: "지도 확대" }));
+
+      expect(
+        screen.getByRole("button", { name: "지도 축소" }),
+      ).toBeInTheDocument();
+    });
   });
 
   it("장소가 없는 날이 있으면 편집기 저장 버튼이 비활성화되고 안내가 뜬다", () => {
@@ -283,19 +416,11 @@ describe("ItineraryResult", () => {
       total: 1,
     });
     const onReplaceItem = vi.fn();
-    // 대체 피커(AlternativePlacePicker)가 useQuery를 쓰므로 이 테스트만
-    // QueryClientProvider로 감싼다.
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
-
     render(
-      <QueryClientProvider client={queryClient}>
-        <ItineraryResult
-          data={{ days: [] }}
-          editor={makeEditor({ onReplaceItem })}
-        />
-      </QueryClientProvider>,
+      <ItineraryResult
+        data={{ days: [] }}
+        editor={makeEditor({ onReplaceItem })}
+      />,
     );
 
     await userEvent.click(screen.getByRole("button", { name: "대체 장소" }));

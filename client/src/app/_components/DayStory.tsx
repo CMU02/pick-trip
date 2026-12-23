@@ -225,7 +225,7 @@ export function DayStory() {
               d={ROUTE_PATH}
               pathLength={1}
               strokeDasharray="1 1"
-              stroke="#ffffff"
+              className="stroke-background"
               style={{ strokeWidth: "calc(11px * var(--inv))" }}
             />
             <path
@@ -233,7 +233,7 @@ export function DayStory() {
               d={ROUTE_PATH}
               pathLength={1}
               strokeDasharray="1 1"
-              stroke="#0a0a0a"
+              className="stroke-foreground"
               style={{ strokeWidth: "calc(6px * var(--inv))" }}
             />
             <path data-part="route" d={ROUTE_PATH} />
@@ -330,7 +330,7 @@ export function DayStory() {
           </Link>
         </div>
 
-        <p className="absolute right-3 bottom-1.5 text-[11px] leading-[14px] text-[#525252] max-md:top-0 max-md:rounded-br-md max-md:bg-white/85 max-md:px-3 max-md:py-1.5 max-md:right-auto max-md:bottom-auto max-md:left-0">
+        <p className="absolute right-3 bottom-1.5 text-[11px] leading-[14px] text-muted-foreground max-md:top-0 max-md:rounded-br-md max-md:bg-white/85 max-md:px-3 max-md:py-1.5 max-md:right-auto max-md:bottom-auto max-md:left-0">
           지도 데이터{" "}
           <a
             href="https://www.openstreetmap.org/copyright"

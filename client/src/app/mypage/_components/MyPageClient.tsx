@@ -5,12 +5,20 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
 import { ContentImage } from "@/components/ContentImage";
+import { PageHeading } from "@/components/PageHeading";
+import {
+  CARD_CLASS,
+  CARD_HEAD_CLASS,
+  FOCUS_CLASS,
+  SMALL_BUTTON_CLASS,
+} from "@/components/surfaceStyles";
 import { Icon } from "@/components/ui/icon";
 import { useAuth } from "@/hooks/useAuth";
 import { useBasket } from "@/hooks/useBasket";
 import { useFavorites } from "@/hooks/useFavorites";
 import { useSavedItineraries } from "@/hooks/useSavedItineraries";
 import { sortByRecentlyFavorited } from "@/lib/favorites";
+import { cn } from "@/lib/utils";
 import { WithdrawSection } from "./WithdrawSection";
 
 const PROVIDER_LABELS: Record<string, string> = {
@@ -21,11 +29,11 @@ const PROVIDER_LABELS: Record<string, string> = {
 const FAVORITES_PREVIEW_COUNT = 4;
 
 function formatJoinedDate(iso: string) {
-  return `${new Intl.DateTimeFormat("ko-KR", {
+  return new Intl.DateTimeFormat("ko-KR", {
     year: "numeric",
     month: "long",
     day: "numeric",
-  }).format(new Date(iso))} 가입`;
+  }).format(new Date(iso));
 }
 
 // 비로그인 직접 접근 가드. DashboardClient 등 다른 보호 라우트와 동일한 패턴이다.
@@ -72,126 +80,130 @@ export function MyPageClient() {
     0,
     FAVORITES_PREVIEW_COUNT,
   );
+  const provider = PROVIDER_LABELS[user.provider] ?? user.provider;
+  const profile = [
+    ...(user.email ? [{ term: "이메일", value: user.email }] : []),
+    { term: "연동 계정", value: provider },
+    { term: "가입일", value: formatJoinedDate(user.createdAt) },
+  ];
 
   return (
-    <div className="flex flex-col gap-4">
-      <h1 className="text-[28px] font-extrabold tracking-tight text-foreground">
-        마이페이지
-      </h1>
+    <>
+      <PageHeading title="마이페이지" />
 
-      <div className="overflow-hidden rounded-[22px] border border-border">
-        <div className="flex items-center gap-4.5 bg-gradient-to-br from-[oklch(0.63_0.2_30)] to-[oklch(0.53_0.2_16)] px-7.5 py-7 text-white">
-          <span className="flex h-[62px] w-[62px] items-center justify-center rounded-full bg-white/20 text-2xl font-extrabold">
-            {user.nickname[0]}
-          </span>
-          <div>
-            <p className="text-[22px] font-bold tracking-tight">
+      {/* 좁은 화면은 계정, 바로가기, 찜, 탈퇴 순서로 쌓고, 넓으면 바로가기를 오른쪽에 둔다. */}
+      <div className="mt-8 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_348px] lg:gap-x-8">
+        <section className={cn(CARD_CLASS, "lg:col-start-1")}>
+          <div className="flex items-center gap-4 p-5">
+            <span
+              aria-hidden="true"
+              className="flex size-12 flex-none items-center justify-center rounded-full bg-muted text-lg font-semibold"
+            >
+              {user.nickname[0]}
+            </span>
+            <p className="min-w-0 text-xl leading-7 font-semibold break-words">
               {user.nickname}
             </p>
-            <p className="mt-1.5 text-[13px] text-white/85">
-              {PROVIDER_LABELS[user.provider] ?? user.provider} ·{" "}
-              {formatJoinedDate(user.createdAt)}
-            </p>
           </div>
-        </div>
-        <div className="flex flex-wrap gap-10 bg-card px-7.5 py-5">
-          {user.email && (
-            <div>
-              <p className="text-xs text-muted-foreground">이메일</p>
-              <p className="mt-1 text-[13.5px] font-semibold">{user.email}</p>
-            </div>
-          )}
-          <div>
-            <p className="text-xs text-muted-foreground">연동 계정</p>
-            <p className="mt-1 text-[13.5px] font-semibold">
-              {PROVIDER_LABELS[user.provider] ?? user.provider}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {links.map((link) => (
-          <Link
-            key={link.label}
-            href={link.href}
-            className="rounded-[18px] border border-border bg-card p-5.5 transition-colors hover:border-primary/40 hover:bg-[oklch(0.99_0.012_30)]"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-[14.5px] font-bold text-foreground">
-                {link.label}
-              </span>
-              <span className="text-primary">→</span>
-            </div>
-            <p className="mt-2 text-2xl font-extrabold tracking-tight text-[oklch(0.58_0.19_28)]">
-              {link.value}
-            </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">{link.hint}</p>
-          </Link>
-        ))}
-      </div>
-
-      <section className="mt-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <span className="h-[18px] w-1 rounded-full bg-primary" />
-            <h2 className="text-[19px] font-bold tracking-tight">
-              찜한 콘텐츠
-            </h2>
-          </div>
-          {favoriteItems.length > FAVORITES_PREVIEW_COUNT && (
-            <Link
-              href="/favorites"
-              className="text-[13px] font-bold text-primary hover:underline"
-            >
-              더보기 →
-            </Link>
-          )}
-        </div>
-
-        {favoriteItems.length === 0 ? (
-          <div className="mt-4 flex flex-col items-center gap-2.5 rounded-[20px] border-[1.5px] border-dashed border-[oklch(0.9_0.03_30)] py-11 text-center">
-            <Icon
-              name="heart"
-              size={26}
-              className="text-[oklch(0.75_0.06_30)]"
-            />
-            <p className="text-[13.5px] text-muted-foreground">
-              아직 찜한 콘텐츠가 없습니다
-            </p>
-          </div>
-        ) : (
-          <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
-            {favoritesPreview.map((content) => (
-              <Link
-                key={content.id}
-                href={`/contents/${content.id}?from=favorites`}
-                className="overflow-hidden rounded-2xl border border-border bg-card transition-colors hover:border-primary/40"
-              >
-                <div className="relative h-[110px] bg-muted">
-                  <ContentImage
-                    src={content.imageUrl}
-                    alt={content.name}
-                    category={content.category}
-                    size="md"
-                    sizes="(max-width: 640px) 50vw, 25vw"
-                  />
-                </div>
-                <div className="p-3.5">
-                  <p className="truncate text-[13.5px] font-bold">
-                    {content.name}
-                  </p>
-                  <p className="mt-1 truncate text-[11.5px] text-muted-foreground">
-                    {content.address}
-                  </p>
-                </div>
-              </Link>
+          <dl className="divide-y divide-border border-t border-border px-5 text-sm leading-5">
+            {profile.map(({ term, value }) => (
+              <div key={term} className="flex justify-between gap-4 py-3">
+                <dt className="flex-none text-muted-foreground">{term}</dt>
+                <dd className="min-w-0 text-right font-medium break-all">
+                  {value}
+                </dd>
+              </div>
             ))}
-          </div>
-        )}
-      </section>
+          </dl>
+        </section>
 
-      <WithdrawSection />
-    </div>
+        <ul
+          className={cn(
+            CARD_CLASS,
+            "divide-y divide-border lg:col-start-2 lg:row-span-3 lg:row-start-1",
+          )}
+        >
+          {links.map((link) => (
+            <li key={link.label}>
+              <Link
+                href={link.href}
+                className={cn(
+                  FOCUS_CLASS,
+                  "flex items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-accent focus-visible:-outline-offset-2",
+                )}
+              >
+                <span className="min-w-0">
+                  <span className="block text-[15px] leading-6 font-medium">
+                    {link.label}
+                  </span>
+                  <span className="block text-[13px] leading-5 text-muted-foreground">
+                    {link.hint}
+                  </span>
+                </span>
+                <span className="flex-none text-xl leading-7 font-semibold tabular-nums">
+                  {link.value}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+
+        <section className={cn(CARD_CLASS, "@container lg:col-start-1")}>
+          <div
+            className={cn(
+              CARD_HEAD_CLASS,
+              "justify-between border-b border-border",
+            )}
+          >
+            <h2 className="text-base leading-6 font-semibold">찜한 콘텐츠</h2>
+            {favoriteItems.length > FAVORITES_PREVIEW_COUNT && (
+              <Link href="/favorites" className={SMALL_BUTTON_CLASS}>
+                더보기 →
+              </Link>
+            )}
+          </div>
+
+          {favoriteItems.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 px-5 py-10 text-center">
+              <Icon name="heart" size={24} className="text-muted-foreground" />
+              <p className="text-sm text-muted-foreground">
+                아직 찜한 콘텐츠가 없습니다
+              </p>
+            </div>
+          ) : (
+            <ul className="grid grid-cols-2 gap-4 p-5 @sm:p-6 @xl:grid-cols-4">
+              {favoritesPreview.map((content) => (
+                <li key={content.id} className="min-w-0">
+                  <Link
+                    href={`/contents/${content.id}?from=favorites`}
+                    className={cn(FOCUS_CLASS, "group block rounded-lg")}
+                  >
+                    <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-muted">
+                      <ContentImage
+                        src={content.imageUrl}
+                        alt={content.name}
+                        category={content.category}
+                        size="md"
+                        sizes="(max-width: 640px) 50vw, 25vw"
+                      />
+                    </div>
+                    <p className="mt-2 truncate text-sm leading-5 font-medium group-hover:underline">
+                      {content.name}
+                    </p>
+                    <p className="truncate text-[13px] leading-5 text-muted-foreground">
+                      {content.address}
+                    </p>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <div className="lg:col-start-1">
+          <WithdrawSection />
+        </div>
+      </div>
+    </>
   );
 }

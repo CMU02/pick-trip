@@ -1,5 +1,7 @@
-import { act, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, render as baseRender, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/errors";
 import * as itineraryServiceModule from "@/services/itineraryService";
@@ -13,6 +15,10 @@ import type { ItineraryMapSnapshot } from "@/types/map";
 import { SavedItinerariesList } from "./SavedItinerariesList";
 
 vi.mock("@/services/itineraryService");
+// 시간표의 사진과 분류. 여기서는 조회하지 못한 상태로 둔다.
+vi.mock("@/services/contentService", () => ({
+  getContentById: () => Promise.reject(new Error("offline")),
+}));
 
 // 저장된 일정 조회 시 ItineraryResult가 지도 데이터를 라이브 해석하지 않게 막는다.
 vi.mock("@/hooks/useItineraryMapData", () => ({
@@ -28,6 +34,12 @@ vi.mock("@/hooks/useAuth", () => ({
       fn("access-token-1"),
   }),
 }));
+
+function render(ui: ReactElement) {
+  return baseRender(
+    <QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>,
+  );
+}
 
 const STORAGE_KEY = "pick-trip-saved-itineraries:user-1";
 
@@ -91,7 +103,7 @@ describe("SavedItinerariesList", () => {
   it("저장한 일정이 없으면 빈 상태 문구를 표시한다", () => {
     render(<SavedItinerariesList />);
 
-    expect(screen.getByText("아직 저장한 일정이 없습니다")).toBeInTheDocument();
+    expect(screen.getByText("아직 저장한 일정이 없어요")).toBeInTheDocument();
   });
 
   it("비로그인이면 로그인하면 보인다는 안내와 로그인 링크를 보여준다", () => {
@@ -113,7 +125,7 @@ describe("SavedItinerariesList", () => {
 
     expect(screen.getByText("불러오는 중이에요")).toBeInTheDocument();
     expect(
-      screen.queryByText("아직 저장한 일정이 없습니다"),
+      screen.queryByText("아직 저장한 일정이 없어요"),
     ).not.toBeInTheDocument();
   });
 
@@ -155,7 +167,7 @@ describe("SavedItinerariesList", () => {
     render(<SavedItinerariesList />);
 
     expect(await screen.findByText("하동 1박 2일 여행")).toBeInTheDocument();
-    expect(screen.getByText("2026-08-01")).toBeInTheDocument();
+    expect(screen.getByText("2026년 8월 1일 (토)")).toBeInTheDocument();
     expect(screen.getAllByText("1박 2일").length).toBeGreaterThan(0);
   });
 
@@ -171,6 +183,13 @@ describe("SavedItinerariesList", () => {
       "access-token-1",
     );
     expect(await screen.findByText("쌍계사")).toBeInTheDocument();
+    // 일차 제목은 일정 제목보다 한 단계 아래다.
+    expect(
+      screen.getByRole("heading", { level: 2, name: "하동 1박 2일 여행" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 3, name: /일차/ }),
+    ).toBeInTheDocument();
   });
 
   it("펼치지 않아도 '보기' 버튼 옆에 공유하기 버튼을 보여준다", async () => {
@@ -332,6 +351,6 @@ describe("SavedItinerariesList", () => {
       screen.getByRole("button", { name: "목록에서 지우기" }),
     );
 
-    expect(screen.getByText("아직 저장한 일정이 없습니다")).toBeInTheDocument();
+    expect(screen.getByText("아직 저장한 일정이 없어요")).toBeInTheDocument();
   });
 });

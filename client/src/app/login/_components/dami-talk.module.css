@@ -4,7 +4,7 @@
   overflow: hidden;
   /* 담이 이미지의 배경색과 같아야 얼굴이 네모로 잘려 보이지 않는다. */
   background: #f8f3e9;
-  color: #0a0a0a;
+  color: var(--foreground);
 }
 .bubble {
   position: absolute;
@@ -14,7 +14,7 @@
   top: 20px;
   padding: 18px 20px;
   border-radius: 20px;
-  background: #ffffff;
+  background: var(--background);
   transform-origin: 78% 100%;
 }
 .bubble::after {
@@ -23,7 +23,7 @@
   left: 72%;
   top: calc(100% - 2px);
   border: 22px solid transparent;
-  border-top: 30px solid #ffffff;
+  border-top: 30px solid var(--background);
   border-bottom: 0;
   border-right-width: 8px;
 }

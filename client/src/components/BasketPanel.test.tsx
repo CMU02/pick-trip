@@ -23,6 +23,7 @@ const makeItem = (
   },
   addedAt: Date.now(),
   priority,
+  desiredStayMinutes: null,
 });
 
 const defaultProps = {
@@ -36,7 +37,9 @@ const defaultProps = {
 describe("BasketPanel", () => {
   it("담긴 콘텐츠가 없으면 빈 상태 메시지를 렌더한다", () => {
     render(<BasketPanel items={[]} {...defaultProps} />);
-    expect(screen.getByText(/담은 콘텐츠가 없습니다/)).toBeInTheDocument();
+    expect(
+      screen.getByText("마음에 드는 곳을 담으면 여기에 모여요."),
+    ).toBeInTheDocument();
   });
 
   it("담긴 콘텐츠 이름 목록을 렌더한다", () => {
@@ -86,9 +89,8 @@ describe("BasketPanel", () => {
   it("담긴 콘텐츠 수를 헤더에 표시한다", () => {
     const items = [makeItem("1", "쌍계사"), makeItem("2", "화개장터")];
     render(<BasketPanel items={items} {...defaultProps} />);
-    expect(
-      screen.getByRole("heading", { name: /여행 바구니 2개/ }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "바구니" })).toBeInTheDocument();
+    expect(screen.getByText("2곳")).toBeInTheDocument();
   });
 
   it("각 항목에 3개 우선순위 버튼을 렌더한다", () => {
@@ -167,6 +169,36 @@ describe("BasketPanel", () => {
     );
     await userEvent.click(screen.getByRole("button", { name: "전체 비우기" }));
     expect(onClear).toHaveBeenCalledOnce();
+  });
+
+  it("고른 우선순위를 눌린 상태로 알린다", () => {
+    render(
+      <BasketPanel
+        items={[makeItem("1", "쌍계사", "MUST")]}
+        {...defaultProps}
+      />,
+    );
+    const group = screen.getByRole("group", { name: "쌍계사 우선순위" });
+    expect(group).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "꼭 가기" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "가면 좋음" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+
+  it("onGenerate가 없으면 담은 수와 상관없이 바구니로 가는 링크를 둔다", () => {
+    render(<BasketPanel items={[]} {...defaultProps} onGenerate={undefined} />);
+    expect(screen.getByRole("link", { name: "바구니 보기" })).toHaveAttribute(
+      "href",
+      "/basket",
+    );
+    expect(
+      screen.queryByRole("button", { name: "AI 일정 생성" }),
+    ).not.toBeInTheDocument();
   });
 
   it("canGenerate=false이면 AI 일정 생성 버튼이 비활성화된다", () => {

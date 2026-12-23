@@ -192,7 +192,7 @@ describe("ItineraryClient — 로그인하고 돌아온 경우", () => {
     await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1));
 
     expect(
-      await screen.findByRole("button", { name: "일정 생성하기" }),
+      await screen.findByRole("button", { name: "일정 만들기" }),
     ).toBeEnabled();
     expect(basketService.updateBasketConditions).not.toHaveBeenCalled();
   });
@@ -216,11 +216,11 @@ describe("ItineraryClient — 로그인하고 돌아온 경우", () => {
       </QueryClientProvider>,
     );
     await userEvent.click(
-      await screen.findByRole("button", { name: "일정 생성하기" }),
+      await screen.findByRole("button", { name: "일정 만들기" }),
     );
 
     expect(
-      await screen.findByRole("link", { name: "로그인하고 계속하기" }),
+      await screen.findByRole("link", { name: "로그인하고 일정 만들기" }),
     ).toBeInTheDocument();
     expect(
       useBasketStore.getState().items.map((item) => item.content.id),

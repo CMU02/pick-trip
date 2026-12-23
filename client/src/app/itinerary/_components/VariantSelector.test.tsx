@@ -70,7 +70,7 @@ describe("VariantSelector", () => {
     expect(onSelect).toHaveBeenCalledWith(1);
   });
 
-  it("커서를 올린 카드는 강조하고 다른 카드는 흐리게 한다(호버만으로는 확정하지 않는다)", async () => {
+  it("커서를 올리는 것만으로는 확정하지 않는다", async () => {
     const onSelect = vi.fn();
     render(
       <VariantSelector
@@ -80,19 +80,24 @@ describe("VariantSelector", () => {
       />,
     );
 
-    const carCard = screen.getByRole("button", { name: "자동차 힐링 루트" });
-    const transitCard = screen.getByRole("button", {
-      name: "대중교통 힐링 루트",
-    });
-
-    await userEvent.hover(carCard);
-    expect(carCard.className).toMatch(/scale-\[1\.05\]/);
-    expect(transitCard.className).toMatch(/opacity-35/);
+    await userEvent.hover(
+      screen.getByRole("button", { name: "자동차 힐링 루트" }),
+    );
     expect(onSelect).not.toHaveBeenCalled();
+  });
 
-    await userEvent.unhover(carCard);
-    expect(carCard.className).not.toMatch(/scale-\[1\.05\]/);
-    expect(transitCard.className).not.toMatch(/opacity-35/);
+  it("버튼 이름은 안 이름이고, 비교 지표는 설명으로 읽힌다", () => {
+    render(
+      <VariantSelector
+        variants={[carVariant, transitVariant]}
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "자동차 힐링 루트" }),
+    ).toHaveAccessibleDescription(/이동 시간 ?50분/);
   });
 
   it("안별 비교 지표(이동 시간·도보 시간·교통비·장소 수)를 표로 보여준다", () => {
@@ -209,5 +214,27 @@ describe("VariantSelector", () => {
 
     await userEvent.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("초점은 창에서 시작해 창 밖으로 나가지 않는다", async () => {
+    render(
+      <>
+        <button type="button">뒤쪽 버튼</button>
+        <VariantSelector
+          variants={[carVariant, transitVariant]}
+          onSelect={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </>,
+    );
+    const dialog = screen.getByRole("dialog", {
+      name: "어떤 루트로 일정을 만들까요?",
+    });
+
+    expect(dialog).toHaveFocus();
+    for (let i = 0; i < 4; i++) {
+      await userEvent.tab();
+      expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    }
   });
 });

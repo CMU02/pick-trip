@@ -28,20 +28,20 @@ describe("Footer", () => {
     );
   });
 
-  it("지역 링크가 해당 지역의 여행 조건 페이지로 이동한다", () => {
+  it("지역 링크가 그 지역의 탐색 화면으로 이동한다", () => {
     render(<Footer />);
 
     expect(screen.getByRole("link", { name: "하동" })).toHaveAttribute(
       "href",
-      "/select/conditions?regions=HADONG",
+      "/explore?region=HADONG",
     );
     expect(screen.getByRole("link", { name: "영주" })).toHaveAttribute(
       "href",
-      "/select/conditions?regions=YEONGJU",
+      "/explore?region=YEONGJU",
     );
     expect(screen.getByRole("link", { name: "예천" })).toHaveAttribute(
       "href",
-      "/select/conditions?regions=YECHEON",
+      "/explore?region=YECHEON",
     );
   });
 

@@ -11,41 +11,36 @@ import {
 } from "@/lib/itinerary";
 import type { ItineraryMapDay } from "@/types/map";
 
-// 일차별 마커/경로 색. overview(여러 날)에서 dayIndex(1-base) 기준으로 순환한다.
-const DAY_COLORS = [
-  "#F2542D",
-  "#2D7DF2",
-  "#12A150",
-  "#8A2DF2",
-  "#E8912D",
-  "#E0338A",
-];
-// day 뷰는 한 날만 보여주므로 앱 코랄로 통일한다(oklch(0.6 0.19 28)).
-// DayMapPanel의 지도 위 배지 점(dayColor)도 이 값을 그대로 쓴다.
-export const CORAL = "#F2542D";
+// 핀은 빨간 원, 경로선은 검정이다. 핀은 HTML이라 CSS 변수를 그대로 쓰지만,
+// 경로선 색은 SDK에 값으로 넘겨야 해서 같은 변수를 읽어 온다.
+function lineColor(): string {
+  return (
+    getComputedStyle(document.documentElement)
+      .getPropertyValue("--foreground")
+      .trim() || "black"
+  );
+}
 
 // 라벨을 앞 마커와 겹치지 않게 숨길 화면 거리(px). 시안과 동일.
 const LABEL_COLLIDE_PX = 96;
 
 interface ItineraryMapProps {
-  // overview: 여행 전체(일차 색 구분) · day: 한 날만
+  // overview: 여행 전체("일차-순서" 번호) · day: 한 날만
   variant: "overview" | "day";
   days: ItineraryMapDay[];
   className?: string;
   // 지도 박스 높이를 호출부에서 지정한다(예: 사이드바 고정 지도 h-[300px]).
   // 없으면 variant 기본값.
   heightClassName?: string;
-  // 카드 안에 flush로 박아 넣을 때(DayMapPanel): 박스 자체의 테두리·라운드를 뺀다.
+  // 다른 틀 안에 꽉 채워 넣을 때(DayMapPanel): 박스 자체의 테두리·라운드를 뺀다.
   bare?: boolean;
+  // 장소의 좌표를 아직 푸는 중인지. 그동안 위치가 없다고 말하지 않는다.
+  isResolving?: boolean;
   // 값이 바뀔 때마다(예: 확대/축소 토글의 boolean) 지도를 그 시점의 박스
   // 크기·현재 days에 맞춰 다시 자동 맞춤한다. 사용자가 드래그·휠로 지도를
   // 움직여놨어도, 이 값이 바뀌면 항상 "지금 보여줄 내용에 맞는" 화면으로
   // 복귀한다. 지정하지 않으면(대부분의 호출부) 아무 효과 없다.
   resetViewKey?: boolean;
-}
-
-function dayColor(dayIndex: number): string {
-  return DAY_COLORS[(dayIndex - 1) % DAY_COLORS.length] ?? DAY_COLORS[0];
 }
 
 function escapeHtml(s: string): string {
@@ -60,15 +55,14 @@ function escapeHtml(s: string): string {
 // 중심을 맞추고, 라벨은 원 오른쪽(flip이면 왼쪽)에 절대배치한다.
 function markerHtml(
   n: string,
-  color: string,
   title: string,
   opts: { size: number; label: boolean; flip: boolean },
 ): string {
   const half = opts.size / 2;
-  const dot = `<div style="position:absolute;left:${-half}px;top:${-half}px;width:${opts.size}px;height:${opts.size}px;border-radius:9999px;background:${color};color:#fff;font-size:12px;font-weight:800;border:2.5px solid #fff;box-shadow:0 3px 8px rgba(48,20,12,.35);display:flex;align-items:center;justify-content:center">${escapeHtml(n)}</div>`;
+  const dot = `<div style="position:absolute;left:${-half}px;top:${-half}px;width:${opts.size}px;height:${opts.size}px;border-radius:9999px;background:var(--primary);color:var(--primary-foreground);font-size:13px;font-weight:600;border:2px solid var(--background);box-shadow:0 2px 6px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center">${escapeHtml(n)}</div>`;
   const side = opts.flip ? `right:${half + 6}px` : `left:${half + 6}px`;
   const labelHtml = opts.label
-    ? `<div style="position:absolute;top:-9px;${side};max-width:132px;padding:3px 8px;border-radius:7px;background:rgba(255,255,255,.94);border:1px solid #e8e3e1;font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(title)}</div>`
+    ? `<div style="position:absolute;top:-13px;${side};max-width:148px;line-height:18px;padding:3px 8px;border-radius:7px;background:var(--background);border:1px solid var(--border);box-shadow:0 1px 3px rgba(0,0,0,.1);font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(title)}</div>`
     : "";
   return `<div title="${escapeHtml(title)}" style="position:relative;width:0;height:0">${dot}${labelHtml}</div>`;
 }
@@ -95,7 +89,8 @@ function fitMapToDays(
       new kakaoNs.LatLng(days[0].points[0].lat, days[0].points[0].lng),
     );
   } else if (!bounds.isEmpty()) {
-    map.setBounds(bounds, 40, 40, 40, 40);
+    // 위쪽은 왼쪽 위에 얹는 요약(DayMapPanel)이 핀을 가리지 않게 더 비운다.
+    map.setBounds(bounds, 64, 40, 40, 40);
   }
 }
 
@@ -158,12 +153,25 @@ function labelLayout(
   });
 }
 
+// 지도 대신 띄울 안내. 지도를 보여 줄 수 있으면 null.
+function mapNotice(
+  status: ReturnType<typeof useKakaoMap>["status"],
+  hasAnyPoint: boolean,
+  isResolving: boolean,
+): string | null {
+  if (status === "error") return "지도를 불러오지 못했어요";
+  if (status === "loading") return "지도를 불러오는 중…";
+  if (hasAnyPoint) return null;
+  return isResolving ? "지도를 불러오는 중…" : "위치 정보가 있는 장소가 없어요";
+}
+
 export function ItineraryMap({
   variant,
   days,
   className,
   heightClassName,
   bare = false,
+  isResolving = false,
   resetViewKey,
 }: ItineraryMapProps) {
   const { status } = useKakaoMap();
@@ -197,7 +205,6 @@ export function ItineraryMap({
 
     // 폴리라인 먼저 그린다(마커가 위로 오도록).
     for (const day of days) {
-      const color = variant === "day" ? CORAL : dayColor(day.dayIndex);
       const linePath = day.route
         ? day.route.path.map(([lng, lat]) => new kakaoNs.LatLng(lat, lng))
         : day.points.map((p) => new kakaoNs.LatLng(p.lat, p.lng));
@@ -206,7 +213,7 @@ export function ItineraryMap({
         const line = new kakaoNs.Polyline({
           path: linePath,
           strokeWeight: variant === "day" ? 5 : 4,
-          strokeColor: color,
+          strokeColor: lineColor(),
           strokeOpacity: 0.9,
           strokeStyle: day.route ? "solid" : "shortdash",
         });
@@ -231,7 +238,6 @@ export function ItineraryMap({
 
     // 마커: bounds 반영 후 투영으로 라벨 레이아웃을 계산한다.
     for (const day of days) {
-      const color = variant === "day" ? CORAL : dayColor(day.dayIndex);
       const layout =
         variant === "day" && boxRef.current
           ? labelLayout(kakaoNs, map, boxRef.current, day)
@@ -246,8 +252,8 @@ export function ItineraryMap({
           xAnchor: 0,
           yAnchor: 0,
           zIndex: 3,
-          content: markerHtml(n, color, p.title, {
-            size: variant === "day" ? 26 : 22,
+          content: markerHtml(n, p.title, {
+            size: variant === "day" ? 28 : 24,
             label: layout[i]?.label ?? false,
             flip: layout[i]?.flip ?? false,
           }),
@@ -305,11 +311,10 @@ export function ItineraryMap({
   }, []);
 
   const hasAnyPoint = days.some((d) => d.points.length > 0);
+  const notice = mapNotice(status, hasAnyPoint, isResolving);
   const boxHeight =
     heightClassName ?? (variant === "overview" ? "h-[360px]" : "h-[220px]");
-  const chrome = bare
-    ? ""
-    : `border border-border ${variant === "overview" ? "rounded-2xl" : "rounded-xl"}`;
+  const chrome = bare ? "" : "rounded-xl border border-border";
   const captionText =
     variant === "overview" && hasAnyPoint ? caption(days) : null;
 
@@ -318,25 +323,18 @@ export function ItineraryMap({
       <div
         className={`relative w-full overflow-hidden bg-muted ${boxHeight} ${chrome}`}
       >
-        <div ref={boxRef} className="h-full w-full" />
-        {status === "loading" && (
-          <div className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground">
-            지도를 불러오는 중…
-          </div>
-        )}
-        {status === "error" && (
-          <div className="absolute inset-0 flex items-center justify-center px-4 text-center text-xs text-muted-foreground">
-            지도를 불러오지 못했어요
-          </div>
-        )}
-        {status === "ready" && !hasAnyPoint && (
-          <div className="absolute inset-0 flex items-center justify-center px-4 text-center text-xs text-muted-foreground">
-            위치 정보가 있는 장소가 없어요
+        {/* SDK가 타일에 z-index를 주므로 따로 가둔다. */}
+        <div ref={boxRef} className="isolate h-full w-full" />
+        {notice && (
+          // 보여 줄 장소가 없을 때 SDK는 기본 좌표의 타일을 그린다. 비쳐 보이면
+          // 그곳이 일정 위치로 읽히므로 덮는다.
+          <div className="absolute inset-0 z-[1] flex items-center justify-center bg-muted px-4 text-center text-[13px] text-muted-foreground">
+            {notice}
           </div>
         )}
       </div>
       {captionText && (
-        <p className="mt-1.5 text-[12px] text-muted-foreground">
+        <p className="mt-1.5 text-[13px] text-muted-foreground">
           {captionText}
         </p>
       )}

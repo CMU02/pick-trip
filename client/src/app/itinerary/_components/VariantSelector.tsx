@@ -1,9 +1,11 @@
 "use client";
 
-import type { ReactElement } from "react";
-import { useEffect, useState } from "react";
+import { Bus01Icon, Cancel01Icon, Car01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
+import { Dialog as DialogPrimitive } from "radix-ui";
+import { useRef } from "react";
 
-import { Icon } from "@/components/ui/icon";
+import { FOCUS_CLASS, SMALL_BUTTON_CLASS } from "@/components/surfaceStyles";
 import { cn } from "@/lib/utils";
 import {
   type ItineraryVariant,
@@ -52,212 +54,141 @@ const METRIC_ROWS: {
   { key: "placeCount", label: "방문 장소", format: (v) => `${v}곳` },
 ];
 
-// TravelMode는 CAR/TRANSIT 2가지뿐이라 카드 헤더에 쓸 아이콘을 이 파일 안에서만
-// 간단한 인라인 SVG로 둔다 — 다른 화면에서 쓸 일이 없어 공용 Icon에 얹지 않는다.
-function CarIcon() {
-  return (
-    <svg
-      width="33"
-      height="33"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M5 11l1.4-4.2A2 2 0 0 1 8.3 5.4h7.4a2 2 0 0 1 1.9 1.4L19 11" />
-      <rect x="3" y="11" width="18" height="6.2" rx="2.2" />
-      <circle cx="7.5" cy="17.4" r="1.3" />
-      <circle cx="16.5" cy="17.4" r="1.3" />
-    </svg>
-  );
-}
-
-function TransitIcon() {
-  return (
-    <svg
-      width="33"
-      height="33"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <rect x="4.5" y="3.5" width="15" height="14" rx="2.5" />
-      <path d="M4.5 11.5h15" />
-      <path d="M8 7.5h8" />
-      <circle cx="8.2" cy="18.3" r="1.2" />
-      <circle cx="15.8" cy="18.3" r="1.2" />
-    </svg>
-  );
-}
-
 const TRAVEL_MODE_ICONS = {
-  CAR: CarIcon,
-  TRANSIT: TransitIcon,
-} satisfies Record<ItineraryVariant["travelMode"], () => ReactElement>;
+  CAR: Car01Icon,
+  TRANSIT: Bus01Icon,
+} satisfies Record<ItineraryVariant["travelMode"], IconSvgElement>;
 
-// 이동수단별 일정안(variants)을 화면 정중앙에 카드로 띄우고, 사용자가 표를 보고
-// 하나를 골라 확정하게 한다. 배경은 짙게 죽여(모달처럼) 카드에만 시선이 모이게
-// 하고, 커서를 올린 카드는 한 번 더 밝게 강조하고 반대쪽은 한층 더 흐리게 죽인다.
-// 실제 확정은 클릭으로만 일어난다(호버는 미리보기일 뿐). 안이 1개뿐이면(옵션
+// 이동수단별 일정안(variants)을 나란히 놓고 하나를 골라 확정하게 한다. 같은 항목이
+// 같은 높이에 오도록 두 열로 두고, 좁으면 위아래로 쌓는다. 안이 1개뿐이면(옵션
 // 미지정 시 기본) 호출하는 쪽에서 이 컴포넌트를 그리지 않는다.
 export function VariantSelector({
   variants,
   onSelect,
   onClose,
 }: VariantSelectorProps) {
-  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
-
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
+  const contentRef = useRef<HTMLDivElement>(null);
 
   // 비교할 안이 1개뿐이면 호출부가 이미 이 컴포넌트를 그리지 않지만, 방어적으로
   // 한 번 더 막는다(예전 VariantTabs가 갖고 있던 가드).
   if (variants.length <= 1) return null;
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: 배경 클릭 닫기는 보조 동선이고, 키보드는 Escape로 이미 지원한다
-    <div
-      role="presentation"
-      data-testid="variant-selector-overlay"
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 p-6 backdrop-blur-sm"
-      onClick={onClose}
-    >
-      <button
-        type="button"
-        onClick={(e) => {
-          // 배경 onClick과 중복 호출되지 않게 버블링을 막는다.
-          e.stopPropagation();
-          onClose();
-        }}
-        aria-label="닫기"
-        className="fixed top-6 right-6 flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
-      >
-        <Icon name="close" size={20} />
-      </button>
+    <DialogPrimitive.Root open onOpenChange={(open) => !open && onClose()}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay
+          data-testid="variant-selector-overlay"
+          className="fixed inset-0 z-50 bg-black/50"
+        />
+        <DialogPrimitive.Content
+          onOpenAutoFocus={(event) => {
+            // 첫 버튼이 닫기라, 그대로 두면 Enter 한 번에 만든 일정이 사라진다.
+            event.preventDefault();
+            contentRef.current?.focus();
+          }}
+          ref={contentRef}
+          className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-32px)] w-[calc(100%-32px)] max-w-[760px] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl bg-background outline-none motion-safe:animate-in motion-safe:duration-200 motion-safe:fade-in"
+        >
+          <div className="flex items-start justify-between gap-4 py-5 pr-3 pl-5 md:pl-6">
+            <div className="min-w-0">
+              <DialogPrimitive.Title asChild>
+                <h1 className="text-xl leading-7 font-semibold tracking-[-0.02em]">
+                  어떤 루트로 일정을 만들까요?
+                </h1>
+              </DialogPrimitive.Title>
+              <DialogPrimitive.Description className="mt-1 text-sm leading-5 text-muted-foreground">
+                비교해 보고 마음에 드는 안을 골라 주세요
+              </DialogPrimitive.Description>
+            </div>
+            <DialogPrimitive.Close
+              aria-label="닫기"
+              className={cn(
+                "-mt-2 flex size-11 flex-none items-center justify-center rounded-md transition-colors hover:bg-accent",
+                FOCUS_CLASS,
+              )}
+            >
+              <HugeiconsIcon icon={Cancel01Icon} size={18} strokeWidth={2} />
+            </DialogPrimitive.Close>
+          </div>
 
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: 배경 클릭이 카드까지 닫지 않게 막는 용도일 뿐, 그 자체는 상호작용이 아니다 */}
-      <div
-        role="presentation"
-        className="my-auto flex w-full max-w-[1152px] flex-col items-center gap-9 py-10"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="text-center">
-          <p className="text-2xl font-bold tracking-tight text-white">
-            어떤 루트로 일정을 만들까요?
-          </p>
-          <p className="mt-2 text-sm text-white/70">
-            비교해보고 원하는 안을 선택해주세요
-          </p>
-        </div>
-
-        <div className="flex w-full flex-col items-center justify-center gap-10.5 sm:flex-row sm:items-stretch">
-          {variants.map((variant, index) => {
-            const isHovered = hoveredIndex === index;
-            const isDimmed = hoveredIndex !== null && !isHovered;
-            const ModeIcon = TRAVEL_MODE_ICONS[variant.travelMode];
-
-            return (
-              <button
-                key={variant.travelMode}
-                type="button"
-                onClick={() => onSelect(index)}
-                onMouseEnter={() => setHoveredIndex(index)}
-                onMouseLeave={() => setHoveredIndex(null)}
-                onFocus={() => setHoveredIndex(index)}
-                onBlur={() => setHoveredIndex(null)}
-                aria-label={variant.label}
-                className={cn(
-                  "flex w-full flex-col overflow-hidden rounded-[42px] border border-white/10 bg-card text-left shadow-[0_20px_45px_-20px_rgba(0,0,0,0.6)] transition-all duration-300 ease-out sm:w-[450px]",
-                  isHovered &&
-                    "-translate-y-1.5 scale-[1.05] shadow-[0_0_0_4px_oklch(0.64_0.19_32_/_0.35),0_30px_60px_-20px_oklch(0.56_0.2_20_/_0.55)]",
-                  isDimmed && "scale-[0.95] opacity-35",
-                )}
-              >
-                <div className="flex items-center gap-4.5 bg-gradient-to-br from-[oklch(0.68_0.19_32)] to-[oklch(0.56_0.2_20)] px-9 py-7.5 text-white">
-                  <span className="flex h-15 w-15 shrink-0 items-center justify-center rounded-full bg-white/20">
-                    <ModeIcon />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-[17.25px] font-bold tracking-wide text-white/80">
-                      {TRAVEL_MODE_LABELS[variant.travelMode]}
-                    </p>
-                    <p className="truncate text-[25.5px] font-bold tracking-tight">
-                      {variant.label}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex flex-1 flex-col gap-3.75 px-9 py-7.5">
-                  {METRIC_ROWS.map((row) => {
-                    const value = variant.metrics[row.key];
-                    if (value === null) {
-                      const reasonCode =
-                        variant.metrics.unavailableReasons[row.key];
-                      const reasonLabel = reasonCode
-                        ? UNAVAILABLE_REASON_LABELS[reasonCode]
-                        : undefined;
-                      return (
-                        <div
-                          key={row.key}
-                          className="flex items-center justify-between border-b border-[oklch(0.95_0.008_30)] pb-3.75 last:border-0 last:pb-0"
-                        >
-                          <span className="text-[19.5px] text-muted-foreground">
-                            {row.label}
-                          </span>
-                          <span
-                            className="text-[19.5px] text-muted-foreground"
-                            title={reasonLabel}
-                          >
-                            산출 불가
-                          </span>
-                        </div>
-                      );
-                    }
-                    return (
-                      <div
-                        key={row.key}
-                        className="flex items-center justify-between border-b border-[oklch(0.95_0.008_30)] pb-3.75 last:border-0 last:pb-0"
-                      >
-                        <span className="text-[19.5px] text-muted-foreground">
-                          {row.label}
-                        </span>
-                        <span className="text-[21.75px] font-bold text-foreground">
-                          {row.format(value)}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div
+          <div className="grid divide-y divide-border border-t border-border sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+            {variants.map((variant, index) => {
+              const metricsId = `variant-metrics-${index}`;
+              return (
+                <button
+                  key={variant.travelMode}
+                  type="button"
+                  onClick={() => onSelect(index)}
+                  aria-label={variant.label}
+                  aria-describedby={metricsId}
                   className={cn(
-                    "px-9 py-5.25 text-center text-[19.5px] font-bold transition-colors duration-300",
-                    isHovered
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-muted/60 text-muted-foreground",
+                    "group flex flex-col px-5 py-5 text-left transition-colors hover:bg-accent focus-visible:-outline-offset-2 md:px-6",
+                    FOCUS_CLASS,
                   )}
                 >
-                  {/* 왼쪽부터 A안·B안·... — 이동수단 이름과 별개로 카드 위치를
+                  <span className="flex items-center gap-1.5 text-[13px] leading-5 text-muted-foreground">
+                    <HugeiconsIcon
+                      icon={TRAVEL_MODE_ICONS[variant.travelMode]}
+                      size={16}
+                      strokeWidth={2}
+                    />
+                    {/* 왼쪽부터 A안·B안·... — 이동수단 이름과 별개로 카드 위치를
                       가리키는 표기라 인덱스 기준으로 붙인다. */}
-                  {String.fromCharCode(65 + index)}안
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    </div>
+                    {String.fromCharCode(65 + index)}안 ·{" "}
+                    {TRAVEL_MODE_LABELS[variant.travelMode]}
+                  </span>
+                  <span className="mt-1 text-lg leading-7 font-semibold">
+                    {variant.label}
+                  </span>
+                  <span
+                    id={metricsId}
+                    className="mt-2 flex flex-1 flex-col divide-y divide-border"
+                  >
+                    {METRIC_ROWS.map((row) => {
+                      const value = variant.metrics[row.key];
+                      const reasonCode =
+                        variant.metrics.unavailableReasons[row.key];
+                      return (
+                        <span
+                          key={row.key}
+                          className="flex items-center justify-between gap-4 py-3 text-sm leading-5"
+                        >
+                          <span className="text-muted-foreground">
+                            {row.label}
+                          </span>
+                          {value === null ? (
+                            <span
+                              className="text-muted-foreground"
+                              title={
+                                reasonCode &&
+                                UNAVAILABLE_REASON_LABELS[reasonCode]
+                              }
+                            >
+                              산출 불가
+                            </span>
+                          ) : (
+                            <span className="text-[15px] font-medium tabular-nums">
+                              {row.format(value)}
+                            </span>
+                          )}
+                        </span>
+                      );
+                    })}
+                  </span>
+                  <span
+                    className={cn(
+                      SMALL_BUTTON_CLASS,
+                      "mt-3 w-full group-hover:border-foreground",
+                    )}
+                  >
+                    이 안으로 보기
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }

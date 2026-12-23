@@ -1,10 +1,22 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { PageHeading } from "@/components/PageHeading";
+import { RegionSelect } from "@/components/RegionSelect";
+import { CARD_CLASS, FOCUS_CLASS } from "@/components/surfaceStyles";
+import { Button } from "@/components/ui/button";
 import { dateToKey } from "@/lib/date";
-import { REGION_LABELS, type Region } from "@/types/region";
+import { toRegionOptions } from "@/lib/regions";
+import { cn } from "@/lib/utils";
+import {
+  ALL_REGIONS_QUERY,
+  REGION_LABELS,
+  REGIONS,
+  type Region,
+} from "@/types/region";
 import {
   COMPANION_CONDITION_LABELS,
   type CompanionCondition,
@@ -18,6 +30,12 @@ import { TravelDateCalendar } from "./TravelDateCalendar";
 
 interface TravelDateFormProps {
   regions: string;
+}
+
+// 주소의 지역 목록에서 아는 지역만 남긴다.
+function parseRegions(regions: string): Region[] {
+  const codes = new Set(regions.split(","));
+  return [...codes].flatMap((code) => REGIONS.find((r) => r === code) ?? []);
 }
 
 function formatDateLabel(dateStr: string) {
@@ -43,6 +61,17 @@ export function TravelDateForm({ regions }: TravelDateFormProps) {
   const [duration, setDuration] = useState<TravelDuration | null>(null);
   const [customNights, setCustomNights] = useState(1);
   const [companions, setCompanions] = useState<CompanionCondition[]>([]);
+
+  // 지역이 없거나 전부 넘어온 것은 "전체"라 여기서 한 곳으로 좁힐 수 있다.
+  // 그 밖에는 바구니에 담은 곳에서 추려 온 것이라 여기서 바꾸지 않는다.
+  const passedRegions = parseRegions(regions);
+  const canSelectRegion =
+    passedRegions.length === 0 || passedRegions.length === REGIONS.length;
+  const [selectedRegion, setSelectedRegion] = useState<Region | null>(null);
+  // 전체를 빈 값으로 넘기면 /contents가 조건 미선택으로 보고 날짜를 버린다.
+  const nextRegions = canSelectRegion
+    ? (selectedRegion ?? ALL_REGIONS_QUERY)
+    : passedRegions.join(",");
 
   function resolveNights(): number {
     if (!duration) return -1;
@@ -79,7 +108,7 @@ export function TravelDateForm({ regions }: TravelDateFormProps) {
   function handleNext() {
     if (!isValid) return;
     const params = new URLSearchParams({
-      regions,
+      regions: nextRegions,
       startDate,
       nights: String(nights),
     });
@@ -89,15 +118,11 @@ export function TravelDateForm({ regions }: TravelDateFormProps) {
     router.push(`/contents?${params.toString()}`);
   }
 
-  // 지역은 홈 화면 카드 클릭으로 이미 정해져 이 페이지에서는 바꿀 수 없다
-  // (핸드오프 문서의 지역 다중 선택 블록은 기존 흐름과 충돌해 반영하지
-  // 않기로 확인함). 선택 요약에서 읽기 전용으로만 보여준다.
-  const regionLabel = regions
-    ? regions
-        .split(",")
-        .map((r) => REGION_LABELS[r as Region] ?? r)
-        .join(", ")
-    : "전체";
+  const regionLabel = canSelectRegion
+    ? selectedRegion
+      ? REGION_LABELS[selectedRegion]
+      : "전체"
+    : passedRegions.map((r) => REGION_LABELS[r]).join(", ");
 
   const calendarSubtitle = startDate
     ? `${formatDateLabel(startDate)} 출발${durationLabel ? ` · ${durationLabel}` : ""}`
@@ -116,63 +141,109 @@ export function TravelDateForm({ regions }: TravelDateFormProps) {
   ];
 
   return (
-    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1fr_380px]">
-      <div className="flex flex-col gap-5.5">
-        <div className="rounded-[20px] border border-border bg-white p-6.5 shadow-[0_1px_2px_oklch(0.5_0.02_30/0.04),0_18px_40px_oklch(0.5_0.02_30/0.05)]">
-          <TravelDateCalendar
-            value={startDate}
-            nights={Math.max(nights, 0)}
-            onSelect={setStartDate}
-            onSelectRange={handleSelectRange}
-            subtitle={calendarSubtitle}
+    <div className="flex flex-col gap-8">
+      <PageHeading
+        title="언제 떠나나요?"
+        description="날짜와 기간, 함께 가는 사람을 알려 주면 일정에 반영해요."
+      >
+        {canSelectRegion && (
+          <RegionSelect
+            options={toRegionOptions(REGIONS)}
+            value={selectedRegion}
+            onChange={(id) =>
+              setSelectedRegion(REGIONS.find((r) => r === id) ?? null)
+            }
           />
-          <DurationSelector
-            value={duration}
-            customNights={customNights}
-            onSelect={setDuration}
-            onCustomNightsChange={setCustomNights}
-          />
+        )}
+      </PageHeading>
+
+      <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_348px]">
+        <div className={cn(CARD_CLASS, "divide-y divide-border")}>
+          <div className="p-4 sm:p-6">
+            <TravelDateCalendar
+              value={startDate}
+              nights={Math.max(nights, 0)}
+              onSelect={setStartDate}
+              onSelectRange={handleSelectRange}
+              subtitle={calendarSubtitle}
+            />
+          </div>
+          <div className="p-4 sm:p-6">
+            <DurationSelector
+              value={duration}
+              customNights={customNights}
+              onSelect={setDuration}
+              onCustomNightsChange={setCustomNights}
+            />
+          </div>
+          <div className="p-4 sm:p-6">
+            <h2 className="text-base leading-6 font-semibold">동행 조건</h2>
+            <p className="text-sm leading-5 text-muted-foreground">
+              선택하지 않아도 돼요
+            </p>
+            <div className="mt-3">
+              <CompanionSelector value={companions} onChange={setCompanions} />
+            </div>
+          </div>
         </div>
 
-        <div className="rounded-[20px] border border-border bg-white p-6.5">
-          <div className="flex items-baseline gap-2">
-            <p className="text-sm font-bold text-foreground">동행 조건</p>
-            <p className="text-xs text-muted-foreground">
-              선택하지 않아도 됩니다
+        <aside
+          aria-labelledby="conditions-summary-title"
+          className={cn(
+            CARD_CLASS,
+            "lg:sticky lg:top-[calc(var(--header-h)+20px)]",
+          )}
+        >
+          <div className="px-5 pt-5 pb-2">
+            <h2
+              id="conditions-summary-title"
+              className="text-base leading-6 font-semibold"
+            >
+              선택 요약
+            </h2>
+            <dl className="mt-2 divide-y divide-border">
+              {summaryRows.map((row) => (
+                <div
+                  key={row.label}
+                  className="flex items-start justify-between gap-4 py-3 text-sm"
+                >
+                  <dt className="flex-none text-muted-foreground">
+                    {row.label}
+                  </dt>
+                  <dd className="text-right font-medium break-keep">
+                    {row.value}
+                    {row.label === "지역" && !canSelectRegion && (
+                      <Link
+                        href="/basket"
+                        className={cn(
+                          FOCUS_CLASS,
+                          "flex min-h-11 items-center justify-end text-[13px] font-normal text-muted-foreground underline underline-offset-4 hover:text-foreground md:min-h-6",
+                        )}
+                      >
+                        바구니에서 바꾸기
+                      </Link>
+                    )}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+          <div className="flex flex-col gap-2.5 border-t border-border bg-muted/50 p-5">
+            <Button
+              size="lg"
+              className="h-11 w-full"
+              disabled={!isValid}
+              onClick={handleNext}
+            >
+              다음
+            </Button>
+            <p className="text-[13px] leading-5 text-muted-foreground">
+              {isValid
+                ? "다음 화면에서 갈 곳을 담아요."
+                : "기간을 고르면 다음으로 갈 수 있어요."}
             </p>
           </div>
-          <div className="mt-3.5">
-            <CompanionSelector value={companions} onChange={setCompanions} />
-          </div>
-        </div>
-      </div>
-
-      <div className="rounded-[20px] border-[1.5px] border-[oklch(0.91_0.05_30)] bg-gradient-to-b from-[oklch(0.985_0.018_30)] to-white p-6 lg:sticky lg:top-[calc(var(--header-h)+20px)]">
-        <p className="text-lg font-bold tracking-tight">선택 요약</p>
-        <dl className="mt-4 flex flex-col gap-3">
-          {summaryRows.map((row) => (
-            <div
-              key={row.label}
-              className="flex items-start justify-between gap-3 text-[13.5px]"
-            >
-              <dt className="text-muted-foreground">{row.label}</dt>
-              <dd className="text-right font-bold">{row.value}</dd>
-            </div>
-          ))}
-        </dl>
-        <button
-          type="button"
-          disabled={!isValid}
-          onClick={handleNext}
-          className="mt-5.5 w-full rounded-xl py-3.5 text-[15px] font-bold transition-colors disabled:cursor-not-allowed disabled:bg-[oklch(0.94_0.008_30)] disabled:text-[oklch(0.7_0.01_30)] enabled:bg-primary enabled:text-primary-foreground enabled:shadow-[0_8px_20px_oklch(0.6_0.19_28/0.3)] enabled:hover:bg-primary/90"
-        >
-          다음
-        </button>
-        <p className="mt-2.5 text-center text-xs text-muted-foreground">
-          {isValid
-            ? "콘텐츠 담기로 이동합니다"
-            : "지역과 출발일을 선택해주세요"}
-        </p>
+        </aside>
       </div>
     </div>
   );

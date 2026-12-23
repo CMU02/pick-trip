@@ -1,3 +1,4 @@
+import type { Content } from "@/types/content";
 import type { LatLng } from "@/types/map";
 
 // 백엔드는 TourAPI mapx/mapy 가 비면 좌표를 0.0 으로 내려준다. 0/0(아프리카
@@ -46,4 +47,12 @@ export function haversineKm(a: LatLng, b: LatLng): number {
     Math.sin(dLng / 2) ** 2 * Math.cos(lat1) * Math.cos(lat2);
 
   return 2 * EARTH_RADIUS_KM * Math.asin(Math.sqrt(h));
+}
+
+/** 콘텐츠가 들고 있는 좌표. 없으면 null이고, 그때는 상세에서 따로 조회한다. */
+export function contentCoord({ latitude, longitude }: Content): LatLng | null {
+  if (typeof latitude !== "number" || typeof longitude !== "number") {
+    return null;
+  }
+  return toLatLng(latitude, longitude);
 }

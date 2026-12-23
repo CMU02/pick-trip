@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function CollectionPage() {
   return (
-    <main className="theme-next mx-auto w-full max-w-[1104px] px-4 pt-7 pb-16 md:px-8 md:pt-12">
+    <main className="mx-auto w-full max-w-[1104px] px-4 pt-7 pb-16 md:px-8 md:pt-12">
       <CollectionClient />
     </main>
   );

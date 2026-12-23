@@ -1,7 +1,6 @@
+import { CARD_CLASS, CARD_HEAD_CLASS } from "@/components/surfaceStyles";
 import { cn } from "@/lib/utils";
-
 import { HomeLayout } from "./HomeLayout";
-import { CARD_CLASS, CARD_HEAD_CLASS } from "./homeStyles";
 
 const BLOCK_CLASS = "rounded bg-muted";
 

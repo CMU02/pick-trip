@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Share01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { useState } from "react";
 
-import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
+import { SMALL_BUTTON_CLASS } from "@/components/surfaceStyles";
 import { useAuth } from "@/hooks/useAuth";
 import { parseApiError } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { createShare } from "@/services/shareService";
+import { LinkField } from "./LinkField";
 
 interface ShareButtonProps {
   itineraryId: string;
@@ -28,14 +30,6 @@ export function ShareButton({
 }: ShareButtonProps) {
   const { runAuthed } = useAuth();
   const [state, setState] = useState<ShareState>({ status: "idle" });
-  const [copied, setCopied] = useState(false);
-  const copiedTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined,
-  );
-
-  useEffect(() => {
-    return () => clearTimeout(copiedTimeoutRef.current);
-  }, []);
 
   async function handleShare() {
     setState({ status: "loading" });
@@ -55,55 +49,43 @@ export function ShareButton({
     }
   }
 
-  async function handleCopy(shareUrl: string) {
-    await navigator.clipboard.writeText(shareUrl);
-    setCopied(true);
-    clearTimeout(copiedTimeoutRef.current);
-    copiedTimeoutRef.current = setTimeout(() => setCopied(false), 2000);
-  }
-
   if (state.status === "created") {
     return (
-      <div className={cn("flex items-center gap-2", linkBoxClassName)}>
-        <input
-          readOnly
-          value={state.shareUrl}
-          aria-label="공유 링크"
-          className="min-w-0 flex-1 rounded border border-border px-2 py-1 text-sm text-foreground"
-        />
-        <Button
-          type="button"
-          variant={copied ? "secondary" : "outline"}
-          size="sm"
-          onClick={() => handleCopy(state.shareUrl)}
-          className={copied ? "text-primary" : undefined}
-        >
-          {copied ? "복사됨" : "복사"}
-        </Button>
-      </div>
+      <LinkField
+        url={state.shareUrl}
+        label="공유 링크"
+        copyLabel="복사"
+        className={linkBoxClassName}
+      />
     );
   }
 
   if (state.status === "error") {
     return (
-      <div className="flex items-center gap-2">
-        <p className="text-sm text-destructive">{state.message}</p>
-        <Button type="button" variant="outline" size="sm" onClick={handleShare}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <p role="alert" className="text-sm text-destructive">
+          {state.message}
+        </p>
+        <button
+          type="button"
+          onClick={handleShare}
+          className={SMALL_BUTTON_CLASS}
+        >
           다시 시도
-        </Button>
+        </button>
       </div>
     );
   }
 
   return (
-    <Button
+    <button
       type="button"
-      variant="outline"
       disabled={state.status === "loading"}
       onClick={handleShare}
+      className={cn(SMALL_BUTTON_CLASS, "disabled:opacity-50")}
     >
-      <Icon name="external-link" size={15} />
-      {state.status === "loading" ? "생성 중..." : "공유하기"}
-    </Button>
+      <HugeiconsIcon icon={Share01Icon} size={14} strokeWidth={2} />
+      {state.status === "loading" ? "만드는 중" : "공유하기"}
+    </button>
   );
 }

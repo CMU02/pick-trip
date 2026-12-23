@@ -1,20 +1,25 @@
-import { Icon } from "@/components/ui/icon";
+import { DamiFace } from "@/components/DamiFace";
 
 export function GeneratingState() {
   return (
-    <div className="flex flex-col items-center gap-4.5 py-24 text-center">
-      <div className="relative flex h-16 w-16 items-center justify-center">
-        <div className="absolute inset-0 animate-spin rounded-full border-[5px] border-primary/20 border-t-primary" />
-        <Icon name="wand" size={24} className="text-primary" />
-      </div>
-      <div>
-        <p className="text-[22px] font-bold tracking-tight text-foreground">
-          AI가 일정을 생성하고 있습니다
-        </p>
-        <p className="mt-1.5 text-sm text-muted-foreground">
-          약 30초 정도 소요될 수 있습니다
-        </p>
-      </div>
+    <div
+      role="status"
+      className="mx-auto flex max-w-md flex-col items-center px-4 py-24 text-center md:py-32"
+    >
+      <DamiFace
+        mood="thinking"
+        className="size-24 rounded-full motion-safe:animate-in motion-safe:duration-300 motion-safe:fade-in"
+      />
+      <h1 className="mt-6 text-[26px] leading-8 font-semibold tracking-[-0.025em]">
+        일정을 만들고 있어요
+      </h1>
+      <p className="mt-2 text-[15px] leading-6 text-muted-foreground">
+        이동 거리와 운영 시간을 맞춰 보는 중이에요. 30초쯤 걸려요.
+      </p>
+      <span
+        aria-hidden="true"
+        className="mt-6 size-6 rounded-full border-[3px] border-border border-t-foreground motion-safe:animate-spin"
+      />
     </div>
   );
 }

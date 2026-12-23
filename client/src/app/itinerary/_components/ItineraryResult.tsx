@@ -7,14 +7,18 @@ import { Button } from "@/components/ui/button";
 import { useItineraryMapData } from "@/hooks/useItineraryMapData";
 import type { ParsedApiError } from "@/lib/errors";
 import { hasEmptyDay } from "@/lib/itinerary";
+import { cn } from "@/lib/utils";
 import type { Content } from "@/types/content";
 import type { Day, TravelMode } from "@/types/itinerary";
 import type { ItineraryMapData } from "@/types/map";
 import type { Region } from "@/types/region";
+import { type ItemPlaces, useItemPlaces } from "../_lib/useItemPlaces";
+import { ActionBar } from "./ActionBar";
 import { AdjustmentsNotice } from "./AdjustmentsNotice";
 import { AlternativePlacePicker } from "./AlternativePlacePicker";
 import { DayCard } from "./DayCard";
-import { DayMapPanel } from "./DayMapPanel";
+import { DayMapPanel, hasMapArea } from "./DayMapPanel";
+import { DayRouteInfo } from "./DayRouteInfo";
 import { DayTabs } from "./DayTabs";
 
 interface ItineraryEditor {
@@ -36,21 +40,24 @@ interface ItineraryResultProps {
   // adjustments는 generate(미리보기) 응답에만 있다.
   data: { days: Day[]; adjustments?: string[] };
   editor?: ItineraryEditor;
-  // "생성된 일정" 제목 옆(일차 탭 행 오른쪽 끝)에 붙는 액션(예: 공유하기 버튼).
-  headerAction?: ReactNode;
+  // 시간표 아래, 저장 버튼 위에 놓을 여행 요약.
+  summary?: ReactNode;
+  // 장소 사진과 분류를 이미 풀어 둔 경우(공유 SSR) 넘긴다. 없으면 조회한다.
+  places?: ItemPlaces;
   // 저장 스냅샷·공유 SSR 처럼 좌표/경로를 이미 해석해둔 경우 그대로 넘긴다.
   // 없으면 내부에서 days 로 라이브 해석한다.
   mapData?: ItineraryMapData;
   // 레이아웃(ItineraryResultLayout) 안에서 쓸 때: 일차 선택 상태를 레이아웃이
-  // 소유하고, 지도는 사이드바에서만 그린다. 단독으로 쓸 때는 둘 다 생략 →
-  // 내부 useState + DayCard 아래 지도 패널.
+  // 소유하고, 지도도 레이아웃이 그린다. 단독으로 쓸 때는(저장한 일정, 공유)
+  // 둘 다 생략 → 내부 useState + 시간표 옆(좁으면 위) 지도.
   selectedDayIndex?: number;
   onSelectDay?: (index: number) => void;
   hideMap?: boolean;
-  // 레이아웃(ItineraryResultLayout)이 조정 안내를 2열 그리드 위 전체 폭으로
-  // 직접 렌더할 때 true — 여기서는 중복 렌더를 막는다. 단독 렌더(공유·저장 목록)는
+  // 레이아웃(ItineraryResultLayout)이 조정 안내를 시간표 위에 직접 렌더할 때 true — 여기서는 중복 렌더를 막는다. 단독 렌더(공유·저장 목록)는
   // false(기본)로 두고 이 컴포넌트가 그린다.
   hideAdjustments?: boolean;
+  // 일차 제목의 단계. 바로 위 제목이 h2인 곳(저장한 일정 목록)에서는 h3.
+  dayHeading?: "h2" | "h3";
   // AI 추천(addedByAi) 배지를 저장 전 바로 지우는 전용 액션. editor와 무관하게
   // 저장 전 미리보기 화면(editor 없음)에서도 쓸 수 있게 별도로 둔다.
   onDismissAiSuggestion?: (dayId: string, itemId: string) => void;
@@ -67,12 +74,14 @@ interface ItineraryResultProps {
 export function ItineraryResult({
   data,
   editor,
-  headerAction,
+  summary,
+  places,
   mapData,
   selectedDayIndex,
   onSelectDay,
   hideMap = false,
   hideAdjustments = false,
+  dayHeading,
   onDismissAiSuggestion,
   startContentId,
   travelMode = "CAR",
@@ -82,6 +91,7 @@ export function ItineraryResult({
     itemId: string;
   } | null>(null);
   const [internalDayIndex, setInternalDayIndex] = useState(0);
+  const [isMapExpanded, setIsMapExpanded] = useState(false);
 
   const days = editor ? editor.days : data.days;
   const adjustments = data.adjustments ?? [];
@@ -107,34 +117,40 @@ export function ItineraryResult({
   // 콘텐츠를 나중에 다시 방문해도 그 항목까지 배지가 붙는 걸 막는다.
   const isFirstDay = days.length > 0 && selectedDay === days[0];
 
+  const resolvedPlaces = useItemPlaces(selectedDay, places);
+  const mapDay = selectedDay && mapDaysByIndex.get(selectedDay.dayIndex);
+
+  const showMap = !hideMap && hasMapArea(resolvedMapData);
+  const isTwoColumn = showMap && !isMapExpanded;
+
   return (
-    <section>
-      <div className="flex min-h-[45px] flex-wrap items-center justify-between gap-3">
+    <div
+      className={cn(
+        "flex flex-1 flex-col gap-6",
+        isTwoColumn && "lg:grid lg:grid-cols-2 lg:gap-8",
+      )}
+    >
+      <section className="flex min-w-0 flex-1 flex-col">
         <DayTabs
           days={days}
           mapDaysByIndex={mapDaysByIndex}
           selectedIndex={dayIndex}
           onSelect={selectIndex}
         />
-        {headerAction}
-      </div>
 
-      {!hideAdjustments && adjustments.length > 0 && (
-        <div className="mt-4">
-          <AdjustmentsNotice adjustments={adjustments} />
-        </div>
-      )}
-
-      {days.length === 0 || !selectedDay ? (
-        <p className="mt-4 text-sm text-muted-foreground">
-          생성된 일정이 없습니다
-        </p>
-      ) : (
-        <>
+        {!hideAdjustments && adjustments.length > 0 && (
           <div className="mt-4">
+            <AdjustmentsNotice adjustments={adjustments} />
+          </div>
+        )}
+
+        {selectedDay ? (
+          <div className={cn(hideMap && "pb-8", days.length > 1 && "pt-6")}>
             <DayCard
               day={selectedDay}
-              mapDay={mapDaysByIndex.get(selectedDay.dayIndex)}
+              mapDay={mapDay}
+              places={resolvedPlaces}
+              heading={dayHeading}
               onMoveItem={editor?.onMoveItem}
               onRemoveItem={editor?.onRemoveItem}
               onTogglePinned={editor?.onTogglePinned}
@@ -147,48 +163,76 @@ export function ItineraryResult({
               startContentId={isFirstDay ? startContentId : undefined}
               travelMode={travelMode}
             />
+            <DayRouteInfo
+              day={selectedDay}
+              mapDay={mapDay}
+              travelMode={travelMode}
+              hasAnyRoute={hasAnyRoute}
+              canReorder={editor !== undefined}
+            />
+            {summary}
           </div>
-          {hasAnyRoute && !hideMap && (
-            <p className="mt-3.5 px-0.5 text-[12px] leading-relaxed text-muted-foreground">
-              {travelMode === "CAR"
-                ? "이동 시간·거리는 카카오 모빌리티 자동차 길찾기 실제 도로 기준입니다. 순서를 바꾸면 다시 계산돼요."
-                : "이동 시간·거리는 도보·대중교통 소요시간 근사치예요(실제 노선·배차는 반영하지 않아요). 지도의 경로선은 참고용 도로 기준이에요."}
-            </p>
-          )}
-          {!hideMap && (
-            <div className="mt-4">
-              <DayMapPanel
-                days={days}
-                mapData={resolvedMapData}
-                selectedDayIndex={dayIndex}
-                travelMode={travelMode}
-              />
-            </div>
-          )}
-        </>
-      )}
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            아직 만든 일정이 없어요
+          </p>
+        )}
 
-      {editor && (
-        <div className="mt-4 space-y-2">
-          {editor.saveError && (
-            <p className="text-sm text-destructive">
-              {editor.saveError.message}
-              {editor.saveError.traceId &&
-                ` (참고: ${editor.saveError.traceId})`}
-            </p>
-          )}
-          <Button
-            disabled={!editor.isDirty || editor.isSaving || blockedByEmptyDay}
-            onClick={editor.onSave}
+        {editor && (
+          <ActionBar
+            notice={
+              <>
+                {editor.saveError && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {editor.saveError.message}
+                    {editor.saveError.traceId &&
+                      ` (참고: ${editor.saveError.traceId})`}
+                  </p>
+                )}
+                {blockedByEmptyDay && (
+                  <p className="text-sm text-muted-foreground">
+                    장소가 없는 날이 있어 저장할 수 없어요. 일정을 다시 만들어
+                    주세요.
+                  </p>
+                )}
+              </>
+            }
           >
-            {editor.isSaving ? "저장 중..." : "변경사항 저장"}
-          </Button>
-          {blockedByEmptyDay && (
-            <p className="text-sm text-muted-foreground">
-              장소가 없는 날이 있어 저장할 수 없어요. 장소를 추가하거나 다시
-              생성해보세요.
-            </p>
-          )}
+            <Button
+              className="flex-1"
+              variant={editor.isDirty ? "default" : "outline"}
+              disabled={!editor.isDirty || editor.isSaving || blockedByEmptyDay}
+              onClick={editor.onSave}
+            >
+              {editor.isSaving ? "저장 중..." : "변경사항 저장"}
+            </Button>
+          </ActionBar>
+        )}
+      </section>
+
+      {showMap && (
+        // 시간표 다음에 읽히게 뒤에 두고, 좁은 화면이나 펼쳤을 때는 보이는 자리만
+        // 위로 올린다. 두 번 그리면 SDK와 상태가 중복된다.
+        <div className={isTwoColumn ? "max-lg:order-first" : "order-first"}>
+          <DayMapPanel
+            days={days}
+            mapData={resolvedMapData}
+            selectedDayIndex={dayIndex}
+            travelMode={travelMode}
+            className={cn(
+              "rounded-xl border border-border",
+              isTwoColumn && "lg:sticky lg:top-[calc(var(--header-h)+24px)]",
+            )}
+            heightClassName={
+              isMapExpanded
+                ? "h-[60dvh]"
+                : "h-60 lg:h-[calc(100dvh-var(--header-h)-48px)] lg:max-h-[720px]"
+            }
+            expandable={{
+              expanded: isMapExpanded,
+              onToggle: () => setIsMapExpanded((prev) => !prev),
+            }}
+          />
         </div>
       )}
 
@@ -208,6 +252,6 @@ export function ItineraryResult({
           onClose={() => setReplaceTarget(null)}
         />
       )}
-    </section>
+    </div>
   );
 }
