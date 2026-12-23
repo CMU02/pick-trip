@@ -8,6 +8,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @DisplayName("ReasonSanitizer")
@@ -57,6 +58,43 @@ class ReasonSanitizerTest {
 
             // then
             assertThat(result).isEqualTo(reason);
+        }
+    }
+
+    @Nested
+    @DisplayName("괄호 없는 contentId 주변 띄어쓰기")
+    class SpacingAroundId {
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+                "쌍계사 contentId=773075 근처 | 쌍계사 근처",
+                "쌍계사 contentId=773075입니다. | 쌍계사입니다.",
+                "쌍계사 contentId=773075! | 쌍계사!",
+                "쌍계사(contentId=773075) 근처 | 쌍계사 근처",
+                "（쌍계사 contentId=773075）） | （쌍계사）"
+        })
+        @DisplayName("뒤에 조사·문장부호가 오면 붙이고, 다음 낱말과는 띄운다")
+        void keepsNaturalSpacing(String reason, String expected) {
+            assertThat(ReasonSanitizer.sanitize(reason)).isEqualTo(expected);
+        }
+    }
+
+    @Nested
+    @DisplayName("길이 제한")
+    class Truncate {
+
+        @Test
+        @DisplayName("500자까지는 그대로 두고 넘으면 500자로 자른다")
+        void cutsAtLimit() {
+            assertThat(ReasonSanitizer.truncate("가".repeat(500))).hasSize(500);
+            assertThat(ReasonSanitizer.truncate("가".repeat(501))).isEqualTo("가".repeat(500));
+            assertThat(ReasonSanitizer.truncate(null)).isNull();
+        }
+
+        @Test
+        @DisplayName("경계에 걸린 이모지는 반으로 자르지 않는다")
+        void keepsSurrogatePairWhole() {
+            assertThat(ReasonSanitizer.truncate("가".repeat(499) + "🌊")).isEqualTo("가".repeat(499));
         }
     }
 
@@ -147,6 +185,20 @@ class ReasonSanitizerTest {
 
             // then
             assertThat(result).isEqualTo("쌍계사 contentId 근처");
+        }
+
+        @Test
+        @DisplayName("빈 괄호를 지운 자리에 공백이 길게 이어져도 곧바로 끝난다")
+        void finishesQuicklyOnWhitespaceLeftByEmptyParentheses() {
+            // given
+            String reason = "쌍계사 " + "() ".repeat(50_000) + "근처";
+
+            // when
+            String result = assertTimeoutPreemptively(
+                    Duration.ofSeconds(2), () -> ReasonSanitizer.sanitize(reason));
+
+            // then
+            assertThat(result).startsWith("쌍계사").endsWith("근처").doesNotContain("(");
         }
 
         @Test

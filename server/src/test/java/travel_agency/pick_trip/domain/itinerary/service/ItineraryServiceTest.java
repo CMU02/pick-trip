@@ -337,6 +337,31 @@ class ItineraryServiceTest {
         }
 
         @Test
+        @DisplayName("AI 가 500자를 넘는 이유를 주면 저장할 수 있게 500자로 자른다")
+        void truncatesTooLongReason() {
+            // given
+            given(basketRepository.findByUserId(USER_ID))
+                    .willReturn(Optional.of(basketWith(Region.HADONG, 2, "c1", "c2")));
+            given(contentService.getContentDetail(anyString()))
+                    .willAnswer(invocation -> detail(invocation.getArgument(0)));
+            given(aiItineraryClient.generate(any())).willReturn(new AiItineraryResult(
+                    "하동 1박 2일 가족 여행",
+                    List.of(new AiDay(1, List.of(
+                            new AiItem("c1", 1, "가".repeat(501)),
+                            new AiItem("c2", 2, "짧은 이유입니다.")
+                    )))
+            ));
+
+            // when
+            ItineraryGenerateResponse response = itineraryService.generate(USER_ID);
+
+            // then
+            assertThat(response.days().get(0).items())
+                    .extracting(ItineraryGenerateResponse.Item::reason)
+                    .containsExactly("가".repeat(500), "짧은 이유입니다.");
+        }
+
+        @Test
         @DisplayName("AI 가 배치를 단정한 문장은 빼고 생성 응답을 만든다")
         void stripsPlacementClaimsFromReason() {
             // given

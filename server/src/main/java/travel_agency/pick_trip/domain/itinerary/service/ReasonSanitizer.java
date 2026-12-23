@@ -22,9 +22,12 @@ import travel_agency.pick_trip.domain.basket.entity.TravelCondition;
  */
 final class ReasonSanitizer {
 
-    /** {@code contentId=773075} / {@code contentId : 773075} / {@code 콘텐츠 ID 773075} (괄호 유무 무관) */
+    /** 저장하는 컬럼(ItineraryItem.reason)과 저장 요청(SaveItineraryRequest)의 길이 제한. */
+    private static final int MAX_LENGTH = 500;
+
+    /** {@code contentId=773075} / {@code contentId : 773075} / {@code 콘텐츠 ID 773075} (괄호 유무 무관, 앞 공백까지 함께 제거) */
     private static final Pattern CONTENT_ID_TOKEN = Pattern.compile(
-            "(?:[(（]\\s*+)?(?:contentId|콘텐츠\\s*+ID)\\s*+(?:[=:]\\s*+)?\\d++\\s*+[)）]?",
+            "(?<!\\s)\\s*+(?:[(（]\\s*+)?(?:contentId|콘텐츠\\s*+ID)\\s*+(?:[=:]\\s*+)?\\d++(?:\\s*+[)）])?",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     /** 괄호 안 순수 숫자 4자리 이상 (앞 공백까지 함께 제거). 공백 중간에서는 찾기를 시작하지 않아 긴 공백에도 느려지지 않는다. */
@@ -66,6 +69,16 @@ final class ReasonSanitizer {
                     .replaceAll(Matcher.quoteReplacement(entry.getValue()));
         }
         return tidy(result);
+    }
+
+    /** AI 응답에는 길이 제한이 없어, 저장할 때 거절되지 않도록 미리 자른다. */
+    static String truncate(String reason) {
+        if (reason == null || reason.length() <= MAX_LENGTH) {
+            return reason;
+        }
+        // 이모지처럼 char 두 개로 된 글자를 반으로 자르지 않는다.
+        int end = Character.isHighSurrogate(reason.charAt(MAX_LENGTH - 1)) ? MAX_LENGTH - 1 : MAX_LENGTH;
+        return reason.substring(0, end);
     }
 
     /**

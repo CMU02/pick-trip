@@ -23,6 +23,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import travel_agency.pick_trip.domain.itinerary.dto.request.GenerateItineraryRequest;
 import travel_agency.pick_trip.domain.itinerary.dto.request.GenerateMode;
 import travel_agency.pick_trip.domain.itinerary.dto.request.SaveItineraryRequest;
@@ -212,7 +214,11 @@ class ItineraryControllerTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(body.formatted("가".repeat(501))))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                    .andExpect(result -> assertThat(result.getResolvedException())
+                            .isInstanceOfSatisfying(MethodArgumentNotValidException.class, e ->
+                                    assertThat(e.getFieldErrors()).extracting(FieldError::getField)
+                                            .containsExactly("days[0].items[0].reason")));
         }
     }
 
