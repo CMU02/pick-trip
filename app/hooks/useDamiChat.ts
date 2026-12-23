@@ -277,6 +277,7 @@ export function damiErrorBubble(error: unknown, text: string, isGuest: boolean):
     case 'DAMI_PROVIDER_FAILED':
       return bubble(message, [retry, explore]);
     case 'NETWORK_ERROR':
+    case 'TOKEN_REFRESH_FAILED':
       return bubble(message, [retry]);
     default:
       return bubble(message, []);

@@ -1,14 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const getItemAsync = vi.fn();
+const setItemAsync = vi.fn();
 
 vi.mock('expo-secure-store', () => ({
   getItemAsync: (key: string) => getItemAsync(key),
-  setItemAsync: vi.fn(),
+  setItemAsync: (key: string, value: string) => setItemAsync(key, value),
   deleteItemAsync: vi.fn(),
 }));
 
-const { hasStoredSession } = await import('./authStorage');
+const { hasStoredSession, saveTokens } = await import('./authStorage');
 
 describe('hasStoredSession', () => {
   beforeEach(() => {
@@ -39,5 +40,16 @@ describe('hasStoredSession', () => {
     getItemAsync.mockRejectedValue(new Error('keystore unavailable'));
 
     await expect(hasStoredSession()).resolves.toBe(false);
+  });
+});
+
+describe('saveTokens', () => {
+  it('리프레시 토큰을 저장하지 못하면 액세스 토큰도 바꾸지 않는다', async () => {
+    setItemAsync.mockImplementation(async (key: string) => {
+      if (key === 'pick-trip.refresh-token') throw new Error('keychain');
+    });
+
+    await expect(saveTokens('new-access', 'new-refresh')).rejects.toThrow();
+    expect(setItemAsync).not.toHaveBeenCalledWith('pick-trip.access-token', expect.anything());
   });
 });

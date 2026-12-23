@@ -463,6 +463,11 @@ describe('damiErrorBubble', () => {
     expect(bubble.actions).toEqual([{ kind: 'retry', text: '질문' }]);
   });
 
+  it('tokenRefreshFailed_offersRetryWithSameText', () => {
+    const bubble = damiErrorBubble(error('TOKEN_REFRESH_FAILED', '일시적 오류'), '질문', false);
+    expect(bubble.actions).toEqual([{ kind: 'retry', text: '질문' }]);
+  });
+
   it('errorWithoutCode_hidesInternalMessage', () => {
     const bubble = damiErrorBubble(new TypeError('x is undefined'), '질문', false);
     expect(bubble.text).not.toContain('undefined');

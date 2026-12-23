@@ -4,8 +4,10 @@ const ACCESS_TOKEN_KEY = 'pick-trip.access-token';
 const REFRESH_TOKEN_KEY = 'pick-trip.refresh-token';
 
 export async function saveTokens(accessToken: string, refreshToken: string): Promise<void> {
-  await SecureStore.setItemAsync(ACCESS_TOKEN_KEY, accessToken);
+  // 리프레시 토큰부터 저장한다. 새 액세스 토큰만 남으면 그 토큰이 만료될 때까지 갱신을
+  // 하지 않아, 옛 리프레시 토큰을 받아 주는 유예(60초)를 놓치고 로그아웃된다.
   await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, refreshToken);
+  await SecureStore.setItemAsync(ACCESS_TOKEN_KEY, accessToken);
 }
 
 export function getAccessToken(): Promise<string | null> {
