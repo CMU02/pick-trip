@@ -6,15 +6,15 @@
    - `git rev-parse --abbrev-ref HEAD`
    - 브랜치는 `<type>/<issue_number>` 형식이므로, `/` 뒤의 숫자를 연관 이슈 번호로 사용한다. worktree 브랜치(`<type>/<issue_number>-work`)라면 `-work`를 뗀 작업 브랜치에서 PR을 만든다.
 2. 현재 브랜치명과 main 브랜치 간의 커밋 목록을 확인한다.
-   - `git log main...HEAD --oneline`
+   - `git log main..HEAD --oneline`
 3. 변경된 파일 목록을 확인한다.
    - `git diff main...HEAD --name-only`
 4. `.github/pull_request_template.md` 를 읽어 그 형식에 맞춰 PR 제목과 본문을 작성한다.
 
 ## PR 형식
 
-**제목:** `[타입] 변경 내용 요약` (50자 이내)
-- 타입: feat / fix / refactor / docs / chore
+**제목:** `<타입>(범위, 선택): 변경 내용 요약` (50자 이내). 예: `fix: 로그인 실패 시 에러메시지 개선`
+- 타입: `.claude/skills/git-convention/SKILL.md`의 커밋 타입 표를 따른다
 
 **본문:** `.github/pull_request_template.md` 의 구조를 그대로 따른다.
 ```

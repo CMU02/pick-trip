@@ -86,7 +86,7 @@ git diff --staged | grep -iE "password|secret|api[_-]?key|token"   # secret 스�
 | app | `bunx tsc --noEmit`, `bun run lint`, `bun run test:run` |
 | client | `bun run lint`, `bun run build`, `bun run test` |
 
-루트 `.husky/`에 커밋 메시지 검사·Biome 검사(스테이징된 스택만)·push 전 테스트(바뀐 스택만) 훅이 정의되어 있다. `bun install`을 하면 루트 `prepare`가 훅을 설치한다. 훅이 동작하든 안 하든 위 명령은 직접 돌린다. 훅이 막으면 `--no-verify`로 우회하지 말고 원인을 고친다.
+루트 `.husky/`에 커밋 메시지 검사·Biome 검사(스테이징된 app·client만)·push 전 테스트(바뀐 app·client만) 훅이 정의되어 있다. server 테스트는 어떤 훅도 돌리지 않는다. `bun install`을 하면 루트 `prepare`가 훅을 설치한다. 훅이 동작하든 안 하든 위 명령은 직접 돌린다. 훅이 막으면 `--no-verify`로 우회하지 말고 원인을 고친다.
 
 ### 체크리스트
 

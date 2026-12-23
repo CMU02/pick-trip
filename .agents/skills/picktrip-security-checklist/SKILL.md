@@ -45,7 +45,7 @@ public class TourApiAuthInterceptor implements RequestInterceptor {
 }
 ```
 
-- Feign 클라이언트는 `global/client` 패키지에 위치시킨다.
+- Feign 클라이언트는 쓰는 도메인의 `client` 패키지(예: `domain/content/client`)에 위치시킨다.
 - **OpenFeign 타임아웃을 명시적으로 설정**한다. 미설정 시 장애가 서버 전체로 전파된다.
 - 외부 API 장애는 `502 Bad Gateway`로 구분해 응답한다. (→ [[picktrip-error-handling]])
 - **인증키, API 원문 응답, 쿼리 파라미터 전문은 로그에 남기지 않는다**.

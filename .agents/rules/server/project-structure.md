@@ -9,7 +9,7 @@
 ```text
 src/main/java/travel_agency/pick_trip/
 ├── PickTripApplication.java
-├── global/
+├── gloal/
 │   ├── config/
 │   │   ├── WebConfig.java
 │   │   └── ...
@@ -86,11 +86,11 @@ src/main/java/travel_agency/pick_trip/
 
 ## 최상위 패키지 책임
 
-- `global`: 전역 설정, 공통 예외, 보안, 필터, 스케줄러, 유틸리티를 둔다.
+- `gloal`: 전역 설정, 공통 예외, 보안, 필터, 스케줄러, 유틸리티를 둔다.
 - `domain`: PickTrip의 비즈니스 도메인을 둔다.
 - `infra`: 특정 도메인에 직접 속하지 않는 외부 기술 연동을 둔다.
 
-`global`은 도메인 로직을 가지지 않는다. `infra`는 외부 시스템 호출을 감싸되, PickTrip 유스케이스 판단은 각 도메인 `service`에서 수행한다.
+`gloal`은 도메인 로직을 가지지 않는다. `infra`는 외부 시스템 호출을 감싸되, PickTrip 유스케이스 판단은 각 도메인 `service`에서 수행한다.
 
 ## 도메인 패키지 기준
 
@@ -141,7 +141,7 @@ AI 제공자 호출 자체는 `infra/ai`에 둔다.
 
 ```text
 src/test/java/travel_agency/pick_trip/
-├── global/
+├── gloal/
 │   └── error/
 └── domain/
     ├── auth/
@@ -150,4 +150,4 @@ src/test/java/travel_agency/pick_trip/
     └── tourapi/
 ```
 
-도메인 테스트는 해당 도메인 아래에 둔다. 공통 예외, 보안, 설정 테스트는 `global` 아래에 둔다.
+도메인 테스트는 해당 도메인 아래에 둔다. 공통 예외, 보안, 설정 테스트는 `gloal` 아래에 둔다.

@@ -118,7 +118,7 @@ legacy `areaCode`/`sigunguCode`는 사용하지 않는다.
 | 운영시간, 휴무일 | 일 1회 (매일 자정) |
 | 축제, 이벤트 | 일 1회 (축제 시작 1주 전부터 종료일까지) |
 
-- 스케줄러는 `global/scheduler` 패키지에 위치
+- 스케줄러는 `gloal/scheduler` 패키지에 위치
 - 갱신 실패 시 기존 저장 데이터를 유지하고 실패 원인을 로그에 기록
 - 운영 환경에서 `@EnableScheduling` 명시적 활성화 필요
 
