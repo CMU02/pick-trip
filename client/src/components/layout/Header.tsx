@@ -10,7 +10,11 @@ import { MEMBER_HOME } from "@/lib/memberHint";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
-  { href: "/explore", matchPaths: ["/explore", "/contents"], label: "탐색" },
+  {
+    href: "/explore",
+    matchPaths: ["/explore", "/contents", "/regions"],
+    label: "탐색",
+  },
   {
     href: "/basket",
     matchPaths: ["/basket", "/select", "/itinerary"],

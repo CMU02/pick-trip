@@ -83,6 +83,7 @@ describe("AppSidebar 메뉴", () => {
     ["/dashboard/for-you", "홈"],
     ["/explore", "탐색"],
     ["/contents/123", "탐색"],
+    ["/regions/hadong", "탐색"],
     ["/collection", "모아보기"],
     ["/favorites", "모아보기"],
     ["/basket", "바구니 담은 곳 1곳"],

@@ -10,7 +10,6 @@ export const PUBLIC_PATHS = [
   "/",
   "/account-deletion",
   "/chat",
-  "/contents",
   "/explore",
   "/faq",
   "/privacy",

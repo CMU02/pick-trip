@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef } from "react";
 
 import { DamiFace } from "@/components/DamiFace";
+import { regionPath } from "@/lib/regionPages";
 import { cn } from "@/lib/utils";
 
 import {
@@ -323,7 +324,7 @@ export function DayStory() {
             ))}
           </ol>
           <Link
-            href="/explore?region=HADONG"
+            href={regionPath("HADONG")}
             className="mt-3 flex h-12 items-center justify-center rounded-lg border border-foreground text-[15px] font-semibold transition-colors hover:bg-foreground hover:text-white md:mt-4.5"
           >
             하동에서 골라 보기

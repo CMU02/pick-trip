@@ -66,6 +66,15 @@ describe("검색 노출", () => {
     },
   );
 
+  it("조건 없는 콘텐츠 목록은 색인하지 않되 링크는 따라가게 한다", async () => {
+    const { robots, alternates } = await metadataOf(
+      path.join(APP_DIR, "contents/(list)/page.tsx"),
+    );
+
+    expect(robots).toEqual({ index: false, follow: true });
+    expect(alternates?.canonical).toBeUndefined();
+  });
+
   // 브랜드는 루트 layout의 title.template이 붙인다.
   it.each(staticPages)(
     "$route: 제목에 브랜드를 직접 적지 않는다",
@@ -77,10 +86,15 @@ describe("검색 노출", () => {
   );
 
   // 상위 폴더의 loading.tsx도 하위 라우트를 감싸므로 함께 본다.
-  it.each(["loading.tsx", "contents/loading.tsx", "contents/[id]/loading.tsx"])(
-    "없는 콘텐츠가 404로 응답하도록 %s를 두지 않는다",
-    (file) => {
-      expect(existsSync(path.join(APP_DIR, file))).toBe(false);
-    },
-  );
+  it.each([
+    "loading.tsx",
+    "contents/loading.tsx",
+    "contents/[id]/loading.tsx",
+    "regions/loading.tsx",
+    "regions/[region]/loading.tsx",
+    "regions/[region]/page/loading.tsx",
+    "regions/[region]/page/[page]/loading.tsx",
+  ])("없는 주소가 404로 응답하도록 %s를 두지 않는다", (file) => {
+    expect(existsSync(path.join(APP_DIR, file))).toBe(false);
+  });
 });
