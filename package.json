@@ -6,7 +6,7 @@
     "node": "26.x"
   },
   "volta": {
-    "node": "26.14.0"
+    "node": "26.15.1"
   },
   "workspaces": ["app", "client"],
   "scripts": {
