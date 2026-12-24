@@ -19,7 +19,6 @@ vi.mock("./_components/ContentDetailView", () => ({
 
 const props = (id: string) => ({
   params: Promise.resolve({ id }),
-  searchParams: Promise.resolve({}),
 });
 
 describe("콘텐츠 상세의 조회 실패", () => {
@@ -75,7 +74,6 @@ const detail: ContentDetail = {
 async function renderPage() {
   const element = await ContentDetailPage({
     params: Promise.resolve({ id: "3" }),
-    searchParams: Promise.resolve({ from: "explore" }),
   });
   return new DOMParser().parseFromString(
     renderToStaticMarkup(element),

@@ -70,11 +70,7 @@ function setup(places: Content[], basket: Content[] = []) {
   });
   const ui = (p: Content[], b: Content[]) => (
     <QueryClientProvider client={client}>
-      <BrowseMap
-        places={p}
-        basket={b.map(item)}
-        detailHref={(id) => `/contents/${id}?from=explore`}
-      />
+      <BrowseMap places={p} basket={b.map(item)} />
     </QueryClientProvider>
   );
   const view = render(ui(places, basket));
@@ -132,13 +128,13 @@ describe("BrowseMap", () => {
     setup([place("a")]);
     await waitFor(() => expect(pins()).toHaveLength(1));
     const [pin] = pins();
-    expect(pin).toHaveAttribute("href", "/contents/a?from=explore");
+    expect(pin).toHaveAttribute("href", "/contents/a");
 
     fireEvent.click(pin, { metaKey: true });
     expect(push).not.toHaveBeenCalled();
 
     fireEvent.click(pin);
-    expect(push).toHaveBeenCalledWith("/contents/a?from=explore");
+    expect(push).toHaveBeenCalledWith("/contents/a");
   });
 
   it("핀에 올리면 이름을 보여 준다", async () => {

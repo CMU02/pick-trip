@@ -31,17 +31,13 @@ const makeNearby = (overrides: Partial<NearbyContent> = {}): NearbyContent => ({
   ...overrides,
 });
 
-function renderNearby(props?: { fromParam?: string }) {
+function renderNearby() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return render(
     <QueryClientProvider client={client}>
-      <NearbyContents
-        contentId="1"
-        contentName="가탄마을"
-        fromParam={props?.fromParam}
-      />
+      <NearbyContents contentId="1" contentName="가탄마을" />
     </QueryClientProvider>,
   );
 }
@@ -119,7 +115,7 @@ describe("NearbyContents", () => {
     );
   });
 
-  it("fromParam이 있으면 카드 링크에 ?from= 을 이어 붙인다", async () => {
+  it("카드는 쿼리 없는 상세 주소로 링크한다", async () => {
     mockGetNearbyContents.mockResolvedValueOnce({
       originContentId: "1",
       radiusKm: 5,
@@ -127,10 +123,10 @@ describe("NearbyContents", () => {
       contents: [makeNearby({ id: "2", name: "화개장터" })],
     });
 
-    renderNearby({ fromParam: "explore" });
+    renderNearby();
 
     const link = await screen.findByRole("link", { name: /화개장터/ });
-    expect(link).toHaveAttribute("href", "/contents/2?from=explore");
+    expect(link).toHaveAttribute("href", "/contents/2");
   });
 
   it("담기를 누르면 거리 값을 뺀 콘텐츠를 바구니에 담고, 다시 누르면 뺀다", async () => {

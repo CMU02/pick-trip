@@ -121,15 +121,12 @@ describe("RecommendedCard", () => {
 
   it("detailHref가 있으면 해당 경로로 이동하는 링크를 렌더한다", () => {
     render(
-      <RecommendedCard
-        content={stub}
-        detailHref={`/contents/${stub.id}?from=favorites`}
-      />,
+      <RecommendedCard content={stub} detailHref={`/contents/${stub.id}`} />,
     );
 
     expect(screen.getByRole("link", { name: /쌍계사/ })).toHaveAttribute(
       "href",
-      "/contents/1?from=favorites",
+      "/contents/1",
     );
   });
 

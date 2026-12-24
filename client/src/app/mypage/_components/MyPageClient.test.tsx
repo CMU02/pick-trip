@@ -206,7 +206,10 @@ describe("MyPageClient", () => {
 
     render(<MyPageClient />);
 
-    expect(screen.getByText("쌍계사")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /쌍계사/ })).toHaveAttribute(
+      "href",
+      `/contents/${stubContent.id}`,
+    );
   });
 
   it("최근 찜한 순 4개만 미리보기로 보여주고, 4개 초과면 더보기 링크가 나온다", () => {

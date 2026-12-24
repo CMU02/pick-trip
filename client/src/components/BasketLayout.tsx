@@ -20,8 +20,6 @@ interface BasketLayoutProps {
   generateHref?: string;
   /** 목록에 보이는 장소. 주면 바구니 위에 지도를 붙인다. */
   places?: Content[];
-  /** 지도 핀을 눌렀을 때 갈 상세 주소. */
-  detailHref?: (contentId: string) => string;
 }
 
 // 콘텐츠 그리드/카드 화면에 공통으로 붙는 바구니 UI(데스크톱 우측 패널 +
@@ -31,7 +29,6 @@ export function BasketLayout({
   children,
   generateHref,
   places,
-  detailHref = (contentId) => `/contents/${contentId}`,
 }: BasketLayoutProps) {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const { items, remove, setPriority, clear } = useBasket();
@@ -57,15 +54,7 @@ export function BasketLayout({
         <aside aria-label="바구니 미리보기" className="hidden lg:block">
           <BasketPanel
             {...basketProps}
-            map={
-              places && (
-                <BrowseMap
-                  places={places}
-                  basket={items}
-                  detailHref={detailHref}
-                />
-              )
-            }
+            map={places && <BrowseMap places={places} basket={items} />}
           />
         </aside>
       </div>

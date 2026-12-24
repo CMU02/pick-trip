@@ -39,9 +39,6 @@ import { ShareButton } from "./ShareButton";
 
 interface ContentDetailViewProps {
   content: ContentDetail;
-  backHref?: string;
-  // 상세 진입 경로(?from=). 근처 콘텐츠 카드 링크에 그대로 이어 붙인다.
-  fromParam?: string;
   // 같은 지역의 다른 콘텐츠. 링크가 서버 HTML에 들어가도록 page.tsx가 만들어 넘긴다.
   moreContents?: ReactNode;
 }
@@ -132,8 +129,6 @@ const CRUMB_LINK_CLASS = cn(
 
 export function ContentDetailView({
   content,
-  backHref,
-  fromParam,
   moreContents,
 }: ContentDetailViewProps) {
   const router = useRouter();
@@ -149,16 +144,16 @@ export function ContentDetailView({
 
   // "목록으로"는 항상 직전 화면으로 되돌린다(router.back). 목록에서 카테고리·
   // 검색어로 걸러 보던 사용자가 그 상태 그대로 돌아오도록. 새 탭·공유 링크처럼
-  // 앱 내 히스토리가 없을 때만 목록 경로(backHref, 기본 /contents)로 이동한다.
+  // 앱 내 히스토리가 없을 때만 탐색 화면(/explore)으로 이동한다.
   function handleBack() {
     if (typeof window !== "undefined" && window.history.length > 1) {
       router.back();
     } else {
-      router.push(backHref ?? "/contents");
+      router.push("/explore");
     }
   }
 
-  // 콘텐츠 상세 진입 시(/contents, /explore 어느 경로든) 최근 본 콘텐츠로 기록한다.
+  // 콘텐츠 상세 진입 시(어느 경로로 들어왔든) 최근 본 콘텐츠로 기록한다.
   useEffect(() => {
     addView(content);
   }, [content, addView]);
@@ -390,11 +385,7 @@ export function ContentDetailView({
           {/* 좌표 기반 조회라 원본에 좌표가 있을 때만. 근처에 결과가 없거나
               조회가 실패하면 컴포넌트가 스스로 아무것도 렌더하지 않는다. */}
           {hasCoord && (
-            <NearbyContents
-              contentId={content.id}
-              contentName={content.name}
-              fromParam={fromParam}
-            />
+            <NearbyContents contentId={content.id} contentName={content.name} />
           )}
           {moreContents}
         </div>

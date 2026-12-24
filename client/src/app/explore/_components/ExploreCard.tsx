@@ -11,7 +11,7 @@ export function ExploreCard({ content, hasRegion }: ExploreCardProps) {
   return (
     <RecommendedCard
       content={content}
-      detailHref={`/contents/${content.id}?from=explore`}
+      detailHref={`/contents/${content.id}`}
       hasRegion={hasRegion}
       hasFavorite={false}
     />

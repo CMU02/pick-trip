@@ -74,7 +74,6 @@ const ui = (regions: readonly string[]) => (
           {content.name} {hasRegion ? "지역 표시" : "지역 생략"}
         </p>
       )}
-      detailHref={(id) => `/contents/${id}`}
     />
   </QueryClientProvider>
 );

@@ -39,12 +39,12 @@ describe("ExploreCard", () => {
     expect(screen.getByText("문화 · 하동 화개면")).toBeInTheDocument();
   });
 
-  it("카드가 ?from=explore를 붙인 상세 링크다", () => {
+  it("카드가 쿼리 없는 상세 주소로 링크한다", () => {
     render(<ExploreCard content={stub} hasRegion={false} />);
 
     expect(screen.getByRole("link", { name: /쌍계사/ })).toHaveAttribute(
       "href",
-      "/contents/1?from=explore",
+      "/contents/1",
     );
   });
 

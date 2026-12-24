@@ -76,7 +76,7 @@ export function FavoritesClient() {
               <RecommendedCard
                 key={content.id}
                 content={content}
-                detailHref={`/contents/${content.id}?from=favorites`}
+                detailHref={`/contents/${content.id}`}
               />
             ))}
           </div>

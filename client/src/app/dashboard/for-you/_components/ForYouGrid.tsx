@@ -33,7 +33,6 @@ export function ForYouGrid({
       renderCard={(content, hasRegion) => (
         <ForYouCard key={content.id} content={content} hasRegion={hasRegion} />
       )}
-      detailHref={(contentId) => `/contents/${contentId}?from=for-you`}
       generateHref={`/select/conditions?regions=${ALL_REGIONS_QUERY}`}
     />
   );

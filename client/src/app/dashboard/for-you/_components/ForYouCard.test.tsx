@@ -53,12 +53,12 @@ describe("ForYouCard", () => {
     expect(screen.getByText("문화 · 하동 화개면")).toBeInTheDocument();
   });
 
-  it("카드 본문이 from=for-you가 붙은 상세 페이지 링크를 포함한다", () => {
+  it("카드 본문이 상세 페이지 링크를 포함한다", () => {
     render(<ForYouCard content={stub} hasRegion={true} />);
 
     expect(screen.getByRole("link", { name: /쌍계사/ })).toHaveAttribute(
       "href",
-      "/contents/1?from=for-you",
+      "/contents/1",
     );
   });
 
