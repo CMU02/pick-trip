@@ -181,6 +181,17 @@ export interface ItineraryVariantMetrics {
   unavailableReasons: Record<string, MetricUnavailableReason>;
 }
 
+// ── 넣지 못한 장소 (variants[].unplaced) ──────────────────────────────
+// 고른 장소 중 일정에 끝내 넣지 못한 것. 최상위에는 없고 안마다 온다.
+export interface UnplacedPlace {
+  contentId: string;
+  title: string;
+  // "CLOSED" | "OUT_OF_HOURS" | "CONFLICT" | "NO_TIME" — 값이 늘 수 있어 분기하지 않고
+  // message를 그대로 보여준다.
+  reasonCode: string;
+  message: string;
+}
+
 // ── 다중 일정안 (variants[]) ─────────────────────────────────────────
 // travelModes에 넣은 이동수단마다 하나씩 나온다. AI 호출은 한 번뿐이고 같은
 // 장소 집합으로 스케줄링만 이동수단별로 다시 돈다.
@@ -191,6 +202,8 @@ export interface RawGeneratedVariant {
   title: string;
   days: RawGeneratedDay[];
   adjustments: string[];
+  // 구버전 백엔드는 이 필드를 안 보낸다.
+  unplaced?: UnplacedPlace[];
   metrics: ItineraryVariantMetrics;
 }
 
@@ -200,6 +213,8 @@ export interface ItineraryVariant {
   title: string;
   days: Day[];
   adjustments: string[];
+  // generate 응답에만 있다. itineraryService가 없으면 []로 채운다.
+  unplaced?: UnplacedPlace[];
   metrics: ItineraryVariantMetrics;
 }
 
