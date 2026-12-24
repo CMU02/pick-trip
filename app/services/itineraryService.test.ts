@@ -7,7 +7,8 @@ vi.mock('expo-secure-store', () => ({
   deleteItemAsync: vi.fn(),
 }));
 
-const { toSaveBody } = await import('./itineraryService');
+const { generateItineraryPreview, toSaveBody } = await import('./itineraryService');
+const { apiClient } = await import('./apiClient');
 
 function stop(contentId: string, day: number): ItineraryStop {
   return {
@@ -55,5 +56,40 @@ describe('toSaveBody', () => {
 
   it('제목 앞뒤 공백을 지운다', () => {
     expect(toSaveBody({ ...base, title: '  영주 여행 ' }).title).toBe('영주 여행');
+  });
+});
+
+describe('generateItineraryPreview', () => {
+  const variant = {
+    label: '자동차 힐링 루트',
+    travelMode: 'CAR',
+    title: '영주 여행',
+    days: [],
+    adjustments: [],
+    metrics: {},
+  };
+  const response = (extra: object) => ({
+    data: {
+      region: 'YEONGJU',
+      travelDate: null,
+      duration: 1,
+      variants: [{ ...variant, ...extra }],
+      suggestions: [],
+    },
+  });
+
+  it('안별 넣지 못한 장소를 그대로 옮긴다', async () => {
+    const unplaced = [
+      { contentId: '1', title: '의신마을', reasonCode: 'CLOSED', message: '모두 휴무예요.' },
+    ];
+    vi.spyOn(apiClient, 'post').mockResolvedValue(response({ unplaced }));
+
+    expect((await generateItineraryPreview()).variants[0].unplaced).toEqual(unplaced);
+  });
+
+  it('구버전 서버가 unplaced를 안 보내면 빈 배열로 채운다', async () => {
+    vi.spyOn(apiClient, 'post').mockResolvedValue(response({}));
+
+    expect((await generateItineraryPreview()).variants[0].unplaced).toEqual([]);
   });
 });

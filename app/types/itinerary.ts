@@ -32,6 +32,15 @@ export interface VariantMetrics {
   unavailableReasons: Record<string, string>;
 }
 
+// 고른 장소 중 일정에 끝내 넣지 못한 것. reasonCode("CLOSED" | "OUT_OF_HOURS" | "CONFLICT" | "NO_TIME")는
+// 값이 늘 수 있어 분기하지 않고 message를 그대로 보여준다.
+export interface UnplacedPlace {
+  contentId: string;
+  title: string;
+  reasonCode: string;
+  message: string;
+}
+
 // 이동수단 하나로 만든 일정안 전체.
 export interface ItineraryVariant {
   // 서버가 주는 한국어 표시 이름(예: "자동차 힐링 루트"). 그대로 쓴다.
@@ -40,6 +49,7 @@ export interface ItineraryVariant {
   title: string;
   stops: ItineraryStop[];
   adjustments: string[];
+  unplaced: UnplacedPlace[];
   metrics: VariantMetrics;
 }
 
