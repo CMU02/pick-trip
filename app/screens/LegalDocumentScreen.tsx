@@ -9,6 +9,8 @@ import { FONT } from '../constants/typography';
 interface LegalDocumentScreenProps {
   sections: LegalSection[];
   lastUpdated: string;
+  // 시행을 앞둔 변경 안내. 본문보다 먼저 보인다.
+  notice?: string;
 }
 
 const ScreenContainer = styled(SafeAreaView)`
@@ -37,6 +39,13 @@ const SectionBlock = styled(View)`
   margin-bottom: 20px;
 `;
 
+const NoticeBlock = styled(View)`
+  margin-bottom: 20px;
+  padding: 14px;
+  border-radius: 14px;
+  background-color: ${COLORS.bgSoft};
+`;
+
 const SectionHeading = styled(Text)`
   font-family: ${FONT.bold};
   font-size: 15px;
@@ -53,12 +62,18 @@ const SectionBody = styled(Text)`
 
 // 이용약관 / 개인정보처리방침처럼 제목+본문 섹션 목록으로 이루어진 정적 법적 문서를
 // 공통 레이아웃으로 보여준다. 실제 내용은 constants/legalDocuments.ts 참고.
-export function LegalDocumentScreen({ sections, lastUpdated }: LegalDocumentScreenProps) {
+export function LegalDocumentScreen({ sections, lastUpdated, notice }: LegalDocumentScreenProps) {
   return (
     <ScreenContainer edges={['bottom', 'left', 'right']}>
       <Scroll showsVerticalScrollIndicator={false}>
         <Content>
           <UpdatedAt>시행일 {lastUpdated}</UpdatedAt>
+          {notice && (
+            <NoticeBlock>
+              <SectionHeading accessibilityRole="header">변경 안내</SectionHeading>
+              <SectionBody>{notice}</SectionBody>
+            </NoticeBlock>
+          )}
           {sections.map((section) => (
             <SectionBlock key={section.heading}>
               <SectionHeading>{section.heading}</SectionHeading>

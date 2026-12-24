@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Icon } from "@/components/ui/icon";
 import { regionPath } from "@/lib/regionPages";
 import { regionNames } from "@/lib/regions";
+import { CONTACT_EMAIL } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { REGION_LABELS, REGIONS } from "@/types/region";
 
@@ -23,7 +24,7 @@ const SITE_NAV = [
 const SUPPORT_NAV = [
   { href: "/faq", label: "자주 묻는 질문", external: false },
   {
-    href: "mailto:support@pick-trip.app",
+    href: `mailto:${CONTACT_EMAIL}`,
     label: "서비스 문의",
     external: true,
   },
@@ -130,10 +131,10 @@ export function Footer() {
           <div className="mt-5 border-t border-border pt-4">
             <p className="text-[12px] text-muted-foreground">이메일</p>
             <a
-              href="mailto:support@pick-trip.app"
+              href={`mailto:${CONTACT_EMAIL}`}
               className="text-[13px] font-medium transition-colors hover:text-primary"
             >
-              support@pick-trip.app
+              {CONTACT_EMAIL}
             </a>
             <p className="mt-2 text-[12px] leading-[1.6] text-muted-foreground">
               평일 09:00 – 18:00 응답

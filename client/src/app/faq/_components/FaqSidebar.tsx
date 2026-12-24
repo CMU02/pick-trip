@@ -1,9 +1,8 @@
 import { CARD_CLASS, SMALL_BUTTON_CLASS } from "@/components/surfaceStyles";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { CONTACT_EMAIL } from "@/lib/site";
 import { cn } from "@/lib/utils";
-
-import { CONTACT_EMAIL } from "../_lib/faqs";
 
 const MAILTO = `mailto:${CONTACT_EMAIL}`;
 

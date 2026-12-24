@@ -1,4 +1,4 @@
-import { SITE_URL } from "@/lib/site";
+import { CONTACT_EMAIL, SITE_URL } from "@/lib/site";
 
 export interface Crumb {
   name: string;
@@ -20,7 +20,7 @@ export function buildSiteJsonLd() {
         name: "PickTrip",
         url,
         logo: new URL("/pick-trip-icon.svg", SITE_URL).toString(),
-        email: "support@pick-trip.app",
+        email: CONTACT_EMAIL,
       },
       {
         "@type": "WebSite",

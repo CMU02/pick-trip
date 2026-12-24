@@ -8,7 +8,7 @@
 아이콘은 모두 `@/components/ui/icon`의 `Icon` 사용. 이모지 금지.
 
 > 진행 메모 (2026-08-27): A. 푸터 확장 + B. FAQ 페이지 모두 `feat/93`에서 구현 완료.
-> 연락처 이메일은 `hyeonjun1968@naver.com`, 응답 시간은 `평일 09:00 – 18:00`으로 확정.
+> 연락처 이메일은 `support@pick-trip.app`, 응답 시간은 `평일 09:00 – 18:00`으로 확정.
 > 구글 폼(콘텐츠 오류 신고) URL은 미정이라 관련 링크는 전부 `mailto:` + TODO 주석으로 대체.
 > B의 답변 원문(`FAQ 페이지.dc.html`)이 핸드오프 번들에 없어, 질문 8개 + README 동작 기준으로
 > 답변을 직접 작성했다(사용자 승인). 구현이 바뀌면 `src/app/faq/_lib/faqs.ts` 주석대로 수치를 갱신할 것.
@@ -64,7 +64,7 @@ const SUPPORT_NAV = [
   { href: "/faq", label: "자주 묻는 질문", external: false },
   // TODO: 구글 폼 URL이 정해지면 아래 항목 추가한다. 신고가 쌓이면 자체 /report 페이지로 옮긴다.
   // { href: "https://forms.gle/REPLACE_ME", label: "콘텐츠 정보 오류 신고", external: true },
-  { href: "mailto:hyeonjun1968@naver.com", label: "서비스 문의", external: true },
+  { href: "mailto:support@pick-trip.app", label: "서비스 문의", external: true },
 ] as const;
 ```
 
@@ -76,7 +76,7 @@ const SUPPORT_NAV = [
 링크 목록 아래에 연락처 블록을 이어 붙입니다(같은 열, 구분선 포함):
 - 구분선 `margin-top 18px; padding-top 16px; border-top 1px solid oklch(0.94 0.012 30)`
 - `이메일` 라벨 `12px / oklch(0.5 0.015 30)`
-- 주소 `13px / 700 / oklch(0.52 0.19 28)` — `mailto:` 링크 (`hyeonjun1968@naver.com`)
+- 주소 `13px / 700 / oklch(0.52 0.19 28)` — `mailto:` 링크 (`support@pick-trip.app`)
 - 응답 시간 `12px / line-height 1.6 / oklch(0.5 0.015 30)`: `평일 09:00 – 18:00 응답` / `(주말·공휴일 제외)`
 
 이 열은 다른 세 열보다 세로로 더 깁니다(연락처 블록 때문). **의도된 것**이니 다른 열 높이에 맞춰 줄이지 마세요.
@@ -167,7 +167,7 @@ main (max-width 1180px, padding 34px 36px 80px)
 
 1. **문의 CTA** — radius 22px, padding 24px, 코랄 그라데이션 `linear-gradient(140deg, oklch(0.63 0.2 30), oklch(0.51 0.19 14))`
    - 제목(Paperlogy 700, 18px) `찾는 답이 없나요?` + 설명 `12.5px`
-   - 흰 버튼 `서비스 문의하기` → `mailto:hyeonjun1968@naver.com`, 아래에 주소 노출
+   - 흰 버튼 `서비스 문의하기` → `mailto:support@pick-trip.app`, 아래에 주소 노출
 2. **오류 신고 카드** — 흰 배경, 코랄 세로바 + `정보가 실제와 다른가요?` + 설명 + `콘텐츠 정보 오류 신고` 링크(외부 아이콘)
 3. **데이터 출처 카드** — `oklch(0.99 0.006 30)` 배경, 오버라인 `DATA SOURCE`(`11.5px/800/letter-spacing .1em/oklch(0.5 0.06 30)`) +
    본문 `12px/1.7/oklch(0.48 0.015 30)`: `한국관광공사 TourAPI 및 공공데이터포털의 관광 정보를 활용합니다.`

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { TouchableOpacity, View } from 'react-native';
 import { COLORS } from '../constants/colors';
 import {
+  PRIVACY_CHANGE_NOTICE,
   PRIVACY_LAST_UPDATED,
   PRIVACY_POLICY,
   TERMS_LAST_UPDATED,
@@ -301,7 +302,13 @@ function TermsGate() {
 }
 
 function PrivacyGate() {
-  return <LegalDocumentScreen sections={PRIVACY_POLICY} lastUpdated={PRIVACY_LAST_UPDATED} />;
+  return (
+    <LegalDocumentScreen
+      sections={PRIVACY_POLICY}
+      lastUpdated={PRIVACY_LAST_UPDATED}
+      notice={PRIVACY_CHANGE_NOTICE}
+    />
+  );
 }
 
 function SharedGate({ route }: { route: { params: RootStackParamList['Shared'] } }) {

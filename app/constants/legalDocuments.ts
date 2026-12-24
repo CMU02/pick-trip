@@ -9,6 +9,11 @@ export interface LegalSection {
 export const TERMS_LAST_UPDATED = '2026년 8월 18일';
 export const PRIVACY_LAST_UPDATED = '2026년 8월 18일';
 
+// 방침 10조에 따라 문의 이메일 변경을 7일 전부터 알린다. 시행일이 되면 9조의 주소와 PRIVACY_LAST_UPDATED를
+// 바꾸고 이 안내를 지운다(#358).
+export const PRIVACY_CHANGE_NOTICE =
+  '2027년 1월 4일부터 개인정보 보호책임자의 문의 이메일이 support@pick-trip.app으로 바뀝니다. 그 전에도 새 주소로 문의할 수 있습니다.';
+
 export const TERMS_OF_SERVICE: LegalSection[] = [
   {
     heading: '제1조 (목적)',
