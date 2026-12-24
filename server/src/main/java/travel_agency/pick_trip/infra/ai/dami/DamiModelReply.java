@@ -1,6 +1,7 @@
 package travel_agency.pick_trip.infra.ai.dami;
 
 import com.fasterxml.jackson.annotation.JsonPropertyDescription;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
@@ -8,6 +9,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
 import tools.jackson.databind.DeserializationContext;
@@ -21,7 +23,11 @@ import travel_agency.pick_trip.domain.dami.dto.response.DamiActionType;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiMood;
 import travel_agency.pick_trip.domain.itinerary.scheduling.TravelMode;
 
-/** 모델이 낸 한 턴 답. 서버가 장소 카드·action·준비 상태를 다시 검증해 응답을 만든다. */
+/**
+ * 모델이 낸 한 턴 답. 서버가 장소 카드·action·준비 상태를 다시 검증해 응답을 만든다.
+ * 구조화 출력 스키마는 이 record 에서 만든다({@link DamiReplySchema}). 모델이 null 로 둘 수 있는 필드에는
+ * {@code @Nullable} 을 붙인다.
+ */
 public record DamiModelReply(
         String text,
         DamiMood mood,
@@ -37,6 +43,8 @@ public record DamiModelReply(
         this(text, mood, places, actions, suggestions, null);
     }
 
+    // 항목의 마지막 필드가 긴 문장이면 배열이 첫 항목에서 끝날 수 있어, 짧은 contentId 를 뒤에 쓰게 한다.
+    @JsonPropertyOrder({"reason", "contentId"})
     public record ModelPlace(String contentId, String reason) {}
 
     /**
@@ -48,13 +56,13 @@ public record DamiModelReply(
                     + "PrimaryButton 중 하나")
             String component,
             @JsonPropertyDescription("PlaceCompare일 때 비교할 두 곳의 contentId. 다른 부품은 null")
-            List<String> contentIds,
+            @Nullable List<String> contentIds,
             @JsonPropertyDescription("PlaceCompare일 때 권하는 곳의 contentId(contentIds 중 하나). 다른 부품은 null")
-            String recommendId,
+            @Nullable String recommendId,
             @JsonPropertyDescription("PlaceCompare일 때 권하는 이유(40자 이내 한 줄). 다른 부품은 null")
-            String reason,
+            @Nullable String reason,
             @JsonPropertyDescription("AskDami일 때 사용자가 이어서 물어볼 질문(30자 이내 한 줄). 다른 부품은 null")
-            String question) {}
+            @Nullable String question) {}
 
     /**
      * ui 는 덧붙이는 부품이라 형식이 어긋나도 text·places·actions 까지 502로 버리지 않는다.
@@ -87,26 +95,29 @@ public record DamiModelReply(
     /**
      * 모델이 낸 action. 모델이 형식을 어겨도 답 전체가 502로 실패하지 않게 날짜·숫자·시각·companion 은 문자열로 받는다.
      * companion 을 enum 으로 받으면 모르는 값도 null(=동행 해제)로 읽혀
-     * 사용자가 말하지 않은 해제가 일어나기 때문이다.
+     * 사용자가 말하지 않은 해제가 일어나기 때문이다. 스키마에서도 enum 으로 좁히지 않는다. 좁히면 모델이 "친구"를
+     * 버려질 값으로 쓰지 못하고 null(해제)이나 엉뚱한 동행을 고르게 된다.
+     * 모델은 스키마 순서대로 쓰므로 type 을 먼저 정하게 한다.
      */
+    @JsonPropertyOrder("type")
     public record ModelAction(
             DamiActionType type,
-            String region,
+            @Nullable String region,
             @JsonPropertyDescription("SET_TRIP_DATE일 때 시작일 yyyy-MM-dd. 다른 action은 null")
-            String startDate,
+            @Nullable String startDate,
             @JsonPropertyDescription("SET_TRIP_DATE일 때 박 수(0~30 정수). 다른 action은 null")
-            String nights,
+            @Nullable String nights,
             @JsonPropertyDescription("SET_COMPANION일 때 WITH_CHILD, WITH_PARENTS, WHOLE_FAMILY 중 하나. 동행을 지우려면 null")
-            String companion,
-            List<TravelCondition> styles,
-            List<TravelMode> travelModes,
-            List<String> contentIds,
+            @Nullable String companion,
+            @Nullable List<TravelCondition> styles,
+            @Nullable List<TravelMode> travelModes,
+            @Nullable List<String> contentIds,
             @JsonPropertyDescription("SET_PRIORITY일 때 MUST_VISIT, PREFERRED, OPTIONAL 중 하나. 다른 action은 null")
-            Priority priority,
+            @Nullable Priority priority,
             @JsonPropertyDescription("SET_STAY_MINUTES일 때 머무는 시간(분, 10~480 정수). 다른 action은 null")
-            String stayMinutes,
+            @Nullable String stayMinutes,
             @JsonPropertyDescription("SET_DEPART_TIME일 때 첫째 날 출발 시각 HH:mm(05:00~18:00). 다른 action은 null")
-            String departTime) {
+            @Nullable String departTime) {
 
         private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("H:mm[:ss]");
 

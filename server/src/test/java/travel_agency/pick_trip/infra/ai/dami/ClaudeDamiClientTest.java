@@ -180,11 +180,9 @@ class ClaudeDamiClientTest {
     }
 
     @Test
-    void outputFormat_listsCompanionCodes() {
+    void outputSchema_listsCompanionCodes() {
         // companion 을 문자열로 받아 스키마에서 enum 값이 빠지므로 설명으로 허용 값을 알린다.
-        String format = new org.springframework.ai.converter.BeanOutputConverter<>(DamiModelReply.class).getFormat();
-
-        assertThat(format).contains("WITH_CHILD, WITH_PARENTS, WHOLE_FAMILY");
+        assertThat(client.outputSchema(true)).contains("WITH_CHILD, WITH_PARENTS, WHOLE_FAMILY");
     }
 
     @Test
@@ -440,11 +438,11 @@ class ClaudeDamiClientTest {
     }
 
     @Test
-    void outputFormat_withoutUi_omitsUiField() {
+    void outputSchema_withoutUi_omitsUiField() {
         // 구버전 앱·설정 꺼짐이면 부품 안내를 빼고 ui 도 요구하지 않는다.
-        assertThat(client.outputFormat(false)).doesNotContain("\"ui\"", "PlaceCard")
+        assertThat(client.outputSchema(false)).doesNotContain("\"ui\"", "PlaceCard")
                 .contains("\"suggestions\"", "WITH_CHILD, WITH_PARENTS, WHOLE_FAMILY");
-        assertThat(client.outputFormat(true)).contains("\"ui\"", "PlaceCard", "\"suggestions\"");
+        assertThat(client.outputSchema(true)).contains("\"ui\"", "PlaceCard", "\"suggestions\"");
     }
 
     @Test
@@ -513,9 +511,9 @@ class ClaudeDamiClientTest {
     }
 
     @Test
-    void outputFormat_withUi_describesUiBlockFields() {
+    void outputSchema_withUi_describesUiBlockFields() {
         // 너그러운 해석을 붙여도 모델이 보는 ui 스키마는 그대로여야 한다.
-        assertThat(client.outputFormat(true)).contains("\"ui\"", "\"component\"", "\"recommendId\"", "\"question\"",
+        assertThat(client.outputSchema(true)).contains("\"ui\"", "\"component\"", "\"recommendId\"", "\"question\"",
                 "PlaceCompare일 때 비교할 두 곳의 contentId", "AskDami일 때 사용자가 이어서 물어볼 질문(30자 이내 한 줄)");
     }
 

@@ -9,11 +9,17 @@ import java.util.Deque;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.client.ChatClientRequest;
+import org.springframework.ai.chat.client.ChatClientResponse;
+import org.springframework.ai.chat.client.advisor.api.CallAdvisor;
+import org.springframework.ai.chat.client.advisor.api.CallAdvisorChain;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.converter.BeanOutputConverter;
+import org.springframework.ai.model.tool.StructuredOutputChatOptions;
 import org.springframework.ai.util.JacksonUtils;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.Ordered;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.MapperFeature;
@@ -116,11 +122,13 @@ public class ClaudeDamiClient implements DamiAiClient {
                     .enable(EnumFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL)
                     .build());
 
+    private final String schemaWithUi = DamiReplySchema.of(DamiModelReply.class);
+
     /**
-     * 부품 안내를 쓰지 않는 호출에 보낼 출력 형식. DamiModelReply 스키마는 ui 를 required 로 내보내므로
-     * ui 가 없는 같은 모양의 record 로 형식만 만든다. 해석은 outputConverter 하나로 한다.
+     * 부품 안내를 쓰지 않는 호출에 보낼 스키마. DamiModelReply 스키마는 ui 를 required 로 내보내므로
+     * ui 가 없는 같은 모양의 record 로 스키마만 만든다. 해석은 outputConverter 하나로 한다.
      */
-    private final String formatWithoutUi = new BeanOutputConverter<>(ReplyWithoutUi.class).getFormat();
+    private final String schemaWithoutUi = DamiReplySchema.of(ReplyWithoutUi.class);
 
     private record ReplyWithoutUi(
             String text,
@@ -128,6 +136,33 @@ public class ClaudeDamiClient implements DamiAiClient {
             List<DamiModelReply.ModelPlace> places,
             List<DamiModelReply.ModelAction> actions,
             List<String> suggestions) {}
+
+    /**
+     * 답 형식을 프롬프트가 아니라 API 필드(output_config.format)로 강제한다. 도구 루프보다 먼저 옵션에 넣어 모든 왕복에 실린다.
+     * {@code .options()} 로 넘기면 기본 옵션의 outputConfig(effort 포함)를 통째로 덮으므로, 합쳐진 옵션에 형식만 더한다.
+     */
+    private record OutputSchemaAdvisor(String schema) implements CallAdvisor {
+
+        @Override
+        public ChatClientResponse adviseCall(ChatClientRequest request, CallAdvisorChain chain) {
+            if (!(request.prompt().getOptions() instanceof StructuredOutputChatOptions options)) {
+                throw new IllegalStateException("구조화 출력을 지원하지 않는 모델 옵션입니다.");
+            }
+            return chain.nextCall(request.mutate()
+                    .prompt(request.prompt().mutate().chatOptions(options.mutate().outputSchema(schema).build()).build())
+                    .build());
+        }
+
+        @Override
+        public String getName() {
+            return "damiOutputSchema";
+        }
+
+        @Override
+        public int getOrder() {
+            return Ordered.HIGHEST_PRECEDENCE;
+        }
+    }
 
     public ClaudeDamiClient(@Qualifier("damiChatClient") ChatClient chatClient) {
         this.chatClient = chatClient;
@@ -138,15 +173,15 @@ public class ClaudeDamiClient implements DamiAiClient {
         return reply(request, tools, false);
     }
 
-    /** 시스템 프롬프트(지시문 + 출력 형식)가 부품 안내 유무로 두 종류가 되므로 프롬프트 캐시 항목도 두 개가 된다. */
+    /** 시스템 프롬프트와 출력 스키마가 부품 안내 유무로 두 종류가 되므로 프롬프트 캐시 항목도 두 개가 된다. */
     @Override
     public DamiModelReply reply(DamiMessageRequest request, DamiTools tools, boolean withUi) {
         long startNanos = System.nanoTime();
         try {
             ChatResponse response = chatClient.prompt()
-                    // 요청마다 같은 출력 형식은 캐시되는 시스템 프롬프트에 둔다. 사용자 메시지는 캐시되지 않는다.
-                    .system(systemPrompt(withUi) + System.lineSeparator() + outputFormat(withUi))
+                    .system(systemPrompt(withUi))
                     .user(buildUserPrompt(request))
+                    .advisors(new OutputSchemaAdvisor(outputSchema(withUi)))
                     .tools(tools)
                     .call()
                     .chatResponse();
@@ -187,9 +222,9 @@ public class ClaudeDamiClient implements DamiAiClient {
         return withUi ? SYSTEM_PROMPT + UI_GUIDE : SYSTEM_PROMPT;
     }
 
-    /** withUi 가 아니면 ui 필드를 요구하지 않는 형식을 쓴다. */
-    String outputFormat(boolean withUi) {
-        return withUi ? outputConverter.getFormat() : formatWithoutUi;
+    /** withUi 가 아니면 ui 필드가 없는 스키마를 쓴다. */
+    String outputSchema(boolean withUi) {
+        return withUi ? schemaWithUi : schemaWithoutUi;
     }
 
     /** 읽기·연결 타임아웃(SocketTimeoutException)과 OkHttp 호출 타임아웃은 모두 InterruptedIOException 이다. */

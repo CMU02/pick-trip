@@ -12,16 +12,12 @@ import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
@@ -31,10 +27,6 @@ import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.execution.ToolExecutionException;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
-import travel_agency.pick_trip.domain.dami.dto.request.DamiMessageRequest;
-import travel_agency.pick_trip.domain.dami.dto.request.DamiTrip;
 import travel_agency.pick_trip.domain.dami.service.DamiToolLimitExceededException;
 import travel_agency.pick_trip.domain.dami.service.DamiTools;
 import travel_agency.pick_trip.domain.dami.service.DamiTurnTimeoutException;
@@ -90,52 +82,6 @@ class DamiAiConfigTest {
                 .containsEntry("x-api-key", "sk-ant-test")
                 .containsEntry("cf-aig-authorization", "Bearer gw-test")
                 .doesNotContainKey("authorization");
-    }
-
-    @ParameterizedTest(name = "withUi={0}")
-    @ValueSource(booleans = {true, false})
-    @DisplayName("출력 형식은 캐시되는 시스템 블록에 원문 그대로 실리고 사용자 메시지에는 실리지 않는다.")
-    void replySendsOutputFormatInCachedSystemBlock(boolean withUi) throws Exception {
-        // given: 스키마의 중괄호가 템플릿으로 해석되지 않는지 보려고 실제로 나가는 요청 본문을 기록한다.
-        AtomicReference<String> sent = new AtomicReference<>();
-        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/", exchange -> {
-            sent.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
-            byte[] body = """
-                    {"id":"msg_1","type":"message","role":"assistant","model":"claude-haiku-5-5",
-                     "content":[{"type":"text","text":"{\\"text\\":\\"ok\\"}"}],"stop_reason":"end_turn","stop_sequence":null,
-                     "usage":{"input_tokens":1,"output_tokens":1}}""".getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().add("Content-Type", "application/json");
-            exchange.sendResponseHeaders(200, body.length);
-            exchange.getResponseBody().write(body);
-            exchange.close();
-        });
-        server.start();
-        var properties = new DamiProperties("http://127.0.0.1:" + server.getAddress().getPort(), "sk-ant-test",
-                "", "claude-haiku-5-5", 100, Duration.ofSeconds(10), Duration.ofSeconds(20), 1, 1, 1, 1, true);
-        var client = new ClaudeDamiClient(new DamiAiConfig().damiChatClient(properties));
-        var request = new DamiMessageRequest("안녕", List.of(),
-                new DamiTrip(null, null, null, null, null, null, null), LocalDate.of(2026, 12, 12));
-
-        // when
-        try {
-            client.reply(request, new DamiTools(null, null, null, null, 6), withUi);
-        } finally {
-            server.stop(0);
-        }
-
-        // then
-        JsonNode body = JsonMapper.shared().readTree(sent.get());
-        assertThat(body.get("system")).hasSize(1);
-        JsonNode system = body.get("system").get(0);
-        assertThat(system.get("text").asString())
-                .startsWith(client.systemPrompt(withUi)).endsWith(client.outputFormat(withUi));
-        assertThat(system.at("/cache_control/type").asString()).isEqualTo("ephemeral");
-        assertThat(system.get("text").asString().contains("\"ui\"")).isEqualTo(withUi);
-        assertThat(body.get("messages")).hasSize(1);
-        JsonNode content = body.get("messages").get(0).get("content");
-        assertThat(content.isString() ? content.asString() : content.get(0).get("text").asString())
-                .isEqualTo(client.buildUserPrompt(request));
     }
 
     @Test
