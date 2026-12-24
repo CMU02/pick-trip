@@ -9,11 +9,17 @@ import java.util.Deque;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.client.ChatClientRequest;
+import org.springframework.ai.chat.client.ChatClientResponse;
+import org.springframework.ai.chat.client.advisor.api.CallAdvisor;
+import org.springframework.ai.chat.client.advisor.api.CallAdvisorChain;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.converter.BeanOutputConverter;
+import org.springframework.ai.model.tool.StructuredOutputChatOptions;
 import org.springframework.ai.util.JacksonUtils;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.Ordered;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.MapperFeature;
@@ -116,11 +122,13 @@ public class ClaudeDamiClient implements DamiAiClient {
                     .enable(EnumFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL)
                     .build());
 
+    private final String schemaWithUi = DamiReplySchema.of(DamiModelReply.class);
+
     /**
-     * 부품 안내를 쓰지 않는 호출에 보낼 출력 형식. DamiModelReply 스키마는 ui 를 required 로 내보내므로
-     * ui 가 없는 같은 모양의 record 로 형식만 만든다. 해석은 outputConverter 하나로 한다.
+     * 부품 안내를 쓰지 않는 호출에 보낼 스키마. DamiModelReply 스키마는 ui 를 required 로 내보내므로
+     * ui 가 없는 같은 모양의 record 로 스키마만 만든다. 해석은 outputConverter 하나로 한다.
      */
-    private final String formatWithoutUi = new BeanOutputConverter<>(ReplyWithoutUi.class).getFormat();
+    private final String schemaWithoutUi = DamiReplySchema.of(ReplyWithoutUi.class);
 
     private record ReplyWithoutUi(
             String text,
@@ -128,6 +136,33 @@ public class ClaudeDamiClient implements DamiAiClient {
             List<DamiModelReply.ModelPlace> places,
             List<DamiModelReply.ModelAction> actions,
             List<String> suggestions) {}
+
+    /**
+     * 답 형식을 프롬프트가 아니라 API 필드(output_config.format)로 강제한다. 도구 루프보다 먼저 옵션에 넣어 모든 왕복에 실린다.
+     * {@code .options()} 로 넘기면 기본 옵션의 outputConfig(effort 포함)를 통째로 덮으므로, 합쳐진 옵션에 형식만 더한다.
+     */
+    private record OutputSchemaAdvisor(String schema) implements CallAdvisor {
+
+        @Override
+        public ChatClientResponse adviseCall(ChatClientRequest request, CallAdvisorChain chain) {
+            if (!(request.prompt().getOptions() instanceof StructuredOutputChatOptions options)) {
+                throw new IllegalStateException("구조화 출력을 지원하지 않는 모델 옵션입니다.");
+            }
+            return chain.nextCall(request.mutate()
+                    .prompt(request.prompt().mutate().chatOptions(options.mutate().outputSchema(schema).build()).build())
+                    .build());
+        }
+
+        @Override
+        public String getName() {
+            return "damiOutputSchema";
+        }
+
+        @Override
+        public int getOrder() {
+            return Ordered.HIGHEST_PRECEDENCE;
+        }
+    }
 
     public ClaudeDamiClient(@Qualifier("damiChatClient") ChatClient chatClient) {
         this.chatClient = chatClient;
@@ -138,15 +173,15 @@ public class ClaudeDamiClient implements DamiAiClient {
         return reply(request, tools, false);
     }
 
-    /** 시스템 프롬프트(지시문 + 출력 형식)가 부품 안내 유무로 두 종류가 되므로 프롬프트 캐시 항목도 두 개가 된다. */
+    /** 시스템 프롬프트와 출력 스키마가 부품 안내 유무로 두 종류가 되므로 프롬프트 캐시 항목도 두 개가 된다. */
     @Override
     public DamiModelReply reply(DamiMessageRequest request, DamiTools tools, boolean withUi) {
         long startNanos = System.nanoTime();
         try {
             ChatResponse response = chatClient.prompt()
-                    // 요청마다 같은 출력 형식은 캐시되는 시스템 프롬프트에 둔다. 사용자 메시지는 캐시되지 않는다.
-                    .system(systemPrompt(withUi) + System.lineSeparator() + outputFormat(withUi))
+                    .system(systemPrompt(withUi))
                     .user(buildUserPrompt(request))
+                    .advisors(new OutputSchemaAdvisor(outputSchema(withUi)))
                     .tools(tools)
                     .call()
                     .chatResponse();
@@ -187,9 +222,9 @@ public class ClaudeDamiClient implements DamiAiClient {
         return withUi ? SYSTEM_PROMPT + UI_GUIDE : SYSTEM_PROMPT;
     }
 
-    /** withUi 가 아니면 ui 필드를 요구하지 않는 형식을 쓴다. */
-    String outputFormat(boolean withUi) {
-        return withUi ? outputConverter.getFormat() : formatWithoutUi;
+    /** withUi 가 아니면 ui 필드가 없는 스키마를 쓴다. */
+    String outputSchema(boolean withUi) {
+        return withUi ? schemaWithUi : schemaWithoutUi;
     }
 
     /** 읽기·연결 타임아웃(SocketTimeoutException)과 OkHttp 호출 타임아웃은 모두 InterruptedIOException 이다. */
@@ -202,93 +237,19 @@ public class ClaudeDamiClient implements DamiAiClient {
         return false;
     }
 
-    /**
-     * 모델 JSON 을 답으로 바꾼다. 해석할 수 없으면 DAMI_PROVIDER_FAILED.
-     * 부품 안내를 실은 호출에서 모델이 답 객체 뒤에 짝 없는 ']'를 하나 더 붙이는 일이 잦아, 첫 JSON 값 뒤에
-     * 닫는 괄호와 공백만 남은 경우에 한해 그 꼬리를 떼고 한 번 더 읽는다. 쉼표·다른 객체·문장이 남으면
-     * 괄호를 일찍 닫았거나 답이 둘인 것이라 뒤의 필드를 잃을 수 있으므로 지금처럼 실패로 둔다.
-     */
+    /** 모델 JSON 을 답으로 바꾼다. 해석할 수 없으면 DAMI_PROVIDER_FAILED. */
     DamiModelReply parse(String text) {
         DamiModelReply reply;
         try {
             reply = outputConverter.convert(text);
         } catch (RuntimeException e) {
-            String trimmed = withoutStrayClosers(text);
-            if (trimmed == null) {
-                log.warn("담이 응답을 해석하지 못했습니다. type={}", e.getClass().getSimpleName());
-                throw new DamiException(ErrorCode.DAMI_PROVIDER_FAILED);
-            }
-            try {
-                reply = outputConverter.convert(trimmed);
-            } catch (RuntimeException retry) {
-                log.warn("담이 응답을 해석하지 못했습니다. type={}", retry.getClass().getSimpleName());
-                throw new DamiException(ErrorCode.DAMI_PROVIDER_FAILED);
-            }
-            log.info("담이 응답 끝의 짝 없는 닫는 괄호를 떼고 해석했습니다.");
+            log.warn("담이 응답을 해석하지 못했습니다. type={}", e.getClass().getSimpleName());
+            throw new DamiException(ErrorCode.DAMI_PROVIDER_FAILED);
         }
         if (reply == null) {
             throw new DamiException(ErrorCode.DAMI_PROVIDER_FAILED);
         }
         return reply;
-    }
-
-    /**
-     * 첫 JSON 값(객체·배열)의 끝까지 자른 문자열. 그 뒤에 닫는 괄호와 공백만 남았을 때만 돌려주고,
-     * 다른 것이 남았거나 남은 것이 없거나 첫 값이 닫히지 않았으면 null. 문자열 안의 괄호·이스케이프는 세지 않는다.
-     * 바깥 코드 펜스(```json … ```)는 변환기와 같이 먼저 벗긴다.
-     */
-    static String withoutStrayClosers(String raw) {
-        if (raw == null) {
-            return null;
-        }
-        String text = withoutCodeFence(raw);
-        int depth = 0;
-        boolean inString = false;
-        boolean escaped = false;
-        int end = -1;
-        for (int i = 0; i < text.length() && end < 0; i++) {
-            char c = text.charAt(i);
-            if (inString) {
-                if (escaped) {
-                    escaped = false;
-                } else if (c == '\\') {
-                    escaped = true;
-                } else if (c == '"') {
-                    inString = false;
-                }
-            } else if (c == '"') {
-                inString = true;
-            } else if (c == '{' || c == '[') {
-                depth++;
-            } else if (c == '}' || c == ']') {
-                depth--;
-                if (depth < 0) {
-                    return null;
-                }
-                if (depth == 0) {
-                    end = i;
-                }
-            }
-        }
-        if (end < 0) {
-            return null;
-        }
-        String rest = text.substring(end + 1);
-        if (rest.isBlank() || !rest.chars().allMatch(c -> c == ']' || c == '}' || Character.isWhitespace(c))) {
-            return null;
-        }
-        return text.substring(0, end + 1);
-    }
-
-    /** 앞뒤가 ``` 인 응답에서 여는 펜스 줄과 닫는 펜스를 벗긴다. 펜스가 아니면 그대로 둔다. */
-    private static String withoutCodeFence(String text) {
-        String trimmed = text.strip();
-        if (trimmed.length() < 6 || !trimmed.startsWith("```") || !trimmed.endsWith("```")) {
-            return text;
-        }
-        String inner = trimmed.substring(3, trimmed.length() - 3);
-        int newline = inner.indexOf('\n');
-        return newline >= 0 ? inner.substring(newline + 1) : inner;
     }
 
     /** 사고 블록처럼 텍스트 없는 결과를 건너뛰고 마지막 텍스트를 고른다(ClaudeItineraryClient 와 같은 방식). */

@@ -185,25 +185,22 @@ class ClaudeDamiClientReplyTest {
     }
 
     @Test
-    void reply_withUi_sendsUiGuideAndUiFormat() {
+    void reply_withUi_sendsUiGuide() {
         given(call.chatResponse()).willReturn(response("{\"text\":\"안녕하세요!\"}"));
 
         client.reply(request, tools, true);
 
-        assertThat(sentSystem()).startsWith(ClaudeDamiClient.SYSTEM_PROMPT + ClaudeDamiClient.UI_GUIDE)
-                .contains("[ui]", "\"ui\"", "PlaceCard").endsWith(client.outputFormat(true));
+        assertThat(sentSystem()).isEqualTo(ClaudeDamiClient.SYSTEM_PROMPT + ClaudeDamiClient.UI_GUIDE);
         assertThat(sentUser()).isEqualTo(client.buildUserPrompt(request));
     }
 
     @Test
-    void reply_withoutUi_omitsUiGuideAndUiFormat() {
+    void reply_withoutUi_omitsUiGuide() {
         given(call.chatResponse()).willReturn(response("{\"text\":\"안녕하세요!\"}"));
 
         client.reply(request, tools, false);
 
-        assertThat(sentSystem()).startsWith(ClaudeDamiClient.SYSTEM_PROMPT)
-                .contains("\"suggestions\"").doesNotContain("[ui]", "\"ui\"", "PlaceCard")
-                .endsWith(client.outputFormat(false));
+        assertThat(sentSystem()).isEqualTo(ClaudeDamiClient.SYSTEM_PROMPT);
         assertThat(sentUser()).isEqualTo(client.buildUserPrompt(request));
     }
 }

@@ -180,11 +180,9 @@ class ClaudeDamiClientTest {
     }
 
     @Test
-    void outputFormat_listsCompanionCodes() {
+    void outputSchema_listsCompanionCodes() {
         // companion 을 문자열로 받아 스키마에서 enum 값이 빠지므로 설명으로 허용 값을 알린다.
-        String format = new org.springframework.ai.converter.BeanOutputConverter<>(DamiModelReply.class).getFormat();
-
-        assertThat(format).contains("WITH_CHILD, WITH_PARENTS, WHOLE_FAMILY");
+        assertThat(client.outputSchema(true)).contains("WITH_CHILD, WITH_PARENTS, WHOLE_FAMILY");
     }
 
     @Test
@@ -217,53 +215,6 @@ class ClaudeDamiClientTest {
         assertThatThrownBy(() -> client.parse("이건 JSON이 아니에요"))
                 .isInstanceOf(DamiException.class)
                 .extracting("errorCode").isEqualTo(ErrorCode.DAMI_PROVIDER_FAILED);
-    }
-
-    @Test
-    void parse_extraClosingBracketAfterReply_readsFirstJsonValue() {
-        // 부품 카탈로그를 실은 요청에서 실제로 받은 모양: 답 객체 뒤에 짝 없는 ']'가 하나 더 붙는다.
-        String json = """
-                {"actions":[{"type":"SET_REGION","region":"HADONG"}],"mood":"happy",\
-                "places":[{"contentId":"126070","reason":"폭포를 가볍게 둘러볼 수 있어요."}],\
-                "suggestions":["누구와 가는지 알려 줄게요"],"text":"하동 여행 좋은 선택이에요!",\
-                "ui":[{"component":"PlaceCard","contentIds":null,"question":null,"reason":null,"recommendId":null},\
-                {"component":"CompanionPicker","contentIds":null,"question":null,"reason":null,"recommendId":null},\
-                {"component":"DatePicker","contentIds":null,"question":null,"reason":null,"recommendId":null}]}]""";
-
-        DamiModelReply reply = client.parse(json);
-
-        assertThat(reply.text()).isEqualTo("하동 여행 좋은 선택이에요!");
-        assertThat(reply.places()).hasSize(1);
-        assertThat(reply.ui()).extracting(DamiModelReply.ModelUiBlock::component)
-                .containsExactly("PlaceCard", "CompanionPicker", "DatePicker");
-    }
-
-    @Test
-    void parse_strayClosersAfterReply_ignored() {
-        DamiModelReply reply = client.parse("{\"text\":\"네\",\"mood\":\"happy\"}\n ] } ]\n");
-
-        assertThat(reply.text()).isEqualTo("네");
-    }
-
-    @Test
-    void parse_strayClosersInsideCodeFence_ignored() {
-        DamiModelReply reply = client.parse("```json\n{\"text\":\"네\",\"ui\":[]}]\n```");
-
-        assertThat(reply.text()).isEqualTo("네");
-    }
-
-    @Test
-    void parse_textAfterCodeFence_throwsProviderFailed() {
-        assertThatThrownBy(() -> client.parse("```json\n{\"text\":\"네\"}]\n```\n위 형식으로 답했어요."))
-                .isInstanceOf(DamiException.class)
-                .extracting("errorCode").isEqualTo(ErrorCode.DAMI_PROVIDER_FAILED);
-    }
-
-    @Test
-    void parse_strayClosersInsideStringValue_kept() {
-        DamiModelReply reply = client.parse("{\"text\":\"괄호 }] 와 따옴표 \\\" 도 글자예요\"}]");
-
-        assertThat(reply.text()).isEqualTo("괄호 }] 와 따옴표 \" 도 글자예요");
     }
 
     @Test
@@ -440,11 +391,11 @@ class ClaudeDamiClientTest {
     }
 
     @Test
-    void outputFormat_withoutUi_omitsUiField() {
+    void outputSchema_withoutUi_omitsUiField() {
         // 구버전 앱·설정 꺼짐이면 부품 안내를 빼고 ui 도 요구하지 않는다.
-        assertThat(client.outputFormat(false)).doesNotContain("\"ui\"", "PlaceCard")
+        assertThat(client.outputSchema(false)).doesNotContain("\"ui\"", "PlaceCard")
                 .contains("\"suggestions\"", "WITH_CHILD, WITH_PARENTS, WHOLE_FAMILY");
-        assertThat(client.outputFormat(true)).contains("\"ui\"", "PlaceCard", "\"suggestions\"");
+        assertThat(client.outputSchema(true)).contains("\"ui\"", "PlaceCard", "\"suggestions\"");
     }
 
     @Test
@@ -513,9 +464,9 @@ class ClaudeDamiClientTest {
     }
 
     @Test
-    void outputFormat_withUi_describesUiBlockFields() {
+    void outputSchema_withUi_describesUiBlockFields() {
         // 너그러운 해석을 붙여도 모델이 보는 ui 스키마는 그대로여야 한다.
-        assertThat(client.outputFormat(true)).contains("\"ui\"", "\"component\"", "\"recommendId\"", "\"question\"",
+        assertThat(client.outputSchema(true)).contains("\"ui\"", "\"component\"", "\"recommendId\"", "\"question\"",
                 "PlaceCompare일 때 비교할 두 곳의 contentId", "AskDami일 때 사용자가 이어서 물어볼 질문(30자 이내 한 줄)");
     }
 
