@@ -10,6 +10,8 @@ import travel_agency.pick_trip.domain.basket.entity.Basket;
 import travel_agency.pick_trip.domain.basket.entity.BasketItem;
 import travel_agency.pick_trip.domain.itinerary.scheduling.PlannedItinerary;
 import travel_agency.pick_trip.domain.itinerary.scheduling.TravelMode;
+import travel_agency.pick_trip.domain.itinerary.scheduling.UnplacedPlace;
+import travel_agency.pick_trip.domain.itinerary.scheduling.UnplacedReason;
 import travel_agency.pick_trip.domain.itinerary.scheduling.VariantMetrics;
 import travel_agency.pick_trip.domain.region.Region;
 
@@ -43,6 +45,7 @@ public record ItineraryGenerateResponse(
      * @param adjustments AI 원안을 제약으로 보정한 내역
      * @param metrics     안끼리 비교하는 지표. 모든 안이 같은 키 집합을 반환하며,
      *                    산출할 수 없는 지표는 값이 null 이고 사유 코드가 함께 온다.
+     * @param unplaced    고른 장소지만 이 안에 넣지 못한 장소. 이동 시간이 달라 안마다 다를 수 있으며, 없으면 빈 리스트다.
      */
     public record Variant(
             String label,
@@ -50,7 +53,22 @@ public record ItineraryGenerateResponse(
             String title,
             List<Day> days,
             List<String> adjustments,
-            VariantMetrics metrics
+            VariantMetrics metrics,
+            List<Unplaced> unplaced
+    ) {
+    }
+
+    /**
+     * 고른 장소지만 일정에 넣지 못한 장소.
+     *
+     * @param reasonCode 넣지 못한 이유 코드
+     * @param message    사용자에게 보여줄 한국어 문장
+     */
+    public record Unplaced(
+            String contentId,
+            String title,
+            UnplacedReason reasonCode,
+            String message
     ) {
     }
 
@@ -120,10 +138,12 @@ public record ItineraryGenerateResponse(
      *
      * @param plannedByMode 요청한 이동수단 순서를 유지하는 맵(LinkedHashMap). 첫 항목이 최상위 필드로도 복제된다.
      * @param metricsByMode 같은 키 집합을 갖는 이동수단별 비교 지표
+     * @param unplacedByMode 이동수단별로 넣지 못한 장소
      */
     public static ItineraryGenerateResponse from(Basket basket,
                                                  Map<TravelMode, PlannedItinerary> plannedByMode,
-                                                 Map<TravelMode, VariantMetrics> metricsByMode) {
+                                                 Map<TravelMode, VariantMetrics> metricsByMode,
+                                                 Map<TravelMode, List<UnplacedPlace>> unplacedByMode) {
         Map<String, String> titleByContentId = basket.getItems().stream()
                 .collect(Collectors.toMap(
                         BasketItem::getContentId,
@@ -138,7 +158,8 @@ public record ItineraryGenerateResponse(
                         entry.getValue().title(),
                         toDays(entry.getValue(), titleByContentId),
                         entry.getValue().adjustments(),
-                        metricsByMode.get(entry.getKey())))
+                        metricsByMode.get(entry.getKey()),
+                        toUnplaced(unplacedByMode.getOrDefault(entry.getKey(), List.of()), titleByContentId)))
                 .toList();
 
         // 안이 하나도 없는 경우는 요청 정규화(최소 1개) 때문에 나오지 않지만, 최상위 필드가 null 로 새지 않게 막는다.
@@ -153,6 +174,16 @@ public record ItineraryGenerateResponse(
                 List.of(),
                 variants
         );
+    }
+
+    private static List<Unplaced> toUnplaced(List<UnplacedPlace> unplaced, Map<String, String> titleByContentId) {
+        return unplaced.stream()
+                .map(item -> new Unplaced(
+                        item.place().contentId(),
+                        titleByContentId.getOrDefault(item.place().contentId(), item.place().title()),
+                        item.reason(),
+                        item.message()))
+                .toList();
     }
 
     private static List<Day> toDays(PlannedItinerary planned, Map<String, String> titleByContentId) {

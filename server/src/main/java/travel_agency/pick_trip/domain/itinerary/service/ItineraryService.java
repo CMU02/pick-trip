@@ -46,7 +46,7 @@ import travel_agency.pick_trip.domain.itinerary.entity.ItineraryDay;
 import travel_agency.pick_trip.domain.itinerary.entity.ItineraryItem;
 import travel_agency.pick_trip.domain.itinerary.repository.ItineraryRepository;
 import travel_agency.pick_trip.domain.itinerary.scheduling.ElevationProfile;
-import travel_agency.pick_trip.domain.itinerary.scheduling.ItineraryPlanner;
+import travel_agency.pick_trip.domain.itinerary.scheduling.MissingPlacePlanner;
 import travel_agency.pick_trip.domain.itinerary.scheduling.OperatingHours;
 import travel_agency.pick_trip.domain.itinerary.scheduling.OperatingHoursParser;
 import travel_agency.pick_trip.domain.itinerary.scheduling.PlannedItinerary;
@@ -58,6 +58,7 @@ import travel_agency.pick_trip.domain.itinerary.scheduling.SchedulingPlace;
 import travel_agency.pick_trip.domain.itinerary.scheduling.StayDurationPolicy;
 import travel_agency.pick_trip.domain.itinerary.scheduling.TravelMatrix;
 import travel_agency.pick_trip.domain.itinerary.scheduling.TravelMode;
+import travel_agency.pick_trip.domain.itinerary.scheduling.UnplacedPlace;
 import travel_agency.pick_trip.domain.itinerary.scheduling.VariantMetrics;
 import travel_agency.pick_trip.domain.itinerary.scheduling.VariantMetricsCalculator;
 import travel_agency.pick_trip.domain.share.entity.ShareToken;
@@ -96,6 +97,9 @@ public class ItineraryService {
 
     /** 휴식 후보 조회 건수. 이미 일정에 있는 장소·카페 아닌 장소를 걸러내고도 하나는 남도록 여유를 둔다. */
     private static final int REST_SEARCH_SIZE = 10;
+
+    /** AI 가 빠뜨려 서버가 다시 넣은 장소의 이유. AI 가 쓴 이유가 없어 고정 문장을 쓴다. */
+    private static final String READDED_REASON = "직접 고른 장소라 일정에 넣었어요.";
 
     private final BasketRepository basketRepository;
     private final ContentService contentService;
@@ -156,7 +160,7 @@ public class ItineraryService {
         AiItineraryResult cleaned = sanitizeReasons(filterToKnownContents(result, places));
         PlannedVariants planned = planByMode(cleaned, places, basket, generateRequest);
         ItineraryGenerateResponse response = ItineraryGenerateResponse.from(
-                basket, planned.plannedByMode(), planned.metricsByMode());
+                basket, planned.plannedByMode(), planned.metricsByMode(), planned.unplacedByMode());
         return response.withSuggestions(buildCongestionSuggestions(response));
     }
 
@@ -348,6 +352,33 @@ public class ItineraryService {
     }
 
     /**
+     * 바구니에 있는데 AI 응답에 없는 장소를 넣어 볼 순서(우선순위, 같으면 바구니 순서)로 찾는다.
+     * 프롬프트로 모두 넣으라고 해도 모델이 빠뜨리므로(#355) 서버가 확인한다.
+     */
+    private List<String> findMissingContentIds(AiItineraryResult result, Basket basket) {
+        Set<String> placed = aiDays(result).stream()
+                .flatMap(day -> aiItems(day).stream())
+                .map(AiItineraryResult.AiItem::contentId)
+                .collect(Collectors.toSet());
+        return basket.getItems().stream()
+                .sorted(Comparator.comparing(BasketItem::getPriority))
+                .map(BasketItem::getContentId)
+                .distinct()
+                .filter(contentId -> !placed.contains(contentId))
+                .toList();
+    }
+
+    /** AUGMENT 로 AI 가 추가한 바구니 밖 장소. AI 가 준 일차·순서대로다. */
+    private List<String> findExtraContentIds(AiItineraryResult result, Basket basket) {
+        Set<String> basketContentIds = basketContentIds(basket);
+        return toDayContentIds(result).stream()
+                .flatMap(List::stream)
+                .filter(contentId -> !basketContentIds.contains(contentId))
+                .distinct()
+                .toList();
+    }
+
+    /**
      * AI 응답의 이유(reason)에서 사용자가 이해할 수 없는 내부 값
      * (contentId 표기·괄호 안 숫자 ID·동행/우선순위 enum 코드)을 제거·치환하고,
      * 일차·시간대·순서를 단정한 문장을 뺀다. 저장할 수 있는 길이를 넘으면 자른다.
@@ -477,9 +508,13 @@ public class ItineraryService {
         List<SchedulingPlace> schedulingPlaces = List.copyOf(placesById.values());
         ElevationProfile elevations = elevationResolver.resolve(schedulingPlaces);
 
+        List<String> missing = findMissingContentIds(cleaned, basket);
+        List<String> extras = findExtraContentIds(cleaned, basket);
+
         TravelMatrix roadMatrix = null;
         Map<TravelMode, PlannedItinerary> plannedByMode = new LinkedHashMap<>();
         Map<TravelMode, VariantMetrics> metricsByMode = new LinkedHashMap<>();
+        Map<TravelMode, List<UnplacedPlace>> unplacedByMode = new LinkedHashMap<>();
         for (TravelMode mode : generateRequest.travelModes()) {
             if (mode == TravelMode.CAR && roadMatrix == null) {
                 roadMatrix = resolveRoadMatrix(schedulingPlaces);
@@ -493,21 +528,32 @@ public class ItineraryService {
             // 자동 삽입된 휴식 스톱을 지표가 되짚을 수 있어야 하는데, 그 장소를 공용 맵에 넣으면
             // 다른 안의 스케줄링에까지 샌다. 안마다 사본을 써서 삽입분을 그 안에만 남긴다.
             Map<String, SchedulingPlace> variantPlaces = new LinkedHashMap<>(placesById);
-            PlannedItinerary planned = toPlanned(cleaned, variantPlaces, basket.getTravelDate(), context);
+            MissingPlacePlanner.Result result =
+                    toPlanned(cleaned, missing, extras, variantPlaces, basket, context);
+            if (!missing.isEmpty()) {
+                log.info("AI 가 빠뜨린 장소를 처리했습니다. mode={}, 다시 넣음 {}건 {}, 넣지 못함 {}건 {}, 뺀 추가 제안 {}건 {}",
+                        mode,
+                        result.readded().size(), result.readded(), result.unplaced().size(),
+                        result.unplaced().stream().map(item -> item.place().contentId() + ":" + item.reason()).toList(),
+                        result.droppedExtras().size(), result.droppedExtras());
+            }
+            PlannedItinerary planned = result.planned();
             plannedByMode.put(mode, planned);
+            unplacedByMode.put(mode, result.unplaced());
             // 지표는 스케줄링과 같은 컨텍스트로 계산해야 도보 판정·거리 기준이 일정과 어긋나지 않는다.
             // 휴식 스톱까지 반영된 결과를 넘겨야 장소 수·도보 시간이 실제 응답과 일치한다.
             metricsByMode.put(mode, VariantMetricsCalculator.calculate(
                     planned, context, variantPlaces,
                     costProperties.carCostPerKmWon(), costProperties.transitBaseFareWon()));
         }
-        return new PlannedVariants(plannedByMode, metricsByMode);
+        return new PlannedVariants(plannedByMode, metricsByMode, unplacedByMode);
     }
 
-    /** 이동수단별 일정안과 그 지표. 두 맵은 같은 키(요청 순서)를 갖는다. */
+    /** 이동수단별 일정안과 그 지표, 넣지 못한 장소. 세 맵은 같은 키(요청 순서)를 갖는다. */
     private record PlannedVariants(
             Map<TravelMode, PlannedItinerary> plannedByMode,
-            Map<TravelMode, VariantMetrics> metricsByMode
+            Map<TravelMode, VariantMetrics> metricsByMode,
+            Map<TravelMode, List<UnplacedPlace>> unplacedByMode
     ) {
     }
 
@@ -522,20 +568,56 @@ public class ItineraryService {
     }
 
     /**
-     * AI 원안을 영업시간·이동시간 제약이 반영된 확정 일정으로 바꾸고, 도보 안이면 휴식 스톱까지 끼워 넣는다.
+     * AI 원안에 빠진 장소를 더해 영업시간·이동시간 제약이 반영된 확정 일정으로 바꾸고, 도보 안이면 휴식 스톱까지 끼워 넣는다.
      * 스케줄링이 깨져 일정 생성 전체가 실패하는 편이 사용자에게 더 손해이므로, 실패 시 AI 순서를 그대로 쓰는 형태로 폴백한다.
+     * 폴백에서는 들어갈 수 있는지 판단할 수 없으므로 빠진 장소를 모두 넣는다.
      */
-    private PlannedItinerary toPlanned(AiItineraryResult result, Map<String, SchedulingPlace> placesById,
-                                       LocalDate travelDate, SchedulingContext context) {
+    private MissingPlacePlanner.Result toPlanned(AiItineraryResult result, List<String> missing,
+                                                 List<String> extras, Map<String, SchedulingPlace> placesById,
+                                                 Basket basket, SchedulingContext context) {
         try {
-            PlannedItinerary planned = ItineraryPlanner.plan(
-                    result.title(), toDayContentIds(result), placesById, toReasonByContentId(result), travelDate,
-                    context);
-            return withRestStops(planned, placesById, context);
+            Map<String, String> reasons = toReasonByContentId(result);
+            missing.forEach(contentId -> reasons.put(contentId, READDED_REASON));
+            MissingPlacePlanner.Result placed = MissingPlacePlanner.plan(
+                    result.title(), toDayContentIds(result), basket.getDuration(), missing, extras, placesById, reasons,
+                    basket.getTravelDate(), context);
+            return new MissingPlacePlanner.Result(
+                    withRestStops(placed.planned(), placed.unplaced(), placesById, context),
+                    placed.readded(), placed.unplaced(), placed.droppedExtras());
         } catch (Exception e) {
             log.warn("일정 스케줄링에 실패해 AI 순서를 그대로 사용합니다.", e);
-            return unscheduled(result, placesById.keySet());
+            return new MissingPlacePlanner.Result(
+                    unscheduled(withMissing(result, missing, basket.getDuration()), placesById.keySet()),
+                    missing, List.of(), List.of());
         }
+    }
+
+    /**
+     * 빠진 장소를 장소가 가장 적은 일차부터 채워 넣은 사본. 스케줄링 폴백에서만 쓴다.
+     * AI 가 일차를 여행 기간보다 적게 줬으면, 빈 일차가 남지 않도록 넣을 장소 수만큼만 늘린다.
+     */
+    private AiItineraryResult withMissing(AiItineraryResult result, List<String> missing, int duration) {
+        if (missing.isEmpty()) {
+            return result;
+        }
+        List<AiItineraryResult.AiDay> days = new ArrayList<>(aiDays(result));
+        int dayCount = Math.min(duration, days.size() + missing.size());
+        for (int i = 1; days.size() < dayCount; i++) {
+            int dayIndex = i;
+            if (days.stream().noneMatch(day -> day.dayIndex() == dayIndex)) {
+                days.add(new AiItineraryResult.AiDay(dayIndex, List.of()));
+            }
+        }
+        days.sort(Comparator.comparingInt(AiItineraryResult.AiDay::dayIndex));
+        for (String contentId : missing) {
+            AiItineraryResult.AiDay target = days.stream()
+                    .min(Comparator.comparingInt(day -> aiItems(day).size()))
+                    .orElseThrow();
+            List<AiItineraryResult.AiItem> items = new ArrayList<>(aiItems(target));
+            items.add(new AiItineraryResult.AiItem(contentId, items.size() + 1, READDED_REASON));
+            days.set(days.indexOf(target), new AiItineraryResult.AiDay(target.dayIndex(), items));
+        }
+        return new AiItineraryResult(result.title(), days);
     }
 
     // --- 체력 안배 휴식 스톱 자동 삽입 (#72) ---
@@ -546,8 +628,8 @@ public class ItineraryService {
      *
      * <p>삽입 지점 계산은 순수 코드({@link RestBreaks})가 하고, 실제 콘텐츠 조회만 여기서 한다.
      */
-    private PlannedItinerary withRestStops(PlannedItinerary planned, Map<String, SchedulingPlace> placesById,
-                                           SchedulingContext context) {
+    private PlannedItinerary withRestStops(PlannedItinerary planned, List<UnplacedPlace> unplaced,
+                                           Map<String, SchedulingPlace> placesById, SchedulingContext context) {
         if (context.travelMode() != TravelMode.TRANSIT) {
             return planned;
         }
@@ -556,6 +638,8 @@ public class ItineraryService {
                 .flatMap(day -> day.stops().stream())
                 .map(ScheduledStop::contentId)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
+        // 넣지 못했다고 알린 장소가 휴식 스톱으로 다시 들어오면 안내와 일정이 어긋난다.
+        unplaced.forEach(item -> used.add(item.place().contentId()));
 
         List<ScheduledDay> days = new ArrayList<>(planned.days().size());
         for (ScheduledDay day : planned.days()) {

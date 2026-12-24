@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -101,6 +102,29 @@ public final class DayScheduler {
                 sim.totalTravelMinutes(),
                 Math.round(sim.totalTravelKm() * 100) / 100.0,
                 dayNotes);
+    }
+
+    /**
+     * 순서가 확정된 하루를 시각 배정과 같은 시뮬레이션으로 다시 잰다.
+     * {@link ScheduledStop} 의 시각은 자정에서 잘려 있어, 이미 자정을 넘긴 하루가 더 늦어졌는지 알 수 없다.
+     */
+    static DayLoad measure(int dayIndex, List<SchedulingPlace> ordered, SchedulingContext context) {
+        Simulation sim = simulate(ordered, context, context.dayStartMinute(dayIndex));
+        Map<String, Integer> minutesPastClosing = new HashMap<>();
+        for (int i = 0; i < ordered.size(); i++) {
+            int minutes = sim.visits().get(i).minutesPastClosing();
+            if (minutes > 0) {
+                minutesPastClosing.put(ordered.get(i).contentId(), minutes);
+            }
+        }
+        return new DayLoad(sim.endMinute(), minutesPastClosing);
+    }
+
+    /**
+     * @param endMinute          하루가 끝나는 시각(자정 기준 분). 자정을 넘겨도 자르지 않는다.
+     * @param minutesPastClosing 관람이 폐장 시각을 넘기는 장소와 넘긴 시간(분). 넘기지 않는 장소는 없다.
+     */
+    record DayLoad(int endMinute, Map<String, Integer> minutesPastClosing) {
     }
 
     /**
@@ -294,10 +318,13 @@ public final class DayScheduler {
 
             int departure = arrival + place.stayMinutes();
             Integer close = hours.closeMinuteOfDay();
-            if (close != null && departure > close) {
+            int minutesPastClosing = close == null ? 0 : Math.max(0, departure - close);
+            if (minutesPastClosing > 0) {
                 hardViolations++;
                 notes.add("운영시간(~%s)을 넘겨 관람이 어려울 수 있습니다.".formatted(formatMinute(close)));
             }
+
+            cursor = departure;
 
             // 계산은 분 단위 정수로 하고 여기서만 잘라내, LocalTime 이 자정을 넘어 새벽으로 뒤집히는 일을 막는다.
             if (arrival > MAX_MINUTE_OF_DAY) {
@@ -308,8 +335,7 @@ public final class DayScheduler {
                 departure = MAX_MINUTE_OF_DAY;
                 clamped = true;
             }
-            visits.add(new Visit(arrival, departure, List.copyOf(notes), arrivalLeg));
-            cursor = departure;
+            visits.add(new Visit(arrival, departure, List.copyOf(notes), arrivalLeg, minutesPastClosing));
 
             if (i + 1 < ordered.size()) {
                 SchedulingPlace next = ordered.get(i + 1);
@@ -327,12 +353,13 @@ public final class DayScheduler {
                     hopMinutes = SchedulingPolicy.UNKNOWN_HOP_MINUTES;
                 }
                 totalTravelMinutes += hopMinutes;
-                cursor = departure + hopMinutes;
+                cursor += hopMinutes;
                 arrivalLeg = hop;
             }
         }
 
-        return new Simulation(visits, hardViolations, totalTravelMinutes, totalTravelKm, clamped, hopWarnings);
+        return new Simulation(
+                visits, hardViolations, totalTravelMinutes, totalTravelKm, clamped, hopWarnings, cursor);
     }
 
     private static LocalTime toTime(int minuteOfDay) {
@@ -346,9 +373,11 @@ public final class DayScheduler {
     /**
      * 한 장소의 도착·출발 시각(분)과 그 장소에 붙은 안내.
      *
-     * @param arrivalLeg 직전 장소에서 이 장소로 오는 구간. 하루 첫 장소·좌표 미상 구간은 null 이다.
+     * @param arrivalLeg         직전 장소에서 이 장소로 오는 구간. 하루 첫 장소·좌표 미상 구간은 null 이다.
+     * @param minutesPastClosing 관람이 폐장 시각을 넘긴 시간(분). 넘기지 않으면 0
      */
-    private record Visit(int arrival, int departure, List<String> notes, TravelMatrix.Leg arrivalLeg) {
+    private record Visit(int arrival, int departure, List<String> notes, TravelMatrix.Leg arrivalLeg,
+                         int minutesPastClosing) {
     }
 
     private record Simulation(
@@ -357,7 +386,8 @@ public final class DayScheduler {
             int totalTravelMinutes,
             double totalTravelKm,
             boolean clamped,
-            List<String> hopWarnings
+            List<String> hopWarnings,
+            int endMinute
     ) {
     }
 }

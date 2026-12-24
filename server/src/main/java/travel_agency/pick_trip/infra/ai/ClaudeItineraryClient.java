@@ -59,7 +59,8 @@ public class ClaudeItineraryClient implements AiItineraryClient {
     /** STRICT: 바구니 밖 장소를 아예 만들지 못하게 막는다. */
     private static final String STRICT_RULE = """
             사용자가 선택한 장소만으로 현실적인 일정을 만드세요. 임의의 장소를 추가하지 마세요.
-            응답의 각 항목 contentId 에는 입력으로 받은 contentId 값만 사용하세요.""";
+            응답의 각 항목 contentId 에는 입력으로 받은 contentId 값만 사용하세요.
+            일정에 맞지 않는 장소가 있는지는 서버가 판단하므로, 사용자가 선택한 장소를 모두 포함하세요.""";
 
     /** AUGMENT: 추가 제안을 허용하되 후보 목록으로 한정한다. 실제 채택 여부는 서버 화이트리스트가 정한다. */
     private static final String AUGMENT_RULE = """
