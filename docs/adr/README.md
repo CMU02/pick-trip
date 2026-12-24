@@ -84,6 +84,7 @@
 | [0028](server/0028-public-holidays-from-kasi.md) | 공휴일은 특일 정보 API에서 날마다 받아 저장하고, 일정 생성은 저장된 것만 읽음 | 2026-12-22 |
 | [0029](server/0029-prod-mysql-container-on-ec2.md) | 운영 DB는 EC2 안의 MySQL 컨테이너로 두고, RDS는 사용자가 늘면 다시 씀 | 2026-12-23 |
 | [0030](server/0030-ssm-deploy-codedeploy-when-scaling.md) | 서버 배포는 SSM Run Command를 유지하고, 서버를 두 대 이상으로 늘릴 때 CodeDeploy로 바꿈 | 2026-12-24 |
+| [0031](server/0031-ai-call-limits-from-measurement.md) | AI 호출의 effort와 제한 시간을 실측으로 정하고, 일정 생성은 재시도까지 합쳐 45초로 제한 | 2026-12-24 |
 
 ### client
 
