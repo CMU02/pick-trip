@@ -89,6 +89,7 @@ describe("ContentDetailView", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
+    window.history.replaceState(null, "", "/");
     mockBack.mockClear();
     mockPush.mockClear();
     mockUseAuth.mockReturnValue({ status: "authenticated" });
@@ -237,21 +238,6 @@ describe("ContentDetailView", () => {
     expect(useBasketStore.getState().items).toHaveLength(0);
   });
 
-  it("탐색에서 들어와도(backHref=/explore) 담기와 찜을 보여준다", () => {
-    render(
-      <ContentDetailView
-        content={stub}
-        backHref="/explore"
-        fromParam="explore"
-      />,
-    );
-
-    expect(
-      screen.getByRole("button", { name: "바구니에 담기" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "찜하기" })).toBeInTheDocument();
-  });
-
   it("경로 표시에 탐색, 지역, 이름을 보여준다", () => {
     render(<ContentDetailView content={stub} />);
 
@@ -301,13 +287,14 @@ describe("ContentDetailView", () => {
   it("공유 기능이 있으면 ?from= 없는 주소를 공유한다", async () => {
     const share = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { share });
+    window.history.replaceState(null, "", "/contents/1?from=explore");
     render(<ContentDetailView content={stub} />);
 
     await userEvent.click(screen.getByRole("button", { name: "공유하기" }));
 
     expect(share).toHaveBeenCalledWith({
       title: "쌍계사",
-      url: `${window.location.origin}${window.location.pathname}`,
+      url: `${window.location.origin}/contents/1`,
     });
     expect(clipboardWriteText).not.toHaveBeenCalled();
     Reflect.deleteProperty(navigator, "share");
@@ -398,7 +385,7 @@ describe("ContentDetailView", () => {
 
   it("앱 내 히스토리가 있으면 '목록으로'가 router.back으로 직전 화면에 복귀한다", async () => {
     vi.spyOn(window.history, "length", "get").mockReturnValue(3);
-    render(<ContentDetailView content={stub} backHref="/explore" />);
+    render(<ContentDetailView content={stub} />);
 
     await userEvent.click(screen.getByRole("button", { name: /목록으로/ }));
 
@@ -406,23 +393,14 @@ describe("ContentDetailView", () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  it("직접 진입(히스토리 없음)이면 '목록으로'가 backHref 경로로 이동한다", async () => {
-    vi.spyOn(window.history, "length", "get").mockReturnValue(1);
-    render(<ContentDetailView content={stub} backHref="/explore" />);
-
-    await userEvent.click(screen.getByRole("button", { name: /목록으로/ }));
-
-    expect(mockPush).toHaveBeenCalledWith("/explore");
-    expect(mockBack).not.toHaveBeenCalled();
-  });
-
-  it("backHref가 없고 히스토리도 없으면 /contents로 이동한다", async () => {
+  it("직접 진입(히스토리 없음)이면 '목록으로'가 /explore로 이동한다", async () => {
     vi.spyOn(window.history, "length", "get").mockReturnValue(1);
     render(<ContentDetailView content={stub} />);
 
     await userEvent.click(screen.getByRole("button", { name: /목록으로/ }));
 
-    expect(mockPush).toHaveBeenCalledWith("/contents");
+    expect(mockPush).toHaveBeenCalledWith("/explore");
+    expect(mockBack).not.toHaveBeenCalled();
   });
 
   it("찜 버튼을 렌더하고 클릭하면 찜 상태가 토글된다", async () => {

@@ -20,10 +20,8 @@ import { pickOtherContents } from "./_lib/pickOtherContents";
 
 type Props = {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ from?: string }>;
 };
 
-// 진입 경로를 표시하는 ?from= 파라미터가 붙어도 색인은 한 URL로 모은다.
 // generateMetadata와 페이지 본문이 같은 상세 데이터를 쓴다. apiClient는 fetch가
 // 아니라 axios라 Next.js의 fetch 자동 메모이제이션이 걸리지 않으므로, React
 // cache로 요청 단위 메모이제이션을 걸어 같은 요청 안에서 한 번만 호출한다.
@@ -40,6 +38,7 @@ function toDescription(summary: string | undefined): string | null {
     : text;
 }
 
+// canonical은 쿼리 없는 주소다. 예전에 색인된 ?from= 주소도 한 URL로 모은다.
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
 
@@ -86,12 +85,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 // 스켈레톤과 함께 200 응답이 먼저 나가, 없는 콘텐츠를 404로 응답할 수 없고
 // 본문도 스크립트가 실행돼야 보이는 숨은 영역에 담긴다. 이동 중 표시는 링크
 // 안의 LinkPending이 맡는다. (docs/adr/client/0001)
-export default async function ContentDetailPage({
-  params,
-  searchParams,
-}: Props) {
+export default async function ContentDetailPage({ params }: Props) {
   const { id } = await params;
-  const { from } = await searchParams;
 
   let content: Awaited<ReturnType<typeof getContent>>;
   try {
@@ -146,8 +141,6 @@ export default async function ContentDetailPage({
 
       <ContentDetailView
         content={content}
-        backHref={from === "explore" ? "/explore" : undefined}
-        fromParam={from}
         moreContents={
           others.length > 0 && (
             <RegionContents region={content.region} contents={others} />

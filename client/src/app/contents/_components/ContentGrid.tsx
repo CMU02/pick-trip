@@ -43,7 +43,6 @@ export function ContentGrid({
       renderCard={(content, hasRegion) => (
         <ContentCard key={content.id} content={content} hasRegion={hasRegion} />
       )}
-      detailHref={(contentId) => `/contents/${contentId}`}
       generateHref={itineraryHref}
     />
   );

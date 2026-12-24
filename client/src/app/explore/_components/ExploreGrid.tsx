@@ -30,7 +30,6 @@ export function ExploreGrid({
       renderCard={(content, hasRegion) => (
         <ExploreCard key={content.id} content={content} hasRegion={hasRegion} />
       )}
-      detailHref={(contentId) => `/contents/${contentId}?from=explore`}
     />
   );
 }

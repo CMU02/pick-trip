@@ -23,8 +23,6 @@ interface NearbyContentsProps {
   contentId: string;
   // 거리의 기준이 어디인지 알려 주는 데 쓴다.
   contentName: string;
-  // 상세 진입 경로(?from=). 근처 카드로 넘어갈 때도 같은 맥락을 유지한다.
-  fromParam?: string;
 }
 
 // 왼쪽 열 맨 아래 3곳. 좌표 기반 조회라 원본 콘텐츠에 좌표가 있을 때만
@@ -75,7 +73,6 @@ function toBasketContent({
 export function NearbyContents({
   contentId,
   contentName,
-  fromParam,
 }: NearbyContentsProps) {
   const { items, add, remove } = useBasket();
   const { data } = useQuery({
@@ -88,8 +85,6 @@ export function NearbyContents({
   const contents = data?.contents ?? [];
   // 로딩 중이거나, 근처에 아무것도 없거나, 조회가 실패하면 섹션을 통째로 숨긴다.
   if (contents.length === 0) return null;
-
-  const suffix = fromParam ? `?from=${encodeURIComponent(fromParam)}` : "";
 
   return (
     <section className={cn(CARD_CLASS, "@container min-w-0")}>
@@ -110,7 +105,7 @@ export function NearbyContents({
               className="flex items-center gap-3 px-4 py-3.5 @sm:gap-4 @sm:px-5 @sm:py-4"
             >
               <Link
-                href={`/contents/${content.id}${suffix}`}
+                href={`/contents/${content.id}`}
                 className={cn(
                   "group flex min-w-0 flex-1 items-center gap-3 rounded-md @sm:gap-4",
                   FOCUS_CLASS,

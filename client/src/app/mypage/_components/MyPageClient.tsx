@@ -175,7 +175,7 @@ export function MyPageClient() {
               {favoritesPreview.map((content) => (
                 <li key={content.id} className="min-w-0">
                   <Link
-                    href={`/contents/${content.id}?from=favorites`}
+                    href={`/contents/${content.id}`}
                     className={cn(FOCUS_CLASS, "group block rounded-lg")}
                   >
                     <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-muted">

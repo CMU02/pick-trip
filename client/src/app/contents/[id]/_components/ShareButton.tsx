@@ -19,7 +19,7 @@ export function ShareButton({ title }: { title: string }) {
   }, [notice]);
 
   async function handleShare() {
-    // 진입 경로(?from=)는 받는 사람에게 필요 없다.
+    // 예전에 색인된 ?from= 주소나 추적 파라미터로 들어와도 원래 주소만 보낸다.
     const url = `${window.location.origin}${window.location.pathname}`;
 
     if (typeof navigator.share === "function") {

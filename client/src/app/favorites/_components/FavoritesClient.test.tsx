@@ -119,7 +119,7 @@ describe("FavoritesClient", () => {
     expect(screen.getByText("아직 찜한 콘텐츠가 없어요")).toBeInTheDocument();
   });
 
-  it("찜한 콘텐츠를 카드로 렌더하고 상세 페이지 링크에 from=favorites를 붙인다", () => {
+  it("찜한 콘텐츠를 카드로 렌더하고 상세 페이지로 링크한다", () => {
     mockUseAuth.mockReturnValue({ status: "authenticated", user: null });
     mockFavorites({ items: [makeContent({ id: "1", name: "쌍계사" })] });
 
@@ -128,7 +128,7 @@ describe("FavoritesClient", () => {
     expect(screen.getByText("쌍계사")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /쌍계사/ })).toHaveAttribute(
       "href",
-      "/contents/1?from=favorites",
+      "/contents/1",
     );
   });
 

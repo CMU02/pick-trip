@@ -120,7 +120,6 @@ function fitMap(
 interface BrowseMapProps {
   places: Content[];
   basket: BasketItem[];
-  detailHref: (contentId: string) => string;
 }
 
 /**
@@ -133,7 +132,7 @@ export function BrowseMap(props: BrowseMapProps) {
   return isWide ? <MapCanvas {...props} /> : <div className={FRAME_CLASS} />;
 }
 
-function MapCanvas({ places, basket, detailHref }: BrowseMapProps) {
+function MapCanvas({ places, basket }: BrowseMapProps) {
   const { status } = useKakaoMap();
   const router = useRouter();
   const [isLeaving, startTransition] = useTransition();
@@ -188,12 +187,13 @@ function MapCanvas({ places, basket, detailHref }: BrowseMapProps) {
           `${pin.number} ${pin.name}, 바구니에 담음, 상세 보기`,
         );
       }
-      link.href = detailHref(pin.contentId);
+      const href = `/contents/${pin.contentId}`;
+      link.href = href;
       link.onclick = (event) => {
         // 새 탭으로 여는 동작은 브라우저에 맡긴다.
         if (event.metaKey || event.ctrlKey || event.shiftKey) return;
         event.preventDefault();
-        startTransition(() => router.push(detailHref(pin.contentId)));
+        startTransition(() => router.push(href));
       };
       const showName = () => setActivePin(pin);
       const hideName = () => setActivePin(null);
@@ -212,7 +212,7 @@ function MapCanvas({ places, basket, detailHref }: BrowseMapProps) {
       fittedRef.current = signature;
       fitMap(maps, map, points);
     }
-  }, [status, pins, places, detailHref, router]);
+  }, [status, pins, places, router]);
 
   // 바구니가 늘어 지도가 줄어도 보던 곳이 가운데에 남게 한다.
   useEffect(() => {
