@@ -3,6 +3,7 @@ package travel_agency.pick_trip.domain.content.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -96,6 +97,47 @@ class ContentTraitServiceTest {
         assertThat(detail.getFamilyTags())
                 .contains(FamilyTag.PARKING.name())
                 .doesNotContain(FamilyTag.SENIOR_FRIENDLY.name());
+    }
+
+    @Test
+    @DisplayName("이미 아이 동반 태그가 저장된 긴 도보 코스도 다시 적용하면 태그가 빠진다.")
+    void reapplyRemovesKidTagFromLongWalkingCourse() {
+        // given
+        ContentDetail detail = ContentDetail.builder().build();
+        detail.updateTraits(WalkingLevel.MODERATE, IndoorOutdoor.OUTDOOR, Set.of(FamilyTag.KID_FRIENDLY), null);
+        TravelContent content = walkingCourse(detail);
+
+        // when
+        service().applyTraits(content, "EX", null);
+
+        // then
+        assertThat(detail.getWalkingLevel()).isEqualTo(WalkingLevel.HARD);
+        assertThat(detail.getFamilyTags()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("긴 도보 코스라도 보정한 걷기 난이도와 태그가 규칙보다 우선한다.")
+    void overrideWinsOverWalkingCourseRule() {
+        // given
+        ContentDetail byLevel = ContentDetail.builder().build();
+        ContentDetail byTags = ContentDetail.builder().build();
+
+        // when
+        service("1019307,EASY,,,").applyTraits(walkingCourse(byLevel), "EX", null);
+        service("1019307,,,KID_FRIENDLY,").applyTraits(walkingCourse(byTags), "EX", null);
+
+        // then
+        assertThat(byLevel.getWalkingLevel()).isEqualTo(WalkingLevel.EASY);
+        assertThat(byLevel.getFamilyTags()).containsExactly(FamilyTag.KID_FRIENDLY.name());
+        assertThat(byTags.getWalkingLevel()).isEqualTo(WalkingLevel.HARD);
+        assertThat(byTags.getFamilyTags()).containsExactly(FamilyTag.KID_FRIENDLY.name());
+    }
+
+    private static TravelContent walkingCourse(ContentDetail detail) {
+        TravelContent content = TravelContent.builder().sourceContentId("1019307").contentTypeId("28")
+                .title("[하동 박경리 토지길 1코스] 섬진강 평사리공원~화개장터").build();
+        content.assignDetail(detail);
+        return content;
     }
 
     @Test

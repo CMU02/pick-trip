@@ -17,6 +17,7 @@ import travel_agency.pick_trip.domain.content.entity.FamilyTag;
 import travel_agency.pick_trip.domain.content.repository.ContentDetailRepository;
 import travel_agency.pick_trip.domain.content.repository.TravelContentRepository;
 import travel_agency.pick_trip.domain.content.service.ContentTraitService;
+import travel_agency.pick_trip.domain.content.service.ContentTraits;
 import travel_agency.pick_trip.domain.recommendation.service.RecommendationCriteria;
 import travel_agency.pick_trip.domain.recommendation.service.RecommendationService;
 import travel_agency.pick_trip.domain.region.Region;
@@ -37,7 +38,8 @@ public class DamiTools {
 
     public record RegionInfo(String id, String name, String provinceName, String intro) {}
 
-    public record PlaceHit(String contentId, String title, String category, String address, String reason) {}
+    public record PlaceHit(String contentId, String title, String category, String address, String reason,
+                           String walkingLevel) {}
 
     public record PlaceDetail(String contentId, String title, String address, String useTime, String restDate,
                               String parking, String babyCarriage, String useFee, String indoorOutdoor,
@@ -95,7 +97,9 @@ public class DamiTools {
                 .toList();
     }
 
-    @Tool(description = "지역 안에서 장소를 찾는다. 키워드는 장소 이름에 포함된 것만 남긴다. 장소 id는 이 결과의 contentId만 쓴다.")
+    @Tool(description = "지역 안에서 장소를 찾는다. 키워드는 장소 이름에 포함된 것만 남긴다. 장소 id는 이 결과의 contentId만 쓴다. "
+            + "walkingLevel은 걷는 부담이다(EASY 적음, MODERATE 보통, HARD 오래 걷거나 험함, 없으면 모름). "
+            + "HARD인 곳을 가볍게 걷기 좋다고 소개하지 않는다.")
     public Object findPlaces(
             @ToolParam(description = "지역 id 또는 이름 (listRegions 결과)") String region,
             @ToolParam(description = "장소 이름에 포함될 키워드", required = false) String keyword,
@@ -118,10 +122,14 @@ public class DamiTools {
         int n = size == null ? DEFAULT_SIZE : Math.max(1, Math.min(size, MAX_SIZE));
         var criteria = new RecommendationCriteria(1, parseConditions(conditions),
                 cleanIds(excludeIds), n, parsedCategory);
-        return recommendationService.recommend(r, criteria, keyword).stream()
+        var items = recommendationService.recommend(r, criteria, keyword);
+        // 추천 점수와 같은 저장 값을 읽는다. RecommendedItem에 넣으면 추천 API 응답이 바뀐다.
+        var traits = traitService.findTraits(items.stream().map(i -> i.content().contentId()).toList());
+        return items.stream()
                 .map(i -> new PlaceHit(i.content().contentId(), i.content().title(),
                         i.content().category() == null ? null : i.content().category().name(),
-                        i.content().address(), i.reason()))
+                        i.content().address(), i.reason(),
+                        walkingLevel(traits.get(i.content().contentId()))))
                 .toList();
     }
 
@@ -147,8 +155,12 @@ public class DamiTools {
         return new PlaceDetail(contentId, content.getTitle(), content.getAddress(), detail.getUseTime(),
                 detail.getRestDate(), detail.getParking(), detail.getChkBabyCarriage(), detail.getUseFee(),
                 traits == null || traits.indoorOutdoor() == null ? null : traits.indoorOutdoor().name(),
-                traits == null || traits.walkingLevel() == null ? null : traits.walkingLevel().name(),
+                walkingLevel(traits),
                 traits == null ? List.of() : traits.familyTags().stream().map(FamilyTag::name).sorted().toList());
+    }
+
+    private static String walkingLevel(ContentTraits traits) {
+        return traits == null || traits.walkingLevel() == null ? null : traits.walkingLevel().name();
     }
 
     private static Set<String> cleanIds(List<String> ids) {

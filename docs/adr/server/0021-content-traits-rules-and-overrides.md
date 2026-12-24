@@ -22,9 +22,9 @@
 
 - `indoorOutdoor`: 음식(39)·문화시설(14), 신분류 `VE06`·`VE07`·`VE09`는 `INDOOR`. 신분류 `NA`·`EV`·`LS`, 축제(15)·레포츠(28), `VE03`는 `OUTDOOR`. 나머지는 `MIXED`.
 - `walkingLevel`: 음식(39)·문화시설(14)·쇼핑(38), 신분류 `FD`·`SH`는 `EASY`. 제목 키워드가 걸리면 `HARD`. 나머지는 `MODERATE`.
-- `HARD`는 신분류 코드가 아니라 제목 키워드로 판정한다. 괄호 안 문구를 뺀 제목이 `산`으로 끝나거나 `산성`·`계곡`·`폭포`·`등산`·`둘레길`·`숲길`을 포함하면 `HARD`다. 신분류 코드표(`/lclsSystmCode2`)를 저장소에서 확인하지 못해 택한 shortcut이며(코드에 `shortcut:` 주석으로 남김), 코드표를 확인하면 분류 코드 기준으로 바꾼다.
+- `HARD`는 신분류 코드가 아니라 제목 키워드로 판정한다. 괄호 안 문구를 뺀 제목이 `산`으로 끝나거나 `산성`·`계곡`·`폭포`·`등산`·`둘레길`·`숲길`·`자락길`을 포함하거나 "토지길 1코스"처럼 길 이름 뒤에 코스 번호가 붙으면 `HARD`다. 신분류 코드표(`/lclsSystmCode2`)를 저장소에서 확인하지 못해 택한 shortcut이며(코드에 `shortcut:` 주석으로 남김), 코드표를 확인하면 분류 코드 기준으로 바꾼다.
 - 산지 사찰은 도심 사찰과 분류 코드가 같아 규칙으로 단정하지 않고 `MODERATE`로 둔다. 보정 파일에서 `HARD`로 고친다.
-- `familyTags`: `STROLLER_OK`(유모차 문구에 "가능"·"있음"이 있고 "불가"·"없음"·"불능"이 없음), `PARKING`(주차 문구가 같은 조건), `KID_FRIENDLY`(신분류 `EX`·`LS`·`VE02` 또는 레포츠 28), `SENIOR_FRIENDLY`(`EASY`이면서 `PARKING`). 보정에 `familyTags`가 있으면 그 값이 태그 전체를 대체하며 `SENIOR_FRIENDLY`도 자동으로 붙지 않는다.
+- `familyTags`: `STROLLER_OK`(유모차 문구에 "가능"·"있음"이 있고 "불가"·"없음"·"불능"이 없음), `PARKING`(주차 문구가 같은 조건), `KID_FRIENDLY`(신분류 `EX`·`LS`·`VE02` 또는 레포츠 28이면서 `HARD`가 아님), `SENIOR_FRIENDLY`(`EASY`이면서 `PARKING`). 보정에 `familyTags`가 있으면 그 값이 태그 전체를 대체하며 `SENIOR_FRIENDLY`도 자동으로 붙지 않는다.
 - 문화시설(14)·레포츠(28)의 유모차 필드(`chkbabycarriageculture`·`chkbabycarriageleports`)를 `resolvedBabyCarriage()` 후보에 넣었다. 실시간 상세 조회(`TourApiContentMapper`)도 같은 메서드를 쓰므로 14·28 타입의 유모차 값을 이제 함께 돌려준다.
 
 ### 정기 수집
@@ -52,9 +52,9 @@
 | 조건 | 반영 방향 |
 | --- | --- |
 | 걷기 적게 | `EASY` 가점, `HARD` 감점 |
-| 아이와 함께 | `STROLLER_OK`·`KID_FRIENDLY` 가점 |
+| 아이와 함께 | `STROLLER_OK`·`KID_FRIENDLY` 가점, `HARD` 감점 |
 | 부모님과 함께 | `SENIOR_FRIENDLY`·`PARKING` 가점, `HARD` 감점 |
-| 가족 전체 | `KID_FRIENDLY`·`PARKING` 가점 |
+| 가족 전체 | `KID_FRIENDLY`·`PARKING` 가점, `HARD` 감점 |
 | 실내 대안 필요 | `indoorOutdoor = INDOOR`를 실내로 본다. `MIXED`는 실내로 세지 않는다 |
 
 ## 전제

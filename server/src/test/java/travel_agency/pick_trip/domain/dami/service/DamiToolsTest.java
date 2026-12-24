@@ -22,9 +22,11 @@ import travel_agency.pick_trip.domain.content.entity.ContentCategory;
 import travel_agency.pick_trip.domain.content.entity.ContentDetail;
 import travel_agency.pick_trip.domain.content.entity.DataStatus;
 import travel_agency.pick_trip.domain.content.entity.TravelContent;
+import travel_agency.pick_trip.domain.content.entity.WalkingLevel;
 import travel_agency.pick_trip.domain.content.repository.ContentDetailRepository;
 import travel_agency.pick_trip.domain.content.repository.TravelContentRepository;
 import travel_agency.pick_trip.domain.content.service.ContentTraitService;
+import travel_agency.pick_trip.domain.content.service.ContentTraits;
 import travel_agency.pick_trip.domain.dami.service.DamiTools.PlaceDetail;
 import travel_agency.pick_trip.domain.dami.service.DamiTools.PlaceHit;
 import travel_agency.pick_trip.domain.dami.service.DamiTools.RegionInfo;
@@ -85,6 +87,22 @@ class DamiToolsTest {
         assertThat(crit.getValue().category()).isEqualTo(ContentCategory.NATURE);
         assertThat(crit.getValue().conditions()).containsExactly(TravelCondition.WITH_CHILD);
         assertThat(crit.getValue().excludeContentIds()).containsExactly("9");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    @DisplayName("찾은 장소마다 저장된 걷기 난이도를 알려 주고, 값이 없으면 비운다.")
+    void findPlaces_includesWalkingLevel() {
+        // given
+        given(recommendation.recommend(any(), any(), any())).willReturn(List.of(item("1"), item("2")));
+        given(traits.findTraits(List.of("1", "2"))).willReturn(java.util.Map.of("1",
+                new ContentTraits(WalkingLevel.HARD, null, null)));
+
+        // when
+        Object res = tools.findPlaces("HADONG", null, null, List.of("WITH_CHILD"), null, null);
+
+        // then
+        assertThat((List<PlaceHit>) res).extracting(PlaceHit::walkingLevel).containsExactly("HARD", null);
     }
 
     @Test

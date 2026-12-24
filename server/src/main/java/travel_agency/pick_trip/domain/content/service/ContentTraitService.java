@@ -45,7 +45,7 @@ public class ContentTraitService {
             overrideTags = override.familyTags();
         }
         Set<FamilyTag> tags = overrideTags != null ? overrideTags
-                : ContentTraitRules.withSeniorTag(walking, rules.familyTags());
+                : ContentTraitRules.withWalkingLevel(walking, rules.familyTags());
 
         LocalDateTime verifiedAt = null;
         if (override != null) {
