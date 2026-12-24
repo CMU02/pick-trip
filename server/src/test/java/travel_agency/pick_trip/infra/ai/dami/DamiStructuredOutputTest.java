@@ -172,7 +172,7 @@ class DamiStructuredOutputTest {
 
     private ClaudeDamiClient client() {
         return new ClaudeDamiClient(new DamiAiConfig().damiChatClient(new DamiProperties(baseUrl(), "sk-ant-test", "gw-test",
-                "claude-haiku-5-5", 8000, Duration.ofSeconds(17), Duration.ofSeconds(45), 1, 1, 1, 1, true)));
+                "claude-haiku-5-5", 8000, Duration.ofSeconds(17), Duration.ofSeconds(45), 1, 1, 1, 1, true, null)));
     }
 
     private static DamiTools tools() {

@@ -16,8 +16,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
@@ -27,6 +31,8 @@ import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.execution.ToolExecutionException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import travel_agency.pick_trip.domain.dami.service.DamiToolLimitExceededException;
 import travel_agency.pick_trip.domain.dami.service.DamiTools;
 import travel_agency.pick_trip.domain.dami.service.DamiTurnTimeoutException;
@@ -35,7 +41,7 @@ class DamiAiConfigTest {
 
     private static DamiProperties props(String apiKey, String gatewayToken) {
         return new DamiProperties("http://localhost", apiKey, gatewayToken, "claude-haiku-5-5", 8000,
-                Duration.ofSeconds(20), Duration.ofSeconds(45), 20, 60, 2000, 1000, true);
+                Duration.ofSeconds(20), Duration.ofSeconds(45), 20, 60, 2000, 1000, true, null);
     }
 
     @Test
@@ -68,7 +74,7 @@ class DamiAiConfigTest {
         });
         server.start();
         var properties = new DamiProperties("http://127.0.0.1:" + server.getAddress().getPort(), "sk-ant-test",
-                "gw-test", "claude-haiku-5-5", 100, Duration.ofSeconds(10), Duration.ofSeconds(20), 1, 1, 1, 1, true);
+                "gw-test", "claude-haiku-5-5", 100, Duration.ofSeconds(10), Duration.ofSeconds(20), 1, 1, 1, 1, true, null);
 
         // when
         try {
@@ -82,6 +88,45 @@ class DamiAiConfigTest {
                 .containsEntry("x-api-key", "sk-ant-test")
                 .containsEntry("cf-aig-authorization", "Bearer gw-test")
                 .doesNotContainKey("authorization");
+    }
+
+    @ParameterizedTest(name = "effort={0}")
+    @NullSource
+    @ValueSource(strings = {"", "low"})
+    @DisplayName("담이 effort 는 설정했을 때만 output_config 로 나간다.")
+    void damiChatClientSendsEffortOnlyWhenConfigured(String effort) throws Exception {
+        // given
+        AtomicReference<String> sent = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            sent.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            byte[] body = """
+                    {"id":"msg_1","type":"message","role":"assistant","model":"claude-haiku-5-5",
+                     "content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","stop_sequence":null,
+                     "usage":{"input_tokens":1,"output_tokens":1}}""".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+        var properties = new DamiProperties("http://127.0.0.1:" + server.getAddress().getPort(), "sk-ant-test",
+                "", "claude-haiku-5-5", 100, Duration.ofSeconds(10), Duration.ofSeconds(20), 1, 1, 1, 1, true, effort);
+
+        // when
+        try {
+            new DamiAiConfig().damiChatClient(properties).prompt().user("hi").call().content();
+        } finally {
+            server.stop(0);
+        }
+
+        // then
+        JsonNode body = JsonMapper.shared().readTree(sent.get());
+        if ("low".equals(effort)) {
+            assertThat(body.at("/output_config/effort").asString()).isEqualTo("low");
+        } else {
+            assertThat(body.has("output_config")).isFalse();
+        }
     }
 
     @Test

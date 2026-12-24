@@ -69,6 +69,8 @@ spring:
   ai:
     anthropic:
       api-key: ${ANTHROPIC_API_KEY:}
+      # SDK 재시도는 끈다. 타임아웃까지 다시 불러 앱의 제한 시간을 넘긴다. 재시도는 pick-trip.itinerary-ai 가 정한다.
+      max-retries: 0
       chat:
         model: ${ANTHROPIC_MODEL:claude-sonnet-5-5}
         # 출력 상한에 사고(thinking) 토큰도 포함되므로, 기본값으로 두면 일정 JSON 이 중간에 잘릴 수 있다.
@@ -138,6 +140,17 @@ itinerary:
     transit-base-fare-won: 1500
 
 pick-trip:
+  # 일정 생성 AI 호출. 값의 근거는 ADR 0031 에 있다. 실측 100건 중 가장 긴 호출이 23초였다.
+  # 앱은 120초(app/services/itineraryService.ts)를 기다린다. 나머지는 생성 앞뒤 서버 작업(DB·TourAPI·고도·길찾기) 몫이다.
+  itinerary-ai:
+    # 재시도와 대기까지 합친 상한. 최악의 경우에도 AI 호출은 이 시간 안에 끝난다.
+    timeout: 45s
+    # 연결 실패·429·5xx 처럼 retry-within 안에 실패한 요청만 다시 보낸다.
+    # 오래 기다린 뒤의 재시도는 남은 시간에 끝나기 어렵고 비용만 두 번 든다. 타임아웃은 다시 시도하지 않는다.
+    max-retries: 1
+    retry-within: 15s
+    # low·medium·high·xhigh·max. 비어 있으면 모델 기본값(claude-sonnet-5-5 는 high)
+    effort: ${ITINERARY_AI_EFFORT:medium}
   dami:
     # Cloudflare AI Gateway 주소 예: https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/anthropic
     base-url: ${DAMI_BASE_URL:https://api.anthropic.com}
@@ -156,3 +169,5 @@ pick-trip:
     guest-global-daily-limit: ${DAMI_GUEST_GLOBAL_DAILY_LIMIT:1000}
     # 담이 A2UI 부품 조합. 끄면 앱 배포 없이 부품을 멈춘다.
     ui-enabled: ${DAMI_UI_ENABLED:true}
+    # low·medium·high·xhigh·max. 비어 있으면 모델 기본값
+    effort: ${DAMI_EFFORT:medium}

@@ -85,6 +85,10 @@ elevation:
 
 # 담이 설정. 전체 컨텍스트 로드 시 담이 ChatClient 빈이 만들어지므로 더미 키를 주입한다(실제 호출 없음).
 pick-trip:
+  itinerary-ai:
+    timeout: 90s
+    max-retries: 1
+    retry-within: 15s
   dami:
     base-url: http://localhost
     api-key: ci-dummy-anthropic-key

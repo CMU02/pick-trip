@@ -3,6 +3,7 @@ package travel_agency.pick_trip.infra.ai;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -35,6 +36,7 @@ import travel_agency.pick_trip.infra.ai.dto.AiPlace;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
@@ -56,7 +58,8 @@ class ClaudeItineraryClientTest {
         ChatClient.Builder builder = mock(ChatClient.Builder.class);
         chatClient = mock(ChatClient.class, RETURNS_DEEP_STUBS);
         given(builder.build()).willReturn(chatClient);
-        client = new ClaudeItineraryClient(builder);
+        client = new ClaudeItineraryClient(builder,
+                new ItineraryAiProperties(Duration.ofSeconds(90), 1, Duration.ofSeconds(15), null));
     }
 
     private AiItineraryRequest request() {
@@ -100,7 +103,7 @@ class ClaudeItineraryClientTest {
              "days": [{"dayIndex": 1, "items": [{"contentId": "c1", "order": 1, "reason": "오전 운영시간에 맞춰 배치했습니다."}]}]}
             """;
 
-    // 플루언트 체인(prompt -> system -> user -> call -> chatResponse)이 주어진 텍스트의 결과들을 돌려주도록 설정한다
+    // 플루언트 체인(prompt -> system -> user -> options -> call -> chatResponse)이 주어진 텍스트의 결과들을 돌려주도록 설정한다
     private void givenResponseTexts(String... texts) {
         List<Generation> generations = Arrays.stream(texts)
                 .map(text -> new Generation(new AssistantMessage(text)))
@@ -109,7 +112,7 @@ class ClaudeItineraryClientTest {
     }
 
     private void givenResponse(ChatResponse response) {
-        given(chatClient.prompt().system(anyString()).user(anyString()).call().chatResponse())
+        given(chatClient.prompt().system(anyString()).user(anyString()).options(any()).call().chatResponse())
                 .willReturn(response);
     }
 
@@ -200,6 +203,8 @@ class ClaudeItineraryClientTest {
                 new ApplicationContextRunner()
                         .withConfiguration(AutoConfigurations.of(ToolCallingAutoConfiguration.class,
                                 AnthropicChatAutoConfiguration.class, ChatClientAutoConfiguration.class))
+                        .withBean(ItineraryAiProperties.class,
+                                () -> new ItineraryAiProperties(Duration.ofSeconds(90), 1, Duration.ofSeconds(15), null))
                         .withBean(ClaudeItineraryClient.class)
                         .withPropertyValues(
                                 "spring.ai.anthropic.api-key=dummy-key",
@@ -443,7 +448,7 @@ class ClaudeItineraryClientTest {
         @DisplayName("네트워크 타임아웃(AnthropicIoException)이면 ITINERARY_GENERATION_TIMEOUT 예외를 던진다")
         void timeout_throwsGenerationTimeout() {
             // given
-            given(chatClient.prompt().system(anyString()).user(anyString()).call().chatResponse())
+            given(chatClient.prompt().system(anyString()).user(anyString()).options(any()).call().chatResponse())
                     .willThrow(new AnthropicIoException("Request timed out"));
 
             // when
@@ -460,7 +465,7 @@ class ClaudeItineraryClientTest {
         @DisplayName("제공자 장애·파싱 실패 등 일반 예외면 ITINERARY_PROVIDER_FAILED 예외를 던진다")
         void genericException_throwsProviderFailed() {
             // given
-            given(chatClient.prompt().system(anyString()).user(anyString()).call().chatResponse())
+            given(chatClient.prompt().system(anyString()).user(anyString()).options(any()).call().chatResponse())
                     .willThrow(new RuntimeException("provider 500"));
 
             // when

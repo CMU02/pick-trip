@@ -1,7 +1,12 @@
 package travel_agency.pick_trip.infra.ai;
 
+import java.io.InterruptedIOException;
+import java.time.Duration;
 import java.util.List;
+import com.anthropic.errors.AnthropicException;
 import com.anthropic.errors.AnthropicIoException;
+import com.anthropic.errors.AnthropicServiceException;
+import com.anthropic.models.messages.OutputConfig;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.anthropic.AnthropicChatOptions;
 import org.springframework.ai.chat.client.ChatClient;
@@ -9,6 +14,7 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 import travel_agency.pick_trip.gloal.error.ErrorCode;
 import travel_agency.pick_trip.gloal.error.exception.ItineraryException;
 import travel_agency.pick_trip.infra.ai.dto.AiItineraryRequest;
@@ -61,29 +67,35 @@ public class ClaudeItineraryClient implements AiItineraryClient {
             추가하는 장소는 반드시 "[추가 제안 가능한 지역 장소]" 목록에서만 고르고, 그 장소의 contentId 를 목록에 적힌 값 그대로 씁니다.
             목록에 없는 장소는 추가하지 마세요. 응답의 모든 contentId 는 입력으로 받은 값이어야 합니다.""";
 
+    /** Retry-After 가 없는 실패 뒤에 쉬는 시간. */
+    private static final Duration RETRY_WAIT = Duration.ofSeconds(1);
+
     private final ChatClient chatClient;
+    private final ItineraryAiProperties properties;
+    private final String schema;
+    /** null 이면 보내지 않는다. */
+    private final OutputConfig.Effort effort;
 
     /** 응답 스키마와 파싱을 같은 변환기로 처리해 둘이 어긋나지 않게 한다. */
     private final BeanOutputConverter<AiItineraryResult> outputConverter =
             new BeanOutputConverter<>(AiItineraryResult.class);
 
-    public ClaudeItineraryClient(ChatClient.Builder chatClientBuilder) {
+    public ClaudeItineraryClient(ChatClient.Builder chatClientBuilder, ItineraryAiProperties properties) {
+        this.chatClient = chatClientBuilder.build();
+        this.properties = properties;
         // 스키마를 프롬프트가 아니라 API 필드로 보내 응답 형식을 강제한다. 모델·max-tokens 는 설정값이 그대로 쓰인다.
         // Spring AI 가 int 에 붙이는 "format": "int32" 는 API 지원 목록에 없는 값이라 뺀다.
-        String schema = outputConverter.getJsonSchema().replaceAll(",\\s*\"format\"\\s*:\\s*\"int32\"", "");
-        chatClientBuilder.defaultOptions(AnthropicChatOptions.builder().outputSchema(schema));
-        this.chatClient = chatClientBuilder.build();
+        this.schema = outputConverter.getJsonSchema().replaceAll(",\\s*\"format\"\\s*:\\s*\"int32\"", "");
+        // 오타가 있으면 모든 요청이 400 이 되므로 부팅에서 막는다.
+        this.effort = StringUtils.hasText(properties.effort())
+                ? OutputConfig.Effort.of(properties.effort()).validate() : null;
     }
 
     @Override
     public AiItineraryResult generate(AiItineraryRequest request) {
         long startNanos = System.nanoTime();
         try {
-            ChatResponse response = chatClient.prompt()
-                    .system(buildSystemPrompt(request))
-                    .user(buildUserPrompt(request))
-                    .call()
-                    .chatResponse();
+            ChatResponse response = callWithRetry(request, startNanos);
             String stopReason = AiCallLog.record("itinerary", response, startNanos);
             if (AiCallLog.isCutOff(stopReason)) {
                 log.warn("AI 일정 생성 응답이 중간에 끝났습니다. stopReason={}", stopReason);
@@ -99,15 +111,100 @@ public class ClaudeItineraryClient implements AiItineraryClient {
             return result;
         } catch (ItineraryException e) {
             throw e;
-        } catch (AnthropicIoException e) {
-            // 연결/응답 타임아웃 등 네트워크 계열 실패
-            log.warn("AI 일정 생성 타임아웃이 발생했습니다.");
-            throw new ItineraryException(ErrorCode.ITINERARY_GENERATION_TIMEOUT);
         } catch (Exception e) {
+            // 연결/응답 타임아웃 등 네트워크 계열 실패
+            if (e instanceof AnthropicIoException || isTimeout(e)) {
+                log.warn("AI 일정 생성 타임아웃이 발생했습니다. ms={}", elapsedSince(startNanos).toMillis());
+                throw new ItineraryException(ErrorCode.ITINERARY_GENERATION_TIMEOUT);
+            }
             // 제공자 장애, 응답 파싱 실패 등 (원문은 로그에 남기지 않음)
-            log.warn("AI 일정 생성에 실패했습니다. type={}", e.getClass().getSimpleName());
+            log.warn("AI 일정 생성에 실패했습니다. type={} ms={}",
+                    e.getClass().getSimpleName(), elapsedSince(startNanos).toMillis());
             throw new ItineraryException(ErrorCode.ITINERARY_PROVIDER_FAILED);
         }
+    }
+
+    /**
+     * 재시도를 포함한 전체 시간이 {@code timeout} 을 넘지 않게 호출한다.
+     * SDK 재시도는 타임아웃도 처음부터 다시 부르고 Retry-After 를 상한 없이 기다리므로 끄고
+     * ({@code spring.ai.anthropic.max-retries: 0}), 여기서 일찍 실패한 요청만 다시 보낸다.
+     * 타임아웃은 남은 시간을 모두 쓴 뒤에 나므로 다시 시도하지 않는다.
+     */
+    private ChatResponse callWithRetry(AiItineraryRequest request, long startNanos) {
+        String systemPrompt = buildSystemPrompt(request);
+        String userPrompt = buildUserPrompt(request);
+        for (int retries = 0; ; retries++) {
+            Duration remaining = properties.timeout().minus(elapsedSince(startNanos));
+            try {
+                return chatClient.prompt()
+                        .system(systemPrompt)
+                        .user(userPrompt)
+                        .options(callOptions(remaining))
+                        .call()
+                        .chatResponse();
+            } catch (AnthropicIoException | AnthropicServiceException e) {
+                Duration wait = retryWait(e);
+                if (retries >= properties.maxRetries() || !isRetryable(e)
+                        || elapsedSince(startNanos).plus(wait).compareTo(properties.retryWithin()) > 0) {
+                    throw e;
+                }
+                log.warn("AI 일정 생성을 다시 시도합니다. type={} ms={}",
+                        e.getClass().getSimpleName(), elapsedSince(startNanos).toMillis());
+                try {
+                    Thread.sleep(wait);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+            }
+        }
+    }
+
+    /**
+     * 호출별 옵션은 ChatClient 의 defaultOptions 를 통째로 대신하므로 스키마와 effort 를 매번 함께 넣는다.
+     * 만들어 둔 옵션을 mutate() 로 복사하면 Spring AI 기본 모델·max-tokens 가 채워져 설정값을 덮으므로 빌더를 새로 만든다.
+     */
+    private AnthropicChatOptions.Builder callOptions(Duration timeout) {
+        AnthropicChatOptions.Builder options = AnthropicChatOptions.builder().outputSchema(schema).timeout(timeout);
+        return effort == null ? options : options.effort(effort);
+    }
+
+    /** 헤더가 온 뒤 본문을 읽다가 시간이 다 되면 SDK 는 AnthropicIoException 이 아니라 AnthropicInvalidDataException 으로 감싼다. */
+    private static boolean isTimeout(Throwable e) {
+        for (Throwable t = e.getCause(); t != null; t = t.getCause()) {
+            if (t instanceof InterruptedIOException) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Duration elapsedSince(long startNanos) {
+        return Duration.ofNanos(System.nanoTime() - startNanos);
+    }
+
+    /** SDK 와 같은 기준이다. 연결 실패·408·409·429·5xx 만 다시 시도하고, x-should-retry 헤더가 있으면 그 값을 따른다. */
+    private static boolean isRetryable(AnthropicException e) {
+        if (!(e instanceof AnthropicServiceException failure)) {
+            return true;
+        }
+        List<String> shouldRetry = failure.headers().values("x-should-retry");
+        if (!shouldRetry.isEmpty()) {
+            return Boolean.parseBoolean(shouldRetry.getFirst());
+        }
+        int status = failure.statusCode();
+        return status == 408 || status == 409 || status == 429 || status >= 500;
+    }
+
+    private static Duration retryWait(AnthropicException e) {
+        if (e instanceof AnthropicServiceException failure) {
+            List<String> retryAfter = failure.headers().values("retry-after");
+            // 초 단위 숫자만 읽는다. 날짜 형식이면 기본 대기를 쓴다.
+            if (!retryAfter.isEmpty() && retryAfter.getFirst().matches("\\d{1,9}")) {
+                return Duration.ofSeconds(Long.parseLong(retryAfter.getFirst()));
+            }
+        }
+        return RETRY_WAIT;
     }
 
     /**

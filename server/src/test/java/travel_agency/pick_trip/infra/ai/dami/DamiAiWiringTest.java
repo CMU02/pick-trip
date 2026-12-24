@@ -14,12 +14,13 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import travel_agency.pick_trip.infra.ai.ClaudeItineraryClient;
+import travel_agency.pick_trip.infra.ai.ItineraryAiProperties;
 
 /** 담이 ChatClient 빈을 더해도 일정 생성의 자동 구성 ChatModel·ChatClient.Builder 주입이 그대로인지 DB 없이 확인한다. */
 class DamiAiWiringTest {
 
     @Configuration
-    @EnableConfigurationProperties(DamiProperties.class)
+    @EnableConfigurationProperties({DamiProperties.class, ItineraryAiProperties.class})
     @Import({DamiAiConfig.class, ClaudeDamiClient.class, ClaudeItineraryClient.class})
     static class Wiring {}
 
@@ -29,6 +30,8 @@ class DamiAiWiringTest {
             .withUserConfiguration(Wiring.class)
             .withPropertyValues(
                     "spring.ai.anthropic.api-key=dummy-key",
+                    "pick-trip.itinerary-ai.timeout=90s",
+                    "pick-trip.itinerary-ai.retry-within=15s",
                     "pick-trip.dami.base-url=http://localhost",
                     "pick-trip.dami.api-key=dummy-key",
                     "pick-trip.dami.gateway-token=dummy-token",

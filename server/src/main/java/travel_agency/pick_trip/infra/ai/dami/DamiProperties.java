@@ -20,4 +20,6 @@ public record DamiProperties(
         int globalDailyLimit,
         int guestGlobalDailyLimit,
         // 담이 A2UI 부품 조합을 켠다. 끄면 앱 배포 없이 부품을 멈출 수 있다.
-        boolean uiEnabled) {}
+        boolean uiEnabled,
+        // low·medium·high·xhigh·max. 비어 있으면 보내지 않아 모델 기본값으로 돈다.
+        String effort) {}
