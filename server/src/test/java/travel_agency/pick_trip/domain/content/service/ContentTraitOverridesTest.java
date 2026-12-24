@@ -97,12 +97,14 @@ class ContentTraitOverridesTest {
     }
 
     @Test
-    @DisplayName("기본 리소스는 머리글만 있어 비어 있다.")
-    void defaultResourceLoadsHeaderOnly() {
+    @DisplayName("기본 리소스에서 산길로 올라가는 장소를 걷기 어려움으로 읽는다.")
+    void defaultResourceMarksMountainPlacesHard() {
         // when
         ContentTraitOverrides overrides = new ContentTraitOverrides();
 
         // then
+        assertThat(List.of("2589653", "2788023")).allSatisfy(id ->
+                assertThat(overrides.find(id).orElseThrow().walkingLevel()).isEqualTo(WalkingLevel.HARD));
         assertThat(overrides.find("x")).isEmpty();
     }
 }

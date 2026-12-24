@@ -131,12 +131,14 @@ public class RecommendationPlanner {
         Set<FamilyTag> tags = t == null ? Set.of() : t.familyTags();
 
         int child = conds.contains(TravelCondition.WITH_CHILD)
-                && (tags.contains(FamilyTag.STROLLER_OK) || tags.contains(FamilyTag.KID_FRIENDLY)) ? 2 : 0;
+                ? (tags.contains(FamilyTag.STROLLER_OK) || tags.contains(FamilyTag.KID_FRIENDLY) ? 2 : 0) - (hard ? 2 : 0)
+                : 0;
         int parents = conds.contains(TravelCondition.WITH_PARENTS)
                 ? (tags.contains(FamilyTag.SENIOR_FRIENDLY) || tags.contains(FamilyTag.PARKING) ? 2 : 0) - (hard ? 2 : 0)
                 : 0;
         int family = conds.contains(TravelCondition.WHOLE_FAMILY)
-                && (tags.contains(FamilyTag.KID_FRIENDLY) || tags.contains(FamilyTag.PARKING)) ? 2 : 0;
+                ? (tags.contains(FamilyTag.KID_FRIENDLY) || tags.contains(FamilyTag.PARKING) ? 2 : 0) - (hard ? 2 : 0)
+                : 0;
         int walking = conds.contains(TravelCondition.LESS_WALKING) ? (easy ? 2 : 0) - (hard ? 2 : 0) : 0;
         int indoor = 0;
         if (conds.contains(TravelCondition.INDOOR_ALTERNATIVE)) {

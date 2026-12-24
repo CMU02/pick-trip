@@ -10,7 +10,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.IntStream;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import travel_agency.pick_trip.domain.basket.entity.Priority;
 import travel_agency.pick_trip.domain.basket.entity.TravelCondition;
 import travel_agency.pick_trip.domain.content.dto.response.ContentSummaryResponse;
@@ -91,6 +94,26 @@ class RecommendationPlannerTest {
         var traits = Map.of("A", new ContentTraits(WalkingLevel.HARD, null, null));
         var result = planner.plan(List.of(c("A", NATURE), c("B", NATURE)), traits, crit(1, Set.of(WITH_PARENTS)));
         assertThat(ids(result)).containsExactly("B", "A");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TravelCondition.class, names = {"WITH_CHILD", "WHOLE_FAMILY"})
+    @DisplayName("아이 동반과 가족 전체도 걷기 어려운 곳을 뒤로 보낸다.")
+    void childAndFamily_hardPenalized(TravelCondition condition) {
+        var traits = Map.of("A", new ContentTraits(WalkingLevel.HARD, null, null));
+        var result = planner.plan(List.of(c("A", NATURE), c("B", NATURE)), traits, crit(1, Set.of(condition)));
+        assertThat(ids(result)).containsExactly("B", "A");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TravelCondition.class, names = {"WITH_CHILD", "WHOLE_FAMILY"})
+    @DisplayName("태그가 있어도 걷기 어려우면 아이·가족에게 좋다는 이유를 붙이지 않는다.")
+    void childAndFamily_hardNeverGetsFriendlyReason(TravelCondition condition) {
+        // 수집 전에 저장된 값이나 보정으로 HARD에 태그가 함께 남을 수 있다.
+        var traits = Map.of("A", new ContentTraits(WalkingLevel.HARD, null,
+                Set.of(FamilyTag.KID_FRIENDLY, FamilyTag.STROLLER_OK, FamilyTag.PARKING)));
+        var result = planner.plan(List.of(c("A", NATURE)), traits, crit(1, Set.of(condition)));
+        assertThat(result.get(0).reason()).isEqualTo("이 지역에서 둘러보기 좋은 곳이에요");
     }
 
     @Test
