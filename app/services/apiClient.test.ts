@@ -11,6 +11,7 @@ vi.mock('expo-secure-store', () => ({
 const { apiClient, setOnSessionExpired, toApiError, wasAuthenticatedRequest } = await import(
   './apiClient'
 );
+const { clearTokens, leaveSession, saveTokens } = await import('./authStorage');
 
 function config(headers: Record<string, string>): InternalAxiosRequestConfig {
   return { headers } as unknown as InternalAxiosRequestConfig;
@@ -191,5 +192,193 @@ describe('액세스 토큰 갱신', () => {
     vi.mocked(SecureStore.setItemAsync).mockRejectedValue(new Error('keychain'));
     await expect(apiClient.get('/me')).rejects.toMatchObject({ code: 'TOKEN_REFRESH_FAILED' });
     expectSessionKept();
+  });
+
+  it('함께 기다리던 요청이 여럿이어도 만료 알림은 한 번만 띄운다', async () => {
+    refreshFails(401);
+    await Promise.allSettled([apiClient.get('/a'), apiClient.get('/b')]);
+    expectLoggedOut();
+  });
+
+  it('다시 보낸 요청도 401이면 또 갱신하지 않고 세션을 둔다', async () => {
+    const post = refreshSucceeds();
+    apiClient.defaults.adapter = (config) => respond(config, 401, { code: 'AUTH_EXPIRED_TOKEN' });
+    await expect(apiClient.get('/me')).rejects.toMatchObject({ code: 'AUTH_EXPIRED_TOKEN' });
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(store.get(REFRESH)).toBe('new-r');
+    expect(expired).not.toHaveBeenCalled();
+  });
+
+  it('게스트의 401은 갱신하지도 만료를 알리지도 않는다', async () => {
+    store.clear();
+    const post = refreshSucceeds();
+    await expect(apiClient.get('/me')).rejects.toMatchObject({ code: 'AUTH_EXPIRED_TOKEN' });
+    expect(post).not.toHaveBeenCalled();
+    expect(expired).not.toHaveBeenCalled();
+  });
+
+  it('로그아웃 응답을 기다리는 동안 갱신이 거절되면 토큰만 지우고 만료를 알리지 않는다', async () => {
+    refreshFails(401);
+    leaveSession();
+    await expect(apiClient.delete('/auth/logout')).rejects.toBeDefined();
+    expect(store.size).toBe(0);
+    expect(expired).not.toHaveBeenCalled();
+  });
+
+  describe('도중에 세션이 바뀌면', () => {
+    const sent: unknown[] = [];
+
+    beforeEach(() => {
+      sent.length = 0;
+      const adapter = apiClient.defaults.adapter as (c: InternalAxiosRequestConfig) => unknown;
+      apiClient.defaults.adapter = ((config: InternalAxiosRequestConfig) => {
+        sent.push(config.headers.Authorization);
+        return adapter(config);
+      }) as typeof apiClient.defaults.adapter;
+    });
+
+    const changes = [
+      { name: '로그아웃', change: () => clearTokens(), stored: {} },
+      {
+        name: '다른 계정 로그인',
+        change: () => saveTokens('b-a', 'b-r'),
+        stored: { [ACCESS]: 'b-a', [REFRESH]: 'b-r' },
+      },
+    ];
+
+    function expectDiscarded(stored: Record<string, string | undefined>) {
+      expect(Object.fromEntries(store)).toEqual(stored);
+      expect(expired).not.toHaveBeenCalled();
+      expect(sent).toEqual(['Bearer old-a']);
+    }
+
+    // 응답 시점을 테스트가 정하는 갱신 요청
+    function holdRefresh() {
+      const reply = Promise.withResolvers<unknown>();
+      const post = vi.spyOn(axios, 'post').mockReturnValueOnce(reply.promise);
+      return { post, reply };
+    }
+
+    const succeeded = { data: { accessToken: 'new-a', refreshToken: 'new-r' } };
+    const rejected = () =>
+      new AxiosError('fail', undefined, undefined, null, { status: 401 } as AxiosResponse);
+
+    it.each(changes)('$name 뒤에 도착한 갱신 성공은 버린다', async ({ change, stored }) => {
+      const { post, reply } = holdRefresh();
+      const request = expect(apiClient.get('/me')).rejects.toMatchObject({
+        code: 'AUTH_EXPIRED_TOKEN',
+      });
+      await vi.waitFor(() => expect(post).toHaveBeenCalled());
+      await change();
+      reply.resolve(succeeded);
+      await request;
+      expectDiscarded(stored);
+    });
+
+    it.each(changes)('$name 뒤에 도착한 갱신 거절은 버린다', async ({ change, stored }) => {
+      const { post, reply } = holdRefresh();
+      const request = expect(apiClient.get('/me')).rejects.toMatchObject({
+        code: 'AUTH_EXPIRED_TOKEN',
+      });
+      await vi.waitFor(() => expect(post).toHaveBeenCalled());
+      await change();
+      reply.reject(rejected());
+      await request;
+      expectDiscarded(stored);
+    });
+
+    it.each(changes)('새 토큰을 저장하는 도중의 $name이 이긴다', async ({ change, stored }) => {
+      refreshSucceeds();
+      const gate = Promise.withResolvers<void>();
+      const writing = Promise.withResolvers<void>();
+      vi.mocked(SecureStore.setItemAsync).mockImplementation(async (key, value) => {
+        if (value === 'new-a') {
+          writing.resolve();
+          await gate.promise;
+        }
+        store.set(key, value);
+      });
+      const request = apiClient.get('/me');
+      await writing.promise;
+      const changed = change();
+      // 직렬화하지 않으면 여기서 세션 변경이 먼저 끝나 버린다.
+      await new Promise((resolve) => setTimeout(resolve));
+      gate.resolve();
+      await Promise.allSettled([request, changed]);
+      expect(Object.fromEntries(store)).toEqual(stored);
+      expect(expired).not.toHaveBeenCalled();
+      expect(sent).not.toContain('Bearer b-a');
+    });
+
+    it.each(changes)('저장에 실패한 사이의 $name 뒤에는 다시 저장하지 않는다', async (c) => {
+      refreshSucceeds();
+      let changed: Promise<void> | undefined;
+      vi.mocked(SecureStore.setItemAsync).mockImplementationOnce(async () => {
+        changed = c.change();
+        throw new Error('keychain');
+      });
+      await expect(apiClient.get('/me')).rejects.toMatchObject({ code: 'AUTH_EXPIRED_TOKEN' });
+      await changed;
+      expectDiscarded(c.stored);
+    });
+
+    it.each(changes)('$name 뒤에 도착한 옛 요청의 401은 갱신하지 않는다', async (c) => {
+      const post = refreshSucceeds();
+      const adapter = apiClient.defaults.adapter as (cfg: InternalAxiosRequestConfig) => unknown;
+      apiClient.defaults.adapter = (async (config: InternalAxiosRequestConfig) => {
+        if (config.headers.Authorization === 'Bearer old-a') await c.change();
+        return adapter(config);
+      }) as typeof apiClient.defaults.adapter;
+      await expect(apiClient.get('/me')).rejects.toMatchObject({ code: 'AUTH_EXPIRED_TOKEN' });
+      expect(post).not.toHaveBeenCalled();
+      expectDiscarded(c.stored);
+    });
+
+    it('로그인 토큰을 저장하는 중에 보낸 요청은 새 계정의 토큰으로 나간다', async () => {
+      const saved = saveTokens('b-a', 'b-r');
+      const request = apiClient.get('/me');
+      refreshSucceeds();
+      await Promise.all([saved, request]);
+      expect(sent).toEqual(['Bearer b-a', 'Bearer new-a']);
+    });
+
+    it('토큰을 읽는 도중에 로그인해도 토큰과 세션이 어긋나지 않는다', async () => {
+      const gate = Promise.withResolvers<void>();
+      const reading = Promise.withResolvers<void>();
+      vi.mocked(SecureStore.getItemAsync).mockImplementationOnce(async (key) => {
+        const before = store.get(key) ?? null;
+        reading.resolve();
+        await gate.promise;
+        return before;
+      });
+      const post = refreshSucceeds();
+      const request = apiClient.get('/me');
+      await reading.promise;
+      await saveTokens('b-a', 'b-r');
+      gate.resolve();
+      await expect(request).resolves.toMatchObject({ data: 'ok' });
+      expect(sent).toEqual(['Bearer b-a', 'Bearer new-a']);
+      expect(post.mock.calls[0]?.[1]).toEqual({ refreshToken: 'b-r' });
+    });
+
+    it('새 계정의 요청은 옛 계정의 갱신을 기다리지 않고 따로 갱신한다', async () => {
+      const { post, reply } = holdRefresh();
+      const oldRequest = expect(apiClient.get('/old')).rejects.toMatchObject({
+        code: 'AUTH_EXPIRED_TOKEN',
+      });
+      await vi.waitFor(() => expect(post).toHaveBeenCalled());
+      await saveTokens('b-a', 'b-r');
+
+      post.mockResolvedValue(succeeded);
+      const newRequest = apiClient.get('/new');
+      await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+      reply.reject(rejected());
+
+      await oldRequest;
+      await expect(newRequest).resolves.toMatchObject({ data: 'ok' });
+      expect(post.mock.calls[1]?.[1]).toEqual({ refreshToken: 'b-r' });
+      expect(store.get(REFRESH)).toBe('new-r');
+      expect(expired).not.toHaveBeenCalled();
+    });
   });
 });

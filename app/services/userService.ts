@@ -1,7 +1,7 @@
 import type { ApiErrorResponse } from '../types/apiError';
 import type { CurrentUser } from '../types/user';
 import { apiClient } from './apiClient';
-import { clearTokens } from './authStorage';
+import { clearTokensOf, getSession } from './authStorage';
 
 interface UserMeResponse {
   uid: string;
@@ -22,6 +22,7 @@ export async function fetchCurrentUser(): Promise<CurrentUser> {
 // 같은 요청을 두 번 보내도 204이고, 이미 유예 기간이 지나 하드 삭제된 계정은
 // 404(USER_NOT_FOUND)로 응답한다 — 두 경우 다 로그아웃 상태로 만들면 되므로 성공으로 취급한다.
 export async function withdrawAccount(): Promise<void> {
+  const session = getSession();
   try {
     await apiClient.delete('/users/me');
   } catch (error) {
@@ -30,5 +31,6 @@ export async function withdrawAccount(): Promise<void> {
       throw error;
     }
   }
-  await clearTokens();
+  // 응답을 기다리는 사이 다른 계정으로 로그인했다면 그 토큰은 지우지 않는다.
+  await clearTokensOf(session);
 }

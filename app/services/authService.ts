@@ -4,7 +4,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { API_BASE_URL } from '../constants/api';
 import { apiClient } from './apiClient';
 import { toErrorMessage } from './apiError';
-import { clearTokens, saveTokens } from './authStorage';
+import { clearTokensOf, leaveSession, saveTokens } from './authStorage';
 
 export type AuthProvider = 'kakao' | 'google';
 
@@ -48,10 +48,12 @@ export async function loginWithProvider(
 }
 
 export async function logout(): Promise<void> {
+  const session = leaveSession();
   try {
     await apiClient.delete('/auth/logout');
   } catch {
     // 서버 로그아웃 실패해도 로컬 토큰은 지운다.
   }
-  await clearTokens();
+  // 응답을 기다리는 사이 다른 계정으로 로그인했다면 그 토큰은 지우지 않는다.
+  await clearTokensOf(session);
 }

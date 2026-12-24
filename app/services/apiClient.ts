@@ -1,7 +1,14 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { API_BASE_URL, API_PREFIX } from '../constants/api';
 import type { ApiErrorResponse } from '../types/apiError';
-import { clearTokens, getAccessToken, getRefreshToken, saveTokens } from './authStorage';
+import {
+  clearTokensOf,
+  getRefreshToken,
+  getSession,
+  isLeaving,
+  readAccessToken,
+  replaceTokens,
+} from './authStorage';
 
 const NETWORK_ERROR: ApiErrorResponse = {
   code: 'NETWORK_ERROR',
@@ -47,13 +54,17 @@ interface RefreshResponse {
   refreshToken: string;
 }
 
-let refreshPromise: Promise<boolean> | null = null;
+type SessionRequestConfig = InternalAxiosRequestConfig & { _retry?: boolean; _session?: number };
 
-// false 는 다시 로그인해야 한다는 뜻이다. 일시적 실패는 호출부에 넘길 Error 를 던진다.
-async function refreshAccessToken(): Promise<boolean> {
+let refreshing: { session: number; promise: Promise<string | null> } | null = null;
+
+// 새 액세스 토큰을 돌려준다. null 은 다시 로그인해야 하거나, 그사이 세션이 바뀌었다는 뜻이다.
+// 일시적 실패는 호출부에 넘길 Error 를 던진다.
+async function refreshAccessToken(session: number): Promise<string | null> {
   try {
     const refreshToken = await getRefreshToken();
-    if (!refreshToken) return false;
+    // 세션이 바뀌었으면 방금 읽은 것은 새 계정의 토큰일 수 있다.
+    if (!refreshToken || getSession() !== session) return null;
     const { data } = await axios.post<RefreshResponse>(
       `${API_BASE_URL}${API_PREFIX}/auth/token/refresh`,
       { refreshToken },
@@ -63,22 +74,34 @@ async function refreshAccessToken(): Promise<boolean> {
       throw toApiError(REFRESH_UNAVAILABLE);
     }
     // 서버는 이미 토큰을 바꿨다. 새 토큰을 놓치면 유예(60초) 뒤 로그아웃되므로 한 번 더 저장한다.
-    await saveTokens(data.accessToken, data.refreshToken).catch(() =>
-      saveTokens(data.accessToken, data.refreshToken),
-    );
-    return true;
+    const save = () => replaceTokens(session, data.accessToken, data.refreshToken);
+    const saved = await save().catch(save);
+    return saved ? data.accessToken : null;
   } catch (error) {
     if (axios.isAxiosError(error)) {
       if (!error.response) throw toApiError(NETWORK_ERROR);
-      if (REFRESH_REJECTED_STATUSES.includes(error.response.status)) return false;
+      if (REFRESH_REJECTED_STATUSES.includes(error.response.status)) return null;
     }
     throw toApiError(REFRESH_UNAVAILABLE);
   }
 }
 
-apiClient.interceptors.request.use(async (config) => {
+// 같은 세션의 요청은 갱신 하나를 함께 기다린다. 다른 세션의 갱신 결과는 쓸 수 없다.
+function shareRefresh(session: number): Promise<string | null> {
+  if (refreshing?.session === session) return refreshing.promise;
+  const promise = refreshAccessToken(session).finally(() => {
+    if (refreshing?.promise === promise) refreshing = null;
+  });
+  refreshing = { session, promise };
+  return promise;
+}
+
+apiClient.interceptors.request.use(async (config: SessionRequestConfig) => {
+  // 다시 보내는 요청에는 갱신한 토큰이 이미 붙어 있다. 여기서 또 읽으면 새 계정의 토큰이 붙을 수 있다.
+  if (config._retry) return config;
   try {
-    const accessToken = await getAccessToken();
+    const { accessToken, session } = await readAccessToken();
+    config._session = session;
     if (accessToken) {
       config.headers.Authorization = `Bearer ${accessToken}`;
     }
@@ -99,28 +122,24 @@ export function wasAuthenticatedRequest(config?: InternalAxiosRequestConfig): bo
 apiClient.interceptors.response.use(
   (response) => response,
   async (error: AxiosError<ApiErrorResponse>) => {
-    const original = error.config as
-      | (InternalAxiosRequestConfig & { _retry?: boolean })
-      | undefined;
+    const original = error.config as SessionRequestConfig | undefined;
 
     if (
       error.response?.status === 401 &&
       original &&
       !original._retry &&
-      wasAuthenticatedRequest(original)
+      wasAuthenticatedRequest(original) &&
+      // 이미 끝난 세션의 401 로 지금 세션을 갱신하거나 만료시키지 않는다.
+      original._session === getSession()
     ) {
       original._retry = true;
-      if (!refreshPromise) {
-        refreshPromise = refreshAccessToken().finally(() => {
-          refreshPromise = null;
-        });
-      }
-      const refreshed = await refreshPromise;
-      if (refreshed) {
+      const accessToken = await shareRefresh(original._session);
+      if (accessToken) {
+        original.headers.Authorization = `Bearer ${accessToken}`;
         return apiClient(original);
       }
-      await clearTokens();
-      onSessionExpired?.();
+      const cleared = await clearTokensOf(original._session);
+      if (cleared && !isLeaving(original._session)) onSessionExpired?.();
     }
 
     if (error.response?.data) {
