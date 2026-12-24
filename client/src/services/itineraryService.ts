@@ -76,6 +76,7 @@ function hydrateVariant(variant: RawGeneratedVariant): ItineraryVariant {
     title: variant.title,
     days: withSyntheticIds(variant.days),
     adjustments: variant.adjustments ?? [],
+    unplaced: variant.unplaced ?? [],
     // 구버전 백엔드가 개별 variant에 metrics를 채우지 않고 보낼 수 있다 —
     // 없으면 산출 불가로 채워 VariantSelector·TripSummary의 metrics 접근이
     // TypeError로 화면 전체를 크래시시키지 않게 한다.

@@ -81,6 +81,7 @@ import { PreGenerateView } from "./PreGenerateView";
 import { ShareButton } from "./ShareButton";
 import { TripDistanceCard, tripDistance } from "./TripDistanceCard";
 import { TripSummary } from "./TripSummary";
+import { UnplacedNotice } from "./UnplacedNotice";
 import { VariantSelector } from "./VariantSelector";
 
 // useItineraryMapData 를 조건부로 부를 수 없어(hooks 규칙), 지도 대상이 아닌
@@ -1107,6 +1108,7 @@ export function ItineraryClient({
                 onAccept={handleAcceptSuggestion}
               />
             )}
+            <UnplacedNotice unplaced={activeVariant.unplaced ?? []} />
             <AdjustmentsNotice adjustments={activeVariant.adjustments} />
           </>
         }

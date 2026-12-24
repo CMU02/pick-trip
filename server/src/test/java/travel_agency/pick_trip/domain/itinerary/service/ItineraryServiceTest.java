@@ -18,6 +18,7 @@ import static org.mockito.Mockito.verify;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -40,6 +41,8 @@ import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Pageable;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import travel_agency.pick_trip.domain.basket.entity.Basket;
 import travel_agency.pick_trip.domain.basket.entity.BasketItem;
 import travel_agency.pick_trip.domain.basket.entity.Priority;
@@ -71,6 +74,7 @@ import travel_agency.pick_trip.domain.itinerary.scheduling.ElevationProfile;
 import travel_agency.pick_trip.domain.itinerary.scheduling.ItineraryPlanner;
 import travel_agency.pick_trip.domain.itinerary.scheduling.TravelMatrix;
 import travel_agency.pick_trip.domain.itinerary.scheduling.TravelMode;
+import travel_agency.pick_trip.domain.itinerary.scheduling.UnplacedReason;
 import travel_agency.pick_trip.domain.itinerary.scheduling.VariantMetrics;
 import travel_agency.pick_trip.domain.region.Region;
 import travel_agency.pick_trip.domain.share.entity.ShareToken;
@@ -507,7 +511,7 @@ class ItineraryServiceTest {
         }
 
         @Test
-        @DisplayName("AI가 바구니에 없는 장소만 반환하면 해당 일차를 비운다")
+        @DisplayName("AI가 바구니에 없는 장소만 반환하면 모두 걷어내고 바구니 장소로 채운다")
         void unknownContentIds_areFilteredOut() {
             // given
             Basket basket = basketWith(Region.HADONG, 2, "c1", "c2");
@@ -523,8 +527,10 @@ class ItineraryServiceTest {
             ItineraryGenerateResponse response = itineraryService.generate(USER_ID);
 
             // then
-            assertThat(response.days()).hasSize(1);
-            assertThat(response.days().get(0).items()).isEmpty();
+            assertThat(response.days()).hasSize(2);
+            assertThat(response.days()).flatExtracting(ItineraryGenerateResponse.Day::items)
+                    .extracting(ItineraryGenerateResponse.Item::contentId)
+                    .containsExactlyInAnyOrder("c1", "c2");
         }
 
         @Test
@@ -575,8 +581,8 @@ class ItineraryServiceTest {
         }
 
         @Test
-        @DisplayName("일차의 모든 항목이 바구니에 없으면 빈 일차로 남긴다 (구조는 그대로)")
-        void allItemsUnknown_keepsEmptyDay() {
+        @DisplayName("일차의 모든 항목이 바구니에 없으면 일차는 유지하고 빠진 바구니 장소로 채운다")
+        void allItemsUnknown_keepsDayAndReaddsMissing() {
             Basket basket = basketWith(Region.HADONG, 2, "c1", "c2");
             given(basketRepository.findByUserId(USER_ID)).willReturn(Optional.of(basket));
             given(contentService.getContentDetail(anyString()))
@@ -594,7 +600,8 @@ class ItineraryServiceTest {
             assertThat(response.days()).hasSize(2);
             assertThat(response.days().get(0).items()).extracting(ItineraryGenerateResponse.Item::contentId)
                     .containsExactly("c1");
-            assertThat(response.days().get(1).items()).isEmpty();
+            assertThat(response.days().get(1).items()).extracting(ItineraryGenerateResponse.Item::contentId)
+                    .containsExactly("c2");
         }
 
         @Test
@@ -1081,6 +1088,349 @@ class ItineraryServiceTest {
             // then
             assertThat(response.variants()).hasSize(1);
             assertThat(response.days().get(0).items()).hasSize(2);
+        }
+    }
+
+    @Nested
+    @DisplayName("generate - AI가 빠뜨린 장소")
+    class MissingPlaces {
+
+        /** 2026-07-01 은 수요일이라 하루 일정에서 수요일 휴무 장소는 갈 수 없다. */
+        private static final LocalDate WEDNESDAY = LocalDate.of(2026, 7, 1);
+
+        /** 실제 API 응답과 같은 Jackson 3 로 직렬화한다. */
+        private static final JsonMapper JSON = JsonMapper.builder().build();
+
+        private static final String READDED_REASON = "직접 고른 장소라 일정에 넣었어요.";
+
+        private void givenBasket(int duration, BasketItem... items) {
+            Basket basket = Basket.builder().userId(USER_ID).build();
+            basket.updateConditions(Region.HADONG, WEDNESDAY, duration, Set.of());
+            for (BasketItem item : items) {
+                basket.addItem(item);
+            }
+            given(basketRepository.findByUserId(USER_ID)).willReturn(Optional.of(basket));
+        }
+
+        private BasketItem item(String contentId, Priority priority, Integer stayMinutes) {
+            return BasketItem.builder().contentId(contentId).title("title-" + contentId).contentTypeId("12")
+                    .priority(priority).desiredStayMinutes(stayMinutes).build();
+        }
+
+        /** 운영시간은 비우고 휴무일만 준다. 휴무 말고 다른 이유로 빠지지 않게 한다. */
+        private void givenRestDates(Map<String, String> restDateByContentId) {
+            given(contentService.getContentDetail(anyString())).willAnswer(invocation -> {
+                String contentId = invocation.getArgument(0);
+                return new ContentDetailResponse(
+                        contentId, "title-" + contentId, 12, "주소", "010", "home",
+                        35.0, 127.0, "요약", null, restDateByContentId.get(contentId), "가능", "무료",
+                        "없음", "불가", "2시간", Boolean.FALSE, "TourAPI", List.of(),
+                        ContentCategory.ATTRACTION, false, "HADONG", null);
+            });
+        }
+
+        private void givenAiDays(AiDay... days) {
+            given(aiItineraryClient.generate(any())).willReturn(new AiItineraryResult("하동 여행", List.of(days)));
+        }
+
+        private AiDay day(int dayIndex, String... contentIds) {
+            List<AiItem> items = new ArrayList<>();
+            for (String contentId : contentIds) {
+                items.add(new AiItem(contentId, items.size() + 1, "AI 이유입니다."));
+            }
+            return new AiDay(dayIndex, items);
+        }
+
+        private List<String> contentIds(List<ItineraryGenerateResponse.Day> days) {
+            return days.stream().flatMap(day -> day.items().stream())
+                    .map(ItineraryGenerateResponse.Item::contentId).toList();
+        }
+
+        @Test
+        @DisplayName("AI가 빠뜨린 장소를 고정 이유와 함께 다시 넣는다")
+        void readdsMissingPlaceWithFixedReason() {
+            // given
+            givenBasket(1, item("c1", Priority.MUST_VISIT, 60), item("c2", Priority.OPTIONAL, 60));
+            givenRestDates(Map.of());
+            givenAiDays(day(1, "c1"));
+
+            // when
+            ItineraryGenerateResponse response = itineraryService.generate(USER_ID);
+
+            // then
+            assertThat(response.days().get(0).items())
+                    .extracting(ItineraryGenerateResponse.Item::contentId, ItineraryGenerateResponse.Item::reason,
+                            ItineraryGenerateResponse.Item::addedByAi)
+                    .containsExactlyInAnyOrder(
+                            tuple("c1", "AI 이유입니다.", false), tuple("c2", READDED_REASON, false));
+            assertThat(response.variants().get(0).metrics().placeCount()).isEqualTo(2);
+            assertThat(response.variants().get(0).unplaced()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("AI가 일차를 하나도 주지 않으면 여행 기간만큼 일차를 만들어 고른 장소를 넣는다")
+        void fillsDaysWhenAiReturnsNoDays() {
+            // given
+            givenBasket(2, item("c1", Priority.PREFERRED, 60), item("c2", Priority.PREFERRED, 60));
+            givenRestDates(Map.of());
+            givenAiDays();
+
+            // when
+            ItineraryGenerateResponse response = itineraryService.generate(USER_ID);
+
+            // then
+            assertThat(response.days()).extracting(ItineraryGenerateResponse.Day::dayIndex).containsExactly(1, 2);
+            assertThat(contentIds(response.days())).containsExactlyInAnyOrder("c1", "c2");
+        }
+
+        @Test
+        @DisplayName("AI가 일차를 적게 줬는데 빠진 장소를 넣을 수 없으면 빈 일차를 늘리지 않는다")
+        void doesNotAddEmptyDaysWhenNothingIsReadded() {
+            // given: 3일 여행에 AI 는 이틀만 줬고, 빠진 장소는 수·목·금 모두 쉰다.
+            givenBasket(3, item("c1", Priority.MUST_VISIT, 60), item("c2", Priority.MUST_VISIT, 60),
+                    item("c3", Priority.OPTIONAL, 60));
+            givenRestDates(Map.of("c3", "매주 수요일, 목요일, 금요일"));
+            givenAiDays(day(1, "c1"), day(2, "c2"));
+
+            // when
+            ItineraryGenerateResponse response = itineraryService.generate(USER_ID);
+
+            // then
+            assertThat(response.days()).hasSize(2).allSatisfy(day -> assertThat(day.items()).isNotEmpty());
+            assertThat(response.variants().get(0).unplaced())
+                    .extracting(ItineraryGenerateResponse.Unplaced::reasonCode)
+                    .containsExactly(UnplacedReason.CLOSED);
+        }
+
+        @Test
+        @DisplayName("우선순위가 높은 장소부터, 같으면 바구니 순서로 넣어 본다")
+        void triesByPriorityThenBasketOrder() {
+            // given: 5시간짜리는 하루에 둘까지만 들어간다. c1 말고 하나만 더 넣을 수 있다.
+            givenBasket(1, item("c1", Priority.MUST_VISIT, 300), item("opt", Priority.OPTIONAL, 300),
+                    item("pre1", Priority.PREFERRED, 300), item("pre2", Priority.PREFERRED, 300));
+            givenRestDates(Map.of());
+            givenAiDays(day(1, "c1"));
+
+            // when
+            ItineraryGenerateResponse response = itineraryService.generate(USER_ID);
+
+            // then
+            assertThat(contentIds(response.days())).containsExactlyInAnyOrder("c1", "pre1");
+            assertThat(response.variants().get(0).unplaced())
+                    .extracting(ItineraryGenerateResponse.Unplaced::contentId,
+                            ItineraryGenerateResponse.Unplaced::reasonCode)
+                    .containsExactly(tuple("pre2", UnplacedReason.NO_TIME), tuple("opt", UnplacedReason.NO_TIME));
+        }
+
+        @Test
+        @DisplayName("이동수단마다 넣지 못한 장소를 따로 판단한다")
+        void decidesPerTravelMode() {
+            // given: c1 과 c2 는 약 11km 떨어져 있다. 자동차(25분)면 밤 9시 안에 끝나고 대중교통이면 넘긴다.
+            givenBasket(1, item("c1", Priority.MUST_VISIT, 345), item("c2", Priority.OPTIONAL, 345));
+            given(contentService.getContentDetail(anyString())).willAnswer(invocation -> {
+                String contentId = invocation.getArgument(0);
+                return new ContentDetailResponse(
+                        contentId, "title-" + contentId, 12, "주소", "010", "home",
+                        "c1".equals(contentId) ? 35.0 : 35.1, 127.0, "요약", null, null, "가능", "무료",
+                        "없음", "불가", "2시간", Boolean.FALSE, "TourAPI", List.of(),
+                        ContentCategory.ATTRACTION, false, "HADONG", null);
+            });
+            givenAiDays(day(1, "c1"));
+
+            // when
+            ItineraryGenerateResponse response = itineraryService.generate(USER_ID,
+                    new GenerateItineraryRequest(null, null, List.of(TravelMode.CAR, TravelMode.TRANSIT)));
+
+            // then
+            ItineraryGenerateResponse.Variant car = response.variants().get(0);
+            ItineraryGenerateResponse.Variant transit = response.variants().get(1);
+            assertThat(contentIds(car.days())).containsExactlyInAnyOrder("c1", "c2");
+            assertThat(car.unplaced()).isEmpty();
+            assertThat(contentIds(transit.days())).containsExactly("c1");
+            assertThat(transit.unplaced()).extracting(ItineraryGenerateResponse.Unplaced::contentId)
+                    .containsExactly("c2");
+            assertThat(transit.metrics().placeCount()).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("AUGMENT 에서는 고르지 않은 추가 후보를 빠진 장소로 보지 않는다")
+        void augment_ignoresUnusedCandidates() {
+            // given
+            givenBasket(1, item("c1", Priority.MUST_VISIT, 60), item("c2", Priority.OPTIONAL, 60));
+            givenRestDates(Map.of());
+            given(travelContentRepository.findRegionCandidates(any(), any(), any(), any()))
+                    .willReturn(List.of(new RegionContentProjection("x9", "최참판댁", "12")));
+            givenAiDays(day(1, "c1"));
+
+            // when
+            ItineraryGenerateResponse response =
+                    itineraryService.generate(USER_ID, new GenerateItineraryRequest(GenerateMode.AUGMENT));
+
+            // then
+            assertThat(contentIds(response.days())).containsExactlyInAnyOrder("c1", "c2");
+            assertThat(response.variants().get(0).unplaced()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("AUGMENT 에서 빠진 장소가 있으면 고른 장소를 먼저 넣고, 자리가 없는 추가 장소는 알림 없이 뺀다")
+        void augment_pickedPlaceWinsOverExtra() {
+            // given: 330분짜리 두 곳이면 20:00 에 끝나 90분짜리 추가 장소가 들어갈 시간이 없다.
+            givenBasket(1, item("c1", Priority.MUST_VISIT, 330), item("c2", Priority.OPTIONAL, 330));
+            givenRestDates(Map.of());
+            givenAiDays(day(1, "c1", "x9"));
+            given(travelContentRepository.findIdsByRegion(any(), eq(Region.HADONG), eq(DataStatus.ACTIVE)))
+                    .willReturn(List.of("x9"));
+
+            // when
+            ItineraryGenerateResponse response =
+                    itineraryService.generate(USER_ID, new GenerateItineraryRequest(GenerateMode.AUGMENT));
+
+            // then
+            assertThat(contentIds(response.days())).containsExactlyInAnyOrder("c1", "c2");
+            ItineraryGenerateResponse.Variant variant = response.variants().get(0);
+            assertThat(variant.unplaced()).isEmpty();
+            assertThat(variant.metrics().placeCount()).isEqualTo(2);
+            // 순서변경 제안도 최종 일정에 남은 장소로만 만든다.
+            ArgumentCaptor<List<String>> captor = ArgumentCaptor.captor();
+            verify(congestionService).findLevels(captor.capture());
+            assertThat(captor.getValue()).containsExactlyInAnyOrder("c1", "c2");
+        }
+
+        @Test
+        @DisplayName("AUGMENT 에서 빠진 장소를 넣고도 자리가 남으면 추가 장소를 AI 이유와 함께 유지한다")
+        void augment_keepsExtraThatStillFits() {
+            // given
+            givenBasket(1, item("c1", Priority.MUST_VISIT, 60), item("c2", Priority.OPTIONAL, 60));
+            givenRestDates(Map.of());
+            givenAiDays(day(1, "c1", "x9"));
+            given(travelContentRepository.findIdsByRegion(any(), eq(Region.HADONG), eq(DataStatus.ACTIVE)))
+                    .willReturn(List.of("x9"));
+
+            // when
+            ItineraryGenerateResponse response =
+                    itineraryService.generate(USER_ID, new GenerateItineraryRequest(GenerateMode.AUGMENT));
+
+            // then
+            assertThat(response.days().get(0).items())
+                    .extracting(ItineraryGenerateResponse.Item::contentId, ItineraryGenerateResponse.Item::reason,
+                            ItineraryGenerateResponse.Item::addedByAi)
+                    .containsExactlyInAnyOrder(tuple("c1", "AI 이유입니다.", false),
+                            tuple("c2", READDED_REASON, false), tuple("x9", "AI 이유입니다.", true));
+        }
+
+        @Test
+        @DisplayName("넣지 못한 장소를 휴식 스톱으로 다시 끼워 넣지 않는다")
+        void doesNotUseUnplacedPlaceAsRestStop() {
+            // given: c1→c2→c3 이 오르막이라 c3 뒤에 휴식이 필요하고, 근처 1순위가 넣지 못한 cafe 다.
+            givenBasket(1, item("c1", Priority.MUST_VISIT, 60), item("c2", Priority.MUST_VISIT, 60),
+                    item("c3", Priority.MUST_VISIT, 60), item("c4", Priority.MUST_VISIT, 60),
+                    item("cafe", Priority.OPTIONAL, 60));
+            Map<String, Double> longitudes = Map.of(
+                    "c1", 127.0, "c2", 127.005, "c3", 127.01, "c4", 127.015, "cafe", 127.011);
+            given(contentService.getContentDetail(anyString())).willAnswer(invocation -> {
+                String contentId = invocation.getArgument(0);
+                return new ContentDetailResponse(
+                        contentId, "title-" + contentId, 12, "주소", "010", "home",
+                        35.0, longitudes.get(contentId), "요약", null, "cafe".equals(contentId) ? "수요일" : null,
+                        "가능", "무료", "없음", "불가", "2시간", Boolean.FALSE, "TourAPI", List.of(),
+                        ContentCategory.ATTRACTION, false, "HADONG", null);
+            });
+            givenAiDays(day(1, "c1", "c2", "c3", "c4"));
+            given(elevationResolver.resolve(any())).willReturn(new ElevationProfile(Map.of(
+                    ElevationProfile.key(35.0, 127.0), 0.0, ElevationProfile.key(35.0, 127.005), 150.0,
+                    ElevationProfile.key(35.0, 127.01), 300.0, ElevationProfile.key(35.0, 127.015), 300.0)));
+            given(contentService.getNearbyContents(eq("c3"), anyDouble(), anyInt()))
+                    .willReturn(new NearbyContentResponse("c3", 2.0, NearbyContentResponse.NearbySource.LOCAL,
+                            List.of(new NearbyContentItem("cafe", "title-cafe", "39", "주소", null, 35.0, 127.011,
+                                    ContentCategory.FOOD, "요약", "HADONG", 0.1))));
+
+            // when
+            ItineraryGenerateResponse response = itineraryService.generate(USER_ID,
+                    new GenerateItineraryRequest(null, "c1", List.of(TravelMode.TRANSIT)));
+
+            // then
+            assertThat(contentIds(response.days())).containsExactly("c1", "c2", "c3", "c4");
+            assertThat(response.variants().get(0).unplaced())
+                    .extracting(ItineraryGenerateResponse.Unplaced::contentId).containsExactly("cafe");
+        }
+
+        @Test
+        @DisplayName("스케줄링이 실패해도 빠진 장소를 잃지 않고 가장 빈 일차에 넣는다")
+        void schedulingFails_keepsMissingPlaces() {
+            // given
+            givenBasket(2, item("c1", Priority.MUST_VISIT, 60), item("c2", Priority.OPTIONAL, 60));
+            givenRestDates(Map.of());
+            givenAiDays(day(1, "c1"));
+
+            try (MockedStatic<ItineraryPlanner> planner = mockStatic(ItineraryPlanner.class)) {
+                planner.when(() -> ItineraryPlanner.plan(any(), any(), any(), any(), any(), any()))
+                        .thenThrow(new IllegalStateException("스케줄링 붕괴"));
+
+                // when
+                ItineraryGenerateResponse response = itineraryService.generate(USER_ID);
+
+                // then
+                assertThat(response.days()).hasSize(2);
+                assertThat(response.days().get(1).items())
+                        .extracting(ItineraryGenerateResponse.Item::contentId, ItineraryGenerateResponse.Item::reason)
+                        .containsExactly(tuple("c2", READDED_REASON));
+                assertThat(response.variants().get(0).unplaced()).isEmpty();
+            }
+        }
+
+        @Test
+        @DisplayName("다시 만들기에서도 빠진 장소를 넣어 저장한다")
+        void regenerate_readdsMissingPlace() {
+            // given
+            given(itineraryRepository.findWithDaysById(ITINERARY_ID))
+                    .willReturn(Optional.of(itineraryOwnedBy(USER_ID)));
+            givenBasket(1, item("c1", Priority.MUST_VISIT, 60), item("c2", Priority.OPTIONAL, 60));
+            givenRestDates(Map.of());
+            givenAiDays(day(1, "c1"));
+
+            // when
+            ItineraryResponse response = itineraryService.regenerate(USER_ID, ITINERARY_ID);
+
+            // then
+            assertThat(response.days().get(0).items())
+                    .extracting(ItineraryResponse.Item::contentId, ItineraryResponse.Item::reason)
+                    .contains(tuple("c2", READDED_REASON));
+        }
+
+        @Test
+        @DisplayName("넣지 못한 장소를 variants 의 unplaced 로 내리고 최상위에는 두지 않는다")
+        void serializesUnplaced() {
+            // given
+            givenBasket(1, item("c1", Priority.MUST_VISIT, 60), item("c2", Priority.OPTIONAL, 60));
+            givenRestDates(Map.of("c2", "매주 수요일"));
+            givenAiDays(day(1, "c1"));
+
+            // when
+            JsonNode json = JSON.valueToTree(itineraryService.generate(USER_ID));
+
+            // then
+            assertThat(json.has("unplaced")).isFalse();
+            JsonNode variant = json.get("variants").get(0);
+            assertThat(variant.propertyNames()).containsExactlyInAnyOrder(
+                    "label", "travelMode", "title", "days", "adjustments", "metrics", "unplaced");
+            assertThat(variant.get("unplaced")).isEqualTo(JSON.readTree(
+                    "[{\"contentId\":\"c2\",\"title\":\"title-c2\",\"reasonCode\":\"CLOSED\","
+                            + "\"message\":\"여행 기간 동안 모두 휴무예요.\"}]"));
+        }
+
+        @Test
+        @DisplayName("빠진 장소가 없으면 unplaced 는 null 이 아니라 빈 배열이다")
+        void serializesEmptyUnplaced() {
+            // given
+            givenBasket(1, item("c1", Priority.MUST_VISIT, 60), item("c2", Priority.OPTIONAL, 60));
+            givenRestDates(Map.of());
+            givenAiDays(day(1, "c1", "c2"));
+
+            // when
+            JsonNode json = JSON.valueToTree(itineraryService.generate(USER_ID));
+
+            // then
+            assertThat(json.get("variants").get(0).get("unplaced").toString()).isEqualTo("[]");
         }
     }
 

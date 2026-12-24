@@ -123,6 +123,8 @@ describe("generateItinerary", () => {
         title: "하동 1박 2일 여행",
         days: hydratedDays,
         adjustments: rawAdjustments,
+        // 구버전 백엔드(원본 응답에 필드 없음)는 빈 배열로 채운다.
+        unplaced: [],
         metrics: {
           totalTravelMinutes: 20,
           totalWalkingMinutes: 0,
@@ -193,6 +195,7 @@ describe("generateItinerary", () => {
         title: rawServerResponse.title,
         days: hydratedDays,
         adjustments: rawAdjustments,
+        unplaced: [],
         metrics: {
           totalTravelMinutes: null,
           totalWalkingMinutes: null,
@@ -204,6 +207,27 @@ describe("generateItinerary", () => {
     ]);
     expect(result.suggestions).toEqual([]);
     expect(result.days).toBe(result.variants[0]?.days);
+  });
+
+  it("안별 unplaced를 그대로 반영한다", async () => {
+    const unplaced = [
+      {
+        contentId: "128503",
+        title: "의신마을",
+        reasonCode: "CLOSED",
+        message: "여행 기간 동안 모두 휴무예요.",
+      },
+    ];
+    mockPost.mockResolvedValueOnce({
+      data: {
+        ...rawServerResponse,
+        variants: [{ ...rawServerResponse.variants?.[0], unplaced }],
+      },
+    });
+
+    const result = await generateItinerary();
+
+    expect(result.variants[0]?.unplaced).toEqual(unplaced);
   });
 
   it("오류 전파: apiClient가 throw 하면 오류를 그대로 전파", async () => {

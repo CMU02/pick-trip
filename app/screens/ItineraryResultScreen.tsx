@@ -80,6 +80,7 @@ import {
   formatShortTripRange,
   type ItinerarySource,
 } from '../utils/tripLabels';
+import { pickStillUnplaced } from '../utils/unplacedPlaces';
 
 interface ItineraryResultScreenProps {
   selectedRegions: string[];
@@ -928,6 +929,7 @@ export function ItineraryResultScreen({
         .join(' · ')
     : '';
   const adjustments = selectedVariant?.adjustments ?? [];
+  const unplaced = pickStillUnplaced(selectedVariant?.unplaced ?? [], stops);
 
   const activeDayStops = stops.filter((stop) => stop.day === activeDay);
   const activeRoute = routeByDay[activeDay] ?? null;
@@ -1068,6 +1070,26 @@ export function ItineraryResultScreen({
                     );
                   })}
                 </ChipRow>
+              )}
+
+              {unplaced.length > 0 && (
+                <Memo>
+                  <MemoHead>
+                    <Ionicons name="alert-circle-outline" size={16} color={COLORS.black} />
+                    <MemoTitle accessibilityRole="header">일정에 넣지 못한 장소</MemoTitle>
+                  </MemoHead>
+                  <MemoList>
+                    {unplaced.map((place) => (
+                      <MemoItem key={place.contentId}>
+                        <MemoBullet />
+                        <MemoBody accessible>
+                          <MemoTitle>{place.title}</MemoTitle>
+                          <MemoText>{place.message}</MemoText>
+                        </MemoBody>
+                      </MemoItem>
+                    ))}
+                  </MemoList>
+                </Memo>
               )}
 
               {isGuest && (

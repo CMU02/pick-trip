@@ -4,6 +4,7 @@ import type {
   ItinerarySuggestion,
   ItineraryVariant,
   TravelMode,
+  UnplacedPlace,
 } from '../types/itinerary';
 import { apiDurationToNights, nightsToApiDuration } from '../utils/tripDate';
 import { apiClient } from './apiClient';
@@ -180,6 +181,7 @@ interface GenerateApiVariant {
   title: string;
   days: GenerateApiDay[];
   adjustments: string[];
+  unplaced?: UnplacedPlace[]; // 구버전 서버는 안 보낸다.
   metrics: {
     totalTravelMinutes: number | null;
     totalWalkingMinutes: number | null;
@@ -245,6 +247,7 @@ function toPreview(data: GenerateApiResponse): ItineraryPreview {
       title: variant.title,
       stops: generateDaysToStops(variant.days),
       adjustments: variant.adjustments,
+      unplaced: variant.unplaced ?? [],
       metrics: variant.metrics,
     })),
     suggestions: data.suggestions.map((suggestion) => ({

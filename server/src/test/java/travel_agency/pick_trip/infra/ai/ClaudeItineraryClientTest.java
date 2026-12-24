@@ -321,6 +321,7 @@ class ClaudeItineraryClientTest {
             // then
             assertThat(prompt)
                     .contains("임의의 장소를 추가하지 마세요.")
+                    .contains("사용자가 선택한 장소를 모두 포함하세요.")
                     .doesNotContain("추가로 제안해도 됩니다");
         }
 

@@ -222,7 +222,7 @@ public final class ItineraryPlanner {
     /**
      * DayScheduler 는 휴무 여부를 알지 못하므로, 결과를 받은 뒤 해당 스톱에만 안내를 덧붙인다.
      */
-    private static ScheduledDay withClosedNotes(ScheduledDay day, Set<String> stillClosed) {
+    static ScheduledDay withClosedNotes(ScheduledDay day, Set<String> stillClosed) {
         if (day.stops().stream().noneMatch(stop -> stillClosed.contains(stop.contentId()))) {
             return day;
         }

@@ -988,6 +988,193 @@ describe("ItineraryClient", () => {
     ).toBeInTheDocument();
   });
 
+  it("넣지 못한 장소는 고른 안 기준으로 조정 안내 위에 한 번만 보여주고 저장한 뒤에는 보여주지 않는다", async () => {
+    mockUpdateBasketConditions.mockResolvedValue({
+      basketId: "basket-1",
+      conditions: {
+        region: "HADONG",
+        travelDate: "2026-08-01",
+        duration: 1,
+        companions: [],
+      },
+      items: [],
+    });
+    mockAddBasketItem.mockResolvedValue({
+      itemId: "server-item-1",
+      contentId: "content-1",
+      title: "쌍계사",
+      priority: "MUST_VISIT",
+    });
+    const [base] = mockGenerateResponse.variants;
+    const days: ItineraryGenerateResponse["days"] = [
+      {
+        dayId: "day-1",
+        dayIndex: 1,
+        items: [
+          mockGenerateDays[0].items[0],
+          {
+            ...mockGenerateDays[0].items[0],
+            itemId: "item-2",
+            contentId: "content-2",
+            title: "화개장터",
+            order: 1,
+          },
+        ],
+      },
+    ];
+    const unplacedOf = (title: string) => [
+      {
+        contentId: title,
+        title,
+        reasonCode: "NO_TIME",
+        message: `${title} 사유`,
+      },
+    ];
+    mockGenerateItinerary.mockResolvedValue({
+      ...mockGenerateResponse,
+      days,
+      variants: [
+        { ...base, days, unplaced: unplacedOf("자동차에서 빠진 곳") },
+        {
+          ...base,
+          label: "대중교통 힐링 루트",
+          travelMode: "TRANSIT",
+          days,
+          adjustments: ["점심 시간에 맞춰 옮겼습니다."],
+          unplaced: unplacedOf("의신마을"),
+        },
+      ],
+      suggestions: [
+        {
+          type: "CONGESTION_REORDER",
+          message: "'화개장터'는 지금 붐벼요.",
+          dayIndex: 1,
+          contentId: "content-2",
+          swapWithContentId: "content-1",
+        },
+      ],
+    });
+    mockSaveItinerary.mockResolvedValue(mockSavedResponse);
+
+    renderWithClient(
+      <ItineraryClient
+        regions="HADONG"
+        startDate="2026-08-01"
+        nights="1"
+        companions=""
+      />,
+    );
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "일정 만들기" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "대중교통 힐링 루트" }),
+    );
+
+    const heading = await screen.findByRole("heading", {
+      name: "일정에 넣지 못한 장소",
+    });
+    expect(screen.getAllByText("의신마을")).toHaveLength(1);
+    expect(screen.getByText("의신마을 사유")).toBeInTheDocument();
+    expect(screen.queryByText("자동차에서 빠진 곳")).not.toBeInTheDocument();
+    expect(
+      heading.compareDocumentPosition(
+        screen.getByText("AI가 일정을 이렇게 조정했어요"),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    await userEvent.click(screen.getByRole("button", { name: "저장" }));
+    expect(screen.getAllByText("의신마을")).toHaveLength(1);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "저장하기" }),
+    );
+
+    expect(await screen.findByText(/일정을 저장했어요/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "일정에 넣지 못한 장소" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("순서 변경 제안을 수락해도 넣지 못한 장소 안내가 남는다", async () => {
+    mockUpdateBasketConditions.mockResolvedValue({
+      basketId: "basket-1",
+      conditions: {
+        region: "HADONG",
+        travelDate: "2026-08-01",
+        duration: 1,
+        companions: [],
+      },
+      items: [],
+    });
+    mockAddBasketItem.mockResolvedValue({
+      itemId: "server-item-1",
+      contentId: "content-1",
+      title: "쌍계사",
+      priority: "MUST_VISIT",
+    });
+    const days: ItineraryGenerateResponse["days"] = [
+      {
+        ...mockGenerateDays[0],
+        items: [
+          mockGenerateDays[0].items[0],
+          {
+            ...mockGenerateDays[0].items[0],
+            itemId: "item-2",
+            contentId: "content-2",
+            title: "화개장터",
+            order: 1,
+          },
+        ],
+      },
+    ];
+    mockGenerateItinerary.mockResolvedValue({
+      ...mockGenerateResponse,
+      days,
+      variants: [
+        {
+          ...mockGenerateResponse.variants[0],
+          days,
+          unplaced: [
+            {
+              contentId: "128503",
+              title: "의신마을",
+              reasonCode: "CLOSED",
+              message: "여행 기간 동안 모두 휴무예요.",
+            },
+          ],
+        },
+      ],
+      suggestions: [
+        {
+          type: "CONGESTION_REORDER",
+          message: "지금 붐벼요.",
+          dayIndex: 0,
+          contentId: "content-2",
+          swapWithContentId: "content-1",
+        },
+      ],
+    });
+
+    renderWithClient(
+      <ItineraryClient
+        regions="HADONG"
+        startDate="2026-08-01"
+        nights="1"
+        companions=""
+      />,
+    );
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "일정 만들기" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "순서 바꾸기" }),
+    );
+
+    expect(screen.getAllByText("의신마을")).toHaveLength(1);
+  });
+
   it("저장 버튼 클릭 시 미리보기 데이터를 SaveItineraryRequest로 변환해 save API를 호출한다", async () => {
     mockUpdateBasketConditions.mockResolvedValue({
       basketId: "basket-1",
