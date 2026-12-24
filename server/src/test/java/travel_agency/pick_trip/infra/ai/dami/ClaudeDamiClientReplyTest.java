@@ -155,7 +155,7 @@ class ClaudeDamiClientReplyTest {
         });
         server.start();
         var properties = new DamiProperties("http://127.0.0.1:" + server.getAddress().getPort(), "test-key", "",
-                "claude-haiku-5-5", 100, Duration.ofSeconds(10), Duration.ofSeconds(20), 1, 1, 1, 1, true);
+                "claude-haiku-5-5", 100, Duration.ofSeconds(10), Duration.ofSeconds(20), 1, 1, 1, 1, true, null);
         var realClient = new ClaudeDamiClient(new DamiAiConfig().damiChatClient(properties));
 
         // when & then

@@ -1,5 +1,6 @@
 package travel_agency.pick_trip.infra.ai.dami;
 
+import com.anthropic.models.messages.OutputConfig;
 import io.micrometer.observation.ObservationRegistry;
 import java.util.List;
 import java.util.Map;
@@ -44,6 +45,10 @@ public class DamiAiConfig {
                 .cacheOptions(AnthropicCacheOptions.builder().strategy(AnthropicCacheStrategy.SYSTEM_AND_TOOLS).build());
         if (StringUtils.hasText(properties.gatewayToken())) {
             options.customHeaders(Map.of("cf-aig-authorization", "Bearer " + properties.gatewayToken()));
+        }
+        if (StringUtils.hasText(properties.effort())) {
+            // 오타가 있으면 모든 요청이 400 이 되므로 부팅에서 막는다.
+            options.effort(OutputConfig.Effort.of(properties.effort()).validate());
         }
         AnthropicChatModel model = AnthropicChatModel.builder()
                 .options(options.build())
