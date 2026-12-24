@@ -2,14 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const getItemAsync = vi.fn();
 const setItemAsync = vi.fn();
+const deleteItemAsync = vi.fn();
 
 vi.mock('expo-secure-store', () => ({
   getItemAsync: (key: string) => getItemAsync(key),
   setItemAsync: (key: string, value: string) => setItemAsync(key, value),
-  deleteItemAsync: vi.fn(),
+  deleteItemAsync: (key: string) => deleteItemAsync(key),
 }));
 
-const { hasStoredSession, saveTokens } = await import('./authStorage');
+const { clearTokens, hasStoredSession, saveTokens } = await import('./authStorage');
 
 describe('hasStoredSession', () => {
   beforeEach(() => {
@@ -51,5 +52,17 @@ describe('saveTokens', () => {
 
     await expect(saveTokens('new-access', 'new-refresh')).rejects.toThrow();
     expect(setItemAsync).not.toHaveBeenCalledWith('pick-trip.access-token', expect.anything());
+  });
+
+  it('앞선 작업이 실패해도 다음 저장은 진행한다', async () => {
+    deleteItemAsync.mockRejectedValueOnce(new Error('keychain'));
+    setItemAsync.mockResolvedValue(undefined);
+
+    const cleared = clearTokens();
+    const saved = saveTokens('new-access', 'new-refresh');
+
+    await expect(cleared).rejects.toThrow('keychain');
+    await expect(saved).resolves.toBeUndefined();
+    expect(setItemAsync).toHaveBeenCalledWith('pick-trip.access-token', 'new-access');
   });
 });
