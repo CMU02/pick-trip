@@ -8,6 +8,8 @@ interface LegalSection {
 interface LegalDocumentProps {
   title: string;
   effectiveDate: string;
+  /** 시행을 앞둔 변경 안내. 본문보다 먼저 보인다. */
+  notice?: string;
   sections: readonly LegalSection[];
 }
 
@@ -15,11 +17,29 @@ interface LegalDocumentProps {
 export function LegalDocument({
   title,
   effectiveDate,
+  notice,
   sections,
 }: LegalDocumentProps) {
   return (
     <main className={PAGE_CLASS}>
       <PageHeading title={title} description={`시행일: ${effectiveDate}`} />
+
+      {notice && (
+        <section
+          aria-labelledby="legal-change-notice"
+          className="mt-6 max-w-[720px] rounded-lg border border-border px-4 py-4"
+        >
+          <h2
+            id="legal-change-notice"
+            className="text-sm leading-5 font-medium"
+          >
+            변경 안내
+          </h2>
+          <p className="mt-1 text-sm leading-6 break-words text-muted-foreground">
+            {notice}
+          </p>
+        </section>
+      )}
 
       {/* 긴 글은 본문 너비를 다 쓰면 줄이 길어 읽기 어렵다. */}
       <div className="mt-8 max-w-[720px] divide-y divide-border border-t border-border">

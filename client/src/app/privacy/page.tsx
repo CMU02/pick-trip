@@ -1,13 +1,17 @@
 import type { Metadata } from "next";
 
 import { LegalDocument } from "@/components/layout/LegalDocument";
-import { SITE_URL } from "@/lib/site";
+import { CONTACT_EMAIL, SITE_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "개인정보처리방침",
   description: "PickTrip이 이용자의 개인정보를 어떻게 수집하고 이용하는지 안내",
   alternates: { canonical: new URL("/privacy", SITE_URL).toString() },
 };
+
+// 방침 10조에 따라 문의 이메일 변경을 7일 전부터 알린다. 시행일이 되면 9조의 주소와 시행일을
+// 바꾸고 이 안내를 지운다(#358).
+const CONTACT_CHANGE_NOTICE = `2027년 1월 4일부터 개인정보 보호책임자의 문의 이메일이 ${CONTACT_EMAIL}으로 바뀝니다. 그 전에도 새 주소로 문의할 수 있습니다.`;
 
 const SECTIONS = [
   {
@@ -105,6 +109,7 @@ export default function PrivacyPage() {
     <LegalDocument
       title="개인정보처리방침"
       effectiveDate="2026년 8월 17일"
+      notice={CONTACT_CHANGE_NOTICE}
       sections={SECTIONS}
     />
   );

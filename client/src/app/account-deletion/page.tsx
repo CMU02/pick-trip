@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { LegalDocument } from "@/components/layout/LegalDocument";
-import { SITE_URL } from "@/lib/site";
+import { CONTACT_EMAIL, SITE_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "계정 및 데이터 삭제 안내",
@@ -17,7 +17,7 @@ const SECTIONS = [
       "앱 이름: PickTrip",
       "개발자: PickTrip 운영팀",
       "웹 서비스 주소: https://www.pick-trip.app",
-      "문의 이메일: hyeonjun1968@naver.com",
+      `문의 이메일: ${CONTACT_EMAIL}`,
       "이 문서는 PickTrip 이용자가 계정과 계정에 연결된 데이터의 삭제를 요청하는 방법, 그리고 삭제되거나 일정 기간 보관되는 데이터의 종류를 안내합니다.",
     ],
   },
@@ -26,7 +26,7 @@ const SECTIONS = [
     body: [
       "가. 모바일 앱에서 요청: PickTrip 앱 실행 → 하단 프로필 탭 → 계정 관리 → 회원 탈퇴 → 탈퇴 진행하기 → 확인 창에서 탈퇴하기",
       "나. 웹에서 요청: https://www.pick-trip.app 로그인 → 마이페이지 → 화면 하단 회원 탈퇴 → 탈퇴하기",
-      "다. 이메일로 요청: 앱과 웹에 로그인할 수 없는 경우 hyeonjun1968@naver.com 으로 가입에 사용한 소셜 계정(카카오 또는 Google)의 이메일 주소를 적어 삭제를 요청할 수 있습니다. 본인 확인 후 접수일부터 10일 이내에 처리하고 결과를 회신합니다.",
+      `다. 이메일로 요청: 앱과 웹에 로그인할 수 없는 경우 ${CONTACT_EMAIL} 으로 가입에 사용한 소셜 계정(카카오 또는 Google)의 이메일 주소를 적어 삭제를 요청할 수 있습니다. 본인 확인 후 접수일부터 10일 이내에 처리하고 결과를 회신합니다.`,
       "탈퇴 요청이 접수되면 로그인 세션과 인증 토큰이 즉시 폐기되어 더 이상 서비스를 이용할 수 없습니다.",
     ],
   },
@@ -37,7 +37,7 @@ const SECTIONS = [
       "가. 찜한 콘텐츠: 콘텐츠 카드나 상세 화면의 하트를 다시 눌러 해제하면 서버에서 삭제됩니다.",
       "나. 담은 콘텐츠(바구니): 바구니 화면에서 항목을 개별로 삭제할 수 있습니다.",
       "다. 저장한 일정에 담긴 장소: 일정 상세 화면의 편집 기능으로 개별 장소를 삭제할 수 있습니다.",
-      "라. 그 밖의 특정 데이터에 대한 삭제 요청: hyeonjun1968@naver.com 으로 삭제를 원하는 항목을 적어 보내주시면 접수일부터 10일 이내에 처리합니다.",
+      `라. 그 밖의 특정 데이터에 대한 삭제 요청: ${CONTACT_EMAIL} 으로 삭제를 원하는 항목을 적어 보내주시면 접수일부터 10일 이내에 처리합니다.`,
     ],
   },
   {
@@ -61,7 +61,7 @@ const SECTIONS = [
   {
     title: "6. 문의",
     body: [
-      "계정 삭제나 데이터 처리에 관해 궁금한 점이 있으면 hyeonjun1968@naver.com 으로 문의해 주세요.",
+      `계정 삭제나 데이터 처리에 관해 궁금한 점이 있으면 ${CONTACT_EMAIL} 으로 문의해 주세요.`,
       "개인정보의 수집과 이용, 파기 절차에 관한 자세한 내용은 개인정보처리방침(https://www.pick-trip.app/privacy)에서 확인할 수 있습니다.",
     ],
   },

@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { CONTACT_EMAIL } from "@/lib/site";
+
 const LINK_CLASS =
   "inline-flex min-h-11 items-center rounded-sm outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-foreground md:min-h-6";
 
@@ -22,7 +24,7 @@ export function MemberFooter() {
               </Link>
             </li>
             <li>
-              <a href="mailto:support@pick-trip.app" className={LINK_CLASS}>
+              <a href={`mailto:${CONTACT_EMAIL}`} className={LINK_CLASS}>
                 서비스 문의
               </a>
             </li>

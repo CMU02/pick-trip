@@ -1,4 +1,5 @@
 import { regionNames } from "@/lib/regions";
+import { CONTACT_EMAIL } from "@/lib/site";
 
 // FAQ 원본 데이터. 페이지 본문 아코디언과 JSON-LD(FAQPage) 스키마가
 // 같은 배열을 쓰므로 질문/답변은 여기 한 곳에서만 관리한다.
@@ -11,8 +12,6 @@ import { regionNames } from "@/lib/regions";
 // - 담은 콘텐츠·저장 일정은 localStorage 저장(basketStore/savedItinerariesStore),
 //   찜은 로그인 후 서버(/api/v1/favorites)에 저장(useFavorites)
 // 구현이 바뀌면 답변도 함께 고친다.
-
-export const CONTACT_EMAIL = "hyeonjun1968@naver.com";
 
 // 지역이 늘어도 질문과 답을 손으로 고치지 않도록 지역 목록에서 읽는다.
 const REGION_NAMES = regionNames("·");
