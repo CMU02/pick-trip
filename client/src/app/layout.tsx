@@ -5,6 +5,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
 import { PRE_PAINT_SCRIPT } from "@/lib/memberHint";
+import { OPEN_GRAPH } from "@/lib/openGraph";
 import { regionNames } from "@/lib/regions";
 import { SITE_URL } from "@/lib/site";
 import { cn } from "@/lib/utils";
@@ -41,16 +42,9 @@ export const metadata: Metadata = {
   },
   description: `${regionNames()}의 여행 콘텐츠와 AI 맞춤 일정을 제공하는 PickTrip`,
   openGraph: {
-    type: "website",
-    siteName: "PickTrip",
-    locale: "ko_KR",
+    ...OPEN_GRAPH,
     // "./"는 현재 경로로 해석되므로 페이지마다 og:url이 자기 주소를 가리킨다.
     url: "./",
-    // title/description은 일부러 비워 둔다. 비워 두면 각 페이지의 최종
-    // title/description을 og:title, og:description으로 그대로 물려받는다.
-    images: [
-      { url: "/og-image.png", width: 1200, height: 630, alt: "PickTrip" },
-    ],
   },
   // title/description/images는 위 openGraph 값에서 자동으로 채워진다.
   twitter: { card: "summary_large_image" },

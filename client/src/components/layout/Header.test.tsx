@@ -1,4 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockUsePathname = vi.fn(() => "/contents");
@@ -171,6 +173,26 @@ describe("Header", () => {
         screen.queryByRole("link", { name: "로그인" }),
       ).not.toBeInTheDocument();
     });
+  });
+
+  it('서버가 첫 화면을 "/index"로 그려도 브라우저가 랜딩 모양으로 이어받는다', async () => {
+    mockUseAuth.mockReturnValue({ status: "loading" });
+    mockUsePathname.mockReturnValue("/index");
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(<Header />);
+    document.body.append(container);
+    const consoleError = vi.spyOn(console, "error");
+
+    mockUsePathname.mockReturnValue("/");
+    const root = await act(async () => hydrateRoot(container, <Header />));
+
+    const header = screen.getByRole("banner");
+    expect(header).not.toHaveClass("sticky");
+    expect(header.firstElementChild).toHaveClass("max-w-[1264px]");
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+    await act(async () => root.unmount());
+    container.remove();
   });
 
   it("담이 채팅에서 로그인하면 대화로 돌아온다", () => {

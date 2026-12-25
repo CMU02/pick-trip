@@ -15,7 +15,7 @@ import {
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect } from "react";
 
 import {
@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/sidebar";
 import { useAuth } from "@/hooks/useAuth";
 import { useBasket } from "@/hooks/useBasket";
+import { useRoutePathname } from "@/hooks/useRoutePathname";
 import { tripRegionOf } from "@/lib/dami/snapshot";
 import { tripTitle } from "@/lib/dami/surfaceRules";
 import { MEMBER_HOME } from "@/lib/memberHint";
@@ -107,7 +108,7 @@ export function AppSidebar() {
   const { items: basket, hydrated: isBasketReady } = useBasket();
   const messages = useDamiStore((s) => s.messages);
   const trip = useDamiStore((s) => s.trip);
-  const pathname = usePathname();
+  const pathname = useRoutePathname();
   const router = useRouter();
   const { isCollapsed, isMobile, setIsMobileOpen, toggleSidebar } =
     useSidebar();

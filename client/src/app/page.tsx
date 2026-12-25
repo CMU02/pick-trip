@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { JsonLd } from "@/components/JsonLd";
 import { COVER_REGIONS } from "@/lib/coverRegions";
 import { buildSiteJsonLd } from "@/lib/jsonLd";
+import { OPEN_GRAPH } from "@/lib/openGraph";
 import { regionNames } from "@/lib/regions";
 import { SITE_URL } from "@/lib/site";
 import { ClosingCta } from "./_components/ClosingCta";
@@ -17,6 +18,8 @@ import { WeekFilm } from "./_components/WeekFilm";
 export const metadata: Metadata = {
   description: `${regionNames()}의 여행 콘텐츠를 둘러보고 AI가 만든 맞춤 여행 일정을 받아보세요.`,
   alternates: { canonical: new URL("/", SITE_URL).toString() },
+  // layout의 "./"는 ISR로 다시 만들 때 "/index"로 풀린다.
+  openGraph: { ...OPEN_GRAPH, url: "/" },
 };
 
 // "이번 주" 소개가 배포한 날에 멈추지 않도록 한 시간마다 다시 만든다. 그 순간

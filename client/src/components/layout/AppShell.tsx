@@ -1,10 +1,11 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { type CSSProperties, type ReactNode, useEffect } from "react";
 
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { useAuth } from "@/hooks/useAuth";
+import { useRoutePathname } from "@/hooks/useRoutePathname";
 import {
   setSidebarCollapsed,
   useSidebarCollapsed,
@@ -36,7 +37,7 @@ interface AppShellProps {
 // 돈다. 그래서 틀은 없앨 때도 자리를 남기는 `조건 && 요소`로만 켜고 끈다.
 export function AppShell({ header, footer, children }: AppShellProps) {
   const { status, user } = useAuth();
-  const pathname = usePathname();
+  const pathname = useRoutePathname();
   const router = useRouter();
   const isCollapsed = useSidebarCollapsed();
 
