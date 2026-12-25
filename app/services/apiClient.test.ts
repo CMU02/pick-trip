@@ -11,7 +11,7 @@ vi.mock('expo-secure-store', () => ({
 const { apiClient, setOnSessionExpired, toApiError, wasAuthenticatedRequest } = await import(
   './apiClient'
 );
-const { clearTokens, leaveSession, saveTokens } = await import('./authStorage');
+const { clearTokens, saveTokens } = await import('./authStorage');
 
 function config(headers: Record<string, string>): InternalAxiosRequestConfig {
   return { headers } as unknown as InternalAxiosRequestConfig;
@@ -88,10 +88,8 @@ describe('액세스 토큰 갱신', () => {
       .mockResolvedValue({ data: { accessToken: 'new-a', refreshToken: 'new-r' } });
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     store.clear();
-    store.set(ACCESS, 'old-a');
-    store.set(REFRESH, 'old-r');
     vi.mocked(SecureStore.getItemAsync).mockImplementation(async (key) => store.get(key) ?? null);
     vi.mocked(SecureStore.setItemAsync).mockImplementation(async (key, value) => {
       store.set(key, value);
@@ -99,6 +97,7 @@ describe('액세스 토큰 갱신', () => {
     vi.mocked(SecureStore.deleteItemAsync).mockImplementation(async (key) => {
       store.delete(key);
     });
+    await saveTokens('old-a', 'old-r');
     expired.mockClear();
     setOnSessionExpired(expired);
     // 새 액세스 토큰만 통과시키는 서버
@@ -130,6 +129,14 @@ describe('액세스 토큰 갱신', () => {
     refreshFails(status);
     await expect(apiClient.get('/me')).rejects.toMatchObject({ code: 'AUTH_EXPIRED_TOKEN' });
     expectLoggedOut();
+  });
+
+  it('거절된 토큰을 지우지 못해도 만료를 알린다', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    refreshFails(401);
+    vi.mocked(SecureStore.deleteItemAsync).mockRejectedValue(new Error('keychain'));
+    await expect(apiClient.get('/me')).rejects.toMatchObject({ code: 'AUTH_EXPIRED_TOKEN' });
+    expect(expired).toHaveBeenCalledTimes(1);
   });
 
   it('리프레시 토큰이 없으면 갱신 없이 로그아웃한다', async () => {
@@ -214,14 +221,6 @@ describe('액세스 토큰 갱신', () => {
     const post = refreshSucceeds();
     await expect(apiClient.get('/me')).rejects.toMatchObject({ code: 'AUTH_EXPIRED_TOKEN' });
     expect(post).not.toHaveBeenCalled();
-    expect(expired).not.toHaveBeenCalled();
-  });
-
-  it('로그아웃 응답을 기다리는 동안 갱신이 거절되면 토큰만 지우고 만료를 알리지 않는다', async () => {
-    refreshFails(401);
-    leaveSession();
-    await expect(apiClient.delete('/auth/logout')).rejects.toBeDefined();
-    expect(store.size).toBe(0);
     expect(expired).not.toHaveBeenCalled();
   });
 
