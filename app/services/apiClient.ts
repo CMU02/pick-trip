@@ -5,7 +5,6 @@ import {
   clearTokensOf,
   getRefreshToken,
   getSession,
-  isLeaving,
   readAccessToken,
   replaceTokens,
 } from './authStorage';
@@ -56,6 +55,46 @@ interface RefreshResponse {
 
 type SessionRequestConfig = InternalAxiosRequestConfig & { _retry?: boolean; _session?: number };
 
+async function requestRefresh(refreshToken: string): Promise<RefreshResponse> {
+  const { data } = await axios.post<RefreshResponse>(
+    `${API_BASE_URL}${API_PREFIX}/auth/token/refresh`,
+    { refreshToken },
+    { timeout: apiClient.defaults.timeout },
+  );
+  if (!data?.accessToken || !data.refreshToken) {
+    throw toApiError(REFRESH_UNAVAILABLE);
+  }
+  return data;
+}
+
+function requestLogout(accessToken: string) {
+  return axios.delete(`${API_BASE_URL}${API_PREFIX}/auth/logout`, {
+    // biome-ignore lint/style/useNamingConvention: HTTP 헤더 이름은 표준 표기를 따른다
+    headers: { Authorization: `Bearer ${accessToken}` },
+    timeout: apiClient.defaults.timeout,
+  });
+}
+
+// 저장소에서 꺼낸 토큰으로 서버의 로그인을 끝낸다. 저장소를 읽고 쓰는 apiClient를 거치면
+// 갱신한 토큰이 다시 저장되거나 새로 로그인한 계정의 토큰이 붙을 수 있어 따로 보낸다.
+export async function revokeSession(
+  accessToken: string | null,
+  refreshToken: string | null,
+): Promise<void> {
+  if (accessToken) {
+    try {
+      await requestLogout(accessToken);
+      return;
+    } catch (error) {
+      if (!axios.isAxiosError(error) || error.response?.status !== 401) throw error;
+    }
+  }
+  if (!refreshToken) return;
+  // 서버는 유효한 액세스 토큰을 요구한다. 진행 중이던 갱신이 토큰을 먼저 바꿨어도 60초 유예로 받아 준다.
+  const refreshed = await requestRefresh(refreshToken);
+  await requestLogout(refreshed.accessToken);
+}
+
 let refreshing: { session: number; promise: Promise<string | null> } | null = null;
 
 // 새 액세스 토큰을 돌려준다. null 은 다시 로그인해야 하거나, 그사이 세션이 바뀌었다는 뜻이다.
@@ -65,14 +104,7 @@ async function refreshAccessToken(session: number): Promise<string | null> {
     const refreshToken = await getRefreshToken();
     // 세션이 바뀌었으면 방금 읽은 것은 새 계정의 토큰일 수 있다.
     if (!refreshToken || getSession() !== session) return null;
-    const { data } = await axios.post<RefreshResponse>(
-      `${API_BASE_URL}${API_PREFIX}/auth/token/refresh`,
-      { refreshToken },
-      { timeout: apiClient.defaults.timeout },
-    );
-    if (!data?.accessToken || !data.refreshToken) {
-      throw toApiError(REFRESH_UNAVAILABLE);
-    }
+    const data = await requestRefresh(refreshToken);
     // 서버는 이미 토큰을 바꿨다. 새 토큰을 놓치면 유예(60초) 뒤 로그아웃되므로 한 번 더 저장한다.
     const save = () => replaceTokens(session, data.accessToken, data.refreshToken);
     const saved = await save().catch(save);
@@ -139,7 +171,7 @@ apiClient.interceptors.response.use(
         return apiClient(original);
       }
       const cleared = await clearTokensOf(original._session);
-      if (cleared && !isLeaving(original._session)) onSessionExpired?.();
+      if (cleared) onSessionExpired?.();
     }
 
     if (error.response?.data) {
