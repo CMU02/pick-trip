@@ -11,9 +11,10 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/hooks/useAuth", () => ({
   useAuth: () => ({ status: "authenticated" }),
 }));
+let mockFavoriteItems: Content[] = [];
 vi.mock("@/hooks/useFavorites", () => ({
   useFavorites: () => ({
-    items: [],
+    items: mockFavoriteItems,
     add: vi.fn(),
     remove: vi.fn(),
     isFavorited: () => false,
@@ -60,6 +61,7 @@ function setBasket(items: BasketItem[]) {
 describe("BasketPageClient", () => {
   beforeEach(() => {
     mockPush.mockClear();
+    mockFavoriteItems = [];
     localStorage.clear();
     useBasketStore.setState({ items: [], hydrated: true });
   });
@@ -180,6 +182,20 @@ describe("BasketPageClient", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "전체 비우기" }));
     expect(screen.getByText("아직 담은 곳이 없어요")).toBeInTheDocument();
+  });
+
+  it("찜 버튼 이름은 그대로 두고 눌림으로 찜 여부를 알린다", () => {
+    mockFavoriteItems = [makeContent({ id: "1" })];
+    setBasket([makeItem({ id: "1" }), makeItem({ id: "2", name: "부석사" })]);
+
+    render(<BasketPageClient />);
+
+    expect(
+      screen.getByRole("button", { name: "쌍계사 찜하기" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByRole("button", { name: "부석사 찜하기" }),
+    ).toHaveAttribute("aria-pressed", "false");
   });
 
   it("2개 이상이면 여행 날짜 고르기 시 담긴 지역으로 여행 조건 페이지로 이동한다", async () => {

@@ -406,9 +406,13 @@ describe("ContentDetailView", () => {
   it("찜 버튼을 렌더하고 클릭하면 찜 상태가 토글된다", async () => {
     render(<ContentDetailView content={stub} />);
 
-    await userEvent.click(screen.getByRole("button", { name: "찜하기" }));
+    const heart = screen.getByRole("button", { name: "찜하기" });
+    expect(heart).toHaveAttribute("aria-pressed", "false");
 
-    expect(screen.getByRole("button", { name: "찜 해제" })).toBeInTheDocument();
+    await userEvent.click(heart);
+
+    expect(heart).toHaveAccessibleName("찜하기");
+    expect(heart).toHaveAttribute("aria-pressed", "true");
   });
 
   it("비로그인 상태에서는 하트가 비활성이고 클릭 시 로그인으로 유도한다", async () => {
@@ -424,7 +428,10 @@ describe("ContentDetailView", () => {
 
     expect(mockPush).toHaveBeenCalledWith("/login?next=%2Fcontents%2F1");
     // 비로그인 상태라 add/remove가 호출되지 않고 하트는 그대로 비활성이다.
-    expect(screen.getByRole("button", { name: "찜하기" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "찜하기" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
   });
 
   it("마운트 시 최근 본 콘텐츠로 기록한다", () => {

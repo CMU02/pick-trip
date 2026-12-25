@@ -82,7 +82,7 @@ export function BasketRow({
           </Link>
           <button
             type="button"
-            aria-label={`${content.name} ${favorite.active ? "찜 해제" : "찜하기"}`}
+            aria-label={`${content.name} 찜하기`}
             aria-pressed={favorite.active}
             onClick={favorite.toggle}
             disabled={favorite.pending}

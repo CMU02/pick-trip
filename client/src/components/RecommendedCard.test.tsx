@@ -106,11 +106,16 @@ describe("RecommendedCard", () => {
   it("찜 아이콘 클릭 시 찜 목록에 추가되고 다시 누르면 해제된다", async () => {
     render(<RecommendedCard content={stub} />);
 
-    await userEvent.click(screen.getByRole("button", { name: "찜하기" }));
-    expect(screen.getByRole("button", { name: "찜 해제" })).toBeInTheDocument();
+    const heart = screen.getByRole("button", { name: "찜하기" });
+    expect(heart).toHaveAttribute("aria-pressed", "false");
 
-    await userEvent.click(screen.getByRole("button", { name: "찜 해제" }));
-    expect(screen.getByRole("button", { name: "찜하기" })).toBeInTheDocument();
+    await userEvent.click(heart);
+    expect(heart).toHaveAccessibleName("찜하기");
+    expect(heart).toHaveAttribute("aria-pressed", "true");
+
+    await userEvent.click(heart);
+    expect(heart).toHaveAccessibleName("찜하기");
+    expect(heart).toHaveAttribute("aria-pressed", "false");
   });
 
   it("detailHref가 없으면 상세 페이지로 이동하는 링크가 없다", () => {
