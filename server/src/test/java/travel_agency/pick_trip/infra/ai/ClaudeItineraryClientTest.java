@@ -365,6 +365,19 @@ class ClaudeItineraryClientTest {
         }
 
         @Test
+        @DisplayName("reason 에 우선순위와 휴무일·운영시간에 맞춘 이야기를 쓰지 말라고 지시한다")
+        void forbidsPriorityAndHoursInReason() {
+            // when
+            String prompt = client.buildSystemPrompt(request());
+
+            // then
+            assertThat(prompt)
+                    .contains("장소의 특징과 동행·여행 스타일 조건에 맞는 점만 씁니다.")
+                    .contains("우선순위(\"꼭 가기\", \"가면 좋음\", \"시간 남으면\")나 휴무일·운영시간에 맞춰 넣었다는 말도 쓰지 마세요.")
+                    .doesNotContain("우선순위만 씁니다");
+        }
+
+        @Test
         @DisplayName("지정 체류시간이 권장 체류시간보다 우선한다는 규칙을 담는다")
         void includesDesiredStayMinutesPriorityRule() {
             // when
