@@ -18,6 +18,7 @@ import styled from 'styled-components';
 import { GlassPressable } from '../components/atoms/GlassPressable';
 import { GlassSurface } from '../components/atoms/GlassSurface';
 import { ROUND_ICON_BUTTON_SIZE, RoundIconButton } from '../components/atoms/RoundIconButton';
+import { DamiChat } from '../components/dami/DamiChat';
 import { HeaderSearch } from '../components/molecules/HeaderSearch';
 import { MapAskDock, type MapQuestion } from '../components/molecules/MapAskDock';
 import { MapSummaryCard } from '../components/molecules/MapSummaryCard';
@@ -29,11 +30,11 @@ import { APP_BAR_HEIGHT, SCREEN_SIDE_PADDING, TAB_BAR_TOTAL } from '../constants
 import { REGIONS } from '../constants/regions';
 import { FONT } from '../constants/typography';
 import { useAppState } from '../contexts/AppStateContext';
+import type { useDamiChat } from '../hooks/useDamiChat';
 import { useHideWhileSearching } from '../hooks/useHideWhileSearching';
 import { useKeyboardVisible } from '../hooks/useKeyboardVisible';
 import { useMapContents } from '../hooks/useMapContents';
 import { useToast } from '../hooks/useToast';
-import { askDami } from '../services/damiAskBridge';
 import { LIQUID_GLASS } from '../services/liquidGlass';
 import type { IoniconName } from '../types/icon';
 import { toggleButtonCenter } from '../utils/circularReveal';
@@ -49,7 +50,7 @@ import {
   summarizePlaces,
   tripSpanLabel,
 } from '../utils/mapHome';
-import { mapHomeBottomInset } from '../utils/mapHomeMode';
+import { mapChatHeight, mapHomeBottomInset } from '../utils/mapHomeMode';
 
 const WORDMARK = require('../assets/brand/wordmark.png');
 
@@ -59,6 +60,8 @@ const MAX_PLACES = 60;
 // 추천 질문·입력창이 덮는 높이에 맞춘 대략값이다.
 const FIT_PADDING_TOP = APP_BAR_HEIGHT + 72;
 const FIT_PADDING_BOTTOM = 330;
+// 앱 바 아래 알약 줄(위 여백 12 + 높이 36)과 대화 패널 사이까지. 패널은 이 위로 올라가지 않는다.
+const PILL_ROW_SPACE = 56;
 // 지도 위 상단 흐림 띠 높이(앱 바 아래로 조금 더). 시안 140px 중 상태바를 뺀 높이다.
 const TOP_FADE_BELOW_STATUS = 86;
 
@@ -233,15 +236,39 @@ const MapControlButton = styled(TouchableOpacity)`
   elevation: 2;
 `;
 
+// 대화 중에는 위쪽을 앱 바와 알약 줄 아래에서 멈춘다(화면에서 top을 준다). 키보드가 올라오면
+// 대화 패널이 그 안에서 줄어든다.
 const BottomArea = styled(KeyboardAvoidingView)`
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
+  justify-content: flex-end;
 `;
 
-const ChatPanel = styled(View)`
+const ChatPanel = styled(View)<{ $shrink: boolean }>`
+  flex-shrink: ${({ $shrink }) => ($shrink ? 1 : 0)};
   padding: 0 ${SCREEN_SIDE_PADDING}px 8px;
+`;
+
+// 지도 위 대화 카드. 답에는 사진 카드·달력까지 들어가 지도가 비치면 읽기 어려워 흰 바탕을 깐다.
+// 그림자가 잘리지 않게 모서리 자르기는 안쪽(ChatClip)에서 한다.
+const ChatCard = styled(View)<{ $height: number }>`
+  height: ${({ $height }) => $height}px;
+  flex-shrink: 1;
+  border-radius: 22px;
+  background-color: ${COLORS.white};
+  shadow-color: #000;
+  shadow-opacity: 0.12;
+  shadow-radius: 24px;
+  shadow-offset: 0px 8px;
+  elevation: 6;
+`;
+
+const ChatClip = styled(View)`
+  flex: 1;
+  border-radius: 22px;
+  overflow: hidden;
 `;
 
 const PanelToggle = styled(TouchableOpacity)`
@@ -330,15 +357,20 @@ function MapControl({ icon, iconSize, accessibilityLabel, onPress }: MapControlP
 interface MapHomeScreenProps {
   // 원형 전환 단계. 홈 탭(MainTabNavigator)이 mapModeReducer로 정한다.
   phase: RevealPhase;
-  // 대시보드로 돌아가기(대시보드 아이콘·질문 전송·Android 뒤로가기·VoiceOver 닫기 제스처).
+  // 대시보드로 돌아가기(대시보드 아이콘·Android 뒤로가기·VoiceOver 닫기 제스처).
   onClose: () => void;
   onRevealEnd: (phase: 'opening' | 'closing') => void;
   onSearch: (query: string) => void;
   onPressDetail: (contentId: string) => void;
+  // 대시보드와 같은 담이 대화. 지도에서 나눈 말도 대시보드의 '담이 대화 이어보기'로 이어진다.
+  chat: ReturnType<typeof useDamiChat>;
+  onPlan: () => void;
+  onBrowse: () => void;
+  onOpenBasket: () => void;
 }
 
 // 홈 탭 안에서 대시보드 위에 펼치는 "지도 홈". 여행 지역의 장소를 지도에 올리고, 지도 기준으로 담이에게 묻는다.
-// 보낸 질문은 홈 탭의 담이 대화(useDamiChat)로 넘기고 대시보드로 돌아가 채팅으로 이어 간다.
+// 질문을 보내면 지도는 그대로 두고 요약 카드 자리에서 대화를 이어 간다.
 // 대시보드와는 같은 자리의 토글 버튼에서 원으로 펼쳐지고 접히며 바뀌고, 하단 탭은 그대로 남는다.
 export function MapHomeScreen({
   phase,
@@ -346,11 +378,15 @@ export function MapHomeScreen({
   onRevealEnd,
   onSearch,
   onPressDetail,
+  chat,
+  onPlan,
+  onBrowse,
+  onOpenBasket,
 }: MapHomeScreenProps) {
   const insets = useSafeAreaInsets();
   const { selectedRegions, tripDate } = useAppState();
   const { showToast, toast } = useToast(insets.top + APP_BAR_HEIGHT + 8);
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const { style: wordmarkStyle, a11yProps: wordmarkA11y } = useHideWhileSearching(searchOpen);
@@ -398,6 +434,10 @@ export function MapHomeScreen({
   const webViewRef = useRef<ComponentRef<typeof WebView>>(null);
   const [bounds, setBounds] = useState<MapBounds | null>(null);
   const [panelOpen, setPanelOpen] = useState(true);
+  // 하단 패널에 요약 카드 대신 대화를 보여 준다. 대화가 리셋되면(로그아웃·새 일정) 요약으로 돌아온다.
+  const [chatOpen, setChatOpen] = useState(false);
+  const hasChat = chat.messages.length > 0 || chat.pending;
+  const showChat = chatOpen && hasChat;
   // 요약 카드·입력창은 하단 탭 위에 놓는다. 키보드가 뜨면 탭 바를 덮으므로 그 높이만큼은 덜 올린다
   // (홈 대시보드와 같은 계산 — 키보드가 탭 바보다 낮은 하드웨어 키보드 막대도 탭 바 위에 남는다).
   const bottomInset = mapHomeBottomInset({
@@ -484,19 +524,23 @@ export function MapHomeScreen({
     webViewRef.current?.injectJavaScript(`window.mapHome && window.mapHome.${call}();true;`);
   };
 
+  const openChat = () => {
+    setPanelOpen(true);
+    setChatOpen(true);
+  };
+  const showSummary = () => {
+    setPanelOpen(true);
+    setChatOpen(false);
+  };
+  const summaryChip = { label: '지도 요약 보기', onPress: showSummary };
+  const resumeChip = { label: '담이 대화 이어보기', onPress: openChat };
+  const resumableChip = hasChat ? resumeChip : undefined;
+
   const handleSend = (text: string) => {
-    if (closingRef.current) return false;
-    const result = askDami(text);
-    if (result === 'sent') {
-      close();
-      return true;
-    }
-    showToast(
-      result === 'busy'
-        ? '담이가 앞 질문에 답하고 있어요. 잠시 후 보내 주세요'
-        : '담이 대화를 열지 못했어요',
-    );
-    return false;
+    if (closingRef.current) return;
+    Keyboard.dismiss();
+    openChat();
+    chat.send(text).catch((error) => console.warn('[dami] 전송 실패', error));
   };
 
   const handleMessage = (data: string) => {
@@ -528,7 +572,7 @@ export function MapHomeScreen({
     </>
   );
   const togglePanel = () => setPanelOpen((open) => !open);
-  const panelToggleLabel = panelOpen ? '담이 요약 접기' : '담이 요약 펼치기';
+  const panelToggleLabel = `담이 ${showChat ? '대화' : '요약'} ${panelOpen ? '접기' : '펼치기'}`;
   const panelToggleIcon = (
     <Ionicons name={panelOpen ? 'chevron-down' : 'chevron-up'} size={18} color={COLORS.ink900} />
   );
@@ -663,8 +707,9 @@ export function MapHomeScreen({
           keyboardVerticalOffset={-bottomInset}
           enabled={avoidKeyboard}
           pointerEvents="box-none"
+          style={showChat ? { top: overlayTop + PILL_ROW_SPACE } : undefined}
         >
-          <ChatPanel pointerEvents="box-none">
+          <ChatPanel $shrink={showChat && panelOpen} pointerEvents="box-none">
             {LIQUID_GLASS ? (
               <GlassPressable
                 radius={18}
@@ -692,7 +737,21 @@ export function MapHomeScreen({
                 {panelToggleIcon}
               </PanelToggle>
             )}
-            {panelOpen && (
+            {panelOpen && showChat && (
+              <ChatCard $height={mapChatHeight(height)}>
+                <ChatClip>
+                  <DamiChat
+                    chat={chat}
+                    onPlan={onPlan}
+                    onExplore={onBrowse}
+                    onPressDetail={onPressDetail}
+                    onOpenBasket={onOpenBasket}
+                    compact
+                  />
+                </ChatClip>
+              </ChatCard>
+            )}
+            {panelOpen && !showChat && (
               <MapSummaryCard
                 summary={summary}
                 hasBounds={showMap && bounds !== null}
@@ -706,6 +765,8 @@ export function MapHomeScreen({
           <MapAskDock
             questions={questions}
             onSend={handleSend}
+            pending={chat.pending}
+            leadChip={showChat ? summaryChip : resumableChip}
             bottomInset={bottomInset}
             onFocusChange={setAskFocused}
           />

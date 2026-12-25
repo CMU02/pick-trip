@@ -109,6 +109,16 @@ function HomeTabScreen() {
   const handleSearch = (query: string) => navigation.navigate('Explore', { query });
   const handlePressDetail = (contentId: string) =>
     navigation.navigate('ContentDetail', { contentId });
+  const handleBrowse = () => navigation.navigate('Explore');
+  const handleOpenBasket = () => navigation.navigate('Basket');
+  const handlePlan = () =>
+    startNewItinerary({
+      setInitialStops,
+      setInitialItineraryId,
+      setInitialItineraryTitle,
+      resetDamiChat,
+      navigate: () => navigation.navigate('Itinerary'),
+    });
   // 지도가 덮는 동안(닫히는 중 제외) 아래 대시보드를 보조 기술에서 숨긴다.
   const mapCovers = mapMode === 'opening' || mapMode === 'open';
 
@@ -122,23 +132,15 @@ function HomeTabScreen() {
         <HomeContent
           selectedRegions={selectedRegions}
           selectedIds={selectedIds}
-          onBrowse={() => navigation.navigate('Explore')}
+          onBrowse={handleBrowse}
           onSearch={handleSearch}
           onOpenMap={openMap}
           covered={mapMode !== 'closed'}
           onPressDetail={handlePressDetail}
-          onOpenBasket={() => navigation.navigate('Basket')}
+          onOpenBasket={handleOpenBasket}
           onSelectRegion={handleSelectRegion}
           chat={chat}
-          onPlan={() =>
-            startNewItinerary({
-              setInitialStops,
-              setInitialItineraryId,
-              setInitialItineraryTitle,
-              resetDamiChat,
-              navigate: () => navigation.navigate('Itinerary'),
-            })
-          }
+          onPlan={handlePlan}
         />
       </View>
       {mapMode !== 'closed' && (
@@ -149,6 +151,10 @@ function HomeTabScreen() {
             onRevealEnd={handleMapRevealEnd}
             onSearch={handleSearch}
             onPressDetail={handlePressDetail}
+            chat={chat}
+            onPlan={handlePlan}
+            onBrowse={handleBrowse}
+            onOpenBasket={handleOpenBasket}
           />
         </View>
       )}

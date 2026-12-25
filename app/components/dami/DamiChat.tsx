@@ -15,6 +15,7 @@ import {
 } from '../../hooks/useDamiChat';
 import { useDamiPlaceActions } from '../../hooks/useDamiPlaceActions';
 import type { DamiAction, DamiReply } from '../../types/dami';
+import { latestMessageScrollY } from '../../utils/damiChatScroll';
 import { toDateString } from '../../utils/tripDate';
 import { DamiReplySkeleton } from './a2ui/DamiReplySkeleton';
 import { DamiSurfaceView } from './a2ui/DamiSurfaceView';
@@ -49,6 +50,8 @@ interface DamiChatProps {
   topInset?: number;
   // 유리 화면에서 떠 있는 입력창·탭 바가 가리는 높이. 주면 로그 아래쪽 여백을 이 값으로 바꾼다.
   bottomInset?: number;
+  // 지도 위 패널처럼 좁은 자리에 넣을 때. 새 답이 패널보다 길어도 끝이 아니라 답의 첫 줄부터 보여 준다.
+  compact?: boolean;
 }
 
 const Log = styled(ScrollView)`
@@ -81,6 +84,11 @@ const surfaceIdsOf = (messages: DamiChatMessage[]) =>
     ),
   );
 
+// 말풍선을 알아보는 값. 담이 답은 변경 카드가 붙으면 말풍선 객체가 새로 만들어져서 그대로인 reply로 본다.
+// 순서 번호는 '다시 보내기'가 실패 말풍선을 지우면 다른 말풍선이 같은 번호를 쓰게 되어 쓰지 않는다.
+const messageKey = (message: DamiChatMessage): object =>
+  message.role === 'dami' ? message.reply : message;
+
 // 장소 블록은 목록과 버튼 줄을 나란히 돌려준다. 말풍선 안에서는 말풍선 간격이 둘을 띄우므로
 // 부품 자리에서도 같은 간격을 준다.
 const PlaceCardSlot = styled(View)`
@@ -112,6 +120,7 @@ export function DamiChat({
   onOpenBasket,
   topInset = 0,
   bottomInset,
+  compact = false,
 }: DamiChatProps) {
   const app = useAppState();
   const { ctx, notice, toggleCard, addAll, makePlan } = useDamiPlaceActions(chat);
@@ -124,6 +133,36 @@ export function DamiChat({
   const activeReply = activeSurfaceReply(chat.messages);
   const liveValues = toSurfaceValues(app);
   const today = toDateString(new Date());
+
+  // compact에서 마지막 말풍선의 첫 줄로 맞추는 데 쓰는 실제 위치·높이.
+  const messageYs = useRef(new WeakMap<object, number>());
+  const contentHeight = useRef(0);
+  const viewHeight = useRef(0);
+  const lastMessage = chat.messages[chat.messages.length - 1];
+  const lastKey = lastMessage && messageKey(lastMessage);
+  // 사용자가 직접 스크롤하면 그 말풍선이 마지막인 동안에는 다시 맞추지 않는다(부품을 누르다 튀지 않게).
+  const draggedKey = useRef<object | undefined>(undefined);
+  // 패널을 펼칠 때는 처음부터 제자리에 놓고, 그 뒤 새 말풍선부터 부드럽게 옮긴다.
+  const placed = useRef(false);
+  const scrollToLatest = (animated: boolean) => {
+    if (!compact) {
+      scrollRef.current?.scrollToEnd({ animated });
+      return;
+    }
+    if (!lastKey || draggedKey.current === lastKey) return;
+    const messageY = messageYs.current.get(lastKey);
+    if (messageY === undefined || !contentHeight.current || !viewHeight.current) return;
+    scrollRef.current?.scrollTo({
+      y: latestMessageScrollY({
+        messageY,
+        contentHeight: contentHeight.current,
+        viewHeight: viewHeight.current,
+        toEnd: chat.awaitingReply,
+      }),
+      animated: animated && placed.current,
+    });
+    placed.current = true;
+  };
 
   const send = (text: string) => {
     chat.send(text).catch((error) => console.warn('[dami] 전송 실패', error));
@@ -256,6 +295,8 @@ export function DamiChat({
                     $primary
                     disabled={chat.pending}
                     onPress={() => {
+                      // 실패 말풍선이 지워지면 전에 스크롤한 질문이 다시 마지막이 된다. 기다리는 표시로 내려가게 푼다.
+                      draggedKey.current = undefined;
                       chat
                         .retry(message)
                         .catch((error) => console.warn('[dami] 재전송 실패', error));
@@ -288,16 +329,34 @@ export function DamiChat({
           gap: 22,
           paddingHorizontal: 14,
           paddingTop: 14 + topInset,
-          paddingBottom: bottomInset ?? 32,
+          paddingBottom: bottomInset ?? (compact ? 14 : 32),
         }}
-        onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
+        onContentSizeChange={(_width, height) => {
+          contentHeight.current = height;
+          scrollToLatest(true);
+        }}
+        onScrollBeginDrag={() => {
+          draggedKey.current = lastKey;
+        }}
         // 키보드가 올라와 로그 높이가 줄어도 마지막 말풍선이 보이게 한다.
-        onLayout={() => scrollRef.current?.scrollToEnd({ animated: false })}
+        onLayout={(event) => {
+          viewHeight.current = event.nativeEvent.layout.height;
+          scrollToLatest(false);
+        }}
         keyboardShouldPersistTaps="handled"
       >
         {chat.messages.map((message, index) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: 말풍선에 id가 없고 상태 없는 표시용이라 순서 키로 충분하다
-          <View key={index}>{renderMessage(message)}</View>
+          <View
+            // biome-ignore lint/suspicious/noArrayIndexKey: 말풍선에 id가 없고 상태 없는 표시용이라 순서 키로 충분하다
+            key={index}
+            onLayout={(event) => {
+              const key = messageKey(message);
+              messageYs.current.set(key, event.nativeEvent.layout.y);
+              if (compact && key === lastKey) scrollToLatest(true);
+            }}
+          >
+            {renderMessage(message)}
+          </View>
         ))}
         {chat.awaitingReply && <DamiReplySkeleton />}
       </Log>
