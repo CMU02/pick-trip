@@ -9,6 +9,8 @@ export interface ItineraryStop {
   addedByAi: boolean;
   // 도보 부담으로 서버가 자동 삽입한 휴식 스톱인 경우 true. addedByAi와 동시에 true인 경우는 없다.
   addedForRest: boolean;
+  // 장소별 안내(휴무·개장 전 대기 등). 생성(미리보기) 응답에만 있고 구버전 응답·저장된 일정엔 없다.
+  notes?: string[];
 }
 
 export interface Itinerary {

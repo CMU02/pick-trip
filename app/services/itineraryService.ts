@@ -168,6 +168,7 @@ interface GenerateApiItem {
   endTime: string;
   addedByAi: boolean;
   addedForRest: boolean;
+  notes?: string[]; // 구버전 서버는 안 보낸다.
 }
 
 interface GenerateApiDay {
@@ -230,6 +231,7 @@ function generateDaysToStops(days: GenerateApiDay[]): ItineraryStop[] {
         reason: item.reason,
         addedByAi: item.addedByAi,
         addedForRest: item.addedForRest,
+        notes: item.notes,
       });
     }
   }

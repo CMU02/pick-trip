@@ -5,6 +5,8 @@ import { minutesToTimeOfDay, parseTimeToMinutes } from '../utils/tripDate';
 const DEFAULT_DAY_START_MINUTES = 9 * 60;
 // 정류지 자신의 체류시간을 못 구할 때(막 추가한 정류지 등) 쓰는 기본값.
 const DEFAULT_STOP_DURATION_MINUTES = 60;
+// "12:00까지 대기"처럼 방문 시각을 전제로 한 메모. 휴무처럼 날짜만 보는 메모에는 시각이 없다.
+const TIME_IN_NOTE = /\d{1,2}:\d{2}/;
 
 function stopDurationMinutes(stop: ItineraryStop): number {
   const start = parseTimeToMinutes(stop.startTime);
@@ -51,7 +53,10 @@ function recalculateTimes(
       const durationMinutes = stopDurationMinutes(stop);
       const startTime = minutesToTimeOfDay(cursorMinutes);
       const endTime = minutesToTimeOfDay(cursorMinutes + durationMinutes);
-      result.push({ ...stop, startTime, endTime });
+      // 시각이 바뀌면 시각을 말하는 메모는 틀린 말이 된다. 장소는 같은 날에 남으므로 휴무 메모는 둔다.
+      const unchanged = startTime === stop.startTime && endTime === stop.endTime;
+      const notes = unchanged ? stop.notes : stop.notes?.filter((n) => !TIME_IN_NOTE.test(n));
+      result.push({ ...stop, startTime, endTime, notes });
       cursorMinutes += durationMinutes;
     });
   }

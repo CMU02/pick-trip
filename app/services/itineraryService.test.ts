@@ -54,6 +54,11 @@ describe('toSaveBody', () => {
     expect(items.find((i) => i.contentId === 'b')?.title).toBeNull();
   });
 
+  it('장소별 메모는 저장 요청에 싣지 않는다', () => {
+    const stops = [{ ...stop('a', 1), notes: ['방문 예정일이 휴무일입니다.'] }];
+    expect(toSaveBody({ ...base, stops }).days[0].items[0]).not.toHaveProperty('notes');
+  });
+
   it('제목 앞뒤 공백을 지운다', () => {
     expect(toSaveBody({ ...base, title: '  영주 여행 ' }).title).toBe('영주 여행');
   });
@@ -91,5 +96,31 @@ describe('generateItineraryPreview', () => {
     vi.spyOn(apiClient, 'post').mockResolvedValue(response({}));
 
     expect((await generateItineraryPreview()).variants[0].unplaced).toEqual([]);
+  });
+
+  const item = {
+    contentId: '1',
+    title: '강문화전시관',
+    order: 0,
+    reason: '이유',
+    startTime: '10:00',
+    endTime: '11:30',
+    addedByAi: false,
+    addedForRest: false,
+  };
+  const withItem = (extra: object) =>
+    response({ days: [{ dayIndex: 1, items: [{ ...item, ...extra }] }] });
+
+  it('장소별 메모를 옮긴다', async () => {
+    const notes = ['방문 예정일이 휴무일입니다.'];
+    vi.spyOn(apiClient, 'post').mockResolvedValue(withItem({ notes }));
+
+    expect((await generateItineraryPreview()).variants[0].stops[0].notes).toEqual(notes);
+  });
+
+  it('구버전 서버가 notes를 안 보내면 메모 없이 옮긴다', async () => {
+    vi.spyOn(apiClient, 'post').mockResolvedValue(withItem({}));
+
+    expect((await generateItineraryPreview()).variants[0].stops[0].notes).toBeUndefined();
   });
 });
