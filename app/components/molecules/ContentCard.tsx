@@ -20,7 +20,7 @@ interface ContentCardProps {
   showRegion?: boolean;
 }
 
-const Card = styled(TouchableOpacity)<{ $selected: boolean }>`
+const Card = styled(View)<{ $selected: boolean }>`
   background-color: ${COLORS.white};
   border-radius: 12px;
   border-width: ${({ $selected }) => ($selected ? '2px' : '1px')};
@@ -191,29 +191,83 @@ export function ContentCard({
   const accentColor = category?.color ?? COLORS.gray400;
 
   return (
-    <Card $selected={selected} onPress={onPress} activeOpacity={0.8}>
-      {content.imageUrl ? (
-        <ThumbnailImage source={{ uri: content.imageUrl }} resizeMode="cover" />
-      ) : (
-        <Thumbnail $color={accentColor}>
-          <Ionicons name={category?.icon ?? 'location-outline'} size={48} color={COLORS.gray500} />
-        </Thumbnail>
-      )}
-      <TopLeftRow>
-        <PhotoCategoryBadge>
-          <PhotoCategoryLabel>{category?.label ?? content.category}</PhotoCategoryLabel>
-        </PhotoCategoryBadge>
-        {region && (
-          <RegionBadge>
-            <RegionLabel>{region.name}</RegionLabel>
-          </RegionBadge>
+    <Card $selected={selected}>
+      <TouchableOpacity onPress={onPress} activeOpacity={0.8} accessibilityRole="button">
+        {content.imageUrl ? (
+          <ThumbnailImage source={{ uri: content.imageUrl }} resizeMode="cover" />
+        ) : (
+          <Thumbnail $color={accentColor}>
+            <Ionicons
+              name={category?.icon ?? 'location-outline'}
+              size={48}
+              color={COLORS.gray500}
+            />
+          </Thumbnail>
         )}
-      </TopLeftRow>
+        <TopLeftRow>
+          <PhotoCategoryBadge>
+            <PhotoCategoryLabel>{category?.label ?? content.category}</PhotoCategoryLabel>
+          </PhotoCategoryBadge>
+          {region && (
+            <RegionBadge>
+              <RegionLabel>{region.name}</RegionLabel>
+            </RegionBadge>
+          )}
+        </TopLeftRow>
+        <Body>
+          <ContentName>{content.name}</ContentName>
+          <Address numberOfLines={1}>{content.address}</Address>
+          <InfoRow>
+            {content.indoor && (
+              <InfoChip>
+                <Ionicons name="home-outline" size={13} color={COLORS.gray500} />
+                <InfoText>실내</InfoText>
+              </InfoChip>
+            )}
+          </InfoRow>
+          {(onPressDetail || onToggleBasket) && (
+            <Footer>
+              {onPressDetail ? (
+                <DetailLink onPress={onPressDetail} activeOpacity={0.7}>
+                  <DetailLinkLabel>상세 설명</DetailLinkLabel>
+                  <Ionicons name="chevron-forward" size={12} color={COLORS.coral700} />
+                </DetailLink>
+              ) : (
+                // onToggleBasket만 있고 onPressDetail은 없는 화면이 생기더라도, space-between이
+                // "담기" 버튼을 왼쪽으로 붙여버리지 않도록 빈 자리를 잡아둔다.
+                <View />
+              )}
+              {onToggleBasket && (
+                <AddToBasketBadge
+                  $active={selected}
+                  onPress={() => onToggleBasket(content)}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons
+                    // 하단 탭바 "바구니"와 같은 북마크 아이콘으로 통일 — 이 버튼도 결국 그 바구니에
+                    // 담는 동작이라 아이콘이 다르면 헷갈린다는 피드백.
+                    name={selected ? 'bookmark' : 'bookmark-outline'}
+                    size={16}
+                    color={selected ? COLORS.white : COLORS.gray900}
+                  />
+                  <AddToBasketLabel $active={selected}>
+                    {selected ? '담음' : '담기'}
+                  </AddToBasketLabel>
+                </AddToBasketBadge>
+              )}
+            </Footer>
+          )}
+        </Body>
+      </TouchableOpacity>
+      {/* 카드 버튼 안에 두면 스크린 리더가 하트를 따로 고를 수 없어 형제로 둔다. */}
       {onToggleFavorite && (
         <FavoriteBadge
           onPress={() => onToggleFavorite(content)}
           activeOpacity={0.7}
           hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+          accessibilityRole="button"
+          accessibilityLabel={`${content.name} 찜하기`}
+          accessibilityState={{ selected: favorite }}
         >
           <Ionicons
             name={favorite ? 'heart' : 'heart-outline'}
@@ -222,48 +276,6 @@ export function ContentCard({
           />
         </FavoriteBadge>
       )}
-      <Body>
-        <ContentName>{content.name}</ContentName>
-        <Address numberOfLines={1}>{content.address}</Address>
-        <InfoRow>
-          {content.indoor && (
-            <InfoChip>
-              <Ionicons name="home-outline" size={13} color={COLORS.gray500} />
-              <InfoText>실내</InfoText>
-            </InfoChip>
-          )}
-        </InfoRow>
-        {(onPressDetail || onToggleBasket) && (
-          <Footer>
-            {onPressDetail ? (
-              <DetailLink onPress={onPressDetail} activeOpacity={0.7}>
-                <DetailLinkLabel>상세 설명</DetailLinkLabel>
-                <Ionicons name="chevron-forward" size={12} color={COLORS.coral700} />
-              </DetailLink>
-            ) : (
-              // onToggleBasket만 있고 onPressDetail은 없는 화면이 생기더라도, space-between이
-              // "담기" 버튼을 왼쪽으로 붙여버리지 않도록 빈 자리를 잡아둔다.
-              <View />
-            )}
-            {onToggleBasket && (
-              <AddToBasketBadge
-                $active={selected}
-                onPress={() => onToggleBasket(content)}
-                activeOpacity={0.8}
-              >
-                <Ionicons
-                  // 하단 탭바 "바구니"와 같은 북마크 아이콘으로 통일 — 이 버튼도 결국 그 바구니에
-                  // 담는 동작이라 아이콘이 다르면 헷갈린다는 피드백.
-                  name={selected ? 'bookmark' : 'bookmark-outline'}
-                  size={16}
-                  color={selected ? COLORS.white : COLORS.gray900}
-                />
-                <AddToBasketLabel $active={selected}>{selected ? '담음' : '담기'}</AddToBasketLabel>
-              </AddToBasketBadge>
-            )}
-          </Footer>
-        )}
-      </Body>
     </Card>
   );
 }
