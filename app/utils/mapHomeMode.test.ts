@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type MapMode, mapHomeBottomInset, mapModeReducer } from './mapHomeMode';
+import { type MapMode, mapChatHeight, mapHomeBottomInset, mapModeReducer } from './mapHomeMode';
 
 const open = { type: 'open' } as const;
 const close = { type: 'close' } as const;
@@ -38,5 +38,16 @@ describe('mapHomeBottomInset', () => {
 
   it('캡슐 탭 바 화면은 시스템 버튼 위에서 끝나므로 탭 바 높이만큼만 띄운다', () => {
     expect(mapHomeBottomInset({ glass: false, insetBottom: 48, tabBarTotal: 80 })).toBe(80);
+  });
+});
+
+describe('mapChatHeight', () => {
+  it('화면의 3분의 1쯤을 쓴다', () => {
+    expect(mapChatHeight(874)).toBe(297);
+  });
+
+  it('작은 화면에서도 말풍선 몇 줄은 보이고, 큰 화면에서 지도를 덮지 않는다', () => {
+    expect(mapChatHeight(480)).toBe(200);
+    expect(mapChatHeight(1200)).toBe(320);
   });
 });

@@ -20,8 +20,11 @@ export interface MapQuestion {
 interface MapAskDockProps {
   // 추천 질문 칩. 누르면 입력창을 채우고, 보내기는 사용자가 한다.
   questions: MapQuestion[];
-  // 받아들였으면 true. false면(담이가 답하는 중 등) 쓴 글을 지우지 않는다.
-  onSend: (text: string) => boolean;
+  onSend: (text: string) => void;
+  // 담이가 답하는 중이면 보내기를 잠근다. 다음 질문은 미리 써 둘 수 있다.
+  pending: boolean;
+  // 추천 질문 앞에 두는 화면 전환 칩(대화 이어보기·지도 요약 보기). 누르면 바로 실행한다.
+  leadChip?: { label: string; onPress: () => void };
   bottomInset: number;
   // 입력창 포커스가 바뀔 때. 지도 홈은 이 입력창이 띄운 키보드에만 하단을 올린다.
   onFocusChange?: (focused: boolean) => void;
@@ -102,18 +105,53 @@ const SendButton = styled(TouchableOpacity)`
   justify-content: center;
 `;
 
-export function MapAskDock({ questions, onSend, bottomInset, onFocusChange }: MapAskDockProps) {
+export function MapAskDock({
+  questions,
+  onSend,
+  pending,
+  leadChip,
+  bottomInset,
+  onFocusChange,
+}: MapAskDockProps) {
   const [text, setText] = useState('');
   const [focused, setFocused] = useState(false);
   // 장소 상세 등 다른 화면이 위에 올라와 지도 홈이 안 보일 때는 예시 문구를 돌리지 않는다(HomeDock과 같다).
   const screenFocused = useIsFocused();
   const placeholder = useRotatingPlaceholder(HINTS, !screenFocused || focused || text.length > 0);
-  const ready = text.trim().length > 0;
+  const ready = !pending && text.trim().length > 0;
 
   const submit = () => {
     if (!ready) return;
-    if (onSend(text.trim())) setText('');
+    onSend(text.trim());
+    setText('');
   };
+
+  const renderChip = (label: string, onPress: () => void, accessibilityHint?: string) =>
+    LIQUID_GLASS ? (
+      <GlassPressable
+        key={label}
+        radius={30}
+        style={GLASS_CHIP}
+        outerStyle={GLASS_CHIP_OUTER}
+        fallbackStyle={null}
+        fallbackActiveOpacity={0.7}
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityHint={accessibilityHint}
+      >
+        <ChipLabel>{label}</ChipLabel>
+      </GlassPressable>
+    ) : (
+      <Chip
+        key={label}
+        onPress={onPress}
+        activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityHint={accessibilityHint}
+      >
+        <ChipLabel>{label}</ChipLabel>
+      </Chip>
+    );
 
   const composerContent = (
     <>
@@ -159,32 +197,9 @@ export function MapAskDock({ questions, onSend, bottomInset, onFocusChange }: Ma
         style={{ marginBottom: 10, marginHorizontal: -SCREEN_SIDE_PADDING }}
         contentContainerStyle={{ paddingHorizontal: SCREEN_SIDE_PADDING }}
       >
+        {leadChip && renderChip(leadChip.label, leadChip.onPress)}
         {questions.map((question) =>
-          LIQUID_GLASS ? (
-            <GlassPressable
-              key={question.label}
-              radius={30}
-              style={GLASS_CHIP}
-              outerStyle={GLASS_CHIP_OUTER}
-              fallbackStyle={null}
-              fallbackActiveOpacity={0.7}
-              onPress={() => setText(question.prompt)}
-              accessibilityRole="button"
-              accessibilityHint="입력창에 이 질문을 채워요"
-            >
-              <ChipLabel>{question.label}</ChipLabel>
-            </GlassPressable>
-          ) : (
-            <Chip
-              key={question.label}
-              onPress={() => setText(question.prompt)}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-              accessibilityHint="입력창에 이 질문을 채워요"
-            >
-              <ChipLabel>{question.label}</ChipLabel>
-            </Chip>
-          ),
+          renderChip(question.label, () => setText(question.prompt), '입력창에 이 질문을 채워요'),
         )}
       </ScrollView>
       {LIQUID_GLASS ? (

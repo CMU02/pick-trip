@@ -41,7 +41,6 @@ import type { useDamiChat } from '../hooks/useDamiChat';
 import { useHideWhileSearching } from '../hooks/useHideWhileSearching';
 import { useKeyboardHeight } from '../hooks/useKeyboardHeight';
 import { useToast } from '../hooks/useToast';
-import { setDamiAskHandler } from '../services/damiAskBridge';
 import { LIQUID_GLASS } from '../services/liquidGlass';
 import {
   floatingDockBottom,
@@ -337,8 +336,10 @@ export function HomeContent({
   );
 
   // 지도를 덮기 전에 펼친 검색을 접고 키보드를 내린다. 남아 있으면 지도 입력창이 그 키보드 위로 뜬다.
+  // 채팅 모드도 풀어 둔다 — 리셋된 대화가 지도에서 다시 시작되면 가려진 대시보드가 채팅으로 바뀐다.
   const openMap = () => {
     setSearchOpen(false);
+    setChatOpen(false);
     Keyboard.dismiss();
     onOpenMap();
   };
@@ -371,17 +372,6 @@ export function HomeContent({
     setChatOpen(true);
     chat.send(text).catch((error) => console.warn('[dami] 전송 실패', error));
   };
-
-  // 지도 홈에서 보낸 질문도 같은 대화·같은 채팅 모드로 받는다. 담이가 답하는 중이면 받지 않아
-  // 지도 홈이 알리고 머무르게 한다. 늘 최신 상태를 보도록 ref로 잇는다.
-  const askFromMap = (text: string) => {
-    if (chat.pending) return false;
-    send(text);
-    return true;
-  };
-  const askFromMapRef = useRef(askFromMap);
-  askFromMapRef.current = askFromMap;
-  useEffect(() => setDamiAskHandler((text) => askFromMapRef.current(text)), []);
 
   const { contents } = useContents(selectedRegions.length > 0 ? selectedRegions : ALL_REGION_IDS);
 
