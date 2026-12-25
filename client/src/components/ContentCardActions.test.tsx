@@ -81,11 +81,16 @@ describe("ContentCardActions", () => {
   it("로그인 상태에서 찜 아이콘 클릭 시 추가되고 다시 누르면 해제된다", async () => {
     render(<ContentCardActions content={stub} />);
 
-    await userEvent.click(screen.getByRole("button", { name: "찜하기" }));
-    expect(screen.getByRole("button", { name: "찜 해제" })).toBeInTheDocument();
+    const heart = screen.getByRole("button", { name: "찜하기" });
+    expect(heart).toHaveAttribute("aria-pressed", "false");
 
-    await userEvent.click(screen.getByRole("button", { name: "찜 해제" }));
-    expect(screen.getByRole("button", { name: "찜하기" })).toBeInTheDocument();
+    await userEvent.click(heart);
+    expect(heart).toHaveAccessibleName("찜하기");
+    expect(heart).toHaveAttribute("aria-pressed", "true");
+
+    await userEvent.click(heart);
+    expect(heart).toHaveAccessibleName("찜하기");
+    expect(heart).toHaveAttribute("aria-pressed", "false");
   });
 
   it("hasFavorite를 끄면 담기만 보여 준다", () => {
@@ -115,6 +120,9 @@ describe("ContentCardActions", () => {
     await userEvent.click(screen.getByRole("button", { name: "찜하기" }));
 
     expect(mockPush).toHaveBeenCalledWith("/login?next=%2Fexplore");
-    expect(screen.getByRole("button", { name: "찜하기" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "찜하기" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
   });
 });

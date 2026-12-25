@@ -50,7 +50,7 @@ function FavoriteButton({ content }: { content: Content }) {
   return (
     <button
       type="button"
-      aria-label={active ? "찜 해제" : "찜하기"}
+      aria-label="찜하기"
       aria-pressed={active}
       onClick={toggle}
       disabled={pending}

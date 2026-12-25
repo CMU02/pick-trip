@@ -429,7 +429,8 @@ export function BasketStopRow({
             <ActionButton icon="document-text-outline" label="자세히" onPress={onPressDetail} />
             <ActionButton
               icon={isFavorite ? 'heart' : 'heart-outline'}
-              label={isFavorite ? '찜 해제' : '찜하기'}
+              // 이름은 고정하고 찜 여부는 selected로만 알린다. 찜한 뒤에도 맞는 말이라 "찜"으로 쓴다.
+              label="찜"
               active={isFavorite}
               onPress={onToggleFavorite}
             />

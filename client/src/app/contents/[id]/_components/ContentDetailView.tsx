@@ -273,7 +273,7 @@ export function ContentDetailView({
           <Button
             variant="outline"
             size="icon"
-            aria-label={favorited ? "찜 해제" : "찜하기"}
+            aria-label="찜하기"
             aria-pressed={favorited}
             onClick={toggleFavorite}
             disabled={favoritePending}
