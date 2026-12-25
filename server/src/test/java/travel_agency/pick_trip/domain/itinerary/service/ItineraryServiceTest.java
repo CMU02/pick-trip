@@ -1355,6 +1355,83 @@ class ItineraryServiceTest {
         }
 
         @Test
+        @DisplayName("내내 휴무라 조용히 뺀 AI 추가 장소를 휴식 스톱으로 다시 끼워 넣지 않는다")
+        void doesNotUseDroppedExtraAsRestStop() {
+            // given: c1→c2→c3 이 오르막이라 c3 뒤에 휴식이 필요하고, 근처 1순위가 AI 가 추가했다가 휴무로 뺀 cafe 다.
+            givenBasket(1, item("c1", Priority.MUST_VISIT, 60), item("c2", Priority.MUST_VISIT, 60),
+                    item("c3", Priority.MUST_VISIT, 60), item("c4", Priority.MUST_VISIT, 60));
+            Map<String, Double> longitudes = Map.of(
+                    "c1", 127.0, "c2", 127.005, "c3", 127.01, "c4", 127.015, "cafe", 127.011);
+            given(contentService.getContentDetail(anyString())).willAnswer(invocation -> {
+                String contentId = invocation.getArgument(0);
+                return new ContentDetailResponse(
+                        contentId, "title-" + contentId, 12, "주소", "010", "home",
+                        35.0, longitudes.get(contentId), "요약", null, "cafe".equals(contentId) ? "수요일" : null,
+                        "가능", "무료", "없음", "불가", "2시간", Boolean.FALSE, "TourAPI", List.of(),
+                        ContentCategory.ATTRACTION, false, "HADONG", null);
+            });
+            givenAiDays(day(1, "c1", "c2", "c3", "c4", "cafe"));
+            given(travelContentRepository.findIdsByRegion(any(), eq(Region.HADONG), eq(DataStatus.ACTIVE)))
+                    .willReturn(List.of("cafe"));
+            given(elevationResolver.resolve(any())).willReturn(new ElevationProfile(Map.of(
+                    ElevationProfile.key(35.0, 127.0), 0.0, ElevationProfile.key(35.0, 127.005), 150.0,
+                    ElevationProfile.key(35.0, 127.01), 300.0, ElevationProfile.key(35.0, 127.015), 300.0)));
+            given(contentService.getNearbyContents(eq("c3"), anyDouble(), anyInt()))
+                    .willReturn(new NearbyContentResponse("c3", 2.0, NearbyContentResponse.NearbySource.LOCAL,
+                            List.of(new NearbyContentItem("cafe", "title-cafe", "39", "주소", null, 35.0, 127.011,
+                                    ContentCategory.FOOD, "요약", "HADONG", 0.1))));
+
+            // when
+            ItineraryGenerateResponse response = itineraryService.generate(USER_ID,
+                    new GenerateItineraryRequest(GenerateMode.AUGMENT, "c1", List.of(TravelMode.TRANSIT)));
+
+            // then
+            assertThat(contentIds(response.days())).containsExactly("c1", "c2", "c3", "c4");
+            assertThat(response.variants().get(0).unplaced()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("AI가 넣은 장소라도 여행 내내 휴무면 빼고 unplaced 에 CLOSED 로 알린다")
+        void removesClosedPlacePlacedByAi() {
+            // given
+            givenBasket(1, item("c1", Priority.PREFERRED, 60), item("c2", Priority.PREFERRED, 60));
+            givenRestDates(Map.of("c2", "매주 수요일"));
+            givenAiDays(day(1, "c2", "c1"));
+
+            // when
+            ItineraryGenerateResponse response = itineraryService.generate(USER_ID,
+                    new GenerateItineraryRequest(null, null, List.of(TravelMode.CAR, TravelMode.TRANSIT)));
+
+            // then
+            assertThat(response.variants()).hasSize(2).allSatisfy(variant -> {
+                assertThat(contentIds(variant.days())).containsExactly("c1");
+                assertThat(variant.metrics().placeCount()).isEqualTo(1);
+                assertThat(variant.unplaced())
+                        .extracting(ItineraryGenerateResponse.Unplaced::contentId,
+                                ItineraryGenerateResponse.Unplaced::reasonCode)
+                        .containsExactly(tuple("c2", UnplacedReason.CLOSED));
+            });
+        }
+
+        @Test
+        @DisplayName("다시 만들기에서도 여행 내내 휴무인 장소는 저장하지 않는다")
+        void regenerate_removesClosedPlacePlacedByAi() {
+            // given
+            given(itineraryRepository.findWithDaysById(ITINERARY_ID))
+                    .willReturn(Optional.of(itineraryOwnedBy(USER_ID)));
+            givenBasket(1, item("c1", Priority.PREFERRED, 60), item("c2", Priority.PREFERRED, 60));
+            givenRestDates(Map.of("c2", "매주 수요일"));
+            givenAiDays(day(1, "c1", "c2"));
+
+            // when
+            ItineraryResponse response = itineraryService.regenerate(USER_ID, ITINERARY_ID);
+
+            // then
+            assertThat(response.days()).singleElement().satisfies(day -> assertThat(day.items())
+                    .extracting(ItineraryResponse.Item::contentId).containsExactly("c1"));
+        }
+
+        @Test
         @DisplayName("스케줄링이 실패해도 빠진 장소를 잃지 않고 가장 빈 일차에 넣는다")
         void schedulingFails_keepsMissingPlaces() {
             // given

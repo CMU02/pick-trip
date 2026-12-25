@@ -530,8 +530,8 @@ public class ItineraryService {
             Map<String, SchedulingPlace> variantPlaces = new LinkedHashMap<>(placesById);
             MissingPlacePlanner.Result result =
                     toPlanned(cleaned, missing, extras, variantPlaces, basket, context);
-            if (!missing.isEmpty()) {
-                log.info("AI 가 빠뜨린 장소를 처리했습니다. mode={}, 다시 넣음 {}건 {}, 넣지 못함 {}건 {}, 뺀 추가 제안 {}건 {}",
+            if (!missing.isEmpty() || !result.unplaced().isEmpty() || !result.droppedExtras().isEmpty()) {
+                log.info("AI 가 빠뜨린 장소와 넣을 수 없는 장소를 처리했습니다. mode={}, 다시 넣음 {}건 {}, 넣지 못함 {}건 {}, 뺀 추가 제안 {}건 {}",
                         mode,
                         result.readded().size(), result.readded(), result.unplaced().size(),
                         result.unplaced().stream().map(item -> item.place().contentId() + ":" + item.reason()).toList(),
@@ -568,7 +568,7 @@ public class ItineraryService {
     }
 
     /**
-     * AI 원안에 빠진 장소를 더해 영업시간·이동시간 제약이 반영된 확정 일정으로 바꾸고, 도보 안이면 휴식 스톱까지 끼워 넣는다.
+     * AI 원안에 빠진 장소를 더하고 여행 내내 휴무인 장소를 빼 영업시간·이동시간 제약이 반영된 확정 일정으로 바꾸고, 도보 안이면 휴식 스톱까지 끼워 넣는다.
      * 스케줄링이 깨져 일정 생성 전체가 실패하는 편이 사용자에게 더 손해이므로, 실패 시 AI 순서를 그대로 쓰는 형태로 폴백한다.
      * 폴백에서는 들어갈 수 있는지 판단할 수 없으므로 빠진 장소를 모두 넣는다.
      */
@@ -582,7 +582,7 @@ public class ItineraryService {
                     result.title(), toDayContentIds(result), basket.getDuration(), missing, extras, placesById, reasons,
                     basket.getTravelDate(), context);
             return new MissingPlacePlanner.Result(
-                    withRestStops(placed.planned(), placed.unplaced(), placesById, context),
+                    withRestStops(placed, placesById, context),
                     placed.readded(), placed.unplaced(), placed.droppedExtras());
         } catch (Exception e) {
             log.warn("일정 스케줄링에 실패해 AI 순서를 그대로 사용합니다.", e);
@@ -628,8 +628,9 @@ public class ItineraryService {
      *
      * <p>삽입 지점 계산은 순수 코드({@link RestBreaks})가 하고, 실제 콘텐츠 조회만 여기서 한다.
      */
-    private PlannedItinerary withRestStops(PlannedItinerary planned, List<UnplacedPlace> unplaced,
+    private PlannedItinerary withRestStops(MissingPlacePlanner.Result placed,
                                            Map<String, SchedulingPlace> placesById, SchedulingContext context) {
+        PlannedItinerary planned = placed.planned();
         if (context.travelMode() != TravelMode.TRANSIT) {
             return planned;
         }
@@ -638,8 +639,9 @@ public class ItineraryService {
                 .flatMap(day -> day.stops().stream())
                 .map(ScheduledStop::contentId)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
-        // 넣지 못했다고 알린 장소가 휴식 스톱으로 다시 들어오면 안내와 일정이 어긋난다.
-        unplaced.forEach(item -> used.add(item.place().contentId()));
+        // 넣지 못했다고 알렸거나 조용히 뺀 장소가 휴식 스톱으로 다시 들어오면 안내나 판단과 일정이 어긋난다.
+        placed.unplaced().forEach(item -> used.add(item.place().contentId()));
+        used.addAll(placed.droppedExtras());
 
         List<ScheduledDay> days = new ArrayList<>(planned.days().size());
         for (ScheduledDay day : planned.days()) {

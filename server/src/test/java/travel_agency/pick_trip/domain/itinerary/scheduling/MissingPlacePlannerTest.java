@@ -610,6 +610,376 @@ class MissingPlacePlannerTest {
     }
 
     @Test
+    @DisplayName("AI 가 넣은 장소도 여행 기간 내내 휴무면 빼고 CLOSED 로 알리며, 빈 일차를 남기지 않는다.")
+    void leaveOutClosedPlacePlacedByAi() {
+        // given
+        Map<String, SchedulingPlace> places = places(
+                closedOn("m", false, DayOfWeek.MONDAY, DayOfWeek.TUESDAY), place("a", 60));
+
+        // when
+        MissingPlacePlanner.Result result = plan(
+                List.of(List.of("m"), List.of("a")), List.of(), List.of(), places, Map.of(), MONDAY, CAR);
+
+        // then
+        assertThat(dayContentIds(result)).containsExactly(List.of("a"));
+        assertThat(result.unplaced())
+                .extracting(item -> item.place().contentId(), UnplacedPlace::reason)
+                .containsExactly(tuple("m", UnplacedReason.CLOSED));
+    }
+
+    @Test
+    @DisplayName("내내 휴무인 장소는 AI 가 넣었든 빠뜨렸든 결과가 같다.")
+    void sameResultWhetherAiPlacedOrDroppedClosedPlace() {
+        // given: 하루에 300분짜리 둘까지만 들어가, 추가 장소는 고른 장소에 밀린다.
+        Map<String, SchedulingPlace> places = places(place("a", 300), place("b", 300),
+                closedOn("m", false, DayOfWeek.MONDAY), place("extra", 300));
+
+        // when
+        MissingPlacePlanner.Result placed = plan(List.of(List.of("a", "m", "b", "extra")),
+                List.of(), List.of("extra"), places, Map.of(), MONDAY, CAR);
+        MissingPlacePlanner.Result dropped = plan(List.of(List.of("a", "b", "extra")),
+                List.of("m"), List.of("extra"), places, Map.of(), MONDAY, CAR);
+
+        // then
+        assertThat(placed).isEqualTo(dropped);
+        assertThat(contentIds(placed)).containsExactlyInAnyOrder("a", "b");
+    }
+
+    @Test
+    @DisplayName("AI 가 넣은 꼭 가기 장소와 시작 장소는 내내 휴무여도 남기고 휴무 안내를 붙인다.")
+    void keepClosedMustVisitAndStartPlacedByAi() {
+        // given
+        Map<String, SchedulingPlace> places = places(closedOn("must", true, DayOfWeek.MONDAY),
+                closedOn("start", false, DayOfWeek.MONDAY), closedOn("m", false, DayOfWeek.MONDAY));
+
+        // when
+        MissingPlacePlanner.Result result = plan(List.of(List.of("must", "m", "start")),
+                List.of(), List.of(), places, Map.of(), MONDAY, SchedulingContext.car("start"));
+
+        // then
+        assertThat(contentIds(result)).containsExactly("start", "must");
+        assertThat(result.planned().days().get(0).stops())
+                .allSatisfy(stop -> assertThat(stop.notes()).contains("방문 예정일이 휴무일입니다."));
+        assertThat(result.unplaced()).extracting(item -> item.place().contentId()).containsExactly("m");
+    }
+
+    @Test
+    @DisplayName("빠진 장소가 없어도 내내 휴무인 AI 추가 장소는 알리지 않고 뺀다.")
+    void dropClosedExtraSilently() {
+        // given
+        Map<String, SchedulingPlace> places = places(place("a", 60),
+                closedOn("closed", false, DayOfWeek.MONDAY, DayOfWeek.TUESDAY), place("open", 60));
+
+        // when
+        MissingPlacePlanner.Result result = plan(List.of(List.of("a", "closed"), List.of("open")),
+                List.of(), List.of("closed", "open"), places, Map.of(), MONDAY, CAR);
+
+        // then
+        assertThat(dayContentIds(result)).containsExactly(List.of("a"), List.of("open"));
+        assertThat(result.unplaced()).isEmpty();
+        assertThat(result.droppedExtras()).containsExactly("closed");
+    }
+
+    @Test
+    @DisplayName("고른 장소가 모두 내내 휴무면 빈 일정이 되지 않게 AI 가 준 대로 두고 휴무 안내를 붙인다.")
+    void keepEveryPlaceWhenAllAreClosed() {
+        // given
+        Map<String, SchedulingPlace> places = places(
+                closedOn("m1", false, DayOfWeek.values()), closedOn("m2", false, DayOfWeek.values()));
+        List<List<String>> days = List.of(List.of("m1"), List.of("m2"));
+
+        // when
+        MissingPlacePlanner.Result result = plan(days, List.of(), List.of(), places, Map.of(), MONDAY, CAR);
+        MissingPlacePlanner.Result dropped = plan(
+                List.of(List.of("m1"), List.of()), List.of("m2"), List.of(), places, Map.of(), MONDAY, CAR);
+
+        // then
+        assertThat(result.planned()).isEqualTo(ItineraryPlanner.plan("여행", days, places, Map.of(), MONDAY, CAR));
+        assertThat(result.unplaced()).isEmpty();
+        assertThat(dropped.planned()).isEqualTo(result.planned());
+        assertThat(dropped.unplaced()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("고른 장소가 모두 내내 휴무면 AI 추가 장소를 넣을 수 있어도 고른 장소를 모두 남긴다.")
+    void keepEveryClosedPickEvenWhenExtraIsOpen() {
+        // given
+        Map<String, SchedulingPlace> places = places(closedOn("m1", false, DayOfWeek.MONDAY),
+                closedOn("m2", false, DayOfWeek.MONDAY), place("open", 60), closedOn("closed", false, DayOfWeek.MONDAY));
+
+        // when: m2 는 AI 가 빠뜨렸다.
+        MissingPlacePlanner.Result result = plan(List.of(List.of("m1", "open", "closed")),
+                List.of("m2"), List.of("open", "closed"), places, Map.of(), MONDAY, CAR);
+
+        // then
+        assertThat(contentIds(result)).containsExactlyInAnyOrder("m1", "m2", "open");
+        assertThat(result.planned().days().get(0).stops())
+                .filteredOn(stop -> stop.contentId().startsWith("m"))
+                .allSatisfy(stop -> assertThat(stop.notes()).contains("방문 예정일이 휴무일입니다."));
+        assertThat(result.readded()).containsExactly("m2");
+        assertThat(result.unplaced()).isEmpty();
+        assertThat(result.droppedExtras()).containsExactly("closed");
+    }
+
+    @Test
+    @DisplayName("여는 장소를 골랐지만 들어갈 자리가 없으면, AI 추가 장소만 남지 않게 휴무인 장소 하나를 남긴다.")
+    void keepOneClosedPickWhenOnlyExtrasWouldRemain() {
+        // given: late 는 문을 여는 날이지만 관람이 언제나 폐장 시각을 넘긴다.
+        Map<String, SchedulingPlace> places = places(closedOn("m1", false, DayOfWeek.MONDAY),
+                closedOn("m2", false, DayOfWeek.MONDAY), withHours("late", 540, 600, 90), place("extra", 60));
+
+        // when
+        MissingPlacePlanner.Result result = plan(List.of(List.of("m1", "m2", "extra")),
+                List.of("late"), List.of("extra"), places, Map.of(), MONDAY, CAR);
+
+        // then
+        assertThat(contentIds(result)).containsExactlyInAnyOrder("m1", "extra");
+        assertThat(result.unplaced()).extracting(item -> item.place().contentId(), UnplacedPlace::reason)
+                .containsExactly(tuple("m2", UnplacedReason.CLOSED), tuple("late", UnplacedReason.OUT_OF_HOURS));
+    }
+
+    @Test
+    @DisplayName("쉬지 않는 장소가 있어도 들어갈 자리가 없으면 내내 휴무인 장소를 남긴다.")
+    void keepClosedPlaceWhenNothingElseFits() {
+        // given: late 는 문을 여는 날이지만 관람이 언제나 폐장 시각을 넘긴다.
+        Map<String, SchedulingPlace> places = places(
+                closedOn("m", false, DayOfWeek.MONDAY), withHours("late", 540, 600, 90));
+
+        // when
+        MissingPlacePlanner.Result result = plan(
+                List.of(List.of("m")), List.of("late"), List.of(), places, Map.of(), MONDAY, CAR);
+
+        // then
+        assertThat(contentIds(result)).containsExactly("m");
+        assertThat(result.unplaced()).extracting(item -> item.place().contentId(), UnplacedPlace::reason)
+                .containsExactly(tuple("late", UnplacedReason.OUT_OF_HOURS));
+    }
+
+    @Test
+    @DisplayName("휴무인 장소를 뺀 자리가 앞의 빈 일차로 남으면 그날 여는 다른 장소를 옮겨 채운다.")
+    void fillGapLeftByClosedPlace() {
+        // given: p 와 q 는 월요일에 쉬어 화요일로 몰리고, a 는 언제든 갈 수 있다.
+        Map<String, SchedulingPlace> places = places(closedOn("m", false, DayOfWeek.MONDAY, DayOfWeek.TUESDAY),
+                closedOn("p", false, DayOfWeek.MONDAY), closedOn("q", false, DayOfWeek.MONDAY), place("a", 60));
+
+        // when
+        MissingPlacePlanner.Result result = plan(List.of(List.of("p", "q"), List.of("a", "m")),
+                List.of(), List.of(), places, Map.of(), MONDAY, CAR);
+
+        // then
+        assertThat(result.planned().days()).hasSize(2);
+        assertThat(dayContentIds(result).get(0)).containsExactly("a");
+        assertThat(dayContentIds(result).get(1)).containsExactlyInAnyOrder("p", "q");
+        assertThat(result.unplaced()).extracting(item -> item.place().contentId()).containsExactly("m");
+    }
+
+    @Test
+    @DisplayName("옮기면 다른 날이 비는 장소는 옮기지 않고 휴무인 장소를 남긴다.")
+    void doNotEmptyAnotherDayToFillGap() {
+        // given: p 가 수요일로 밀려 월요일이 빈다. 월요일에 여는 장소는 a 뿐인데, 옮기면 화요일이 빈다.
+        Map<String, SchedulingPlace> places = places(closedOn("m", false, DayOfWeek.values()),
+                closedOn("p", false, DayOfWeek.MONDAY, DayOfWeek.TUESDAY),
+                closedOn("a", false, DayOfWeek.WEDNESDAY), closedOn("b", false, DayOfWeek.MONDAY));
+
+        // when
+        MissingPlacePlanner.Result result = plan(List.of(List.of("m", "p"), List.of("a"), List.of("b")),
+                List.of(), List.of(), places, Map.of(), MONDAY, CAR);
+
+        // then
+        assertThat(dayContentIds(result).subList(0, 2)).containsExactly(List.of("m"), List.of("a"));
+        assertThat(dayContentIds(result).get(2)).containsExactlyInAnyOrder("b", "p");
+        assertThat(result.unplaced()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("빈 일차를 채우느라 다시 옮긴 장소의 휴무 이동 안내는 지운다.")
+    void removeMoveNoticeOfPlaceMovedAgain() {
+        // given: p 는 월요일, c 는 수요일에 쉬어 모두 화요일로 몰린다. 빈 월요일에는 c 만 갈 수 있다.
+        Map<String, SchedulingPlace> places = places(closedOn("m", false, DayOfWeek.values()),
+                closedOn("p", false, DayOfWeek.MONDAY), closedOn("a", false, DayOfWeek.MONDAY),
+                closedOn("c", false, DayOfWeek.WEDNESDAY));
+
+        // when
+        MissingPlacePlanner.Result result = plan(List.of(List.of("m", "p"), List.of("a"), List.of("c")),
+                List.of(), List.of(), places, Map.of(), MONDAY, CAR);
+
+        // then
+        assertThat(dayContentIds(result)).containsExactly(List.of("c"), List.of("a", "p"));
+        assertThat(result.planned().adjustments())
+                .containsExactly("'p'은 1일차(월요일)에 휴무여서 2일차로 옮겼습니다.");
+    }
+
+    @Test
+    @DisplayName("앞의 빈 일차를 채울 수 있는 장소가 없으면, 여는 장소를 쉬는 날로 옮기지 않고 휴무인 장소를 남긴다.")
+    void keepClosedPlaceWhenGapCannotBeFilled() {
+        // given: p 는 화요일에만 열어, m 을 빼면 월요일이 빈다.
+        Map<String, SchedulingPlace> places = places(
+                closedOn("m", false, DayOfWeek.MONDAY, DayOfWeek.TUESDAY), closedOn("p", false, DayOfWeek.MONDAY));
+
+        // when
+        MissingPlacePlanner.Result result = plan(List.of(List.of("m"), List.of("p")),
+                List.of(), List.of(), places, Map.of(), MONDAY, CAR);
+
+        // then
+        assertThat(dayContentIds(result)).containsExactly(List.of("m"), List.of("p"));
+        assertThat(result.planned().days().get(0).stops().get(0).notes()).contains("방문 예정일이 휴무일입니다.");
+        assertThat(result.planned().days().get(1).stops().get(0).notes()).isEmpty();
+        assertThat(result.unplaced()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("AI 가 빠뜨린 휴무 장소로 빈 일차를 채우면 다시 넣은 장소로 다룬다.")
+    void fillGapWithClosedMissingPlace() {
+        // given: p 는 화요일에만 열어 월요일이 빈다.
+        Map<String, SchedulingPlace> places = places(
+                closedOn("m", false, DayOfWeek.values()), closedOn("p", false, DayOfWeek.MONDAY));
+
+        // when
+        MissingPlacePlanner.Result result = plan(List.of(List.of("p"), List.of()),
+                List.of("m"), List.of(), places, Map.of("m", "다시 넣은 이유"), MONDAY, CAR);
+
+        // then
+        assertThat(dayContentIds(result)).containsExactly(List.of("m"), List.of("p"));
+        assertThat(result.planned().days().get(0).stops().get(0)).satisfies(stop -> {
+            assertThat(stop.reason()).isEqualTo("다시 넣은 이유");
+            assertThat(stop.notes()).contains("방문 예정일이 휴무일입니다.");
+        });
+        assertThat(result.readded()).containsExactly("m");
+        assertThat(result.unplaced()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("빈 일차를 채울 고른 장소가 없으면 내내 휴무인 AI 추가 장소라도 남긴다.")
+    void keepClosedExtraOnlyToFillGap() {
+        // given: p 와 q 는 화요일에만 열어 월요일이 빈다.
+        Map<String, SchedulingPlace> places = places(closedOn("p", false, DayOfWeek.MONDAY),
+                closedOn("q", false, DayOfWeek.MONDAY), closedOn("x", false, DayOfWeek.values()),
+                closedOn("m", false, DayOfWeek.values()));
+
+        // when
+        MissingPlacePlanner.Result onlyExtra = plan(List.of(List.of("x"), List.of("p", "q")),
+                List.of(), List.of("x"), places, Map.of(), MONDAY, CAR);
+        MissingPlacePlanner.Result withPick = plan(List.of(List.of("x", "m"), List.of("p", "q")),
+                List.of(), List.of("x"), places, Map.of(), MONDAY, CAR);
+
+        // then
+        assertThat(dayContentIds(onlyExtra)).containsExactly(List.of("x"), List.of("q", "p"));
+        assertThat(onlyExtra.planned().days().get(0).stops().get(0).notes()).contains("방문 예정일이 휴무일입니다.");
+        assertThat(onlyExtra.droppedExtras()).isEmpty();
+        // 고른 휴무 장소가 있으면 그것을 먼저 남긴다.
+        assertThat(dayContentIds(withPick)).containsExactly(List.of("m"), List.of("q", "p"));
+        assertThat(withPick.droppedExtras()).containsExactly("x");
+    }
+
+    @Test
+    @DisplayName("빈 일차를 채우려고 시작 장소를 뒤쪽 일차로 옮기지 않는다.")
+    void doNotPullStartPlaceBackward() {
+        // given: a 가 월요일로 옮겨 가 화요일이 빈다. 화요일에 여는 장소는 시작 장소뿐이다.
+        Map<String, SchedulingPlace> places = places(place("s", 60), closedOn("a", false, DayOfWeek.TUESDAY),
+                closedOn("p", false, DayOfWeek.TUESDAY), closedOn("m", false, DayOfWeek.values()));
+
+        // when
+        MissingPlacePlanner.Result result = plan(List.of(List.of("s"), List.of("a", "m"), List.of("p")),
+                List.of(), List.of(), places, Map.of(), MONDAY, SchedulingContext.car("s"));
+
+        // then
+        assertThat(dayContentIds(result)).containsExactly(List.of("s", "a"), List.of("m"), List.of("p"));
+    }
+
+    @Test
+    @DisplayName("휴무인 장소를 빼더라도 쓰던 일차를 비워 여행을 줄이지 않는다.")
+    void doNotShortenTripWhenReplanning() {
+        // given: 모두 다시 계획하면 화요일에 쉬는 c 가 월요일로 가면서 화요일이 빈다.
+        Map<String, SchedulingPlace> places = places(at("b", 35.00, null, 60, false), at("a", 35.01, null, 60, false),
+                open9to17("c", 35.03, 60, DayOfWeek.TUESDAY),
+                open9to17("m", 35.02, 60, DayOfWeek.MONDAY, DayOfWeek.TUESDAY));
+        SchedulingContext startAtB = SchedulingContext.car("b");
+
+        // when
+        MissingPlacePlanner.Result omitted = plan(List.of(List.of("b"), List.of("a")),
+                List.of("m", "c"), List.of(), places, Map.of(), MONDAY, startAtB);
+        MissingPlacePlanner.Result placedByAi = plan(List.of(List.of("b", "m"), List.of("a")),
+                List.of("c"), List.of(), places, Map.of(), MONDAY, startAtB);
+
+        // then
+        for (MissingPlacePlanner.Result result : List.of(omitted, placedByAi)) {
+            assertThat(dayContentIds(result)).containsExactly(List.of("b", "c"), List.of("a"));
+            assertThat(result.unplaced()).extracting(item -> item.place().contentId()).containsExactly("m");
+        }
+    }
+
+    @Test
+    @DisplayName("맨 뒤 일차의 하나뿐인 장소로 앞의 빈 일차를 채우고 뒤쪽 일차를 뺀다.")
+    void fillGapFromLastDay() {
+        // given: a 는 화요일에만, b 는 화요일만 빼고 연다.
+        Map<String, SchedulingPlace> places = places(closedOn("m", false, DayOfWeek.values()),
+                closedOn("a", false, DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY),
+                closedOn("b", false, DayOfWeek.TUESDAY));
+
+        // when
+        MissingPlacePlanner.Result result = plan(List.of(List.of("m"), List.of("a"), List.of("b")),
+                List.of(), List.of(), places, Map.of(), MONDAY, CAR);
+
+        // then
+        assertThat(dayContentIds(result)).containsExactly(List.of("b"), List.of("a"));
+        assertThat(result.unplaced()).extracting(item -> item.place().contentId()).containsExactly("m");
+    }
+
+    @Test
+    @DisplayName("넣을 장소가 하나도 없어도 일차를 하나는 남긴다.")
+    void keepAtLeastOneDay() {
+        // given
+        Map<String, SchedulingPlace> places = places(withHours("late", 540, 600, 90),
+                closedOn("x", false, DayOfWeek.MONDAY));
+
+        // when
+        MissingPlacePlanner.Result result = plan(List.of(List.of("x")), List.of("late"), List.of("x"),
+                places, Map.of(), MONDAY, CAR);
+
+        // then
+        assertThat(result.planned().days()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("기준 일정이 비어 있어도 빈 일차를 만들며 넣지 않는다.")
+    void doNotCreateGapWhenBaselineIsEmpty() {
+        // given: 모두 다시 계획하면 월요일이 빈다. 하나씩 넣으면 사흘을 모두 채울 수 있다.
+        Map<String, SchedulingPlace> places = places(closedOn("m", false, DayOfWeek.values()),
+                closedOn("a", false, DayOfWeek.MONDAY, DayOfWeek.TUESDAY), place("b", 60),
+                closedOn("c", false, DayOfWeek.MONDAY));
+        // x2 는 화요일에만 열어, 넣으면 월요일이 빈다.
+        Map<String, SchedulingPlace> extras = places(withHours("late", 540, 600, 90),
+                closedOn("x1", false, DayOfWeek.values()), closedOn("x2", false, DayOfWeek.MONDAY));
+
+        // when
+        MissingPlacePlanner.Result picks = plan(List.of(List.of("m"), List.of(), List.of()),
+                List.of("a", "b", "c"), List.of(), places, Map.of(), MONDAY, CAR);
+        MissingPlacePlanner.Result onlyExtras = MissingPlacePlanner.plan("여행", List.of(List.of("x1", "x2")), 2,
+                List.of("late"), List.of("x1", "x2"), extras, Map.of(), MONDAY, CAR);
+
+        // then
+        assertThat(dayContentIds(picks)).containsExactly(List.of("b"), List.of("c"), List.of("a"));
+        assertThat(picks.unplaced()).extracting(item -> item.place().contentId()).containsExactly("m");
+        assertThat(contentIds(onlyExtras)).isEmpty();
+        assertThat(onlyExtras.droppedExtras()).containsExactly("x1", "x2");
+    }
+
+    @Test
+    @DisplayName("여행 날짜가 없으면 AI 가 넣은 장소를 휴무로 빼지 않는다.")
+    void keepPlacesWithoutTravelDate() {
+        // given
+        Map<String, SchedulingPlace> places = places(place("a", 60), closedOn("m", false, DayOfWeek.values()));
+        List<List<String>> days = List.of(List.of("a", "m"));
+
+        // when
+        MissingPlacePlanner.Result result = plan(days, List.of(), List.of(), places, Map.of(), null, CAR);
+
+        // then
+        assertThat(result.planned()).isEqualTo(ItineraryPlanner.plan("여행", days, places, Map.of(), null, CAR));
+        assertThat(result.unplaced()).isEmpty();
+    }
+
+    @Test
     @DisplayName("장소가 몇 곳이든 계획은 두 번까지만 세우고, 판단할 장소가 없으면 한 번만 세운다.")
     void planAtMostTwice() {
         // given
@@ -625,6 +995,11 @@ class MissingPlacePlannerTest {
             planner.clearInvocations();
             plan(List.of(List.of("a")), List.of("must", "closed"), List.of(), places, Map.of(), MONDAY, CAR);
             planner.verify(() -> ItineraryPlanner.plan(any(), any(), any(), any(), any(), any()), times(1));
+
+            // 들어갈 장소가 없어 휴무인 장소를 되돌릴 때도 두 번을 넘지 않는다.
+            planner.clearInvocations();
+            plan(List.of(List.of("closed")), List.of("c"), List.of(), places, Map.of(), MONDAY, CAR);
+            planner.verify(() -> ItineraryPlanner.plan(any(), any(), any(), any(), any(), any()), times(2));
         }
     }
 
