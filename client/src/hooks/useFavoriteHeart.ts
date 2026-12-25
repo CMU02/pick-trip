@@ -1,9 +1,10 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 
 import { useAuth } from "@/hooks/useAuth";
 import { useFavorites } from "@/hooks/useFavorites";
+import { useRoutePathname } from "@/hooks/useRoutePathname";
 import type { Content } from "@/types/content";
 
 // 콘텐츠 카드/상세의 찜 하트 상태와 토글 동작을 한곳에 모은 얇은 훅.
@@ -13,7 +14,7 @@ export function useFavoriteHeart(content: Content) {
   const { status } = useAuth();
   const { items, add, remove, isFavoritePending } = useFavorites();
   const router = useRouter();
-  const pathname = usePathname();
+  const pathname = useRoutePathname();
 
   const authed = status === "authenticated";
   // isFavorited(id) 같은 store 함수를 렌더 중 직접 호출하면 React Compiler가

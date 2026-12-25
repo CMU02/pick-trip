@@ -2,10 +2,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useBasket } from "@/hooks/useBasket";
+import { useRoutePathname } from "@/hooks/useRoutePathname";
 import { MEMBER_HOME } from "@/lib/memberHint";
 import { cn } from "@/lib/utils";
 
@@ -44,7 +44,7 @@ function loginNextPath(pathname: string) {
 // 비로그인 화면의 헤더. 세션을 확인하는 동안에도 그려진다(AppShell).
 export function Header() {
   const { status } = useAuth();
-  const pathname = usePathname();
+  const pathname = useRoutePathname();
   const { items: basketItems, hydrated: isBasketReady } = useBasket();
   const isChat = pathname === "/chat";
   // 랜딩의 "하루 따라가기"가 화면 맨 위에 붙어 움직이므로, 랜딩에서는 헤더를

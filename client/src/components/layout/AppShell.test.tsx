@@ -224,6 +224,13 @@ describe('AppShell 랜딩("/")', () => {
     expect(nav.replace).not.toHaveBeenCalled();
   });
 
+  it('ISR로 다시 만들 때의 "/index"도 랜딩으로 다룬다', () => {
+    nav.pathname = "/index";
+    render(shell());
+
+    expect(screen.getByText("본문").closest(".guest-only")).not.toBeNull();
+  });
+
   it("확인하는 동안에는 회원 표시가 있을 때만 랜딩이 숨는다", () => {
     render(shell());
 
