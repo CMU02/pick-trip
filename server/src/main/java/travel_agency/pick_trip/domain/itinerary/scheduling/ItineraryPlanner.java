@@ -196,6 +196,11 @@ public final class ItineraryPlanner {
         }
     }
 
+    /** 그 장소를 휴무일을 피해 옮겼다는 안내인지. */
+    static boolean isMoveNoticeOf(String adjustment, SchedulingPlace place) {
+        return adjustment.startsWith("'%s'은 ".formatted(place.title()));
+    }
+
     /** 옮긴 안내에 적을 휴무 근거. 요일 휴무면 요일, 날짜로 정해진 휴무면 날짜다. */
     private static String closedReason(SchedulingPlace place, LocalDate date) {
         DayOfWeek dayOfWeek = date.getDayOfWeek();

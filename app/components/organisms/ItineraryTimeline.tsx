@@ -170,6 +170,29 @@ const MoreButton = styled(TouchableOpacity)`
   justify-content: center;
 `;
 
+// 장소별 안내(휴무·개장 전 대기 등). 놓치면 헛걸음이라 펼치지 않아도 늘 보인다.
+const StopNotes = styled(View)`
+  margin: 6px 42px 4px 0;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background-color: ${COLORS.bgSoft};
+  gap: 6px;
+`;
+
+const StopNoteRow = styled(View)`
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 6px;
+`;
+
+const StopNoteText = styled(Text)`
+  flex: 1;
+  font-family: ${FONT.regular};
+  font-size: 12px;
+  line-height: 17px;
+  color: ${COLORS.ink700};
+`;
+
 // 고른 장소 아래: AI가 이 장소를 넣은 이유와 주소. 시안 줄에는 자리가 없어 펼쳐서 보여 준다.
 const DetailPanel = styled(View)`
   margin: 8px 42px 6px 0;
@@ -420,6 +443,8 @@ export function ItineraryTimeline({
           // 펼쳐 보여 줄 내용(고른 이유·주소)이 있을 때만 펼침 안내와 상태를 읽어 준다.
           const hasDetail = !!(stop.reason || content?.address);
           const tagText = `${stop.addedByAi ? ', AI 추천' : ''}${stop.addedForRest ? ', 휴식' : ''}`;
+          const notes = stop.notes ?? [];
+          const noteText = notes.length > 0 ? `. 안내: ${notes.join(' ')}` : '';
           return (
             <View key={stop.contentId}>
               {previous && (
@@ -455,7 +480,7 @@ export function ItineraryTimeline({
                     delayLongPress={450}
                     accessibilityRole="button"
                     accessibilityState={hasDetail ? { expanded: isActive } : undefined}
-                    accessibilityLabel={`${index + 1}번 ${name}${tagText}${meta ? `, ${meta}` : ''}${
+                    accessibilityLabel={`${index + 1}번 ${name}${tagText}${meta ? `, ${meta}` : ''}${noteText}${
                       hasDetail ? '. 누르면 고른 이유와 주소를 보여 줘요' : ''
                     }`}
                   >
@@ -494,6 +519,20 @@ export function ItineraryTimeline({
                     <Ionicons name="ellipsis-horizontal" size={18} color={COLORS.ink900} />
                   </MoreButton>
                 </StopLine>
+                {notes.length > 0 && (
+                  // 메모는 장소 카드의 접근성 라벨에서 장소 이름과 함께 읽으므로 여기서는 숨긴다.
+                  <StopNotes
+                    accessibilityElementsHidden
+                    importantForAccessibility="no-hide-descendants"
+                  >
+                    {notes.map((note) => (
+                      <StopNoteRow key={note}>
+                        <Ionicons name="alert-circle-outline" size={14} color={COLORS.ink700} />
+                        <StopNoteText>{note}</StopNoteText>
+                      </StopNoteRow>
+                    ))}
+                  </StopNotes>
+                )}
                 {isActive && hasDetail ? (
                   <DetailPanel>
                     {stop.reason ? <ReasonText>{stop.reason}</ReasonText> : null}

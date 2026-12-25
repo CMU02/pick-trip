@@ -114,3 +114,35 @@ describe('swapStops', () => {
     expect(a).toMatchObject({ startTime: '09:00', endTime: '09:30' });
   });
 });
+
+describe('편집 뒤 장소별 메모', () => {
+  const closed = '방문 예정일이 휴무일입니다.';
+  const waiting = '개장 전 도착이라 12:00까지 대기가 필요합니다.';
+  const overtime = '운영시간(~14:00)을 넘겨 관람이 어려울 수 있습니다.';
+
+  function makeNotedStops(): ItineraryStop[] {
+    const [a, b, c] = makeStops();
+    return [
+      { ...a, notes: [closed] },
+      { ...b, notes: [closed, waiting, overtime] },
+      { ...c, notes: [waiting] },
+    ];
+  }
+  const notesOf = (stops: ItineraryStop[], contentId: string) =>
+    stops.find((s) => s.contentId === contentId)?.notes;
+
+  it.each([
+    ['순서 옮기기', () => moveStop(makeNotedStops(), 'b', 'up')],
+    ['순서 맞바꾸기', () => swapStops(makeNotedStops(), 1, 'a', 'b')],
+    ['앞 장소 빼기', () => removeStop(makeNotedStops(), 'a')],
+  ])('%s로 시각이 바뀌면 시각을 말하는 메모만 지운다', (_, edit) => {
+    expect(notesOf(edit(), 'b')).toEqual([closed]);
+  });
+
+  it('시각이 그대로인 장소의 메모는 남긴다', () => {
+    const result = addStop(makeNotedStops(), 'd', 1);
+
+    expect(notesOf(result, 'b')).toEqual([closed, waiting, overtime]);
+    expect(notesOf(result, 'c')).toEqual([waiting]);
+  });
+});
