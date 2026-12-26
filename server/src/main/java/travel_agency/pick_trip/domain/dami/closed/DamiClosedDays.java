@@ -11,6 +11,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -33,17 +34,38 @@ public class DamiClosedDays {
     private static final Pattern HTML_TAG = Pattern.compile("<[^>]*>");
     private static final int REST_DATE_MAX = 40;
 
-    /** 파서가 버리는 규칙. 같이 적힌 다른 휴무만 읽혀도 parsed 가 되므로 원문에서 따로 찾는다. */
-    private static final Pattern DROPPED_RULE = Pattern.compile("매월|매달|격주|마지막|홀수|짝수|비정기|부정기|수시|별도"
-            + "|번째|(?:첫|둘|두|셋|세|넷|네|다섯|여섯|일곱|\\d)\\s*(?:주\\s*)?째");
+    /*
+     * 파서는 일부만 읽어도 parsed 라고 알려서, 못 읽는 말을 골라내는 방식은 늘 빠뜨리는 것이 생긴다.
+     * 그래서 거꾸로 아는 말을 모두 지우고도 글자나 숫자가 남으면 연다고 말하지 않는다.
+     */
+    private static final String DAY = "[월화수목금토일]";
+    private static final String DASH = "[~\\-‐‑‒–—―－～∼〜]";
+    private static final String LUNAR = "(?:설날|설|추석|명절)";
 
-    private static final Pattern PUBLIC_HOLIDAY = Pattern.compile("공휴일|법정\\s*휴일|관공서(?:의)?\\s*휴일");
+    /** 공휴일일 때의 예외 조항. 앞뒤 경계까지 맞아야 파서가 대신 쉬는 날을 계산한다. */
+    private static final Pattern HOLIDAY_CLAUSE = Pattern.compile("(?<=^|[(,/;※*])\\s*(?:단\\s*,?\\s*)?"
+            + "(?:(?:" + DAY + "요일이|휴[무관장]일이)\\s*)?(?:법정\\s*)?공휴일(?:이면|[인일]\\s*(?:경우|때|시)(?:에는|에|는)?),?\\s*"
+            + "(?:정상\\s*(?:운영|개관|개장|영업)|(?:그\\s*)?(?:다음\\s*날|익일|다음(?:의)?\\s*(?:첫\\s*(?:번째)?\\s*)?평일)"
+            + "(?:\\s*(?:대체\\s*)?(?:휴무|휴관|휴장))?)\\s*(?=[)/;※*]|$)");
 
-    /** '연중무휴' 의 휴처럼 쉬지 않는다는 말. 조건을 찾기 전에 지운다. */
-    private static final Pattern NEVER_CLOSED = Pattern.compile("연중\\s*무휴|휴무일?\\s*없음");
+    /** 쉬는 날을 가리키는 말. 지우기 전에 파서가 실제로 읽었는지 확인한다. */
+    private static final Pattern CLOSING_DAYS = Pattern.compile(
+            "\\d{1,2}\\s*(?:월\\s*)?" + DASH + "\\s*\\d{1,2}\\s*월(?!\\s*\\d)"
+                    + "|\\d{1,2}\\s*월\\s*\\d{1,2}\\s*일"
+                    + "|매주\\s*" + DAY + "(?:요일)?(?:\\s*(?:[,·/]|및|와|과)\\s*" + DAY + "(?:요일)?(?![가-힣]))*"
+                    + "|" + DAY + "(?:요일)?\\s*" + DASH + "\\s*" + DAY + "(?:요일)?"
+                    + "|" + DAY + "요일"
+                    + "|관공서(?:의)?\\s*(?:법정\\s*)?공?휴일|(?:법정\\s*)?공휴일"
+                    + "|" + LUNAR + "(?:\\s*[·,]\\s*" + LUNAR + ")*(?:\\s*(?:당일|연휴))?");
 
-    /** 늘 연다는 말에 붙어 그 뜻을 좁히는 휴무·예약 이야기. */
-    private static final Pattern OPEN_CONDITION = Pattern.compile("휴|폐|쉬는|예약|미\\s*운영|제외|중단|통제");
+    private static final Pattern REST_FILLER = Pattern.compile("^\\s*없[음슴]\\s*$|연중\\s*무휴|(?:휴무일?|쉬는\\s*날)\\s*없음"
+            + "|(?:정기\\s*)?(?:휴무|휴관|휴장|휴점|휴업|폐관|쉬는\\s*날)(?:일|입니다)?|매주|매년|및|과|와|단|은|는|에");
+
+    private static final Pattern USE_FILLER = Pattern.compile("연중\\s*무휴|24\\s*시간|제한\\s*없음|상시|개방|운영|이용|가능");
+
+    private static final Pattern LETTER_OR_DIGIT = Pattern.compile("[\\p{L}\\p{N}]");
+
+    private static final Pattern PUBLIC_HOLIDAY = Pattern.compile("공휴일|관공서(?:의)?\\s*휴일");
 
     public enum Status { OPEN, SOME_CLOSED, ALL_CLOSED, UNKNOWN }
 
@@ -125,18 +147,44 @@ public class DamiClosedDays {
         if (restText.isEmpty()) {
             return true;
         }
-        if (!rest.parsed() || DROPPED_RULE.matcher(restText).find()) {
+        // 그해 공휴일 자료가 없으면 파서는 그해의 공휴일 휴무를 조용히 빠뜨린다.
+        if (!rest.parsed() || PUBLIC_HOLIDAY.matcher(restText).find() && !coversYears(holidays, dates)) {
             return false;
         }
-        // 그해 공휴일 자료가 없으면 파서는 그해의 공휴일 휴무를 조용히 빠뜨린다.
-        return !PUBLIC_HOLIDAY.matcher(restText).find()
-                || dates.stream().allMatch(date -> holidays.stream().anyMatch(day -> day.getYear() == date.getYear()));
+        // 파서는 예외 조항을 하나만 계산한다.
+        if (HOLIDAY_CLAUSE.matcher(restText).results().count() > 1) {
+            return false;
+        }
+        String days = HOLIDAY_CLAUSE.matcher(restText.replace("신정", "1월 1일")).replaceAll(" ");
+        String others = CLOSING_DAYS.matcher(days).replaceAll(match ->
+                isRead(match.group(), rest, dates, holidays) ? " " : Matcher.quoteReplacement(match.group()));
+        return isUnderstood(others, REST_FILLER);
+    }
+
+    /** 그 말만 따로 읽은 휴무가 원문 전체를 읽은 결과에도 모두 있는지. 괄호나 앞뒤 말 때문에 빠질 수 있다. */
+    private static boolean isRead(String phrase, OperatingHours rest, List<LocalDate> dates, Set<LocalDate> holidays) {
+        OperatingHours alone = OperatingHoursParser.parse("", phrase + " 휴무", holidays);
+        boolean found = !alone.closedDays().isEmpty() || !alone.closedMonthDays().isEmpty()
+                || !alone.closedDates().isEmpty();
+        return found
+                && rest.closedDays().containsAll(alone.closedDays())
+                && rest.closedMonthDays().containsAll(alone.closedMonthDays())
+                && rest.closedDates().containsAll(alone.closedDates())
+                // 명절 날짜 표가 끝난 뒤의 해는 쉬는 날을 알 수 없다.
+                && (alone.closedDates().isEmpty() || coversYears(alone.closedDates(), dates));
+    }
+
+    private static boolean coversYears(Set<LocalDate> known, List<LocalDate> dates) {
+        return dates.stream().allMatch(date -> known.stream().anyMatch(day -> day.getYear() == date.getYear()));
+    }
+
+    private static boolean isUnderstood(String text, Pattern filler) {
+        return !LETTER_OR_DIGIT.matcher(filler.matcher(text).replaceAll(" ")).find();
     }
 
     private static boolean isAlwaysOpen(String useTime, Set<LocalDate> holidays) {
         OperatingHours use = OperatingHoursParser.parse(useTime, "", holidays);
-        return use.parsed() && !use.hasHours()
-                && !OPEN_CONDITION.matcher(NEVER_CLOSED.matcher(plain(useTime)).replaceAll(" ")).find();
+        return use.parsed() && !use.hasHours() && isUnderstood(plain(useTime), USE_FILLER);
     }
 
     private static Verdict verdict(List<LocalDate> dates, Predicate<LocalDate> isClosed) {

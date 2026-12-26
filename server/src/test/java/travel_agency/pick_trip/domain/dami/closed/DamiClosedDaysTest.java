@@ -349,7 +349,7 @@ class DamiClosedDaysTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"상시개방", "연중무휴", "연중 무휴", "24시간"})
+    @ValueSource(strings = {"상시개방", "연중무휴", "연중 무휴", "24시간", "상시 운영 가능", "24시간 개방", "제한 없음"})
     @DisplayName("조건 없이 늘 여는 이용 시간은 OPEN이다.")
     void check_plainAlwaysOpen_open(String useTime) {
         // given
@@ -408,6 +408,101 @@ class DamiClosedDaysTest {
 
         // then
         assertThat(result).extracting(PlaceDays::contentId).containsExactly("2", "1");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "매주 월요일 및 공휴일 다음날",
+            "매주 월요일, 공휴일 익일",
+            "매주 월요일 (동절기 휴장)",
+            "매주 월요일, 12월~2월",
+            "연중무휴 (기상악화 시 휴장)",
+            "매주 월요일 공휴일인 경우 다음날",
+            "매주 수요일 (월요일 휴무)",
+            "월·화요일 휴무",
+            "1,3주 화요일, 매주 월요일",
+            "설날 당일, 연중무휴",
+            "매주 월요일 (공휴일인 경우 정상운영) / 공휴일인 경우 다음날"
+    })
+    @DisplayName("다 이해하지 못한 휴무일은 쉬는 날이 아니어도 UNKNOWN이다.")
+    void check_notFullyUnderstood_unknown(String restDate) {
+        // given
+        place("1", ContentCategory.CULTURE, restDate, null);
+
+        // when
+        PlaceDays result = checkOne(new TripPeriod(MONDAY.plusDays(3), 0));
+
+        // then
+        assertThat(result.status()).isEqualTo(Status.UNKNOWN);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "매주 월요일",
+            "월요일 휴무",
+            "매주 월요일, 화요일",
+            "매주 월·화",
+            "월~화 휴관",
+            "매주 월요일 (공휴일인 경우 다음날)",
+            "매주 월요일(단, 공휴일인 경우 정상운영)",
+            "매주 월요일, 1월 1일, 설날·추석 당일",
+            "매주 월요일, 신정, 설·추석 연휴",
+            "매년 1월 1일 및 매주 월요일 정기휴무",
+            "연중무휴",
+            "없음"
+    })
+    @DisplayName("다 이해한 휴무일은 쉬는 날이 아니면 OPEN이다.")
+    void check_fullyUnderstood_open(String restDate) {
+        // given
+        place("1", ContentCategory.CULTURE, restDate, null);
+
+        // when
+        PlaceDays result = checkOne(new TripPeriod(MONDAY.plusDays(2), 0));
+
+        // then
+        assertThat(result.status()).isEqualTo(Status.OPEN);
+    }
+
+    @Test
+    @DisplayName("파서가 읽은 월 범위는 그 기간에 닫고 다른 달에는 연다.")
+    void check_monthRange_readByParser() {
+        // given
+        place("1", ContentCategory.NATURE, "매주 월요일 / 12월~2월 휴장", null);
+
+        // when
+        PlaceDays winter = checkOne(ONE_NIGHT);
+        PlaceDays spring = checkOne(new TripPeriod(LocalDate.of(2027, 3, 2), 0));
+
+        // then
+        assertThat(winter.status()).isEqualTo(Status.ALL_CLOSED);
+        assertThat(spring.status()).isEqualTo(Status.OPEN);
+    }
+
+    @Test
+    @DisplayName("명절 날짜 표에 없는 해는 UNKNOWN이다.")
+    void check_lunarHolidayBeyondTable_unknown() {
+        // given
+        place("1", ContentCategory.CULTURE, "설날 당일", null);
+
+        // when
+        PlaceDays result = checkOne(new TripPeriod(LocalDate.of(2041, 3, 5), 0));
+
+        // then
+        assertThat(result.status()).isEqualTo(Status.UNKNOWN);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"상시개방 (야간 출입 불가)", "상시개방(12월~2월 출입제한)", "24시간 전 문의"})
+    @DisplayName("이용 시간에 모르는 말이 있으면 늘 연다고 보지 않는다.")
+    void check_alwaysOpenWithUnknownWords_unknown(String useTime) {
+        // given
+        place("1", ContentCategory.NATURE, null, useTime);
+
+        // when
+        PlaceDays result = checkOne(ONE_NIGHT);
+
+        // then
+        assertThat(result.status()).isEqualTo(Status.UNKNOWN);
     }
 
     private PlaceDays checkOne(TripPeriod period) {
