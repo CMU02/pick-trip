@@ -21,7 +21,6 @@ export const HOME_THEME = {
   // 지도 홈
   mapBg: '#F2F2F2',
   mapControlIcon: '#777777',
-  mapControlBg: onAndroidOpaque('rgba(255, 255, 255, 0.9)'),
   mapTopFade: 'rgba(255, 255, 255, 0.72)',
   // 지도 요약 막대: 많은 분류부터 진한 색
   summaryShades: ['#000000', '#555555', '#A8A8A8', '#D9D9D9'],

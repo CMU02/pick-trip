@@ -155,6 +155,7 @@ function HomeTabScreen() {
             onPlan={handlePlan}
             onBrowse={handleBrowse}
             onOpenBasket={handleOpenBasket}
+            onLogin={() => navigation.navigate('Login')}
           />
         </View>
       )}

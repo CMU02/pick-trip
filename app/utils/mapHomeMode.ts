@@ -39,8 +39,3 @@ export function mapHomeBottomInset({
 }: MapHomeBottomInput): number {
   return glass ? insetBottom : tabBarTotal;
 }
-
-// 지도 위 대화 패널 높이. 화면의 3분의 1쯤만 써서 위로 지도와 지도 버튼이 보이게 한다.
-export function mapChatHeight(windowHeight: number): number {
-  return Math.min(320, Math.max(200, Math.round(windowHeight * 0.34)));
-}
