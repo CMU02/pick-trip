@@ -86,6 +86,7 @@
 | [0030](server/0030-ssm-deploy-codedeploy-when-scaling.md) | 서버 배포는 SSM Run Command를 유지하고, 서버를 두 대 이상으로 늘릴 때 CodeDeploy로 바꿈 | 2026-12-24 |
 | [0031](server/0031-ai-call-limits-from-measurement.md) | AI 호출의 effort와 제한 시간을 실측으로 정하고, 일정 생성은 재시도까지 합쳐 45초로 제한 | 2026-12-24 |
 | [0032](server/0032-readd-places-dropped-by-ai.md) | AI가 빠뜨린 장소는 서버가 다시 넣고, 넣지 못하면 이동수단별 `unplaced`로 이유를 알림 | 2026-12-24 |
+| [0033](server/0033-dami-remembers-spoken-conditions.md) | 담이는 말한 조건을 저장하고, 고를 수 없는 동행은 앱이 들고 다니는 말로 기억 | 2026-12-26 |
 
 ### client
 

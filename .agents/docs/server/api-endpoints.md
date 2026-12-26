@@ -80,6 +80,8 @@
 
 폴백 순서는 `지역 통계 → 자체 프록시(바구니에 담긴 횟수) → null` 이다. 지표 조회가 실패해도 콘텐츠 응답 자체는 정상 반환하며 `visitorStats` 만 `null` 이 된다.
 
+상세 응답에는 축제 여는 기간 `eventStartDate`, `eventEndDate`(`yyyy-MM-dd`)도 붙는다. 수집한 DB 행의 값을 읽으며, 축제가 아니거나 날짜를 모르거나 조회가 실패하면 `null` 이다. 목록에는 없다.
+
 목록·일괄 조회 카드에는 `defaultStayMinutes`(정수, 분)도 붙는다. 일정 생성이 그 장소에 쓰는 기본 체류 시간으로, 콘텐츠 유형별 값이다(관광지 120, 문화시설 90, 축제 150, 레포츠 150, 쇼핑 60, 음식점 60, 그 밖 90). 앱은 바구니 체류 시간 스테퍼를 이 값에서 시작한다. 나중에 붙인 필드라 없거나 `null`일 수 있다.
 
 `POST /api/v1/contents/summaries` 는 요청 `{ "contentIds": ["..."] }`(1~30개, 빈 값·null 원소 불가, 아니면 400)를 받아 `{ "items": [<콘텐츠 카드>] }` 를 돌려준다. 요청 순서를 지키고 중복 id는 한 번만 돌려주며, DB에 없거나 좌표·카테고리·유형 ID가 없어 카드를 못 만드는 id는 건너뛴다. `dataStatus` 는 거르지 않는다.
@@ -340,20 +342,29 @@ Naismith 규칙 근사(상승 600m 당 +60분)로 이동시간에 더한다. 자
 | ---- | ---- | :--: | ---- |
 | `message` | string | O | 사용자 말. 최대 500자 |
 | `history` | 배열 | O | 이전 턴 `{ user, dami, places[] }`. 최대 20턴, 턴당 말 1000자, `places` 최대 12개. 모델에는 최근 턴부터 8000자까지만 싣는다 |
-| `trip` | object | O | 현재 여행 상태 `{ region, tripDate{startDate,nights}, companion, styles, travelModes, departTime, basket[] }`. `styles` 최대 5개·`travelModes` 최대 2개(null 원소 불가), `basket`은 최대 30개 `{ contentId, title, priority(최대 20자), stayMinutes }` |
+| `trip` | object | O | 현재 여행 상태 `{ region, tripDate{startDate,nights}, companion, styles, travelModes, departTime, basket[], companionNote }`. `styles` 최대 5개·`travelModes` 최대 2개(null 원소 불가), `basket`은 최대 30개 `{ contentId, title, priority(최대 20자), stayMinutes }`. `companionNote`(선택)는 고를 말에 없는 동행("친구들과")이다. 앱은 20자까지 보내고 서버는 40까지 받는다. `companion`이 있으면 무시한다 |
+| `mapView` | object | X | 지금 지도에 보이는 범위 `{ south, west, north, east }`. 있으면 "이 근처"를 이 범위 안에서 찾는다. 값이 없거나 위도 ±90·경도 ±180을 벗어나거나 `south < north`, `west < east`가 아니면 400이 아니라 보내지 않은 것으로 본다 |
 | `today` | `yyyy-MM-dd` | O | 클라이언트 기준 오늘. 서버가 자기 날짜로 다시 맞춘다 |
 
-응답: `{ text, mood, places, actions, suggestions, missing, readyToPlan }`
+응답: `{ text, mood, places, actions, suggestions, missing, readyToPlan, a2ui, conditions, companionNote }`
 
 - `mood` — `neutral` `happy` `thinking` `surprised` `sad` `cheer`
 - `places` — `{ content: <콘텐츠 카드>, reason }`
 - `suggestions` — 다음 말 제안, 최대 3개
 - `missing` — 아직 없는 것 `REGION` `TRIP_DATE` `PLACES`
+- `conditions` — 이번 답을 고를 때 쓴 조건. `MAP_AREA` `REGION` `TRIP_DATE` `COMPANION` `TRAVEL_MODES` `STYLES` 가운데 해당하는 것이 이 순서로 오며, 없으면 빈 배열이다.
+  - 장소를 고르지 않은 답이면 빈 배열이다. `MAP_AREA`는 `places`가 모두 `mapView` 범위 안에서 찾은 장소일 때 온다. `REGION`은 그렇지 않고 `places`가 모두 정해진 지역의 장소일 때 온다. 둘은 함께 오지 않는다.
+  - 나머지는 모델이 고르고, `actions`를 적용한 뒤 값이 있는 것만 남긴다. `COMPANION`은 `companion`이나 `companionNote`가 있으면 된다.
+- `companionNote` — 이번 메시지로 알게 된, 고를 말에 없는 동행(20자 이내 한 줄). 없으면 `null`이다. `actions`를 적용한 뒤 `companion`이 있으면 `null`이다. 앱은 이 값을 기억했다가 다음 요청의 `trip.companionNote`로 보낸다. `SET_COMPANION`이 오면 기억한 값을 지우고, 같은 응답의 `companionNote`가 있으면 그것으로 바꾼다.
+- `a2ui` — 여행 부품. `actions`를 적용한 뒤 날짜가 있으면 `DatePicker`를, `companion`이나 `companionNote`가 있으면 `CompanionPicker`를 뺀다.
 - `actions` — 서버가 검증한 것만 오며, 앱은 배열 순서대로 적용한다. `type`은 10종이며 아래 순서가 적용 순서다.
   - `SET_REGION`(`region`), `SET_TRIP_DATE`(`startDate`, `nights`), `SET_COMPANION`(`companion`), `SET_STYLES`(`styles`), `SET_TRAVEL_MODES`(`travelModes`), `SET_DEPART_TIME`(`departTime`), `ADD_PLACES`(`contentIds`), `REMOVE_PLACE`(`contentIds`), `SET_PRIORITY`(`contentIds`, `priority`), `SET_STAY_MINUTES`(`contentIds`, `stayMinutes`)
+  - 바꿔 달라는 말뿐 아니라 사용자가 자기 여행의 사실로 말한 조건도 action으로 온다("가족이랑 갈 만한 곳 있어?" → `SET_COMPANION`). 장소는 담아 달라고 말할 때만 담는다.
+  - 모든 action에는 `reason`(바꾼 이유, 60자 이내 한 줄)이 있다. 없거나 60자를 넘거나 줄바꿈이 있으면 `null`이다. 여러 action을 하나로 묶으면 남은 것 가운데 처음으로 비지 않은 이유를 쓴다. 장소 지역을 따라 서버가 만든 `SET_REGION`은 `null`이다.
+  - 날짜·동행·스타일·이동수단·출발 시각을 지금과 같은 값으로 다시 정하는 action은 내지 않는다. 다만 `SET_REGION`이나 `SET_TRIP_DATE`가 함께 오면 앱이 출발 시각을 비우므로 같은 값의 `SET_DEPART_TIME`도 낸다.
   - `ADD_PLACES`는 한 지역 장소만 담는다. 바구니가 비어 있고 지역이 다르면 장소 지역으로 `SET_REGION`을 함께 낸다. 바구니가 차 있으면 바구니에 실제로 담긴 장소의 지역(섞였거나 못 찾으면 `trip.region`)과 다른 장소는 버린다. 지금 지역과 같은 `SET_REGION`은 내지 않는다.
   - `ADD_PLACES`는 활성이고 콘텐츠 카드로 만들 수 있는 장소만, 바구니 30곳을 넘지 않게 요청 순서대로 담는다. 같은 응답의 `SET_REGION`으로 바구니가 비면 30곳이 다 비고, 아니면 같은 응답의 `REMOVE_PLACE` 수만큼 자리가 난다.
-  - `SET_COMPANION`의 `companion`이 `null`이면 동행 해제다. 모델이 목록 밖 값을 내면 action을 버린다.
+  - `SET_COMPANION`의 `companion`이 `null`이면 동행 해제다. `trip.companionNote`가 있으면 `companion`이 이미 비어 있어도 그 말을 지우라는 뜻으로 온다. 모델이 목록 밖 값을 내면 action을 버린다.
   - `SET_DEPART_TIME`의 `departTime`은 `"HH:mm"` 문자열이며 05:00~18:00(포함)만 허용하고, 1일차 시작 시각이다. 해석할 수 없거나 범위 밖이면 그 action만 버린다. `SET_TRIP_DATE`가 같은 응답에 있으면 일차별 시작 시각을 비운 뒤 적용된다.
   - `SET_PRIORITY`는 `contentIds`와 `priority`(`MUST_VISIT` `PREFERRED` `OPTIONAL`), `SET_STAY_MINUTES`는 `contentIds`와 `stayMinutes`(10~480)를 쓴다. `contentIds`가 비었거나 요청 `trip.basket`에 없는 id가 하나라도 있으면 action 전체를 버린다. 같은 응답에서 `REMOVE_PLACE`로 빠지는 id는 뺀다. `SET_REGION`이 남으면 항목 편집은 모두 버린다. 같은 id가 여러 번 오면 마지막 값을 쓰며, 값마다 action 하나로 묶는다.
 - `places[].reason`은 없으면 `""`다. `suggestions`는 공백을 지우고 중복을 뺀다.
