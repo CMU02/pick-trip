@@ -571,12 +571,27 @@ class ClaudeDamiClientTest {
     }
 
     @Test
+    @DisplayName("출발일과 박 수를 다 알게 된 답에서는 어느 단계든 날짜를 정하고, 하나만 알면 지어내지 않게 한다.")
+    void systemPrompt_setsTripDateAtAnyStep() {
+        assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("이번 메시지로 출발일과 박 수를 다 알게 되면",
+                "어느 단계든 그 답에 SET_TRIP_DATE를 냅니다", "당일치기는 nights가 0입니다", "하나는 이전 대화에서 들었어도",
+                "시작일과 박 수를 지어내지 않습니다");
+    }
+
+    @Test
+    @DisplayName("제안은 사용자가 그대로 보낼 말만 쓰고, 담이의 질문이나 화면에 이미 있는 말은 넣지 않게 한다.")
+    void systemPrompt_suggestionsAreUserWords() {
+        assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("사용자가 담이에게 그대로 보낼 짧은 말 0~3개",
+                "이번 답의 질문에 바로 답이 되는 말", "담이가 묻는 말, 동행·이동수단을 알려 주겠다는 말, 정하기·더 보기처럼 화면에 이미 있는 말은 넣지 않습니다");
+    }
+
+    @Test
     @DisplayName("같은 질문과 휴무를 되풀이하지 않고, 그대로 두거나 담은 뒤에는 남은 단계를 따르게 한다.")
     void systemPrompt_doesNotRepeatOrSkipSteps() {
         assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("직전 답에서 이미 한 질문이면 붙이지 않습니다",
                         "같은 날짜로는 한 번만 먼저 꺼내고, 사용자가 물으면 답합니다", "답을 시작하고 남은 단계의 질문을 합니다",
                         "바구니가 두 곳보다 적어도 이 답에서는 새 장소를 추천하지 않습니다",
-                        "출발일과 박 수를 따로 들었으면 합쳐 SET_TRIP_DATE를 냅니다")
+                        "이미 알린 뒤 \"그대로 둘래\"처럼")
                 .doesNotContain("답을 시작하고 일정 단계로 갑니다");
         assertThat(ClaudeDamiClient.UI_GUIDE).contains("일정을 만들지 묻거나 일정 만들기 버튼을 안내할 때 함께 씁니다");
     }
