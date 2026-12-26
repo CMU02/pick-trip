@@ -153,6 +153,9 @@ public class DamiService {
         boolean sameTrip = Objects.equals(period, newPeriod) && basketBefore.equals(basket);
         List<PlaceDays> basketDays = sameTrip && !closedInfo.places().isEmpty() ? closedInfo.places()
                 : checkClosed(basket, newPeriod);
+        // 모델은 이번 턴에 바뀐 기간이나 새로 담긴 곳의 휴무를 모르고 답했다.
+        List<PlaceDays> unknownToModel = !Objects.equals(period, newPeriod) ? basketDays
+                : basketDays.stream().filter(place -> !basketBefore.contains(place.contentId())).toList();
         List<PlaceDays> closed = allClosed(basketDays);
         Set<String> closedBefore = allClosed(closedInfo.places()).stream().map(PlaceDays::contentId)
                 .collect(Collectors.toSet());
@@ -193,8 +196,7 @@ public class DamiService {
         }
         DamiTurnWords.Text text = DamiTurnWords.text(reply.text(), step, closure, swapFailed,
                 !Collections.disjoint(actionTypes, DamiClosure.TRIP_CHANGES),
-                // 모델은 이번 턴에 정한 날짜의 휴무를 모르고 답했다.
-                Objects.equals(period, newPeriod) ? List.of() : DamiClosedNotice.partlyClosed(basketDays),
+                DamiClosedNotice.partlyClosed(unknownToModel),
                 Stream.concat(basketDays.stream().map(PlaceDays::title), cards.stream().map(p -> p.content().title()))
                         .toList());
         DamiMood mood = text.replaced() ? DamiMood.sad : reply.mood() == null ? DamiMood.neutral : reply.mood();

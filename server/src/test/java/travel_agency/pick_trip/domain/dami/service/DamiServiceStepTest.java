@@ -1111,7 +1111,42 @@ class DamiServiceStepTest {
     }
 
     @Test
-    @DisplayName("날짜가 그대로인 턴, 여행 내내 쉬는 곳을 알리는 턴, 바꾸지 못한 턴에는 일부만 쉬는 곳을 덧붙이지 않는다.")
+    @DisplayName("날짜가 있는데 말로 담거나 바꾸면 새로 담긴 곳만 알리고, 이미 있던 곳은 다시 알리지 않는다.")
+    void reply_placesAdded_tellsOnlyNewPartlyClosed() {
+        // given
+        useRealValidator();
+        Map<String, PlaceDays> days = Map.of(
+                "1", new PlaceDays("1", "소수서원", Status.SOME_CLOSED, List.of(START.plusDays(1))),
+                "2", new PlaceDays("2", "무섬마을", Status.UNKNOWN, List.of()),
+                "3", new PlaceDays("3", "부석사", Status.SOME_CLOSED, List.of(START)),
+                "4", new PlaceDays("4", "선비촌", Status.UNKNOWN, List.of()),
+                "5", new PlaceDays("5", "소백산", Status.OPEN, List.of()));
+        given(closedDays.check(any(), any())).willAnswer(inv -> inv.<Collection<String>>getArgument(0).stream()
+                .map(days::get).toList());
+        ModelAction add = modelAction(DamiActionType.ADD_PLACES, "3", "4");
+        String question = "이대로 일정을 만들까요?";
+
+        // when
+        modelSays("담았어요. " + question, List.of(), List.of(add), List.of(), "PlanPreview");
+        DamiMessageResponse added = send("이걸로 정할게", tripOf(START, "1", "2"));
+        DamiMessageResponse withoutDate = send("이걸로 정할게", tripOf(null, "1", "2"));
+        modelSays("바꿨어요. " + question, List.of(), List.of(modelAction(DamiActionType.REMOVE_PLACE, "1"),
+                modelAction(DamiActionType.ADD_PLACES, "3")), List.of(), "PlanPreview");
+        DamiMessageResponse swapped = send("부석사로 바꿔 줘", tripOf(START, "1", "2"));
+        modelSays("담았어요. " + question, List.of(), List.of(modelAction(DamiActionType.ADD_PLACES, "5")), List.of());
+        DamiMessageResponse open = send("소백산 담아 줘", tripOf(START, "1", "2"));
+
+        // then
+        assertThat(added.text()).isEqualTo("담았어요.\n부석사는 1월 11일(월)에 쉬어요. 선비촌은 가기 전에 쉬는 날을 확인해 보세요.\n"
+                + question);
+        assertThat(swapped.text()).isEqualTo("바꿨어요.\n부석사는 1월 11일(월)에 쉬어요.\n" + question);
+        assertThat(open.text()).isEqualTo("담았어요. " + question);
+        assertThat(List.of(added, swapped, open)).extracting(DamiMessageResponse::step).containsOnly(DamiStep.PLAN);
+        assertThat(withoutDate.text()).isEqualTo("담았어요. " + question);
+    }
+
+    @Test
+    @DisplayName("날짜와 바구니가 그대로인 턴, 여행 내내 쉬는 곳을 알리는 턴, 바꾸지 못한 턴에는 일부만 쉬는 곳을 덧붙이지 않는다.")
     void reply_partlyClosed_notToldOtherwise() {
         // given
         useRealValidator();

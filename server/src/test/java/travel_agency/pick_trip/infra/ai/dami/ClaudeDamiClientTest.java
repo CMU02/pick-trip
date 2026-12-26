@@ -462,6 +462,7 @@ class ClaudeDamiClientTest {
         assertThat(ClaudeDamiClient.SYSTEM_PROMPT)
                 .contains("소수박물관은 " + new TripPeriod(start, 1).phrase() + " 쉬어요.",
                         "SET_TRIP_DATE를 내는 답에서는 휴무를 말하지 않습니다",
+                        "이번에 담는 곳의 휴무도 말하지 않습니다(서버가 알립니다)",
                         // 달력으로 고른 날짜는 앱이 먼저 상태에 넣어 보내므로 담이가 알려야 한다.
                         "말한 날짜가 이미 [지금 여행 상태]와 같으면",
                         "이미 알렸으면 다시 알리지 않고", "출발일이나 박 수가 바뀌었으면 다시 알립니다",

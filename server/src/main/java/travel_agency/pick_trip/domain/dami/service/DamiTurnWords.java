@@ -47,7 +47,7 @@ final class DamiTurnWords {
 
     /**
      * @param tripChanged 이번 턴에 날짜나 바구니가 바뀌었다. 모델은 바뀐 뒤의 휴무를 모르고 말했다
-     * @param partlyClosed 이번 턴에 기간이 바뀌어 새로 알릴, 일부만 쉬거나 확인이 필요한 곳의 문장
+     * @param partlyClosed 이번 턴에 기간이 바뀌었거나 새로 담아 알릴, 일부만 쉬거나 확인이 필요한 곳의 문장
      * @param placeNames  모델의 말에 나올 만한 장소 이름
      */
     static Text text(String modelText, DamiStep step, DamiClosure closure, boolean swapFailed, boolean tripChanged,
