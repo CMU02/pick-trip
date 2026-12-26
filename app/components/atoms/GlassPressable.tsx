@@ -60,13 +60,16 @@ export function GlassPressable({
     );
   }
 
+  // 막힌 버튼은 누름에 반응하지 않는다. 유리는 뜬 뒤에 interactive를 바꾸지 않으므로 바꿔 끼운다.
+  const interactive = !pressProps.disabled;
   return (
     <Pressable {...pressProps} style={outerStyle}>
       <GlassSurface
+        key={interactive ? 'interactive' : 'still'}
         radius={radius}
         glassStyle={glassStyle}
         tint={tint}
-        interactive
+        interactive={interactive}
         style={style}
         shadowStyle={shadowStyle}
         fallbackStyle={fallbackStyle}
