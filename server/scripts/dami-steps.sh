@@ -78,8 +78,8 @@ def phrase($start; $n):
       | if $n == 1 then "\($a)과 \($b) 모두" else "\($a)부터 \($b)까지 모두" end
     end;
 def regex_escape: gsub("(?<c>[\\\\^$.|?*+()\\[\\]{}])"; "\\\(.c)");
-# DamiClosedNotice.CLOSED 와 같다. "쉬지 않아요", "안 쉬어요", "휴무가 없어요"는 연다는 말이다.
-def closed_word: "(?<!아)(?<!(?<!동)안 )(?:쉬(?![운워]|지[는도]? ?않|는 ?날[이은도]? ?없)|쉽(?=니)|쉰|쉴)|휴무(?!일?[이가은는도]? ?없)";
+# DamiClosedNotice.CLOSED 와 같다. "쉬지 않아요", "안 쉬어요", "휴무가 아니에요"는 연다는 말이다.
+def closed_word: "(?<!아)(?<!(?<!동)안 )(?<!(?<!동)안)(?:쉬(?![운워]|지[는도]? ?않|는 ?날[이은도]? ?(?:없|아[니닌닙]))|쉽(?=니)|쉰|쉴)|휴무(?!일?[이가은는도]? ?(?:없|아[니닌닙]))";
 # DamiClosedNotice.NAME_END 와 같다.
 def name_pattern($title; $ph):
   "(?<![\\p{L}\\p{N}])" + ($title | regex_escape)
