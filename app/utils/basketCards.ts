@@ -44,5 +44,7 @@ function placeholder(id: string, name: string): Content {
     stayDuration: null,
     reservationRequired: null,
     visitorStats: null,
+    eventStartDate: null,
+    eventEndDate: null,
   };
 }

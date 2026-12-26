@@ -31,7 +31,7 @@ export interface Content {
   indoor: boolean;
   latitude: number;
   longitude: number;
-  // 아래 5개는 상세 조회(GET /contents/{id})에서만 내려온다. 목록 조회(GET /contents)
+  // 아래 정보는 상세 조회(GET /contents/{id})에서만 내려온다. 목록 조회(GET /contents)
   // 응답엔 없어서, 카드 목록에서 만든 Content는 이 필드들이 전부 null이다.
   useTime: string | null;
   restDate: string | null;
@@ -39,4 +39,7 @@ export interface Content {
   stayDuration: string | null;
   reservationRequired: string | null;
   visitorStats: VisitorStats | null;
+  // 축제가 열리는 기간('YYYY-MM-DD'). 상세 조회에서만 내려오고, 축제가 아니면 null이다.
+  eventStartDate: string | null;
+  eventEndDate: string | null;
 }

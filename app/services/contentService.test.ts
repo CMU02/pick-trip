@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultStayMinutes } from '../utils/stayDuration';
-import { fetchContentSummaries, fetchContents, toContent } from './contentService';
+import {
+  fetchContentDetail,
+  fetchContentSummaries,
+  fetchContents,
+  toContent,
+} from './contentService';
 
 // vi.mock은 import보다 먼저 끌어올려지므로 mock 함수도 vi.hoisted로 함께 끌어올린다.
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
@@ -135,5 +140,42 @@ describe('fetchContentSummaries 분할', () => {
     expect(post.mock.calls[0][1].contentIds).toHaveLength(30);
     expect(post.mock.calls[1][1].contentIds).toEqual(['id30']);
     expect(result.map((c) => c.id)).toEqual(ids);
+  });
+});
+
+describe('축제 기간', () => {
+  const detail = {
+    contentId: 'a',
+    title: '벚꽃 축제',
+    address: '경남',
+    latitude: 35.1,
+    longitude: 127.6,
+    summary: null,
+    category: 'FESTIVAL',
+    indoor: false,
+    region: 'HADONG',
+    images: [],
+    useTime: null,
+    restDate: null,
+    parking: null,
+    stayDuration: null,
+    reservationRequired: null,
+    visitorStats: null,
+  };
+
+  it('상세 응답의 기간을 옮기고, 예전 서버면 null이다', async () => {
+    get.mockResolvedValue({
+      data: { ...detail, eventStartDate: '2027-03-28', eventEndDate: '2027-04-05' },
+    });
+    expect(await fetchContentDetail('a')).toMatchObject({
+      eventStartDate: '2027-03-28',
+      eventEndDate: '2027-04-05',
+    });
+
+    get.mockResolvedValue({ data: detail });
+    expect(await fetchContentDetail('a')).toMatchObject({
+      eventStartDate: null,
+      eventEndDate: null,
+    });
   });
 });
