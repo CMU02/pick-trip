@@ -574,7 +574,7 @@ class ClaudeDamiClientTest {
     @DisplayName("같은 질문과 휴무를 되풀이하지 않고, 그대로 두거나 담은 뒤에는 남은 단계를 따르게 한다.")
     void systemPrompt_doesNotRepeatOrSkipSteps() {
         assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("직전 답에서 이미 한 질문이면 붙이지 않습니다",
-                        "같은 날짜로는 한 번만 말합니다", "답을 시작하고 남은 단계의 질문을 합니다",
+                        "같은 날짜로는 한 번만 먼저 꺼내고, 사용자가 물으면 답합니다", "답을 시작하고 남은 단계의 질문을 합니다",
                         "바구니가 두 곳보다 적어도 이 답에서는 새 장소를 추천하지 않습니다",
                         "출발일과 박 수를 따로 들었으면 합쳐 SET_TRIP_DATE를 냅니다")
                 .doesNotContain("답을 시작하고 일정 단계로 갑니다");
