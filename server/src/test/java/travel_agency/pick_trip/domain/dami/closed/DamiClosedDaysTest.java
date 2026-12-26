@@ -13,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -256,6 +257,157 @@ class DamiClosedDaysTest {
         // then
         assertThat(result).containsExactly("2");
         assertThat(withoutPeriod).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "매주 월요일, 매월 첫째 화요일 | 2027-02-02",
+            "매월 첫째 월요일, 1월 1일 | 2027-02-01",
+            "연중무휴 (격주 화요일 제외) | 2027-02-02",
+            "1월 1일, 둘째 주 화요일 | 2027-02-09",
+            "1월 1일, 비정기 휴무 | 2027-02-02"
+    })
+    @DisplayName("일부만 읽히는 휴무일은 연다고 말하지 않고 UNKNOWN이다.")
+    void check_partlyReadRestDate_unknown(String restDate, LocalDate date) {
+        // given
+        place("1", ContentCategory.CULTURE, restDate, null);
+
+        // when
+        PlaceDays result = checkOne(new TripPeriod(date, 0));
+
+        // then
+        assertThat(result.status()).isEqualTo(Status.UNKNOWN);
+    }
+
+    @Test
+    @DisplayName("일부만 읽혀도 읽힌 휴무에 걸리면 ALL_CLOSED다.")
+    void check_partlyReadRestDate_keepsClosed() {
+        // given
+        place("1", ContentCategory.CULTURE, "매주 월요일, 매월 첫째 화요일", null);
+
+        // when
+        PlaceDays result = checkOne(new TripPeriod(LocalDate.of(2027, 2, 1), 0));
+
+        // then
+        assertThat(result.status()).isEqualTo(Status.ALL_CLOSED);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"매월 첫째 월요일", "우천 시 휴장", "1월 1일, 비정기 휴무"})
+    @DisplayName("축제 기간 안이어도 휴무일을 다 읽지 못하면 UNKNOWN이다.")
+    void check_festivalUnreadableRestDate_unknown(String restDate) {
+        // given
+        festival("20270101", "20270131", restDate);
+
+        // when
+        PlaceDays result = checkOne(ONE_NIGHT);
+
+        // then
+        assertThat(result.status()).isEqualTo(Status.UNKNOWN);
+    }
+
+    @Test
+    @DisplayName("축제의 휴무일이 태그뿐이면 빈 것으로 보고 OPEN이다.")
+    void check_festivalBlankRestDate_open() {
+        // given
+        festival("20270101", "20270131", "<br>");
+
+        // when
+        PlaceDays result = checkOne(ONE_NIGHT);
+
+        // then
+        assertThat(result.status()).isEqualTo(Status.OPEN);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"20270101 | ", " | 20270131", "2027-01-01 | 20270131", "20270101 | 20270231x"})
+    @DisplayName("축제 날짜가 한쪽만 있거나 형식이 틀리면 UNKNOWN이다.")
+    void check_festivalBrokenPeriod_unknown(String startDate, String endDate) {
+        // given
+        festival(startDate, endDate, null);
+
+        // when
+        PlaceDays result = checkOne(ONE_NIGHT);
+
+        // then
+        assertThat(result.status()).isEqualTo(Status.UNKNOWN);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"상시개방 (매주 월요일 휴관)", "상시개방(동절기 휴장)", "24시간 전 예약 필수",
+            "연중무휴 (설날 휴무)"})
+    @DisplayName("이용 시간에 휴무나 예약 이야기가 있으면 늘 연다고 보지 않는다.")
+    void check_conditionalAlwaysOpen_unknown(String useTime) {
+        // given
+        place("1", ContentCategory.NATURE, null, useTime);
+
+        // when
+        PlaceDays result = checkOne(ONE_NIGHT);
+
+        // then
+        assertThat(result.status()).isEqualTo(Status.UNKNOWN);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"상시개방", "연중무휴", "연중 무휴", "24시간"})
+    @DisplayName("조건 없이 늘 여는 이용 시간은 OPEN이다.")
+    void check_plainAlwaysOpen_open(String useTime) {
+        // given
+        place("1", ContentCategory.NATURE, "", useTime);
+
+        // when
+        PlaceDays result = checkOne(ONE_NIGHT);
+
+        // then
+        assertThat(result.status()).isEqualTo(Status.OPEN);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "공휴일 | 2028-03-07 | 0",
+            "법정공휴일 | 2028-03-07 | 0",
+            "1월 1일, 관공서의 휴일 | 2028-03-07 | 0",
+            "공휴일 | 2027-12-31 | 1"
+    })
+    @DisplayName("여행하는 해의 공휴일 자료가 없으면 UNKNOWN이다.")
+    void check_missingHolidayData_unknown(String restDate, LocalDate startDate, int nights) {
+        // given
+        place("1", ContentCategory.CULTURE, restDate, null);
+
+        // when
+        PlaceDays result = checkOne(new TripPeriod(startDate, nights));
+
+        // then
+        assertThat(result.status()).isEqualTo(Status.UNKNOWN);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2027-01-11, 0", "2027-12-31, 1"})
+    @DisplayName("여행하는 해의 공휴일 자료가 모두 있으면 OPEN이다.")
+    void check_holidayDataPresent_open(LocalDate startDate, int nights) {
+        // given
+        given(holidayService.findDates()).willReturn(Set.of(LocalDate.of(2027, 3, 1), LocalDate.of(2028, 3, 1)));
+        place("1", ContentCategory.CULTURE, "공휴일", null);
+
+        // when
+        PlaceDays result = checkOne(new TripPeriod(startDate, nights));
+
+        // then
+        assertThat(result.status()).isEqualTo(Status.OPEN);
+    }
+
+    @Test
+    @DisplayName("같은 ID는 처음 자리에 한 번만 준다.")
+    void check_duplicateIds_once() {
+        // given
+        place("1", ContentCategory.CULTURE, "연중무휴", null);
+        place("2", ContentCategory.CULTURE, "연중무휴", null);
+
+        // when
+        List<PlaceDays> result = closedDays.check(List.of("2", "1", "2"), ONE_NIGHT);
+
+        // then
+        assertThat(result).extracting(PlaceDays::contentId).containsExactly("2", "1");
     }
 
     private PlaceDays checkOne(TripPeriod period) {
