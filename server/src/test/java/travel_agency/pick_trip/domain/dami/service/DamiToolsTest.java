@@ -32,11 +32,14 @@ import travel_agency.pick_trip.domain.dami.service.DamiTools.PlaceHit;
 import travel_agency.pick_trip.domain.dami.service.DamiTools.RegionInfo;
 import travel_agency.pick_trip.domain.dami.service.DamiTools.ToolNotice;
 import travel_agency.pick_trip.domain.recommendation.dto.response.RecommendedItem;
+import travel_agency.pick_trip.domain.recommendation.service.MapBounds;
 import travel_agency.pick_trip.domain.recommendation.service.RecommendationCriteria;
 import travel_agency.pick_trip.domain.recommendation.service.RecommendationService;
 import travel_agency.pick_trip.domain.region.Region;
 
 class DamiToolsTest {
+
+    private static final MapBounds BOUNDS = new MapBounds(35.0, 127.6, 35.2, 127.8);
 
     private final RecommendationService recommendation = mock(RecommendationService.class);
     private final ContentDetailRepository details = mock(ContentDetailRepository.class);
@@ -70,9 +73,9 @@ class DamiToolsTest {
     @Test
     @SuppressWarnings("unchecked")
     void findPlaces_keywordFilters() {
-        given(recommendation.recommend(any(), any(), any())).willReturn(List.of(item("1")));
+        given(recommendation.recommend(any(Region.class), any(), any())).willReturn(List.of(item("1")));
 
-        Object res = tools.findPlaces("HADONG", "녹차", "nature", List.of("WITH_CHILD", "bogus"), List.of("9"), 3);
+        Object res = tools.findPlaces("HADONG", "녹차", "nature", List.of("WITH_CHILD", "bogus"), List.of("9"), 3, null);
 
         assertThat((List<PlaceHit>) res).singleElement().satisfies(h -> {
             assertThat(h.contentId()).isEqualTo("1");
@@ -94,12 +97,12 @@ class DamiToolsTest {
     @DisplayName("찾은 장소마다 저장된 걷기 난이도를 알려 주고, 값이 없으면 비운다.")
     void findPlaces_includesWalkingLevel() {
         // given
-        given(recommendation.recommend(any(), any(), any())).willReturn(List.of(item("1"), item("2")));
+        given(recommendation.recommend(any(Region.class), any(), any())).willReturn(List.of(item("1"), item("2")));
         given(traits.findTraits(List.of("1", "2"))).willReturn(java.util.Map.of("1",
                 new ContentTraits(WalkingLevel.HARD, null, null)));
 
         // when
-        Object res = tools.findPlaces("HADONG", null, null, List.of("WITH_CHILD"), null, null);
+        Object res = tools.findPlaces("HADONG", null, null, List.of("WITH_CHILD"), null, null, null);
 
         // then
         assertThat((List<PlaceHit>) res).extracting(PlaceHit::walkingLevel).containsExactly("HARD", null);
@@ -107,32 +110,32 @@ class DamiToolsTest {
 
     @Test
     void findPlaces_unknownRegion_notice() {
-        assertThat(tools.findPlaces("서울", null, null, null, null, null))
+        assertThat(tools.findPlaces("서울", null, null, null, null, null, null))
                 .isEqualTo(new ToolNotice("지원하지 않는 지역이에요. listRegions로 지원 지역을 확인하세요."));
-        verify(recommendation, times(0)).recommend(any(), any(), any());
+        verify(recommendation, times(0)).recommend(any(Region.class), any(), any());
     }
 
     @Test
     @DisplayName("모르는 category는 조용히 무시하지 않고 쓸 수 있는 값을 알려 준다.")
     void findPlaces_unknownCategory_noticeWithValidValues() {
         // when
-        Object res = tools.findPlaces("HADONG", null, "카페", null, null, null);
+        Object res = tools.findPlaces("HADONG", null, "카페", null, null, null, null);
 
         // then
         assertThat(res).isEqualTo(new ToolNotice("모르는 category예요. "
                 + "[FOOD, FESTIVAL, ATTRACTION, CULTURE, NATURE, EXPERIENCE] 중 하나로 다시 부르거나 category를 빼세요."));
-        verify(recommendation, times(0)).recommend(any(), any(), any());
+        verify(recommendation, times(0)).recommend(any(Region.class), any(), any());
     }
 
     @Test
     void findPlaces_sizeCappedAt12() {
-        given(recommendation.recommend(any(), any(), any())).willReturn(List.of());
+        given(recommendation.recommend(any(Region.class), any(), any())).willReturn(List.of());
 
-        tools.findPlaces("HADONG", null, null, null, null, 99);
-        tools.findPlaces("HADONG", null, null, null, null, null);
+        tools.findPlaces("HADONG", null, null, null, null, 99, false);
+        tools.findPlaces("HADONG", null, null, null, null, null, null);
 
         var crit = ArgumentCaptor.forClass(RecommendationCriteria.class);
-        verify(recommendation, times(2)).recommend(any(), crit.capture(), any());
+        verify(recommendation, times(2)).recommend(any(Region.class), crit.capture(), any());
         assertThat(crit.getAllValues()).extracting(RecommendationCriteria::size).containsExactly(12, 5);
     }
 
@@ -193,13 +196,13 @@ class DamiToolsTest {
 
     @Test
     void findPlaces_sanitizesInputs() {
-        given(recommendation.recommend(any(), any(), any())).willReturn(List.of());
+        given(recommendation.recommend(any(Region.class), any(), any())).willReturn(List.of());
 
-        Object res = tools.findPlaces("HADONG", null, " ", null, java.util.Arrays.asList("9", null, " ", " 8 "), -3);
+        Object res = tools.findPlaces("HADONG", null, " ", null, java.util.Arrays.asList("9", null, " ", " 8 "), -3, null);
 
         assertThat(res).isEqualTo(List.of());
         var crit = ArgumentCaptor.forClass(RecommendationCriteria.class);
-        verify(recommendation).recommend(any(), crit.capture(), any());
+        verify(recommendation).recommend(any(Region.class), crit.capture(), any());
         assertThat(crit.getValue().excludeContentIds()).containsExactlyInAnyOrder("9", "8");
         assertThat(crit.getValue().category()).isNull();
         assertThat(crit.getValue().size()).isEqualTo(1);
@@ -240,9 +243,9 @@ class DamiToolsTest {
         assertThat(tools.listRegions()).isInstanceOf(ToolNotice.class);
         assertThat(tools.getPlaceDetail("x")).isInstanceOf(ToolNotice.class);
 
-        assertThatThrownBy(() -> tools.findPlaces("HADONG", null, null, null, null, null))
+        assertThatThrownBy(() -> tools.findPlaces("HADONG", null, null, null, null, null, null))
                 .isInstanceOf(DamiToolLimitExceededException.class);
-        verify(recommendation, times(0)).recommend(any(), any(), any());
+        verify(recommendation, times(0)).recommend(any(Region.class), any(), any());
     }
 
     @Test
@@ -254,8 +257,70 @@ class DamiToolsTest {
 
         assertThat(onTime.listRegions()).isNotInstanceOf(ToolNotice.class);
         assertThatThrownBy(late::listRegions).isInstanceOf(DamiTurnTimeoutException.class);
-        assertThatThrownBy(() -> late.findPlaces("HADONG", null, null, null, null, null))
+        assertThatThrownBy(() -> late.findPlaces("HADONG", null, null, null, null, null, null))
                 .isInstanceOf(DamiTurnTimeoutException.class);
-        verify(recommendation, times(0)).recommend(any(), any(), any());
+        verify(recommendation, times(0)).recommend(any(Region.class), any(), any());
+    }
+
+    private DamiTools mapTools() {
+        return new DamiTools(recommendation, details, contents, traits, 6, java.time.Clock.systemUTC(),
+                java.time.Instant.MAX, BOUNDS);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    @DisplayName("nearMap이면 지역 값과 상관없이 지도 범위에서 찾고, 나머지 조건은 그대로 넘기며 찾은 id를 기억한다.")
+    void findPlaces_nearMap_searchesBoundsAndRemembersIds() {
+        // given
+        var mapTools = mapTools();
+        given(recommendation.recommend(any(MapBounds.class), any(), any())).willReturn(List.of(item("1"), item("2")));
+
+        // when
+        Object res = mapTools.findPlaces(null, "녹차", "nature", List.of("WITH_CHILD"), List.of("9"), 3, true);
+        Object unknownRegion = mapTools.findPlaces("서울", null, null, null, null, null, true);
+
+        // then
+        assertThat((List<PlaceHit>) res).extracting(PlaceHit::contentId).containsExactly("1", "2");
+        assertThat(unknownRegion).isInstanceOf(List.class);
+        var crit = ArgumentCaptor.forClass(RecommendationCriteria.class);
+        verify(recommendation).recommend(org.mockito.ArgumentMatchers.eq(BOUNDS), crit.capture(),
+                org.mockito.ArgumentMatchers.eq("녹차"));
+        assertThat(crit.getValue()).isEqualTo(new RecommendationCriteria(1, Set.of(TravelCondition.WITH_CHILD),
+                Set.of("9"), 3, ContentCategory.NATURE));
+        verify(recommendation, times(0)).recommend(any(Region.class), any(), any());
+        assertThat(mapTools.nearMapIds()).containsExactlyInAnyOrder("1", "2");
+    }
+
+    @Test
+    @DisplayName("지도 안에 맞는 장소가 없으면 지역이 있을 때와 없을 때 할 일을 나눠 알리고, 지역에서 찾은 id는 지도 id로 세지 않는다.")
+    void findPlaces_nearMapEmpty_noticeToWiden() {
+        // given
+        var mapTools = mapTools();
+        given(recommendation.recommend(any(MapBounds.class), any(), any())).willReturn(List.of());
+        given(recommendation.recommend(any(Region.class), any(), any())).willReturn(List.of(item("1")));
+
+        // when
+        Object nearMap = mapTools.findPlaces("HADONG", null, null, null, null, null, true);
+        Object region = mapTools.findPlaces("HADONG", null, null, null, null, null, false);
+
+        // then
+        assertThat(nearMap).isEqualTo(new ToolNotice(
+                "지금 보는 지도 안에는 맞는 장소가 없어요. 여행 지역이 정해졌으면 nearMap 없이 그 지역 전체에서 다시 찾고, 지역 전체로 넓혀 찾았다고 말하세요. "
+                        + "지역이 없으면 이 근처에는 안내할 장소가 없다고 말하고 지역별 대표 장소를 찾아 보여 주세요."));
+        assertThat(region).isInstanceOf(List.class);
+        assertThat(mapTools.nearMapIds()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("지도 범위를 모르는데 nearMap으로 부르면 조회하지 않고 지역이 있을 때와 없을 때 할 일을 알린다.")
+    void findPlaces_nearMapWithoutBounds_notice() {
+        // when
+        Object res = tools.findPlaces("HADONG", null, null, null, null, null, true);
+
+        // then
+        assertThat(res).isEqualTo(new ToolNotice(
+                "지금 보는 지도 범위를 알 수 없어요. 여행 지역이 정해졌으면 nearMap 없이 그 지역 전체에서 다시 찾고, 지역 전체에서 골랐다고 말하세요. "
+                        + "지역이 없으면 지금 보는 곳을 알 수 없다고 말하고 지역별 대표 장소를 찾아 보여 주세요."));
+        org.mockito.Mockito.verifyNoInteractions(recommendation);
     }
 }
