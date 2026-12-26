@@ -17,7 +17,7 @@ import { WebView } from 'react-native-webview';
 import styled from 'styled-components';
 import { GlassPressable } from '../components/atoms/GlassPressable';
 import { GlassSurface } from '../components/atoms/GlassSurface';
-import { ROUND_ICON_BUTTON_SIZE, RoundIconButton } from '../components/atoms/RoundIconButton';
+import { RoundIconButton } from '../components/atoms/RoundIconButton';
 import { DamiChat } from '../components/dami/DamiChat';
 import { HeaderSearch } from '../components/molecules/HeaderSearch';
 import { MapAskDock, type MapQuestion } from '../components/molecules/MapAskDock';
@@ -125,10 +125,6 @@ const Wordmark = styled(Animated.Image)`
   width: 117px;
   height: 34px;
 `;
-
-// 펼친 검색은 오른쪽 원형 버튼 두 개(알림·대시보드)를 가리지 않고, 시안 최대 폭을 넘지 않는다(홈과 같은 계산).
-const SEARCH_MAX_WIDTH = 278;
-const BAR_BUTTONS_WIDTH = (ROUND_ICON_BUTTON_SIZE + 8) * 2;
 
 const BarActions = styled(View)`
   margin-left: auto;
@@ -350,10 +346,6 @@ export function MapHomeScreen({
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const { style: wordmarkStyle, a11yProps: wordmarkA11y } = useHideWhileSearching(searchOpen);
-  const searchExpandedWidth = Math.min(
-    width - SCREEN_SIDE_PADDING * 2 - BAR_BUTTONS_WIDTH,
-    SEARCH_MAX_WIDTH,
-  );
   // 닫기를 시작하면 그 뒤의 입력(질문·검색·핀)은 받지 않는다. phase는 다음 렌더에야 바뀌므로
   // 같은 틱의 연타·핀 신호를 막으려고 ref로도 바로 표시한다.
   const closingRef = useRef(false);
@@ -583,21 +575,25 @@ export function MapHomeScreen({
             <HeaderSearch
               open={searchOpen}
               onOpenChange={setSearchOpen}
-              expandedWidth={searchExpandedWidth}
+              expandedWidth={width - SCREEN_SIDE_PADDING * 2}
               value={searchQuery}
               onChangeText={setSearchQuery}
               placeholder="장소, 지역, 축제 검색"
               onSubmit={handleSearch}
-            />
-            <RoundIconButton
-              icon="notifications-outline"
-              accessibilityLabel="알림"
-              onPress={() => showToast('새 알림이 없어요')}
-            />
-            <RoundIconButton
-              icon="grid-outline"
-              accessibilityLabel="대시보드로 보기"
-              onPress={close}
+              sideButtons={[
+                <RoundIconButton
+                  key="notifications"
+                  icon="notifications-outline"
+                  accessibilityLabel="알림"
+                  onPress={() => showToast('새 알림이 없어요')}
+                />,
+                <RoundIconButton
+                  key="dashboard"
+                  icon="grid-outline"
+                  accessibilityLabel="대시보드로 보기"
+                  onPress={close}
+                />,
+              ]}
             />
           </BarActions>
         </AppBar>
