@@ -9,7 +9,9 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.LocalDate;
+import java.time.MonthDay;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.Set;
@@ -19,8 +21,12 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 class OperatingHoursParserTest {
+
+    /** 느린 CI 에서도 흔들리지 않게 넉넉히 둔다. 선형이면 1초 안에 끝난다. */
+    private static final Duration TIME_LIMIT = Duration.ofSeconds(10);
 
     /** 특일 정보 API 가 준 2027년 공휴일. */
     private static final Set<LocalDate> HOLIDAYS_2027 = Stream.of(
@@ -984,6 +990,52 @@ class OperatingHoursParserTest {
 
         // then
         assertThat(hours.closedDays()).containsExactly(DayOfWeek.MONDAY);
+    }
+
+    static Stream<Arguments> longRestDateCases() {
+        return Stream.of(
+                Arguments.of("쉬는 요일 목록", "월요일, ".repeat(2_000) + "휴무 / 1월 1일 휴무"),
+                Arguments.of("붙임표 없이 이은 요일 목록", "월요일·".repeat(2_000) + "월요일 휴무 / 1월 1일 휴무"),
+                Arguments.of("'매주' 뒤의 요일 목록", "매주 " + "월 ".repeat(20_000) + "휴무 / 1월 1일 휴무"),
+                Arguments.of("같은 날짜 목록", "1월 1일, ".repeat(20_000) + "월요일 휴무"),
+                Arguments.of("같은 명절 목록", "월요일 휴무 / 1월 1일 휴무 / " + "설·추석 당일, ".repeat(20_000) + "휴무"),
+                Arguments.of("긴 공백", "월요일 휴무 / 1월 1일" + " ".repeat(300_000) + "휴무"),
+                Arguments.of("긴 공백이 된 명절 목록", "월요일 휴무 / 1월 1일 " + "설 ".repeat(100_000) + "휴무"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("longRestDateCases")
+    @DisplayName("쉬는 날 목록이 아주 길어도 뒤쪽까지 빨리 읽는다")
+    void readsVeryLongRestDateQuickly(String shape, String restDate) {
+        // given & when
+        OperatingHours hours = assertTimeoutPreemptively(TIME_LIMIT, () -> parse(null, restDate));
+
+        // then
+        assertThat(hours.closedDays()).containsExactly(DayOfWeek.MONDAY);
+        assertThat(hours.closedMonthDays()).contains(MonthDay.of(1, 1));
+    }
+
+    /** 길이의 제곱에 비례해 느려지면 TIME_LIMIT 를 크게 넘는 길이로 늘린 글. */
+    static Stream<String> longTextShapes() {
+        return Stream.of(
+                "월, ", "월,", "월요일 ", "월요일~", "매주 월 ", "1월 ", "1월 1일/", "09:00~18:00 ", "점심 09:00~18:00 ",
+                        "(", "(휴무 ", "((1월)", "<", "<br ", "1", "1 ", " ", "\n", "/", "-", "단, ", ",", "휴무, ", "제외 ",
+                        "공휴일 ", "설 ", "에는 ", "기타 ", "일요일과 공휴일이 겹치는 경우 휴무 ", "월요일이 공휴일인 경우 ");
+    }
+
+    @ParameterizedTest(name = "[{index}] ''{0}'' 반복")
+    @MethodSource("longTextShapes")
+    @DisplayName("어떤 모양의 긴 글도 예외 없이 빨리 끝난다")
+    void finishesQuicklyForAnyLongText(String unit) {
+        // given
+        String text = unit.repeat(100_000 / unit.length());
+        List<String> inputs = List.of(text, text + "휴무", "(" + text + ")");
+
+        // when & then
+        inputs.forEach(input -> assertTimeoutPreemptively(TIME_LIMIT, () -> {
+            parse(input, null);
+            parse(null, input);
+        }));
     }
 
     private static List<String> holidaysExcept(String... excluded) {
