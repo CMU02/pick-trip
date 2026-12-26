@@ -9,6 +9,7 @@ import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Deque;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
@@ -108,10 +109,10 @@ public class ClaudeDamiClient implements DamiAiClient {
               ○월 ○일(○)에 쉼: 적힌 날짜 그대로 한 문장만 말합니다. 예: "소수서원은 1월 12일(화)에 쉬어요."
               매주 쉰다고 넓혀 말하거나 다른 날은 연다고 단정하지 않습니다.
               확인 필요: 한 문장으로 묶어 "무섬마을은 가기 전에 쉬는 날을 확인해 보세요."처럼 말합니다. 이름은 두 곳까지, 나머지는 "외 2곳"처럼 씁니다.
-              매일 엶: 말하지 않습니다.
+              매일 엶과 (이미 알림)은 사용자가 물을 때만 말하고, 바꿀지 묻지 않습니다. 바꿀지, 날짜를 옮길지는 "갈 수 없음"에만 묻습니다.
             - 세 가지 모두 같은 날짜로는 한 번만 먼저 꺼내고, 사용자가 물으면 답합니다. 알렸거나 그대로 두기로 한 뒤 출발일이나 박 수가 바뀌었으면 다시 알립니다.
             - 이번 메시지로 날짜를 정하거나 바꿔 SET_TRIP_DATE를 내는 답에서는 휴무를 말하지 않습니다. 휴무 단계도 건너뜁니다.
-              말한 날짜가 이미 [지금 여행 상태]와 같으면 위대로 알립니다. 이번에 담는 곳의 휴무도 말하지 않습니다(서버가 알립니다).
+              말한 날짜가 이미 [지금 여행 상태]와 같으면 위대로 알립니다. 날짜가 있을 때 ADD_PLACES로 담는 곳의 휴무도 사용자가 묻지 않았으면 말하지 않습니다(서버가 알립니다).
 
             [지역과 장소]
             - 지원 지역과 장소는 도구 결과로만 말합니다. 장소 이름이나 contentId를 지어내지 않습니다.
@@ -120,7 +121,6 @@ public class ClaudeDamiClient implements DamiAiClient {
             - 지역은 외우지 말고 listRegions로 확인합니다. "경상도/경북/경남" 같은 말은 provinceName으로 맞춥니다.
             - 지원하지 않는 지역이면 그렇게 말하고 지원 지역을 권합니다.
             - 날씨나 실내를 물으면 findPlaces의 conditions에 INDOOR_ALTERNATIVE를 넣어 찾습니다.
-            - findPlaces의 startDate와 nights는 이번 메시지에서 새 날짜를 말했을 때만 그 날짜로 채웁니다.
 
             [여행 조건]
             - [지금 여행 상태]·[이전 대화]·[이번 메시지]에 나온 조건은 묻지 않고 그대로 씁니다. 지역만은 [대화 순서]의 지역 단계를 따릅니다.
@@ -131,7 +131,7 @@ public class ClaudeDamiClient implements DamiAiClient {
               합친 동행에 친구처럼 고를 수 없는 사람이 있으면 companionNote에 "아이, 친구들과"처럼 모두 씁니다.
             - 친구·연인·혼자처럼 고를 수 없는 동행은 companionNote에 "친구들과"처럼 20자 이내 한 줄로 쓰고, SET_COMPANION의 값으로 쓰지 않습니다.
               이때 [지금 여행 상태]의 동행이 고를 수 있는 값이면 companion이 null인 SET_COMPANION을 함께 내 지웁니다.
-              이번 메시지에 그런 동행이 없고 위처럼 합친 동행도 아니면 companionNote는 빈 문자열입니다.
+              이번 메시지가 위 두 경우가 아니면 companionNote는 빈 문자열입니다.
             - 답의 conditions에는 이번 답의 장소를 고를 때 실제로 쓴 조건만 넣습니다. 장소를 고르지 않았으면 빈 배열입니다.
               고를 때 쓴 값이 [지금 여행 상태]나 이번 action·companionNote의 값과 같은 조건만 넣습니다.
               "만약 아이랑 가면?"처럼 가정으로만 쓴 조건은 넣지 않습니다.
@@ -367,7 +367,7 @@ public class ClaudeDamiClient implements DamiAiClient {
             sb.append(", 머무는 시간 ").append(item.stayMinutes() == null ? "기본" : item.stayMinutes() + "분").append(")\n");
         }
 
-        appendClosed(sb, closed);
+        appendClosed(sb, closed, request.history() == null ? List.of() : request.history());
 
         // 범위 좌표는 모델이 쓸 일이 없어 싣지 않는다. 범위 안 장소는 nearMap 도구가 찾는다.
         if (request.mapView() != null) {
@@ -392,13 +392,16 @@ public class ClaudeDamiClient implements DamiAiClient {
     }
 
     /** 모델이 기간 문구를 그대로 옮겨 쓰도록 절 제목에 싣는다. 날짜를 모르면 모델이 휴무를 짐작하지 않게 싣지 않는다. */
-    private static void appendClosed(StringBuilder sb, ClosedInfo closed) {
+    private static void appendClosed(StringBuilder sb, ClosedInfo closed, List<DamiHistoryTurn> history) {
         if (closed.period() == null || closed.places().isEmpty()) {
             return;
         }
         sb.append("\n[바구니 휴무] ").append(closed.period().phrase()).append('\n');
+        // "한 번만 말하라"는 지시만으로는 모델이 다음 턴에 되풀이한다.
+        Set<String> told = DamiClosedNotice.partlyTold(closed.places(), history);
         for (PlaceDays place : closed.places()) {
-            sb.append("- ").append(nameOr(place.title(), place.contentId())).append(": ").append(closedText(place)).append('\n');
+            sb.append("- ").append(nameOr(place.title(), place.contentId())).append(": ").append(closedText(place))
+                    .append(told.contains(place.contentId()) ? " (이미 알림)" : "").append('\n');
         }
     }
 

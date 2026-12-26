@@ -8,6 +8,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -37,12 +39,18 @@ public final class DamiClosedNotice {
             + "(?:은|는|이|가|도|만|와|과|랑|이랑|하고|을|를|의|에|에는|에도|에서|에서는|나|이나|까지|부터|처럼)(?![\\p{L}\\p{N}])"
             // 쉼표, 마침표처럼 이름이 이어질 수 없는 것이 온다.
             + "|(?!\\s*[\\p{L}\\p{N}(])"
-            // 띄어 쓴 뒤에는 이름이 아닌 것이 분명한 말만 받는다. 기간 문구는 %s 자리에 넣는다.
+            // 띄어 쓴 뒤에는 이름이 아닌 것이 분명한 말만 받는다. 기간 문구 등은 %s 자리에 넣는다.
             + "|(?=\\s+(?:%s|역시|모두|" + CLOSED + ")))";
 
     /** 긴 여행에 짧은 축제가 끼면 쉬는 날이 많다. 답이 길어지지 않게 나머지는 수로만 적는다. */
     private static final int MAX_DATES = 3;
     private static final int MAX_UNKNOWN_NAMES = 2;
+
+    private static final Pattern ALL_DAYS = Pattern.compile("일(?:까지)? 모두");
+    private static final Pattern CHECK_DAYS = Pattern.compile("(?:쉬는 ?날|휴무일?)[을은]? ?(?:꼭 |미리 |한번 )?확인");
+    private static final Pattern OTHERS = Pattern.compile("외 (\\d{1,3})곳");
+    /** 이름 뒤에 조사 없이 올 수 있는, partlyClosed 의 말. */
+    private static final String PARTLY_AFTER_NAME = "\\d{1,2}[월일]|외 \\d+곳";
 
     private DamiClosedNotice() {}
 
@@ -72,6 +80,47 @@ public final class DamiClosedNotice {
         return sentences;
     }
 
+    /**
+     * 일부만 쉬거나 쉬는 날을 모르는 곳 가운데 지난 답에서 이미 알린 곳의 ID.
+     * 쉬는 날짜까지 같아야 하므로, 여행 날짜가 바뀌어 쉬는 날이 달라졌으면 빠진다.
+     */
+    public static Set<String> partlyTold(List<PlaceDays> places, List<DamiHistoryTurn> history) {
+        // 여행 내내 쉰다는 안내는 기간이 바뀐 뒤 일부만 쉰다고 알린 것이 아니다.
+        List<String> sentences = history.stream().map(DamiHistoryTurn::dami).filter(Objects::nonNull)
+                .flatMap(String::lines).filter(line -> !line.endsWith(TAIL))
+                .flatMap(line -> Arrays.stream(SENTENCE_END.split(line)))
+                .filter(sentence -> !ALL_DAYS.matcher(sentence).find()).toList();
+        Set<String> told = places.stream()
+                .filter(place -> sentences.stream().anyMatch(sentence -> partlyTold(place, sentence)))
+                .map(PlaceDays::contentId).collect(Collectors.toSet());
+
+        List<String> unnamed = places.stream().filter(place -> place.status() == Status.UNKNOWN)
+                .map(PlaceDays::contentId).filter(id -> !told.contains(id)).toList();
+        int others = sentences.stream().filter(sentence -> CHECK_DAYS.matcher(sentence).find())
+                .flatMap(sentence -> OTHERS.matcher(sentence).results())
+                .mapToInt(match -> Integer.parseInt(match.group(1))).max().orElse(0);
+        if (unnamed.size() <= others) {
+            told.addAll(unnamed);
+        }
+        return told;
+    }
+
+    private static boolean partlyTold(PlaceDays place, String sentence) {
+        boolean said = switch (place.status()) {
+            case SOME_CLOSED -> CLOSED_WORD.matcher(sentence).find() && place.closedOn().stream().limit(MAX_DATES)
+                    .allMatch(date -> datePattern(date).matcher(sentence).find());
+            case UNKNOWN -> CHECK_DAYS.matcher(sentence).find();
+            case ALL_CLOSED, OPEN -> false;
+        };
+        return said && namePattern(place.title(), PARTLY_AFTER_NAME).matcher(sentence).find();
+    }
+
+    /** "1월 12일과 19일"처럼 뒤의 달은 줄일 수 있다. "1박 2일"의 2일은 날짜가 아니다. */
+    private static Pattern datePattern(LocalDate date) {
+        return Pattern.compile("(?<!\\d)%d월 ?%2$d일|(?<!\\d|[월박] ?)%2$d일"
+                .formatted(date.getMonthValue(), date.getDayOfMonth()));
+    }
+
     /** 요일만 적으면 명절이나 축제 기간 밖의 날이 매주 쉬는 것처럼 읽혀 날짜로 적는다. */
     public static String dates(List<LocalDate> dates) {
         String shown = dates.stream().limit(MAX_DATES)
@@ -93,14 +142,18 @@ public final class DamiClosedNotice {
         }
         // "1월 11일에"는 "11월 11일에"의 일부라 앞의 숫자를 막는다.
         String phrase = "(?<!\\d)" + Pattern.quote(period.phrase());
-        Pattern name = Pattern.compile(
-                "(?<![\\p{L}\\p{N}])" + Pattern.quote(title) + NAME_END.formatted(phrase));
+        Pattern name = namePattern(title, phrase);
         Pattern when = Pattern.compile(phrase);
         return damiText.lines()
                 .flatMap(line -> sentences(line, period))
                 .anyMatch(sentence -> CLOSED_WORD.matcher(sentence).find()
                         && when.matcher(sentence).find()
                         && name.matcher(sentence).find());
+    }
+
+    /** @param afterName 이름과 띄어 쓴 뒤에 와도 이름이 이어지지 않는 말 */
+    private static Pattern namePattern(String title, String afterName) {
+        return Pattern.compile("(?<![\\p{L}\\p{N}])" + Pattern.quote(title) + NAME_END.formatted(afterName));
     }
 
     /** 서버가 만든 안내는 한 줄이라, 이름 속 문장 부호에서 잘리지 않게 통째로 본다. */

@@ -4,12 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static travel_agency.pick_trip.domain.dami.closed.DamiClosedNotice.KEEP_TEXT;
 import static travel_agency.pick_trip.domain.dami.closed.DamiClosedNotice.kept;
 import static travel_agency.pick_trip.domain.dami.closed.DamiClosedNotice.partlyClosed;
+import static travel_agency.pick_trip.domain.dami.closed.DamiClosedNotice.partlyTold;
 import static travel_agency.pick_trip.domain.dami.closed.DamiClosedNotice.text;
 import static travel_agency.pick_trip.domain.dami.closed.DamiClosedNotice.told;
 import static travel_agency.pick_trip.domain.dami.closed.DamiClosedNotice.toldInHistory;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -425,6 +427,73 @@ class DamiClosedNoticeTest {
                 assertThat(told("무섬마을", period, notice)).isFalse();
             }
         }
+    }
+
+    /** 담이가 이렇게 말했을 때 이미 알린 것으로 보는 이름. */
+    private static Set<String> toldBy(String dami, PlaceDays... places) {
+        return partlyTold(List.of(places), List.of(turn(dami)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "소수서원은 1월 12일(화)에 쉬어요.",
+            "부석사, 소수서원은 1월 12일(화)에 쉬어요.",
+            "정했어요.\n소수서원은 1월 12일에 쉬니 첫날 들르세요!",
+            "소수서원은 12일이 휴무예요."
+    })
+    @DisplayName("한 문장에 이름, 쉬는 날짜, 쉰다는 말이 있으면 일부 휴무를 알린 것이다.")
+    void partlyTold_someClosed(String dami) {
+        assertThat(toldBy(dami, place("소수서원", Status.SOME_CLOSED, LocalDate.of(2027, 1, 12))))
+                .containsExactly("소수서원");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "소수서원은 1월 11일(월)에 쉬어요.",
+            "소수서원은 2월 12일(금)에 쉬어요.",
+            "소수서원은 11월 12일에 쉬어요.",
+            "소수서원은 1월 12일에 쉬지 않아요.",
+            "소수서원 카페는 1월 12일(화)에 쉬어요.",
+            "소수서원도 좋아요. 부석사는 1월 12일(화)에 쉬어요.",
+            // 여행 내내 쉰다고 알린 뒤 기간이 바뀌어 하루만 쉬게 됐다.
+            "소수서원은 1월 11일과 12일 모두 쉬어요. 비슷한 곳으로 바꿀까요, 날짜를 옮길까요?",
+            "소수서원은 1월 12일에 쉬어요. 비슷한 곳으로 바꿀까요, 날짜를 옮길까요?"
+    })
+    @DisplayName("이름이나 쉬는 날짜가 다르거나 여행 내내 쉰다는 안내였으면 일부 휴무를 알린 것이 아니다.")
+    void partlyTold_otherSentence(String dami) {
+        assertThat(toldBy(dami, place("소수서원", Status.SOME_CLOSED, LocalDate.of(2027, 1, 12)))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("쉬는 날이 늘었으면 모두 알려야 알린 것이고, 서버가 줄여 적은 날짜는 적은 만큼만 본다.")
+    void partlyTold_severalDates() {
+        // given
+        LocalDate day = LocalDate.of(2027, 1, 12);
+        PlaceDays two = place("소수서원", Status.SOME_CLOSED, day, day.plusDays(7));
+        PlaceDays five = place("소수서원", Status.SOME_CLOSED, day.datesUntil(day.plusDays(5)).toArray(LocalDate[]::new));
+
+        // when & then
+        assertThat(toldBy("소수서원은 1월 12일(화)에 쉬어요.", two)).isEmpty();
+        assertThat(toldBy("소수서원은 1월 12일과 19일에 쉬어요.", two)).hasSize(1);
+        assertThat(toldBy(partlyClosed(List.of(five)).getFirst(), five)).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("쉬는 날을 확인하라고 했으면 알린 것이고, 이름 없이 수로만 적은 곳은 그 수까지 알린 것으로 본다.")
+    void partlyTold_unknown() {
+        // given
+        PlaceDays[] four = {place("무섬마을", Status.UNKNOWN), place("부석사", Status.UNKNOWN),
+                place("선비촌", Status.UNKNOWN), place("소백산", Status.UNKNOWN)};
+        PlaceDays[] five = Stream.concat(Stream.of(four), Stream.of(place("희방폭포", Status.UNKNOWN))).toArray(PlaceDays[]::new);
+        String notice = partlyClosed(List.of(four)).getFirst();
+
+        // when & then
+        assertThat(toldBy(notice, four)).hasSize(4);
+        assertThat(toldBy(notice, five)).containsExactlyInAnyOrder("무섬마을", "부석사");
+        assertThat(toldBy("무섬마을은 쉬는 날 확인이 필요해요.", four)).containsExactly("무섬마을");
+        assertThat(toldBy("무섬마을은 산책하기 좋아요.", four)).isEmpty();
+        // 이력은 앱이 보내므로 터무니없는 수가 와도 답은 해야 한다.
+        assertThat(toldBy("무섬마을 외 99999999999곳은 쉬는 날을 확인해 보세요.", four)).containsExactly("무섬마을");
     }
 
     private static PlaceDays place(String title, Status status, LocalDate... closedOn) {

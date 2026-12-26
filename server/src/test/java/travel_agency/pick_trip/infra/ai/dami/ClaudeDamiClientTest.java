@@ -462,7 +462,6 @@ class ClaudeDamiClientTest {
         assertThat(ClaudeDamiClient.SYSTEM_PROMPT)
                 .contains("소수박물관은 " + new TripPeriod(start, 1).phrase() + " 쉬어요.",
                         "SET_TRIP_DATE를 내는 답에서는 휴무를 말하지 않습니다",
-                        "이번에 담는 곳의 휴무도 말하지 않습니다(서버가 알립니다)",
                         // 달력으로 고른 날짜는 앱이 먼저 상태에 넣어 보내므로 담이가 알려야 한다.
                         "말한 날짜가 이미 [지금 여행 상태]와 같으면",
                         "이미 알렸으면 다시 알리지 않고", "출발일이나 박 수가 바뀌었으면 다시 알립니다",
@@ -571,6 +570,47 @@ class ClaudeDamiClientTest {
             // 뒤에 그날 당일치기로 바꿔도 새로 알려야 한다.
             assertThat(DamiClosedNotice.told("소수서원", new TripPeriod(start.plusDays(1), 0), sentence)).isFalse();
         }
+    }
+
+    /** 담이가 이 말을 한 뒤 "10시에 출발할래"라고 했을 때 프롬프트의 [바구니 휴무] 줄들. */
+    private List<String> closedLinesAfter(String dami, TripPeriod period, PlaceDays... places) {
+        DamiMessageRequest base = request();
+        var request = new DamiMessageRequest("10시에 출발할래", List.of(new DamiHistoryTurn("1월 2일에 1박", dami, List.of())),
+                base.trip(), base.today());
+        String prompt = client.buildUserPrompt(request, new ClosedInfo(period, List.of(places)));
+        return prompt.substring(prompt.indexOf("[바구니 휴무]"), prompt.indexOf("\n\n[이전 대화]")).lines().skip(1).toList();
+    }
+
+    @Test
+    @DisplayName("이미 알린 일부 휴무와 확인할 곳에는 표시를 붙이고, 날짜가 바뀌어 쉬는 날이 달라졌으면 붙이지 않는다.")
+    void userPrompt_closedInfo_marksTold() {
+        // given
+        LocalDate sunday = LocalDate.of(2027, 1, 3);
+        TripPeriod period = new TripPeriod(sunday.minusDays(1), 1);
+        String said = "관사골작업실 협동조합은 1월 3일(일)에 쉬어요. 무섬마을은 가기 전에 쉬는 날을 확인해 보세요. 이대로 정할까요, 더 알아볼까요?";
+        PlaceDays unknown = new PlaceDays("2", "무섬마을", Status.UNKNOWN, List.of());
+
+        // when & then
+        assertThat(closedLinesAfter(said, period,
+                new PlaceDays("1", "관사골작업실 협동조합", Status.SOME_CLOSED, List.of(sunday)), unknown,
+                new PlaceDays("3", "소수서원", Status.SOME_CLOSED, List.of(sunday)),
+                new PlaceDays("4", "부석사", Status.OPEN, List.of()))).containsExactly(
+                        "- 관사골작업실 협동조합: 1월 3일(일)에 쉼 (이미 알림)", "- 무섬마을: 확인 필요 (이미 알림)",
+                        "- 소수서원: 1월 3일(일)에 쉼", "- 부석사: 매일 엶");
+        assertThat(closedLinesAfter(said, new TripPeriod(sunday.plusDays(6), 1),
+                new PlaceDays("1", "관사골작업실 협동조합", Status.SOME_CLOSED, List.of(sunday.plusDays(7)))))
+                .containsExactly("- 관사골작업실 협동조합: 1월 10일(일)에 쉼");
+        // 여행 내내 쉬는 곳은 휴무 단계의 규칙을 따른다.
+        assertThat(closedLinesAfter(DamiClosedNotice.text(List.of("소수박물관"), period), period,
+                new PlaceDays("5", "소수박물관", Status.ALL_CLOSED, period.dates()))).containsExactly("- 소수박물관: 갈 수 없음");
+    }
+
+    @Test
+    @DisplayName("이미 알린 휴무는 물을 때만 말하고, 바꿀지는 갈 수 없는 곳에만 묻게 한다.")
+    void systemPrompt_toldAndPartlyClosed_notAskedAgain() {
+        assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("(이미 알림)은 사용자가 물을 때만 말하고, 바꿀지 묻지 않습니다",
+                "바꿀지, 날짜를 옮길지는 \"갈 수 없음\"에만 묻습니다",
+                "날짜가 있을 때 ADD_PLACES로 담는 곳의 휴무도 사용자가 묻지 않았으면 말하지 않습니다(서버가 알립니다)");
     }
 
     @Test
