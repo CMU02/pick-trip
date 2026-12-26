@@ -78,7 +78,7 @@ public record DamiModelReply(
      * 부품 이름·id·문장 규칙 검증은 조립 단계에서 하고, 어긋난 부품만 버린다.
      */
     public record ModelUiBlock(
-            @JsonPropertyDescription("PlaceCard, DatePicker, CompanionPicker, PlaceCompare, PlanPreview, AskDami, "
+            @JsonPropertyDescription("PlaceCard, DatePicker, PlaceCompare, PlanPreview, AskDami, "
                     + "PrimaryButton 중 하나")
             String component,
             @JsonPropertyDescription("PlaceCompare일 때 비교할 두 곳의 contentId. 다른 부품은 null")

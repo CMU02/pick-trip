@@ -37,6 +37,7 @@ import travel_agency.pick_trip.domain.dami.dto.response.DamiActionType;
 import travel_agency.pick_trip.domain.dami.service.DamiActionValidator;
 import travel_agency.pick_trip.domain.dami.service.DamiTools;
 import travel_agency.pick_trip.gloal.error.ErrorCode;
+import travel_agency.pick_trip.infra.ai.dami.DamiAiClient.ClosedInfo;
 
 /** 담이 답의 형식을 Anthropic 구조화 출력(output_config.format)으로 강제하는지 스키마와 실제 요청 본문으로 확인한다. */
 class DamiStructuredOutputTest {
@@ -80,7 +81,7 @@ class DamiStructuredOutputTest {
               "type": "object",
               "properties": {
                 "component": {"type": "string",
-                  "description": "PlaceCard, DatePicker, CompanionPicker, PlaceCompare, PlanPreview, AskDami, PrimaryButton 중 하나"},
+                  "description": "PlaceCard, DatePicker, PlaceCompare, PlanPreview, AskDami, PrimaryButton 중 하나"},
                 "contentIds": {"type": ["array", "null"], "items": {"type": "string"},
                   "description": "PlaceCompare일 때 비교할 두 곳의 contentId. 다른 부품은 null"},
                 "question": {"type": ["string", "null"],
@@ -122,7 +123,7 @@ class DamiStructuredOutputTest {
                 {"actions":[{"type":"SET_COMPANION","reason":"","companion":null,"contentIds":null,"departTime":null,"nights":null,\
                 "priority":null,"region":null,"startDate":null,"stayMinutes":null,"styles":null,"travelModes":null}],\
                 "companionNote":"","conditions":[],"mood":"happy","places":[],"suggestions":[],"text":"동행을 지웠어요."%s}"""
-                .formatted(withUi ? ",\"ui\":[{\"component\":\"CompanionPicker\",\"contentIds\":null,\"question\":null,"
+                .formatted(withUi ? ",\"ui\":[{\"component\":\"DatePicker\",\"contentIds\":null,\"question\":null,"
                         + "\"reason\":null,\"recommendId\":null}]" : "");
     }
 
@@ -270,7 +271,7 @@ class DamiStructuredOutputTest {
         });
         assertThat(bodies.getFirst().get("messages")).hasSize(1);
         assertThat(bodies.getFirst().at("/messages/0/content").toString())
-                .contains(JSON.writeValueAsString(schemaClient.buildUserPrompt(request)));
+                .contains(JSON.writeValueAsString(schemaClient.buildUserPrompt(request, ClosedInfo.none())));
         // 캐시가 이어지려면 도구·시스템·형식이 왕복마다 같아야 한다.
         assertThat(bodies).extracting(b -> b.get("tools").toString() + b.get("system") + b.get("output_config")).containsOnly(
                 bodies.get(0).get("tools").toString() + bodies.get(0).get("system") + bodies.get(0).get("output_config"));
