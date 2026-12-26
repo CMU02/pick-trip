@@ -289,8 +289,9 @@ class DamiClosedDaysTest {
     }
 
     @ParameterizedTest
-    @CsvSource(delimiter = '|', value = {"20270101 | ", " | 20270131", "2027-01-01 | 20270131", "20270101 | 20270231x"})
-    @DisplayName("축제 날짜가 한쪽만 있거나 형식이 틀리면 UNKNOWN이다.")
+    @CsvSource(delimiter = '|', value = {"20270101 | ", " | 20270131", "2027-01-01 | 20270131", "20270101 | 20270231x",
+            "20270131 | 20270101"})
+    @DisplayName("축제 날짜가 한쪽만 있거나 형식이 틀리거나 시작일이 종료일보다 늦으면 UNKNOWN이다.")
     void check_festivalBrokenPeriod_unknown(String startDate, String endDate) {
         // given
         festival(startDate, endDate, null);

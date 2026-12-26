@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -387,20 +388,23 @@ class DamiToolsTest {
     }
 
     @Test
-    @DisplayName("날짜 형식이 아니면 여행 기간을 쓴다.")
-    void findPlaces_invalidDate_usesTripPeriod() {
+    @DisplayName("새 시작일이 틀렸거나 지난 날이면 예전 시작일로 거르지 않는다.")
+    void findPlaces_unusableDate_doesNotCheck() {
         // when
         searchDates(TRIP, "내일", null);
+        searchDates(TRIP, "내일", 1);
+        searchDates(TRIP, "2026-12-25", null);
+        searchDates(TRIP, "2026-12-25", 1);
 
         // then
-        verify(closedDays).closedThroughout(any(), eq(TRIP));
+        verifyNoInteractions(closedDays);
     }
 
     @Test
-    @DisplayName("서울 기준으로 지난 시작일과 0~30 밖의 박 수는 쓰지 않는다.")
+    @DisplayName("시작일이 비었거나 박 수가 0~30 밖이면 말하지 않은 것으로 보고 여행 기간을 쓴다.")
     void findPlaces_outOfRange_usesTripPeriod() {
         // when
-        searchDates(TRIP, "2026-12-25", null);
+        searchDates(TRIP, " ", null);
         searchDates(TRIP, null, -1);
         searchDates(TRIP, null, 31);
 
@@ -421,7 +425,7 @@ class DamiToolsTest {
     }
 
     @Test
-    @DisplayName("시작일만 말하면 여행의 박 수를, 그것도 없으면 0박을 쓴다.")
+    @DisplayName("시작일만 말하면 여행의 박 수를 쓰고, 그것도 모르면 휴무를 따지지 않는다.")
     void findPlaces_onlyStartDate_usesTripNights() {
         // when
         searchDates(TRIP, "2027-01-11", null);
@@ -429,7 +433,7 @@ class DamiToolsTest {
 
         // then
         verify(closedDays).closedThroughout(any(), eq(new TripPeriod(LocalDate.of(2027, 1, 11), 2)));
-        verify(closedDays).closedThroughout(any(), eq(new TripPeriod(LocalDate.of(2027, 1, 18), 0)));
+        verifyNoMoreInteractions(closedDays);
     }
 
     @Test

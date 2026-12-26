@@ -121,7 +121,7 @@ public class DamiClosedDays {
         if (category == ContentCategory.FESTIVAL) {
             LocalDate start = eventDate(detail.getEventStartDate());
             LocalDate end = eventDate(detail.getEventEndDate());
-            if (start == null || end == null) {
+            if (start == null || end == null || start.isAfter(end)) {
                 return UNKNOWN;
             }
             verdict = verdict(dates, date -> date.isBefore(start) || date.isAfter(end) || rest.isClosedOn(date));

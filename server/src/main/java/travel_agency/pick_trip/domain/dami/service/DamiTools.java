@@ -42,7 +42,6 @@ public class DamiTools {
 
     private static final int DEFAULT_SIZE = 5;
     private static final int MAX_SIZE = 12;
-    private static final int MAX_NIGHTS = 30;
     private static final int MAX_CLOSED_NAMES = 3;
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final ToolNotice LIMIT = new ToolNotice("도구 호출 한도에 닿았어요. 지금까지의 정보로 답하세요.");
@@ -235,27 +234,21 @@ public class DamiTools {
                 traits == null ? List.of() : traits.familyTags().stream().map(FamilyTag::name).sorted().toList());
     }
 
-    /** 이번 메시지의 날짜가 쓸 만하면 여행 기간보다 먼저 쓴다. 시작일을 끝내 모르면 null. */
+    /**
+     * 이번 메시지에서 말한 날짜를 여행 기간보다 먼저 쓰고, 말하지 않은 쪽은 여행 기간에서 채운다.
+     * 시작일이나 박 수를 끝내 모르면 null. 짐작한 기간으로 거르면 여는 곳까지 빠진다.
+     */
     private TripPeriod searchPeriod(String startDate, Integer nights) {
-        LocalDate start = upcomingDate(startDate);
-        Integer newNights = nights != null && nights >= 0 && nights <= MAX_NIGHTS ? nights : null;
-        if (start == null && newNights == null) {
-            return period;
-        }
-        if (start == null) {
-            return period == null ? null : new TripPeriod(period.startDate(), newNights);
-        }
-        if (newNights == null) {
-            newNights = period == null ? 0 : period.nights();
-        }
-        return new TripPeriod(start, newNights);
+        // 새 시작일이 틀렸으면 예전 시작일로 대신하지 않는다.
+        LocalDate start = startDate != null && !startDate.isBlank() ? upcomingDate(startDate)
+                : period == null ? null : period.startDate();
+        Integer knownNights = nights != null && nights >= 0 && nights <= DamiActionValidator.MAX_NIGHTS ? nights
+                : period == null ? null : period.nights();
+        return TripPeriod.of(start, knownNights);
     }
 
     /** 형식이 틀렸거나 지난 날짜면 null. 서버 시간대와 상관없이 서울의 오늘과 견준다. */
     private LocalDate upcomingDate(String value) {
-        if (value == null) {
-            return null;
-        }
         try {
             LocalDate date = LocalDate.parse(value.strip());
             return date.isBefore(LocalDate.now(clock.withZone(SEOUL))) ? null : date;
