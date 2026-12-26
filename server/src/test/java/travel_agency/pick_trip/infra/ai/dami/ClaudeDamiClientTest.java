@@ -579,6 +579,13 @@ class ClaudeDamiClientTest {
     }
 
     @Test
+    @DisplayName("답과 질문을 한 문장에 섞지 않고, 장소를 정한 뒤에만 출발일을 한 번 묻게 한다.")
+    void systemPrompt_asksDateOnceAfterPlaces() {
+        assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("답과 질문을 한 문장에 섞지 않습니다",
+                "장소를 정하기 전에는 출발일을 묻지 않습니다", "\"날짜를 정해 볼까요?\"를 덧붙이지 않습니다");
+    }
+
+    @Test
     @DisplayName("제안은 사용자가 그대로 보낼 말만 쓰고, 담이의 질문이나 화면에 이미 있는 말은 넣지 않게 한다.")
     void systemPrompt_suggestionsAreUserWords() {
         assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("사용자가 담이에게 그대로 보낼 짧은 말 0~3개",
