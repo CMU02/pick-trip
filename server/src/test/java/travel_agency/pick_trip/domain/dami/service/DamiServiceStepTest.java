@@ -20,6 +20,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
@@ -374,7 +375,11 @@ class DamiServiceStepTest {
                 "주차는 3대까지 돼요.", "주차는 3대까지 돼요.\n" + notice,
                 "주차는 3대까지(무료). 이대로 일정을 만들까요?", "주차는 3대까지(무료).\n" + notice,
                 "입장료는 1.5천 원이에요\n이대로 만들까요?\n편하게 말해 주세요.", "입장료는 1.5천 원이에요\n편하게 말해 주세요.\n" + notice,
-                "더 볼까요? 이대로 일정을 만들까요?", notice);
+                "더 볼까요? 이대로 일정을 만들까요?", notice,
+                "**주차는 돼요.** **이대로 만들까요?** 😊", "**주차는 돼요.**\n" + notice,
+                "1. 주차는 돼요.\n2. 이대로 만들까요?!", "1. 주차는 돼요.\n" + notice,
+                "1. 2. 이대로 만들까요?😊", notice,
+                "주차는 돼요. (이대로 만들까요?)", "주차는 돼요.\n" + notice);
 
         expected.forEach((modelText, text) -> {
             modelSays(modelText);
@@ -386,6 +391,25 @@ class DamiServiceStepTest {
             assertThat(res.text()).isEqualTo(text);
             assertThat(res.mood()).isEqualTo(text.equals(notice) ? DamiMood.sad : DamiMood.happy);
         });
+    }
+
+    @Test
+    @DisplayName("모델이 질문 문장 안에서 알린 휴무는 질문을 뺄 때 함께 사라지므로 안내에 다시 넣는다.")
+    void reply_appendedNotice_restoresClosedToldInQuestion() {
+        // given
+        closedDuring(PERIOD, "1", "2");
+        DamiTrip trip = tripOf(START, "1", "2");
+
+        // when
+        modelSays("주차 돼요. 장소1은 1월 11일과 12일 모두 쉬는데 비슷한 곳으로 바꿀까요?");
+        DamiMessageResponse inQuestion = send("주차 돼?", trip);
+        modelSays("장소1은 1월 11일과 12일 모두 쉬어요. 비슷한 곳으로 바꿀까요?");
+        DamiMessageResponse inAnswer = send("주차 돼?", trip);
+
+        // then
+        assertThat(inQuestion.text()).isEqualTo("주차 돼요.\n" + DamiClosedNotice.text(List.of("장소1", "장소2"), PERIOD));
+        assertThat(inAnswer.text()).isEqualTo("장소1은 1월 11일과 12일 모두 쉬어요.\n"
+                + DamiClosedNotice.text(List.of("장소2"), PERIOD));
     }
 
     @Test
@@ -454,7 +478,7 @@ class DamiServiceStepTest {
         String keep = DamiClosedNotice.KEEP_TEXT + " 이대로 일정을 만들까요?";
 
         for (List<DamiHistoryTurn> before : List.of(List.of(said(TOLD)), List.of(said(TOLD), said(keep)))) {
-            List<DamiHistoryTurn> history = new java.util.ArrayList<>(before);
+            List<DamiHistoryTurn> history = new ArrayList<>(before);
             history.add(said("1월 18일로 옮겼어요."));
 
             // when: 말로 되돌린 턴
@@ -799,7 +823,8 @@ class DamiServiceStepTest {
         closedDuring(PERIOD);
         for (LocalDate startDate : Arrays.asList(START, null)) {
             modelSays("바꿨어요!", List.of("9"), List.of(modelAction(DamiActionType.REMOVE_PLACE, "1"),
-                    modelAction(DamiActionType.ADD_PLACES, "9")), List.of(), "PlanPreview", "PrimaryButton", "DatePicker");
+                    modelAction(DamiActionType.ADD_PLACES, "9")), List.of("고마워, 일정 만들어 줘"), "PlanPreview", "PrimaryButton",
+                    "DatePicker");
 
             // when
             DamiMessageResponse res = send("담은 곳으로 정할게", tripOf(startDate, "1", "2"));
@@ -811,6 +836,23 @@ class DamiServiceStepTest {
             assertThat(res.suggestions()).containsExactly("이걸로 정할게", "다른 곳도 볼래");
             assertThat(assembled().stepUi().step()).isEqualTo(DamiStep.PLACES);
         }
+    }
+
+    @Test
+    @DisplayName("쉬는 곳이 남은 채 바꾸기에 실패하면 날짜를 바꾸려던 답이라도 휴무 단계에 머문다.")
+    void reply_failedSwapWithClosedLeft_staysOnClosed() {
+        // given
+        closedDuring(PERIOD, "1");
+        modelSays("바꿨어요!", List.of(), List.of(modelAction(DamiActionType.REMOVE_PLACE, "1"),
+                modelAction(DamiActionType.ADD_PLACES, "9")), List.of(), "DatePicker");
+
+        // when
+        DamiMessageResponse res = send("날짜를 바꿀래", tripOf(START, "1", "2"), said(TOLD));
+
+        // then
+        assertThat(res.text()).isEqualTo(SWAP_FAILED);
+        assertThat(res.step()).isEqualTo(DamiStep.CLOSED);
+        assertThat(res.suggestions()).containsExactly("비슷한 곳으로 바꿔 줘", "날짜를 바꿀래", "그대로 둘래");
     }
 
     @Test
@@ -863,9 +905,11 @@ class DamiServiceStepTest {
         // given
         DamiTrip trip = tripOf(null, "1", "2");
         List<String> same = List.of("이대로 정할게요", "이걸로 할게요!", "이 중에서 두 곳만 담을게요", "이대로 모두 담을게",
-                "담은 곳으로 정할게", "더 보여 줘", "다른 곳 더 보여 주세요.", "다른 곳도 볼래요", "더 알아볼래요");
+                "담은 곳으로 정할게", "더 보여 줘", "다른 곳 더 보여 주세요.", "다른 곳도 볼래요", "더 알아볼래요",
+                "더 보여줘", "다른 곳 추천해줘", "더 찾아볼래요", "응, 더 보여 줘", "네, 이대로 정할게요");
         List<String> different = List.of("죽계구곡이랑 희방폭포 담아 줘", "이 중에서 죽계구곡으로 정할게", "죽계구곡 담을게요",
-                "맛집 더 보여 줘", "실내로 더 찾아 줘", "주차 돼?");
+                "맛집 더 보여 줘", "실내로 더 찾아 줘", "주차 돼?",
+                "응, 죽계구곡 담아줘", "죽계구곡 근처 더 추천해 줘");
 
         // when & then
         for (String suggestion : same) {
@@ -881,22 +925,26 @@ class DamiServiceStepTest {
     }
 
     @Test
-    @DisplayName("함께 담을 수 있는 곳이 두 곳이 안 되면 모델의 제안을 그대로 쓴다.")
-    void reply_placesStep_modelSuggestionsWhenTooFew() {
+    @DisplayName("함께 담을 수 있는 곳이 두 곳이 안 되면 정하는 칩 없이, 추천한 곳이 있을 때만 더 보기 칩을 앞에 둔다.")
+    void reply_placesStep_morePlacesWhenTooFew() {
         // given
-        List<String> suggestions = List.of("주차 돼?", "맛집은?");
+        List<String> suggestions = List.of("주차 돼?", "더 보여 줘", "이대로 정할게요", "맛집은?", "카페는?");
+        List<String> expected = List.of("다른 곳도 볼래", "주차 돼?", "맛집은?");
 
         // when & then
         modelSays("한 곳 찾았어요.", List.of("1"), List.of(), suggestions);
-        assertThat(send("추천해 줘", tripOf(null)).suggestions()).isEqualTo(suggestions);
+        assertThat(send("추천해 줘", tripOf(null)).suggestions()).isEqualTo(expected);
         assertThat(assembled().stepUi().allowAsk()).isTrue();
         // 이미 담은 곳을 다시 보여 주면 한 곳이다.
-        assertThat(send("추천해 줘", tripOf(null, "1")).suggestions()).isEqualTo(suggestions);
+        assertThat(send("추천해 줘", tripOf(null, "1")).suggestions()).isEqualTo(expected);
         // 두 지역을 섞어 추천했거나 바구니와 지역이 다르면 함께 담을 수 없다.
         modelSays("두 지역을 찾았어요.", List.of("1", "Y1"), List.of(), suggestions);
-        assertThat(send("추천해 줘", tripOf(null)).suggestions()).isEqualTo(suggestions);
+        assertThat(send("추천해 줘", tripOf(null)).suggestions()).isEqualTo(expected);
         modelSays("영주도 있어요.", List.of("Y1", "Y2"), List.of(), suggestions);
-        assertThat(send("추천해 줘", tripOf(null, "1")).suggestions()).isEqualTo(suggestions);
+        assertThat(send("추천해 줘", tripOf(null, "1")).suggestions()).isEqualTo(expected);
+        // 추천한 곳이 없으면 더 볼 "다른 곳"도 없어 모델의 제안을 그대로 쓴다.
+        modelSays("어떤 곳이 좋으세요?", List.of(), List.of(), List.of("자연이 좋아", "맛집은?"));
+        assertThat(send("추천해 줘", tripOf(null)).suggestions()).containsExactly("자연이 좋아", "맛집은?");
     }
 
     @Test

@@ -24,12 +24,19 @@ final class DamiTurnWords {
     private static final int MAX_SUGGESTIONS = 3;
 
     /** 정해진 칩과 뜻이 같은 말. 장소 이름이나 다른 조건이 끼면 맞지 않아 남는다. */
-    private static final Pattern SAME_AS_FIXED = Pattern.compile("(?:"
+    private static final Pattern SAME_AS_FIXED = Pattern.compile("(?:(?:응|네),? )?(?:"
             + "(?:이대로|이걸로|이 중에서|담은 곳으로) (?:(?:모두|다|전부|골라서?|[한두세네몇] 곳만?) )?(?:정할|담을|할)(?:게|래)"
-            + "|(?:다른 (?:곳|데|장소)[도을를]? )?(?:더 )?(?:보여 (?:줘|주세요)|(?:알아)?볼(?:래|게)|찾아 (?:줘|주세요))"
+            + "|(?:다른 (?:곳|데|장소)[도을를]? )?(?:더 )?(?:(?:보여|찾아|추천해) ?(?:줘|주세요)|(?:알아|찾아)?볼(?:래|게))"
             + ")요?[.!?]*");
-    /** 문장 부호 뒤가 비었을 때만 끊어 "1.5km" 같은 말을 자르지 않는다. */
-    private static final Pattern SENTENCE = Pattern.compile("[^\\n]+?(?:[.!?]+(?=\\s)|(?=\\n)|\\z)\\s*");
+    /**
+     * 문장 부호 뒤가 비었을 때만 끊어 "1.5km" 같은 말을 자르지 않는다. 닫는 괄호와 이모지는 앞 문장에, "1. " 같은 번호는
+     * 뒤 문장에 붙인다.
+     */
+    private static final Pattern SENTENCE = Pattern.compile(
+            "(?:\\d+\\.\\s+)*[^\\n]+?(?:[.!?]+[^\\p{L}\\p{N}\\s]*(?=\\s)|(?=\\n)|\\z)\\s*");
+    private static final Pattern LETTER = Pattern.compile("\\p{L}");
+    /** 물음표 뒤에 붙은 느낌표, 괄호, 이모지, 굵은 글씨 표시. */
+    private static final Pattern QUESTION_END = Pattern.compile("\\?[^\\p{L}\\p{N}]*\\z");
 
     private DamiTurnWords() {}
 
@@ -46,9 +53,7 @@ final class DamiTurnWords {
             return new Text(SWAP_FAILED_TEXT, true);
         }
         if (step == DamiStep.CLOSED) {
-            List<String> untold = closure.untold().stream()
-                    .filter(title -> !DamiClosedNotice.told(title, closure.period(), modelText)).toList();
-            if (!untold.isEmpty()) {
+            if (!untoldIn(modelText, closure).isEmpty()) {
                 // 그대로 둔다는 말과 안내가 한 답에 남으면 다음 턴에 그대로 두기로 한 것으로 읽힌다.
                 if (tripChanged || modelText.contains(DamiClosedNotice.KEEP_TEXT)) {
                     // 모델이 이번에 알린 곳도 그 말과 함께 사라지므로 다시 넣는다.
@@ -56,11 +61,17 @@ final class DamiTurnWords {
                 }
                 // 안내가 질문으로 끝나므로 모델의 질문까지 남으면 한 답에 질문이 둘이 된다.
                 String answer = withoutQuestions(modelText, placeNames);
-                String notice = DamiClosedNotice.text(untold, closure.period());
+                // 모델이 질문 문장 안에서 알린 곳은 그 문장과 함께 사라지므로 남은 말을 보고 고른다.
+                String notice = DamiClosedNotice.text(untoldIn(answer, closure), closure.period());
                 return answer.isEmpty() ? new Text(notice, true) : new Text(answer + "\n" + notice, false);
             }
         }
         return keepText(modelText, step, closure);
+    }
+
+    /** 알려야 하는 곳 가운데 이 말이 알리지 않은 곳. */
+    private static List<String> untoldIn(String text, DamiClosure closure) {
+        return closure.untold().stream().filter(title -> !DamiClosedNotice.told(title, closure.period(), text)).toList();
     }
 
     private static String withoutQuestions(String text, Collection<String> placeNames) {
@@ -68,12 +79,12 @@ final class DamiTurnWords {
         String masked = text;
         for (String name : placeNames.stream().filter(StringUtils::hasText)
                 .sorted(Comparator.comparingInt(String::length).reversed()).toList()) {
-            masked = masked.replace(name, "_".repeat(name.length()));
+            masked = masked.replace(name, "가".repeat(name.length()));
         }
         StringBuilder rest = new StringBuilder();
         Matcher sentence = SENTENCE.matcher(masked);
         while (sentence.find()) {
-            if (!sentence.group().strip().endsWith("?")) {
+            if (!QUESTION_END.matcher(sentence.group()).find() && LETTER.matcher(sentence.group()).find()) {
                 rest.append(text, sentence.start(), sentence.end());
             }
         }
@@ -115,19 +126,21 @@ final class DamiTurnWords {
 
     /**
      * @param canDecide 장소 단계에서 장소를 정할 수 있다
+     * @param hasPlaces 이번 답에 추천한 곳이 있다
      * @param hasSwap   휴무 단계에서 바꿀 곳을 추천했다
      */
-    static List<String> suggestions(List<String> modelSuggestions, DamiStep step, boolean canDecide, boolean hasSwap) {
+    static List<String> suggestions(List<String> modelSuggestions, DamiStep step, boolean canDecide, boolean hasPlaces,
+                                    boolean hasSwap) {
         if (step == DamiStep.CLOSED) {
             List<String> chips = List.of(DamiStepResolver.DATE_CHANGE_MESSAGE, DamiClosedNotice.KEEP_MESSAGE);
             return hasSwap ? chips : Stream.concat(Stream.of(SWAP_CLOSED), chips.stream()).toList();
         }
         Stream<String> own = modelSuggestions == null ? Stream.of()
                 : modelSuggestions.stream().filter(StringUtils::hasText).map(String::strip).distinct();
-        if (step != DamiStep.PLACES || !canDecide) {
+        if (step != DamiStep.PLACES || !canDecide && !hasPlaces) {
             return own.limit(MAX_SUGGESTIONS).toList();
         }
-        return Stream.concat(Stream.of(DamiStepResolver.DECIDE_MESSAGE, MORE_PLACES),
-                own.filter(s -> !SAME_AS_FIXED.matcher(s).matches()).limit(1)).toList();
+        Stream<String> fixed = canDecide ? Stream.of(DamiStepResolver.DECIDE_MESSAGE, MORE_PLACES) : Stream.of(MORE_PLACES);
+        return Stream.concat(fixed, own.filter(s -> !SAME_AS_FIXED.matcher(s).matches())).limit(MAX_SUGGESTIONS).toList();
     }
 }

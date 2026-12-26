@@ -166,14 +166,16 @@ public class DamiService {
         Set<String> notAdded = notAdded(proposed, basket);
         boolean swapFailed = swapFailed(proposedTypes, actionTypes, proposed, notAdded);
         DamiStep step = DamiStepResolver.resolve(stepInput);
-        // 바꾸지 못한 답은 다른 곳을 찾을지 묻는다. 그 아래에 달력이나 일정 만들기가 붙지 않게 장소 단계에 머문다.
+        // 바꾸지 못한 답은 다른 곳을 찾을지 묻는다. 그 아래에 달력이나 일정 만들기가 붙지 않게 장소를 고르는 단계에 머문다.
         if (swapFailed && (step == DamiStep.DATE || step == DamiStep.PLAN)) {
-            step = DamiStep.PLACES;
+            step = closure.pending() ? DamiStep.CLOSED : DamiStep.PLACES;
         }
         List<DamiPlace> places = placesFor(step, cards, newPeriod, swapFailed ? notAdded : Set.of());
         boolean canDecide = DamiTurnWords.canDecide(basket, places, state.region());
         boolean hasSwap = places.stream().anyMatch(place -> !basket.contains(idOf(place)));
-        List<String> suggestions = DamiTurnWords.suggestions(reply.suggestions(), step, canDecide, hasSwap);
+        // 바꾸지 못했으면 모델의 말을 버리므로 그 말에 딸린 제안도 쓰지 않는다.
+        List<String> suggestions = DamiTurnWords.suggestions(swapFailed ? List.of() : reply.suggestions(), step,
+                canDecide, !places.isEmpty(), hasSwap);
         List<Map<String, Object>> a2ui = withUi
                 ? assembleUi(blocksFor(step, reply.ui(), chosenParts), places, state, readiness,
                         new StepUi(step, askedNights(proposed), DamiStepResolver.isDateChange(stepInput), !canDecide))

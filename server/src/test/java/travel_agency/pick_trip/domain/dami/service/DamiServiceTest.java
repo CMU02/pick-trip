@@ -387,7 +387,7 @@ class DamiServiceTest {
         assertThat(res.mood()).isEqualTo(DamiMood.happy);
         assertThat(res.places()).extracting(p -> p.content().contentId()).containsExactly("1");
         assertThat(res.actions()).isEqualTo(validated);
-        assertThat(res.suggestions()).containsExactly("a", "b");
+        assertThat(res.suggestions()).containsExactly("다른 곳도 볼래", "a", "b");
         assertThat(res.a2ui()).isEmpty();
     }
 
