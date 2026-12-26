@@ -69,8 +69,6 @@ export function buildKakaoMapHomeHtml(params: {
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <style>
     html, body, #map { width: 100%; height: 100%; margin: 0; padding: 0; background: #f2f2f2; }
-    /* 시안의 흑백 지도: 바탕 타일만 무채색으로 바꾸고 핀은 그대로 둔다. */
-    #map img { filter: grayscale(1) contrast(1.05) brightness(1.04); }
     .pin {
       width: 40px; height: 40px; box-sizing: border-box; border-radius: 50%; padding: 0; cursor: pointer;
       background: #fff; color: #000; border: 1.5px solid #000;
