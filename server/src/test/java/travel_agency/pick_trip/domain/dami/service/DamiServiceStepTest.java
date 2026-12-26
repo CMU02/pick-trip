@@ -1068,6 +1068,72 @@ class DamiServiceStepTest {
         });
     }
 
+    /** 이번 턴에 정한 기간에 소수서원은 하루 쉬고 무섬마을은 모른다. */
+    private void partlyClosed() {
+        given(closedDays.check(any(), any())).willReturn(List.of(
+                new PlaceDays("1", "소수서원", Status.SOME_CLOSED, List.of(START.plusDays(1))),
+                new PlaceDays("2", "무섬마을", Status.UNKNOWN, List.of())));
+    }
+
+    private static final String PARTLY = "소수서원은 1월 12일(화)에 쉬어요. 무섬마을은 가기 전에 쉬는 날을 확인해 보세요.";
+
+    @Test
+    @DisplayName("말로 날짜를 정하거나 바꾼 턴에는 일부만 쉬는 곳과 확인할 곳을 모델의 질문 앞에 알린다.")
+    void reply_dateSet_tellsPartlyClosedBeforeQuestion() {
+        // given
+        useRealValidator();
+        partlyClosed();
+        Map<String, String> expected = Map.of(
+                "1월 11일로 정했어요. 이대로 일정을 만들까요?", "1월 11일로 정했어요.\n" + PARTLY + "\n이대로 일정을 만들까요?",
+                // 질문은 답의 끝에 하나만 남긴다.
+                "괜찮으세요? 이대로 만들까요? 편하게 말해 주세요.", "편하게 말해 주세요.\n" + PARTLY + "\n이대로 만들까요?",
+                "이대로 일정을 만들까요?", PARTLY + "\n이대로 일정을 만들까요?",
+                "1월 11일로 정했어요.", "1월 11일로 정했어요.\n" + PARTLY,
+                // 모델이 이미 같은 말을 했으면 되풀이하지 않는다.
+                "소수서원은 1월 12일(화)에 쉬어요. 만들까요?",
+                "소수서원은 1월 12일(화)에 쉬어요.\n무섬마을은 가기 전에 쉬는 날을 확인해 보세요.\n만들까요?");
+
+        for (LocalDate before : Arrays.asList(null, START.plusDays(7))) {
+            expected.forEach((modelText, text) -> {
+                modelSays(modelText, List.of(), List.of(modelDate("2027-01-11", "1")), List.of(), "PlanPreview");
+
+                // when
+                DamiMessageResponse res = send("1월 11일 1박", tripOf(before, "1", "2"));
+
+                // then
+                assertThat(res.text()).isEqualTo(text);
+                assertThat(res.step()).isEqualTo(DamiStep.PLAN);
+                assertThat(res.mood()).isEqualTo(DamiMood.happy);
+            });
+        }
+    }
+
+    @Test
+    @DisplayName("날짜가 그대로인 턴, 여행 내내 쉬는 곳을 알리는 턴, 바꾸지 못한 턴에는 일부만 쉬는 곳을 덧붙이지 않는다.")
+    void reply_partlyClosed_notToldOtherwise() {
+        // given
+        useRealValidator();
+        partlyClosed();
+
+        // when
+        modelSays("주차할 수 있어요.");
+        DamiMessageResponse sameDate = send("주차 돼?", tripOf(START, "1", "2"));
+        modelSays("바꿨어요!", List.of(), List.of(modelDate("2027-01-11", "1"),
+                modelAction(DamiActionType.REMOVE_PLACE, "1"), modelAction(DamiActionType.ADD_PLACES, "Y9")), List.of());
+        DamiMessageResponse swapFailed = send("1월 11일 1박, 장소Y9로 바꿔 줘", tripOf(null, "1", "2"));
+        given(closedDays.check(any(), any())).willReturn(List.of(
+                new PlaceDays("1", "소수서원", Status.SOME_CLOSED, List.of(START)),
+                new PlaceDays("2", "소수박물관", Status.ALL_CLOSED, PERIOD.dates())));
+        modelSays("정했어요.", List.of(), List.of(modelDate("2027-01-11", "1")), List.of());
+        DamiMessageResponse closed = send("1월 11일 1박", tripOf(null, "1", "2"));
+
+        // then
+        assertThat(sameDate.text()).isEqualTo("주차할 수 있어요.");
+        assertThat(swapFailed.text()).isEqualTo(SWAP_FAILED);
+        assertThat(closed.text()).isEqualTo(DamiClosedNotice.text(List.of("소수박물관"), PERIOD));
+        assertThat(closed.step()).isEqualTo(DamiStep.CLOSED);
+    }
+
     @Test
     @DisplayName("그대로 두기로 한 뒤 모델이 그 휴무를 다시 말해도 다시 묻지 않는다.")
     void reply_closedMentionedAfterKeep_staysKept() {

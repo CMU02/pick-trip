@@ -47,10 +47,11 @@ final class DamiTurnWords {
 
     /**
      * @param tripChanged 이번 턴에 날짜나 바구니가 바뀌었다. 모델은 바뀐 뒤의 휴무를 모르고 말했다
+     * @param partlyClosed 이번 턴에 기간이 바뀌어 새로 알릴, 일부만 쉬거나 확인이 필요한 곳의 문장
      * @param placeNames  모델의 말에 나올 만한 장소 이름
      */
     static Text text(String modelText, DamiStep step, DamiClosure closure, boolean swapFailed, boolean tripChanged,
-                     Collection<String> placeNames) {
+                     List<String> partlyClosed, Collection<String> placeNames) {
         if (swapFailed) {
             return new Text(SWAP_FAILED_TEXT, true);
         }
@@ -62,7 +63,7 @@ final class DamiTurnWords {
                     return new Text(DamiClosedNotice.text(closure.untold(), closure.period()), true);
                 }
                 // 안내가 질문으로 끝나므로 모델의 질문까지 남으면 한 답에 질문이 둘이 된다.
-                String answer = withoutQuestions(modelText, placeNames);
+                String answer = split(modelText, placeNames).answer();
                 // 모델이 질문 문장 안에서 알린 곳은 그 문장과 함께 사라지므로 남은 말을 보고 고른다.
                 List<String> untold = untoldIn(answer, closure);
                 // 가운데 질문이 빠지며 앞뒤 문장이 붙어 모두 알린 것처럼 읽힐 수 있다.
@@ -71,7 +72,21 @@ final class DamiTurnWords {
                 return answer.isEmpty() ? new Text(notice, true) : new Text(answer + "\n" + notice, false);
             }
         }
-        return keepText(modelText, step, closure);
+        Text text = keepText(modelText, step, closure);
+        // 여행 내내 쉬는 곳을 정하는 동안에는 그것만 묻고, 나머지는 그 단계가 끝난 뒤 모델이 말한다.
+        return step == DamiStep.CLOSED ? text : withPartlyClosed(text, partlyClosed, placeNames);
+    }
+
+    /** 질문이 답의 끝에 하나만 남도록 모델의 마지막 질문 앞에 넣는다. */
+    private static Text withPartlyClosed(Text text, List<String> partlyClosed, Collection<String> placeNames) {
+        String notice = partlyClosed.stream().filter(sentence -> !text.value().contains(sentence))
+                .collect(Collectors.joining(" "));
+        if (notice.isEmpty()) {
+            return text;
+        }
+        Split split = split(text.value(), placeNames);
+        return new Text(Stream.of(split.answer(), notice, split.question()).filter(part -> !part.isEmpty())
+                .collect(Collectors.joining("\n")), text.replaced());
     }
 
     /** 알려야 하는 곳 가운데 이 말이 알리지 않은 곳. */
@@ -79,21 +94,30 @@ final class DamiTurnWords {
         return closure.untold().stream().filter(title -> !DamiClosedNotice.told(title, closure.period(), text)).toList();
     }
 
-    private static String withoutQuestions(String text, Collection<String> placeNames) {
+    /**
+     * @param answer   질문을 모두 뺀 말. 없으면 비어 있다
+     * @param question 마지막 질문. 없으면 비어 있다
+     */
+    private record Split(String answer, String question) {}
+
+    private static Split split(String text, Collection<String> placeNames) {
         // 이름 속 문장 부호에서 끊지 않게, 이름을 같은 길이의 글자로 가린 글에서 문장을 나눈다.
         String masked = text;
         for (String name : placeNames.stream().filter(StringUtils::hasText)
                 .sorted(Comparator.comparingInt(String::length).reversed()).toList()) {
             masked = masked.replace(name, "가".repeat(name.length()));
         }
-        StringBuilder rest = new StringBuilder();
+        StringBuilder answer = new StringBuilder();
+        String question = "";
         Matcher sentence = SENTENCE.matcher(masked);
         while (sentence.find()) {
-            if (!QUESTION_END.matcher(sentence.group()).find() && LETTER_OR_DIGIT.matcher(sentence.group()).find()) {
-                rest.append(text, sentence.start(), sentence.end());
+            if (QUESTION_END.matcher(sentence.group()).find()) {
+                question = text.substring(sentence.start(), sentence.end()).strip();
+            } else if (LETTER_OR_DIGIT.matcher(sentence.group()).find()) {
+                answer.append(text, sentence.start(), sentence.end());
             }
         }
-        return rest.toString().strip();
+        return new Split(answer.toString().strip(), question);
     }
 
     /** 다음 턴은 이 문장이 있는지로 그대로 두기로 했는지 알기 때문에, 그렇게 정한 답에만 남긴다. */

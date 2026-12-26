@@ -573,6 +573,19 @@ class ClaudeDamiClientTest {
     }
 
     @Test
+    @DisplayName("일부만 쉬는 곳과 확인할 곳의 예문은 서버가 알리는 문장과 같다.")
+    void systemPrompt_partlyClosedExamples_sameAsServer() {
+        // given
+        List<String> sentences = DamiClosedNotice.partlyClosed(List.of(
+                new PlaceDays("1", "소수서원", Status.SOME_CLOSED, List.of(LocalDate.of(2027, 1, 12))),
+                new PlaceDays("2", "무섬마을", Status.UNKNOWN, List.of())));
+
+        // then: 다음 턴의 모델이 이미 한 말로 알아보고 되풀이하지 않는다.
+        assertThat(sentences).hasSize(2)
+                .allSatisfy(sentence -> assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("\"" + sentence + "\""));
+    }
+
+    @Test
     @DisplayName("출발일과 박 수를 다 알게 된 답에서는 어느 단계든 날짜를 정하고, 하나만 알면 지어내지 않게 한다.")
     void systemPrompt_setsTripDateAtAnyStep() {
         assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("이번 메시지로 출발일과 박 수를 다 알게 되면",

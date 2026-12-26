@@ -3,6 +3,7 @@ package travel_agency.pick_trip.domain.dami.closed;
 import static org.assertj.core.api.Assertions.assertThat;
 import static travel_agency.pick_trip.domain.dami.closed.DamiClosedNotice.KEEP_TEXT;
 import static travel_agency.pick_trip.domain.dami.closed.DamiClosedNotice.kept;
+import static travel_agency.pick_trip.domain.dami.closed.DamiClosedNotice.partlyClosed;
 import static travel_agency.pick_trip.domain.dami.closed.DamiClosedNotice.text;
 import static travel_agency.pick_trip.domain.dami.closed.DamiClosedNotice.told;
 import static travel_agency.pick_trip.domain.dami.closed.DamiClosedNotice.toldInHistory;
@@ -14,6 +15,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import travel_agency.pick_trip.domain.dami.closed.DamiClosedDays.PlaceDays;
+import travel_agency.pick_trip.domain.dami.closed.DamiClosedDays.Status;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiHistoryTurn;
 
 class DamiClosedNoticeTest {
@@ -376,6 +379,51 @@ class DamiClosedNoticeTest {
 
     private static List<DamiHistoryTurn> plus(List<DamiHistoryTurn> history, String dami) {
         return Stream.concat(history.stream(), Stream.of(turn(dami))).toList();
+    }
+
+    @Test
+    @DisplayName("일부만 쉬는 곳은 날짜가 같은 곳끼리 알리고, 확인이 필요한 곳은 한 문장에 이름을 둘까지만 쓴다.")
+    void partlyClosed_groupsPlaces() {
+        // given
+        LocalDate monday = LocalDate.of(2027, 1, 11);
+        LocalDate tuesday = monday.plusDays(1);
+        PlaceDays seowon = place("소수서원", Status.SOME_CLOSED, tuesday);
+        PlaceDays temple = place("부석사", Status.SOME_CLOSED, monday);
+        PlaceDays village = place("선비촌", Status.SOME_CLOSED, tuesday);
+        PlaceDays unknown = place("무섬마을", Status.UNKNOWN);
+
+        // when & then
+        assertThat(partlyClosed(List.of(seowon, temple, village, unknown, place("소백산", Status.OPEN),
+                place("소수박물관", Status.ALL_CLOSED, monday, tuesday)))).containsExactly(
+                        "소수서원, 선비촌은 1월 12일(화)에 쉬어요.", "부석사는 1월 11일(월)에 쉬어요.",
+                        "무섬마을은 가기 전에 쉬는 날을 확인해 보세요.");
+        assertThat(partlyClosed(List.of(unknown, place("부석사", Status.UNKNOWN))))
+                .containsExactly("무섬마을, 부석사는 가기 전에 쉬는 날을 확인해 보세요.");
+        assertThat(partlyClosed(List.of(unknown, place("부석사", Status.UNKNOWN), place("선비촌", Status.UNKNOWN),
+                place("소백산", Status.UNKNOWN)))).containsExactly("무섬마을, 부석사 외 2곳은 가기 전에 쉬는 날을 확인해 보세요.");
+        assertThat(partlyClosed(List.of(place("소백산", Status.OPEN)))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("일부만 쉰다거나 확인하라는 문장은 어느 기간으로도 여행 내내 쉰다고 알린 것이 아니다.")
+    void partlyClosed_isNotTold() {
+        // given
+        LocalDate monday = LocalDate.of(2027, 1, 11);
+        String notice = String.join(" ", partlyClosed(List.of(place("소수서원", Status.SOME_CLOSED, monday, monday.plusDays(2)),
+                place("무섬마을", Status.UNKNOWN))));
+
+        // when & then
+        for (int offset = 0; offset < 3; offset++) {
+            for (int nights : new int[] {0, 1, 2, 5}) {
+                TripPeriod period = new TripPeriod(monday.plusDays(offset), nights);
+                assertThat(told("소수서원", period, notice)).isFalse();
+                assertThat(told("무섬마을", period, notice)).isFalse();
+            }
+        }
+    }
+
+    private static PlaceDays place(String title, Status status, LocalDate... closedOn) {
+        return new PlaceDays(title, title, status, List.of(closedOn));
     }
 
     private static DamiHistoryTurn turn(String dami) {

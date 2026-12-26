@@ -31,6 +31,7 @@ import tools.jackson.databind.json.JsonMapper;
 import travel_agency.pick_trip.domain.basket.entity.Priority;
 import travel_agency.pick_trip.domain.basket.entity.TravelCondition;
 import travel_agency.pick_trip.domain.dami.closed.DamiClosedDays.PlaceDays;
+import travel_agency.pick_trip.domain.dami.closed.DamiClosedNotice;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiBasketItem;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiHistoryPlace;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiHistoryTurn;
@@ -101,15 +102,15 @@ public class ClaudeDamiClient implements DamiAiClient {
               - "이대로 일정을 만들까요?"라고 묻습니다. 만들어 달라고 하면 화면의 일정 만들기 버튼을 누르면 된다고 안내합니다.
 
             [휴무 말하기]
-            - [바구니 휴무]는 지금 날짜로 확인한 결과이고, 절 제목 뒤에 기간 문구가 있습니다.
+            - [바구니 휴무]는 지금 날짜의 결과이고, 절 제목 뒤에 기간 문구가 있습니다.
               갈 수 없음: 장소 이름과 기간 문구를 글자 그대로 한 문장에 넣습니다. 여러 곳이면 이름을 모두 씁니다.
               예: "소수박물관은 1월 11일과 12일 모두 쉬어요."
               ○월 ○일(○)에 쉼: 적힌 날짜 그대로 한 문장만 말합니다. 예: "소수서원은 1월 12일(화)에 쉬어요."
               매주 쉰다고 넓혀 말하거나 다른 날은 연다고 단정하지 않습니다.
-              확인 필요: 한 문장으로 묶어 "무섬마을은 쉬는 날을 확인해 보세요."처럼 말합니다. 이름은 두 곳까지 쓰고 나머지는 "외 2곳"처럼 씁니다.
+              확인 필요: 한 문장으로 묶어 "무섬마을은 가기 전에 쉬는 날을 확인해 보세요."처럼 말합니다. 이름은 두 곳까지 쓰고 나머지는 "외 2곳"처럼 씁니다.
               매일 엶: 말하지 않습니다.
             - 세 가지 모두 같은 날짜로는 한 번만 먼저 꺼내고, 사용자가 물으면 답합니다. 알렸거나 그대로 두기로 한 뒤 출발일이나 박 수가 바뀌었으면 다시 알립니다.
-            - 이번 메시지로 날짜를 처음 정하거나 바꿔 SET_TRIP_DATE를 내는 답에서는 휴무를 말하지 않습니다(화면이 따로 확인해 알립니다).
+            - 이번 메시지로 날짜를 처음 정하거나 바꿔 SET_TRIP_DATE를 내는 답에서는 휴무를 말하지 않습니다(서버가 따로 알립니다).
               그때는 휴무 단계를 건너뜁니다. 말한 날짜가 이미 [지금 여행 상태]와 같으면 위 규칙대로 알립니다.
 
             [지역과 장소]
@@ -176,9 +177,6 @@ public class ClaudeDamiClient implements DamiAiClient {
 
     /** [이전 대화] 글자 상한. 20턴 × 2000자를 다 실으면 매 턴 입력 토큰과 지연이 커진다. */
     static final int HISTORY_CHAR_BUDGET = 8000;
-
-    /** 긴 여행에 짧은 축제가 끼면 쉬는 날이 많아 앞의 며칠만 적는다. */
-    private static final int MAX_CLOSED_DATES = 3;
 
     private final ChatClient chatClient;
 
@@ -407,19 +405,10 @@ public class ClaudeDamiClient implements DamiAiClient {
     private static String closedText(PlaceDays place) {
         return switch (place.status()) {
             case ALL_CLOSED -> "갈 수 없음";
-            case SOME_CLOSED -> closedDates(place.closedOn()) + "에 쉼";
+            case SOME_CLOSED -> DamiClosedNotice.dates(place.closedOn()) + "에 쉼";
             case UNKNOWN -> "확인 필요";
             case OPEN -> "매일 엶";
         };
-    }
-
-    /** 요일만 적으면 명절이나 축제 기간 밖의 날이 매주 쉬는 것처럼 읽혀 날짜로 적는다. */
-    private static String closedDates(List<LocalDate> dates) {
-        String shown = dates.stream().limit(MAX_CLOSED_DATES)
-                .map(date -> date.getMonthValue() + "월 " + date.getDayOfMonth() + "일(" + weekday(date) + ")")
-                .collect(Collectors.joining(", "));
-        int rest = dates.size() - MAX_CLOSED_DATES;
-        return rest > 0 ? shown + " 외 " + rest + "일" : shown;
     }
 
     private static char weekday(LocalDate date) {

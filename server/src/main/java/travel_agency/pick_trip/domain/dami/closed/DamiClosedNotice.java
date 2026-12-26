@@ -1,9 +1,18 @@
 package travel_agency.pick_trip.domain.dami.closed;
 
+import java.time.LocalDate;
+import java.time.format.TextStyle;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import travel_agency.pick_trip.domain.dami.closed.DamiClosedDays.PlaceDays;
+import travel_agency.pick_trip.domain.dami.closed.DamiClosedDays.Status;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiHistoryTurn;
 
 /** 서버는 대화를 저장하지 않아, 휴무를 알렸는지와 그대로 두기로 했는지를 지난 답의 글자로만 안다. */
@@ -31,10 +40,46 @@ public final class DamiClosedNotice {
             // 띄어 쓴 뒤에는 이름이 아닌 것이 분명한 말만 받는다. 기간 문구는 %s 자리에 넣는다.
             + "|(?=\\s+(?:%s|역시|모두|" + CLOSED + ")))";
 
+    /** 긴 여행에 짧은 축제가 끼면 쉬는 날이 많다. 답이 길어지지 않게 나머지는 수로만 적는다. */
+    private static final int MAX_DATES = 3;
+    private static final int MAX_UNKNOWN_NAMES = 2;
+
     private DamiClosedNotice() {}
 
     public static String text(List<String> titles, TripPeriod period) {
-        return String.join(", ", titles) + topicParticle(titles.getLast()) + " " + period.phrase() + TAIL;
+        return withTopic(titles) + " " + period.phrase() + TAIL;
+    }
+
+    /**
+     * 하루 이상 여는 곳의 쉬는 날과, 쉬는 날을 모르는 곳을 알리는 문장들. 없으면 비어 있다.
+     * 날짜마다 요일이 붙어 {@link TripPeriod#phrase()} 와 겹치지 않으므로, 여행 내내 쉰다고 알린 것으로 읽히지 않는다.
+     */
+    public static List<String> partlyClosed(List<PlaceDays> places) {
+        Map<String, List<String>> byDates = places.stream().filter(place -> place.status() == Status.SOME_CLOSED)
+                .collect(Collectors.groupingBy(place -> dates(place.closedOn()), LinkedHashMap::new,
+                        Collectors.mapping(PlaceDays::title, Collectors.toList())));
+        List<String> sentences = new ArrayList<>();
+        byDates.forEach((dates, titles) -> sentences.add(withTopic(titles) + " " + dates + "에 쉬어요."));
+
+        List<String> unknown = places.stream().filter(place -> place.status() == Status.UNKNOWN)
+                .map(PlaceDays::title).toList();
+        if (!unknown.isEmpty()) {
+            int rest = unknown.size() - MAX_UNKNOWN_NAMES;
+            String names = rest > 0 ? String.join(", ", unknown.subList(0, MAX_UNKNOWN_NAMES)) + " 외 " + rest + "곳은"
+                    : withTopic(unknown);
+            sentences.add(names + " 가기 전에 쉬는 날을 확인해 보세요.");
+        }
+        return sentences;
+    }
+
+    /** 요일만 적으면 명절이나 축제 기간 밖의 날이 매주 쉬는 것처럼 읽혀 날짜로 적는다. */
+    public static String dates(List<LocalDate> dates) {
+        String shown = dates.stream().limit(MAX_DATES)
+                .map(date -> date.getMonthValue() + "월 " + date.getDayOfMonth() + "일("
+                        + date.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.KOREAN) + ")")
+                .collect(Collectors.joining(", "));
+        int rest = dates.size() - MAX_DATES;
+        return rest > 0 ? shown + " 외 " + rest + "일" : shown;
     }
 
     /** 쉬는 곳을 바꾸거나 날짜를 옮길지 묻는 답인지. */
@@ -88,6 +133,10 @@ public final class DamiClosedNotice {
 
     private static boolean saidKeep(DamiHistoryTurn turn) {
         return turn.dami() != null && turn.dami().contains(KEEP_TEXT);
+    }
+
+    private static String withTopic(List<String> titles) {
+        return String.join(", ", titles) + topicParticle(titles.getLast());
     }
 
     private static String topicParticle(String word) {

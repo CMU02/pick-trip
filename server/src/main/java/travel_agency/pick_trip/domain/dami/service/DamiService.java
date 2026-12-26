@@ -32,6 +32,7 @@ import travel_agency.pick_trip.domain.content.service.ContentTraitService;
 import travel_agency.pick_trip.domain.dami.closed.DamiClosedDays;
 import travel_agency.pick_trip.domain.dami.closed.DamiClosedDays.PlaceDays;
 import travel_agency.pick_trip.domain.dami.closed.DamiClosedDays.Status;
+import travel_agency.pick_trip.domain.dami.closed.DamiClosedNotice;
 import travel_agency.pick_trip.domain.dami.closed.TripPeriod;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiMapView;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiMessageRequest;
@@ -189,6 +190,8 @@ public class DamiService {
         }
         DamiTurnWords.Text text = DamiTurnWords.text(reply.text(), step, closure, swapFailed,
                 !Collections.disjoint(actionTypes, DamiClosure.TRIP_CHANGES),
+                // 모델은 이번 턴에 정한 날짜의 휴무를 모르고 답했다.
+                Objects.equals(period, newPeriod) ? List.of() : DamiClosedNotice.partlyClosed(basketDays),
                 Stream.concat(basketDays.stream().map(PlaceDays::title), cards.stream().map(p -> p.content().title()))
                         .toList());
         DamiMood mood = text.replaced() ? DamiMood.sad : reply.mood() == null ? DamiMood.neutral : reply.mood();
