@@ -586,6 +586,12 @@ class ClaudeDamiClientTest {
     }
 
     @Test
+    @DisplayName("담이에게묻기는 서버가 남기는 때, 곧 지역은 있고 바구니가 두 곳보다 적을 때만 쓰게 한다.")
+    void uiGuide_askDami_matchesServerRule() {
+        assertThat(ClaudeDamiClient.UI_GUIDE).contains("AskDami: 지역은 정했고 바구니가 두 곳보다 적을 때, 다른 부품이 없는");
+    }
+
+    @Test
     @DisplayName("출발일과 박 수를 다 알게 된 답에서는 어느 단계든 날짜를 정하고, 하나만 알면 지어내지 않게 한다.")
     void systemPrompt_setsTripDateAtAnyStep() {
         assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("이번 메시지로 출발일과 박 수를 다 알게 되면",

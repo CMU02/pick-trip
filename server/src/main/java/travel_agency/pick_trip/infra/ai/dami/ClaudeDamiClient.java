@@ -167,12 +167,12 @@ public class ClaudeDamiClient implements DamiAiClient {
 
             [ui]
             - ui는 답 아래에 보여 줄 여행 부품 목록입니다. 순서가 화면 순서입니다. 이번 답의 질문에 맞는 것만 고르고, 필요 없으면 빈 배열입니다(인사, 거절).
-            - 쓸 수 있는 component: PlaceCard, DatePicker, PlaceCompare, PlanPreview, AskDami, PrimaryButton. 다른 이름은 쓰지 않습니다.
+            - component는 PlaceCard, DatePicker, PlaceCompare, PlanPreview, AskDami, PrimaryButton만 씁니다.
             - PlaceCard: 이번 답의 places를 이 자리에 보여 줍니다. places가 있을 때만 씁니다. 다른 필드는 비웁니다.
             - DatePicker: 장소를 정한 뒤 날짜를 물을 때, 또는 사용자가 새 날짜를 말하지 않고 날짜를 바꾸겠다고 할 때 씁니다. 장소를 추천하거나 쉬는 곳을 어떻게 할지 묻는 답에는 쓰지 않습니다.
-            - PlaceCompare: 사용자가 두 곳 중 고민할 때 씁니다. contentIds에 두 곳의 id, recommendId에 권하는 곳 id, reason에 권하는 이유(40자 이내)를 씁니다. 비교 내용은 서버가 데이터로 채우니 쓰지 않습니다.
+            - PlaceCompare: 사용자가 두 곳 중 고민할 때 씁니다. contentIds에 두 곳의 id, recommendId에 권하는 곳 id, reason에 권하는 이유(40자 이내)를 씁니다. 비교 내용은 서버가 채웁니다.
             - PlanPreview와 PrimaryButton: 일정을 만들지 묻거나 일정 만들기 버튼을 안내할 때 함께 씁니다(지역·날짜·바구니 2곳 이상). 쉬는 곳을 어떻게 할지 묻는 답에는 쓰지 않습니다.
-            - AskDami: 다른 부품이 없는 일반 질문의 답에서만, 사용자가 이어서 물어볼 만한 질문을 question에 30자 이내 한 줄로 씁니다. 최대 2개입니다.
+            - AskDami: 지역은 정했고 바구니가 두 곳보다 적을 때, 다른 부품이 없는 일반 질문의 답에서만 이어서 물어볼 만한 질문을 question에 30자 이내 한 줄로 씁니다. 최대 2개입니다.
             """;
 
     /** [이전 대화] 글자 상한. 20턴 × 2000자를 다 실으면 매 턴 입력 토큰과 지연이 커진다. */
