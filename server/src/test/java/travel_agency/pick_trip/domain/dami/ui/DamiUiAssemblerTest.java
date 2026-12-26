@@ -35,6 +35,7 @@ import travel_agency.pick_trip.domain.dami.dto.response.DamiAction;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiActionType;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiMissing;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiPlace;
+import travel_agency.pick_trip.domain.dami.dto.response.DamiStep;
 import travel_agency.pick_trip.domain.dami.service.DamiReadiness;
 import travel_agency.pick_trip.domain.dami.service.DamiTripState;
 import travel_agency.pick_trip.domain.itinerary.scheduling.TravelMode;
@@ -79,13 +80,13 @@ class DamiUiAssemblerTest {
     }
 
     @Test
-    @DisplayName("날짜선택과 담이에게묻기를 고르면 Stack root 아래 두 부품을 담은 createSurface 메시지 하나를 만든다.")
-    void assemble_dateAndAsk_buildsSingleCreateSurface() {
+    @DisplayName("고른 부품은 Stack root 아래에 담은 createSurface 메시지 하나가 된다.")
+    void assemble_buildsSingleCreateSurface() {
         // given
-        List<ModelUiBlock> blocks = List.of(block("DatePicker"), ask("1박이면 충분해?"));
+        List<ModelUiBlock> blocks = List.of(block("PlanPreview"), block("PrimaryButton"));
 
         // when
-        List<Map<String, Object>> messages = assembler.assemble(blocks, List.of(), EMPTY_TRIP, List.of(), NOT_READY);
+        List<Map<String, Object>> messages = assemble(DamiStep.PLAN, blocks, List.of(), EMPTY_TRIP, List.of(), READY);
 
         // then
         assertThat(messages).hasSize(1);
@@ -98,12 +99,25 @@ class DamiUiAssemblerTest {
         assertThat(components.get(0)).isEqualTo(Map.of("id", "root", "component", "Stack",
                 "children", List.of("c1", "c2")));
         assertThat(components.get(1).get("id")).isEqualTo("c1");
-        assertThat(components.get(1).get("component")).isEqualTo("DatePicker");
-        assertThat(components.get(1).get("startDate")).isEqualTo(Map.of("@path", "/trip/startDate"));
-        assertThat(components.get(1).get("nights")).isEqualTo(Map.of("@path", "/trip/nights"));
-        assertThat(eventName(components.get(1), "action")).isEqualTo("set_trip_date");
-        Map<String, Object> askDami = components.get(2);
-        assertThat(askDami.get("id")).isEqualTo("c2");
+        assertThat(components.get(2).get("id")).isEqualTo("c2");
+    }
+
+    @Test
+    @DisplayName("날짜선택과 담이에게묻기는 데이터 경로와 이벤트를 채운다.")
+    void assemble_dateAndAsk_fillsPathsAndEvents() {
+        // when
+        List<Map<String, Object>> date = assemble(DamiStep.DATE, List.of(block("DatePicker")), List.of(), EMPTY_TRIP,
+                List.of(), NOT_READY);
+        List<Map<String, Object>> asked = assemble(DamiStep.PLACES, List.of(ask("1박이면 충분해?")), List.of(),
+                EMPTY_TRIP, List.of(), NOT_READY);
+
+        // then
+        Map<String, Object> picker = components(date).get(1);
+        assertThat(picker.get("component")).isEqualTo("DatePicker");
+        assertThat(picker.get("startDate")).isEqualTo(Map.of("@path", "/trip/startDate"));
+        assertThat(picker.get("nights")).isEqualTo(Map.of("@path", "/trip/nights"));
+        assertThat(eventName(picker, "action")).isEqualTo("set_trip_date");
+        Map<String, Object> askDami = components(asked).get(1);
         assertThat(askDami.get("question")).isEqualTo("1박이면 충분해?");
         assertThat(eventName(askDami, "action")).isEqualTo("ask_dami");
         assertThat(map(map(askDami.get("action")).get("event")).get("userMessage")).isEqualTo("1박이면 충분해?");
@@ -116,9 +130,12 @@ class DamiUiAssemblerTest {
         List<ModelUiBlock> malformed = Arrays.asList(null, block(null), block(""), block("Stack"), block("Nope"));
 
         // when
-        List<Map<String, Object>> fromNull = assembler.assemble(null, List.of(), EMPTY_TRIP, List.of(), READY);
-        List<Map<String, Object>> fromEmpty = assembler.assemble(List.of(), List.of(), EMPTY_TRIP, List.of(), READY);
-        List<Map<String, Object>> fromMalformed = assembler.assemble(malformed, List.of(), EMPTY_TRIP, List.of(), READY);
+        List<Map<String, Object>> fromNull = assemble(DamiStep.PLAN, null, List.of(), EMPTY_TRIP, List.of(),
+                READY);
+        List<Map<String, Object>> fromEmpty = assemble(DamiStep.PLAN, List.of(), List.of(), EMPTY_TRIP, List.of(),
+                READY);
+        List<Map<String, Object>> fromMalformed = assemble(DamiStep.PLAN, malformed, List.of(), EMPTY_TRIP, List.of(),
+                READY);
 
         // then
         assertThat(fromNull).isEqualTo(List.of());
@@ -127,23 +144,23 @@ class DamiUiAssemblerTest {
     }
 
     @Test
-    @DisplayName("통과한 부품이 5개가 되면 멈추고, 같은 부품은 한 번만 두되 담이에게묻기는 2개까지 둔다.")
-    void assemble_capsAtFiveAndAllowsTwoAskDami() {
+    @DisplayName("같은 부품은 한 번만 두되 담이에게묻기는 2개까지 둔다.")
+    void assemble_dropsDuplicatesButAllowsTwoAskDami() {
         // given
-        List<ModelUiBlock> blocks = List.of(block("DatePicker"), block("DatePicker"), ask("질문 하나"), ask("질문 둘"),
-                ask("질문 셋"), block("PrimaryButton"), block("PlanPreview"), block("CompanionPicker"));
+        List<ModelUiBlock> pickers = List.of(block("DatePicker"), block("DatePicker"));
+        List<ModelUiBlock> asks = List.of(ask("질문 하나"), ask("질문 둘"), ask("질문 셋"));
 
         // when
-        List<Map<String, Object>> messages = assembler.assemble(blocks, List.of(), EMPTY_TRIP, List.of(), READY);
+        List<Map<String, Object>> date = assemble(DamiStep.DATE, pickers, List.of(), EMPTY_TRIP, List.of(), READY);
+        List<Map<String, Object>> asked = assemble(DamiStep.PLACES, asks, List.of(), EMPTY_TRIP, List.of(), READY);
 
         // then
-        List<Map<String, Object>> components = components(messages);
-        assertThat(components).hasSize(6);
-        assertThat(names(components)).containsExactly("Stack", "DatePicker", "AskDami", "AskDami", "PrimaryButton",
-                "PlanPreview");
-        assertThat(components.get(2).get("question")).isEqualTo("질문 하나");
-        assertThat(components.get(3).get("question")).isEqualTo("질문 둘");
-        assertThat(components.get(0).get("children")).isEqualTo(List.of("c1", "c2", "c3", "c4", "c5"));
+        assertThat(names(components(date))).containsExactly("Stack", "DatePicker");
+        List<Map<String, Object>> components = components(asked);
+        assertThat(names(components)).containsExactly("Stack", "AskDami", "AskDami");
+        assertThat(components.get(1).get("question")).isEqualTo("질문 하나");
+        assertThat(components.get(2).get("question")).isEqualTo("질문 둘");
+        assertThat(components.get(0).get("children")).isEqualTo(List.of("c1", "c2"));
     }
 
     @Test
@@ -165,13 +182,13 @@ class DamiUiAssemblerTest {
 
         for (ModelUiBlock compare : invalid) {
             // when
-            List<Map<String, Object>> messages = assembler.assemble(List.of(compare, block("DatePicker")),
-                    List.of(), EMPTY_TRIP, List.of(), READY);
+            List<Map<String, Object>> messages = assemble(DamiStep.PLACES, List.of(compare, block("PlaceCard")),
+                    List.of(place("C")), EMPTY_TRIP, List.of(), READY);
 
             // then
             List<Map<String, Object>> components = components(messages);
             assertThat(names(components)).as("contentIds=%s, reason=%s", compare.contentIds(), compare.reason())
-                    .containsExactly("Stack", "DatePicker");
+                    .containsExactly("Stack", "PlaceCard");
             assertThat(dataModel(messages)).doesNotContainKey("compare");
         }
     }
@@ -183,7 +200,7 @@ class DamiUiAssemblerTest {
         List<ModelUiBlock> blocks = List.of(compare(List.of("A", "B"), "C", "주차가 편해요"));
 
         // when
-        List<Map<String, Object>> messages = assembler.assemble(blocks, List.of(), EMPTY_TRIP, List.of(), READY);
+        List<Map<String, Object>> messages = assemble(DamiStep.PLACES, blocks, List.of(), EMPTY_TRIP, List.of(), READY);
 
         // then
         List<Map<String, Object>> components = components(messages);
@@ -211,8 +228,10 @@ class DamiUiAssemblerTest {
         List<DamiPlace> twoPlaces = List.of(place("A"), place("B"));
 
         // when
-        List<Map<String, Object>> withThree = assembler.assemble(blocks, threePlaces, EMPTY_TRIP, List.of(), READY);
-        List<Map<String, Object>> withTwo = assembler.assemble(blocks, twoPlaces, EMPTY_TRIP, List.of(), READY);
+        List<Map<String, Object>> withThree = assemble(DamiStep.PLACES, blocks, threePlaces, EMPTY_TRIP,
+                List.of(), READY);
+        List<Map<String, Object>> withTwo = assemble(DamiStep.PLACES, blocks, twoPlaces, EMPTY_TRIP,
+                List.of(), READY);
 
         // then
         assertThat(names(components(withThree))).containsExactly("Stack", "PlaceCard", "PlaceCompare");
@@ -229,59 +248,142 @@ class DamiUiAssemblerTest {
 
         assertThat(names(components(withTwo))).containsExactly("Stack", "PlaceCompare");
         assertThat(dataModel(withTwo)).doesNotContainKey("placeList");
-
-        // 비교가 5개 상한에 걸려 빠지면 장소카드는 두 곳을 빼지 않는다.
-        List<ModelUiBlock> compareOverLimit = List.of(block("PlaceCard"), block("DatePicker"),
-                block("CompanionPicker"), ask("질문 하나"), ask("질문 둘"), block("PrimaryButton"),
-                compare(List.of("A", "B"), "A", null));
-        List<Map<String, Object>> overLimit = assembler.assemble(compareOverLimit, twoPlaces, EMPTY_TRIP, List.of(),
-                READY);
-        assertThat(names(components(overLimit))).containsExactly("Stack", "PlaceCard", "DatePicker",
-                "CompanionPicker", "AskDami", "AskDami");
-        assertThat(dataModel(overLimit).get("placeList")).isEqualTo(List.of("A", "B"));
-        assertThat(dataModel(overLimit)).doesNotContainKey("compare");
     }
 
     @Test
-    @DisplayName("동행선택은 이번 턴 action을 적용한 뒤에도 동행이 비어 있을 때만 남긴다.")
-    void assemble_companionPicker_onlyWhenCompanionEmptyAfterActions() {
+    @DisplayName("단계에 맞는 부품만 남긴다.")
+    void assemble_keepsOnlyPartsOfStep() {
         // given
-        List<ModelUiBlock> blocks = List.of(block("CompanionPicker"), block("DatePicker"));
-        DamiTrip withChild = new DamiTrip("HADONG", null, TravelCondition.WITH_CHILD, null, null, null, null);
-        List<DamiAction> setParents = List.of(new DamiAction(DamiActionType.SET_COMPANION, null, null, null,
-                TravelCondition.WITH_PARENTS, null, null, null, null, null, null));
+        List<ModelUiBlock> blocks = List.of(block("PlaceCard"), block("DatePicker"), block("CompanionPicker"),
+                compare(List.of("A", "B"), "A", null), block("PlanPreview"), ask("1박이면 충분해?"),
+                block("PrimaryButton"));
+        Map<DamiStep, List<String>> expected = Map.of(
+                DamiStep.REGION, List.of("Stack", "PlaceCard"),
+                DamiStep.PLACES, List.of("Stack", "PlaceCard", "PlaceCompare"),
+                DamiStep.DATE, List.of("Stack", "DatePicker"),
+                DamiStep.CLOSED, List.of("Stack", "PlaceCard"),
+                DamiStep.PLAN, List.of("Stack", "PlanPreview", "PrimaryButton"));
+
+        for (DamiStep step : DamiStep.values()) {
+            // when
+            List<Map<String, Object>> messages = assemble(step, blocks, List.of(place("A"), place("B"), place("C")),
+                    EMPTY_TRIP, List.of(), READY);
+
+            // then
+            assertThat(names(components(messages))).as("step=%s", step).isEqualTo(expected.get(step));
+        }
+    }
+
+    @Test
+    @DisplayName("동행선택은 어느 단계에서도 남기지 않는다.")
+    void assemble_companionPicker_neverKept() {
+        for (DamiStep step : DamiStep.values()) {
+            // when
+            List<Map<String, Object>> messages = assemble(step, List.of(block("CompanionPicker")), List.of(),
+                    EMPTY_TRIP, List.of(), READY);
+
+            // then
+            assertThat(messages).as("step=%s", step).isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("담이에게묻기는 장소 단계에서 묻기가 허용되고 장소 부품이 없는 답에만 남긴다.")
+    void assemble_askDami_onlyInPlainAnswer() {
+        // given
+        ModelUiBlock ask = ask("1박이면 충분해?");
+        List<DamiPlace> places = List.of(place("C"));
+        DamiTripState state = DamiTripState.of(EMPTY_TRIP, List.of(), null);
+
+        // when & then
+        assertThat(names(components(assemble(DamiStep.PLACES, List.of(ask), places, EMPTY_TRIP, List.of(), READY))))
+                .containsExactly("Stack", "AskDami");
+        assertThat(names(components(assemble(DamiStep.PLACES, List.of(ask, block("PlaceCard")), places, EMPTY_TRIP,
+                List.of(), READY)))).containsExactly("Stack", "PlaceCard");
+        assertThat(names(components(assemble(DamiStep.PLACES, List.of(block("PlaceCard"), ask), places, EMPTY_TRIP,
+                List.of(), READY)))).containsExactly("Stack", "PlaceCard");
+        assertThat(names(components(assemble(DamiStep.PLACES, List.of(ask, compare(List.of("A", "B"), null, null)),
+                places, EMPTY_TRIP, List.of(), READY)))).containsExactly("Stack", "PlaceCompare");
+        assertThat(assembler.assemble(List.of(ask), places, state, READY,
+                new DamiUiAssembler.StepUi(DamiStep.PLACES, null, false, false))).isEmpty();
+        for (DamiStep step : List.of(DamiStep.REGION, DamiStep.DATE, DamiStep.CLOSED, DamiStep.PLAN)) {
+            assertThat(assemble(step, List.of(ask), places, EMPTY_TRIP, List.of(), READY))
+                    .as("step=%s", step).isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("날짜가 없고 말한 숙박 수가 있으면 날짜선택의 trip에 시작일 없이 숙박 수만 넣는다.")
+    void assemble_datePicker_carriesAskedNights() {
+        // given
+        DamiTripState state = DamiTripState.of(EMPTY_TRIP, List.of(), null);
+        DamiUiAssembler.StepUi dateStep = new DamiUiAssembler.StepUi(DamiStep.DATE, 1, false, false);
+        DamiUiAssembler.StepUi planStep = new DamiUiAssembler.StepUi(DamiStep.PLAN, 1, false, false);
 
         // when
-        List<Map<String, Object>> alreadySet = assembler.assemble(blocks, List.of(), withChild, List.of(), READY);
-        List<Map<String, Object>> setThisTurn = assembler.assemble(blocks, List.of(), EMPTY_TRIP, setParents, READY);
-        List<Map<String, Object>> empty = assembler.assemble(blocks, List.of(), EMPTY_TRIP, List.of(), READY);
+        List<Map<String, Object>> withPicker = assembler.assemble(List.of(block("DatePicker")), List.of(), state,
+                READY, dateStep);
+        List<Map<String, Object>> withoutPicker = assembler.assemble(List.of(block("PrimaryButton")), List.of(), state,
+                READY, planStep);
 
         // then
-        assertThat(names(components(alreadySet))).containsExactly("Stack", "DatePicker");
-        assertThat(names(components(setThisTurn))).containsExactly("Stack", "DatePicker");
-        assertThat(map(dataModel(setThisTurn).get("trip")).get("companion")).isEqualTo("WITH_PARENTS");
-        Map<String, Object> picker = components(empty).get(1);
-        assertThat(picker.get("component")).isEqualTo("CompanionPicker");
-        assertThat(picker.get("value")).isEqualTo(Map.of("@path", "/trip/companion"));
-        assertThat(eventName(picker, "action")).isEqualTo("set_companion");
+        assertThat(map(dataModel(withPicker).get("trip"))).containsEntry("startDate", null).containsEntry("nights", 1);
+        assertThat(map(dataModel(withoutPicker).get("trip"))).containsEntry("nights", null);
+    }
+
+    @Test
+    @DisplayName("날짜를 바꾸겠다고 하면 날짜가 있어도 날짜선택을 남기고 trip에는 지금 날짜를 넣는다.")
+    void assemble_datePicker_keptForDateChange() {
+        // given
+        DamiTrip withDate = new DamiTrip("HADONG", new DamiTripDate(LocalDate.of(2026, 12, 24), 2), null, null, null,
+                null, null);
+        DamiTripState state = DamiTripState.of(withDate, List.of(), null);
+        List<ModelUiBlock> blocks = List.of(block("DatePicker"));
+
+        // when
+        List<Map<String, Object>> change = assembler.assemble(blocks, List.of(), state, READY,
+                new DamiUiAssembler.StepUi(DamiStep.DATE, 1, true, false));
+        List<Map<String, Object>> keep = assemble(DamiStep.DATE, blocks, List.of(), withDate, List.of(), READY);
+
+        // then
+        assertThat(names(components(change))).containsExactly("Stack", "DatePicker");
+        assertThat(map(dataModel(change).get("trip"))).containsEntry("startDate", "2026-12-24")
+                .containsEntry("nights", 2);
+        assertThat(keep).isEmpty();
+    }
+
+    @Test
+    @DisplayName("일정 만들기 버튼은 일정을 만들 준비가 됐을 때만 남긴다.")
+    void assemble_primaryButton_requiresReady() {
+        // given
+        List<ModelUiBlock> blocks = List.of(block("PrimaryButton"));
+
+        // when
+        List<Map<String, Object>> notReady = assemble(DamiStep.PLAN, blocks, List.of(), EMPTY_TRIP, List.of(),
+                NOT_READY);
+        List<Map<String, Object>> ready = assemble(DamiStep.PLAN, blocks, List.of(), EMPTY_TRIP, List.of(), READY);
+
+        // then
+        assertThat(notReady).isEmpty();
+        Map<String, Object> button = components(ready).get(1);
+        assertThat(button.get("intent")).isEqualTo("MAKE_PLAN");
+        assertThat(eventName(button, "action")).isEqualTo("make_plan");
     }
 
     @Test
     @DisplayName("일정미리보기는 일정을 만들 준비가 됐을 때만 남긴다.")
     void assemble_planPreview_requiresReady() {
         // given
-        List<ModelUiBlock> blocks = List.of(block("PlanPreview"), block("PrimaryButton"));
+        List<ModelUiBlock> blocks = List.of(block("PlanPreview"));
 
         // when
-        List<Map<String, Object>> notReady = assembler.assemble(blocks, List.of(), EMPTY_TRIP, List.of(), NOT_READY);
-        List<Map<String, Object>> ready = assembler.assemble(blocks, List.of(), EMPTY_TRIP, List.of(), READY);
+        List<Map<String, Object>> notReady = assemble(DamiStep.PLAN, blocks, List.of(), EMPTY_TRIP, List.of(),
+                NOT_READY);
+        List<Map<String, Object>> ready = assemble(DamiStep.PLAN, blocks, List.of(), EMPTY_TRIP, List.of(), READY);
 
         // then
-        assertThat(names(components(notReady))).containsExactly("Stack", "PrimaryButton");
-        Map<String, Object> button = components(notReady).get(1);
-        assertThat(button.get("intent")).isEqualTo("MAKE_PLAN");
-        assertThat(eventName(button, "action")).isEqualTo("make_plan");
-        assertThat(names(components(ready))).containsExactly("Stack", "PlanPreview", "PrimaryButton");
+        assertThat(notReady).isEmpty();
+        assertThat(names(components(ready))).containsExactly("Stack", "PlanPreview");
         assertThat(components(ready).get(1).get("trip")).isEqualTo(Map.of("@path", "/trip"));
     }
 
@@ -294,14 +396,15 @@ class DamiUiAssemblerTest {
 
         for (String question : invalid) {
             // when
-            List<Map<String, Object>> messages = assembler.assemble(List.of(ask(question), block("DatePicker")),
+            List<Map<String, Object>> messages = assemble(DamiStep.PLACES, List.of(ask(question), ask("괜찮아?")),
                     List.of(), EMPTY_TRIP, List.of(), READY);
 
             // then
             assertThat(names(components(messages))).as("question=%s", question)
-                    .containsExactly("Stack", "DatePicker");
+                    .containsExactly("Stack", "AskDami");
+            assertThat(components(messages).get(1).get("question")).isEqualTo("괜찮아?");
         }
-        List<Map<String, Object>> thirty = assembler.assemble(List.of(ask("  " + "가".repeat(30) + "  ")),
+        List<Map<String, Object>> thirty = assemble(DamiStep.PLACES, List.of(ask("  " + "가".repeat(30) + "  ")),
                 List.of(), EMPTY_TRIP, List.of(), READY);
         assertThat(components(thirty).get(1).get("question")).isEqualTo("가".repeat(30));
     }
@@ -313,7 +416,7 @@ class DamiUiAssemblerTest {
         List<ModelUiBlock> blocks = List.of(ask("1박이면 충분해?"), ask("  1박이면 충분해?  "), ask("2박은 어때?"));
 
         // when
-        List<Map<String, Object>> messages = assembler.assemble(blocks, List.of(), EMPTY_TRIP, List.of(), READY);
+        List<Map<String, Object>> messages = assemble(DamiStep.PLACES, blocks, List.of(), EMPTY_TRIP, List.of(), READY);
 
         // then
         List<Map<String, Object>> components = components(messages);
@@ -331,20 +434,21 @@ class DamiUiAssemblerTest {
         List<DamiPlace> places = Arrays.asList(nullId, blankId, place("C"));
 
         // when
-        List<Map<String, Object>> withCompare = assembler.assemble(
+        List<Map<String, Object>> withCompare = assemble(DamiStep.PLACES,
                 List.of(block("PlaceCard"), compare(List.of("A", "B"), null, null)), places, EMPTY_TRIP, List.of(),
                 READY);
-        List<Map<String, Object>> cardOnly = assembler.assemble(List.of(block("PlaceCard")), places, EMPTY_TRIP,
+        List<Map<String, Object>> cardOnly = assemble(DamiStep.PLACES, List.of(block("PlaceCard")), places, EMPTY_TRIP,
                 List.of(), READY);
-        List<Map<String, Object>> onlyInvalid = assembler.assemble(List.of(block("PlaceCard"), block("DatePicker")),
-                List.of(nullId, blankId), EMPTY_TRIP, List.of(), READY);
+        List<Map<String, Object>> onlyInvalid = assemble(DamiStep.PLACES,
+                List.of(block("PlaceCard"), compare(List.of("A", "B"), null, null)), List.of(nullId, blankId),
+                EMPTY_TRIP, List.of(), READY);
 
         // then
         assertThat(names(components(withCompare))).containsExactly("Stack", "PlaceCard", "PlaceCompare");
         assertThat(dataModel(withCompare).get("placeList")).isEqualTo(List.of("C"));
         assertThat(dataModel(cardOnly).get("placeList")).isEqualTo(List.of("C"));
         assertThat(map(dataModel(cardOnly).get("places")).keySet()).containsExactly("C");
-        assertThat(names(components(onlyInvalid))).containsExactly("Stack", "DatePicker");
+        assertThat(names(components(onlyInvalid))).containsExactly("Stack", "PlaceCompare");
     }
 
     @Test
@@ -356,8 +460,9 @@ class DamiUiAssemblerTest {
         List<ModelUiBlock> blocks = List.of(block("PrimaryButton"));
 
         // when
-        List<Map<String, Object>> before = assembler.assemble(blocks, List.of(), EMPTY_TRIP, List.of(), READY);
-        List<Map<String, Object>> after = assembler.assemble(blocks, List.of(), EMPTY_TRIP, actions, READY);
+        List<Map<String, Object>> before = assemble(DamiStep.PLAN, blocks, List.of(), EMPTY_TRIP,
+                List.of(), READY);
+        List<Map<String, Object>> after = assemble(DamiStep.PLAN, blocks, List.of(), EMPTY_TRIP, actions, READY);
 
         // then
         Map<String, Object> tripBefore = map(dataModel(before).get("trip"));
@@ -371,7 +476,7 @@ class DamiUiAssemblerTest {
     }
 
     @Test
-    @DisplayName("지역·이동수단·동행 해제 action도 데이터 모델의 trip에 반영한다.")
+    @DisplayName("지역·이동수단·동행 action도 데이터 모델의 trip에 반영한다.")
     void assemble_dataModelTripAppliesRegionModesAndCompanionClear() {
         // given
         DamiTrip trip = new DamiTrip("HADONG", new DamiTripDate(LocalDate.of(2026, 12, 24), 2),
@@ -385,60 +490,44 @@ class DamiUiAssemblerTest {
                         List.of(TravelMode.TRANSIT), null, null, null, null));
 
         // when
-        List<Map<String, Object>> messages = assembler.assemble(List.of(block("CompanionPicker")), List.of(), trip,
+        List<Map<String, Object>> messages = assemble(DamiStep.PLAN, List.of(block("PrimaryButton")), List.of(), trip,
                 actions, READY);
+        List<Map<String, Object>> setParents = assemble(DamiStep.PLAN, List.of(block("PrimaryButton")), List.of(),
+                EMPTY_TRIP, List.of(new DamiAction(DamiActionType.SET_COMPANION, null, null, null,
+                        TravelCondition.WITH_PARENTS, null, null, null, null, null, null)), READY);
 
         // then
-        assertThat(names(components(messages))).containsExactly("Stack", "CompanionPicker");
         Map<String, Object> tripModel = map(dataModel(messages).get("trip"));
         assertThat(tripModel.get("region")).isEqualTo("YEONGJU");
         assertThat(tripModel.get("startDate")).isEqualTo("2026-12-24");
         assertThat(tripModel.get("nights")).isEqualTo(2);
         assertThat(tripModel).containsEntry("companion", null);
         assertThat(tripModel.get("travelModes")).isEqualTo(List.of("TRANSIT"));
+        assertThat(map(dataModel(setParents).get("trip")).get("companion")).isEqualTo("WITH_PARENTS");
     }
 
     @Test
     @DisplayName("날짜선택은 action을 적용한 뒤 날짜가 있으면 버린다.")
     void assemble_datePicker_droppedWhenTripDateKnown() {
         // given
-        List<ModelUiBlock> blocks = List.of(block("DatePicker"), block("PrimaryButton"));
+        List<ModelUiBlock> blocks = List.of(block("DatePicker"));
         DamiTrip withDate = new DamiTrip("HADONG", new DamiTripDate(LocalDate.of(2026, 12, 24), 0), null, null, null, null,
                 null);
         List<DamiAction> setDate = List.of(new DamiAction(DamiActionType.SET_TRIP_DATE, null,
                 LocalDate.of(2026, 12, 20), 1, null, null, null, null, null, null, null));
 
         // when & then
-        assertThat(names(components(assembler.assemble(blocks, List.of(), withDate, List.of(), READY))))
-                .containsExactly("Stack", "PrimaryButton");
-        assertThat(names(components(assembler.assemble(blocks, List.of(), EMPTY_TRIP, setDate, READY))))
-                .containsExactly("Stack", "PrimaryButton");
-        assertThat(names(components(assembler.assemble(blocks, List.of(), EMPTY_TRIP, List.of(), READY))))
-                .containsExactly("Stack", "DatePicker", "PrimaryButton");
+        assertThat(assemble(DamiStep.DATE, blocks, List.of(), withDate, List.of(), READY)).isEmpty();
+        assertThat(assemble(DamiStep.DATE, blocks, List.of(), EMPTY_TRIP, setDate, READY)).isEmpty();
+        assertThat(names(components(assemble(DamiStep.DATE, blocks, List.of(), EMPTY_TRIP, List.of(), READY))))
+                .containsExactly("Stack", "DatePicker");
     }
 
-    @Test
-    @DisplayName("동행선택은 요청이나 이번 답에 동행 말이 있으면 버리고, 동행을 지운 턴에는 요청의 말을 보지 않는다.")
-    void assemble_companionPicker_droppedWhenCompanionNoteKnown() {
-        // given
-        List<ModelUiBlock> blocks = List.of(block("CompanionPicker"), block("PrimaryButton"));
-        DamiTrip withNote = new DamiTrip("HADONG", null, null, null, null, null, null, "친구들과");
-        List<DamiAction> clear = List.of(new DamiAction(DamiActionType.SET_COMPANION, null, null, null, null, null, null,
-                null, null, null, null));
-
-        // when & then
-        assertThat(names(assembled(blocks, DamiTripState.of(withNote, List.of(), null))))
-                .containsExactly("Stack", "PrimaryButton");
-        assertThat(names(assembled(blocks, DamiTripState.of(EMPTY_TRIP, List.of(), "친구들과"))))
-                .containsExactly("Stack", "PrimaryButton");
-        assertThat(names(assembled(blocks, DamiTripState.of(withNote, clear, "연인과"))))
-                .containsExactly("Stack", "PrimaryButton");
-        assertThat(names(assembled(blocks, DamiTripState.of(withNote, clear, null))))
-                .containsExactly("Stack", "CompanionPicker", "PrimaryButton");
-    }
-
-    private List<Map<String, Object>> assembled(List<ModelUiBlock> blocks, DamiTripState state) {
-        return components(assembler.assemble(blocks, List.of(), state, READY));
+    private List<Map<String, Object>> assemble(DamiStep step, List<ModelUiBlock> blocks, List<DamiPlace> places,
+                                               DamiTrip trip, List<DamiAction> actions,
+                                               DamiReadiness.Result readiness) {
+        return assembler.assemble(blocks, places, DamiTripState.of(trip, actions, null), readiness,
+                new DamiUiAssembler.StepUi(step, null, false, true));
     }
 
     // --- fixtures ---

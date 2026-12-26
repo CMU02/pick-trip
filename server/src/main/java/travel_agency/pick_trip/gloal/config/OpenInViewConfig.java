@@ -1,0 +1,35 @@
+package travel_agency.pick_trip.gloal.config;
+
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.orm.jpa.support.OpenEntityManagerInViewInterceptor;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
+/**
+ * 요청 동안 영속성 컨텍스트를 열어 두는 기본 동작(open-in-view)에서 담이 메시지만 뺀다.
+ * 담이는 모델 답을 몇 초씩 기다리는데, 열어 두면 그동안 DB 연결을 쥐고 있어 연결이 5개뿐인 운영에서 다른 조회가 밀린다.
+ * 인터셉터 빈이 있으면 Boot 의 자동 설정은 물러나므로, 나머지 경로에는 여기서 같은 인터셉터를 건다.
+ */
+@Configuration
+@ConditionalOnBooleanProperty(name = "spring.jpa.open-in-view", matchIfMissing = true)
+public class OpenInViewConfig {
+
+    private static final String DAMI_MESSAGES = "/api/v1/dami/messages";
+
+    @Bean
+    public OpenEntityManagerInViewInterceptor openEntityManagerInViewInterceptor() {
+        return new OpenEntityManagerInViewInterceptor();
+    }
+
+    @Bean
+    public WebMvcConfigurer openInViewConfigurer(OpenEntityManagerInViewInterceptor interceptor) {
+        return new WebMvcConfigurer() {
+            @Override
+            public void addInterceptors(InterceptorRegistry registry) {
+                registry.addWebRequestInterceptor(interceptor).excludePathPatterns(DAMI_MESSAGES);
+            }
+        };
+    }
+}

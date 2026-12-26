@@ -7,11 +7,16 @@ import static org.mockito.Mockito.mock;
 import org.junit.jupiter.api.DisplayName;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.chat.client.ChatClient;
 import travel_agency.pick_trip.domain.basket.entity.TravelCondition;
+import travel_agency.pick_trip.domain.dami.closed.DamiClosedDays.PlaceDays;
+import travel_agency.pick_trip.domain.dami.closed.DamiClosedDays.Status;
+import travel_agency.pick_trip.domain.dami.closed.DamiClosedNotice;
+import travel_agency.pick_trip.domain.dami.closed.TripPeriod;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiBasketItem;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiHistoryPlace;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiHistoryTurn;
@@ -24,10 +29,15 @@ import travel_agency.pick_trip.domain.dami.dto.response.DamiMood;
 import travel_agency.pick_trip.domain.itinerary.scheduling.TravelMode;
 import travel_agency.pick_trip.gloal.error.ErrorCode;
 import travel_agency.pick_trip.gloal.error.exception.DamiException;
+import travel_agency.pick_trip.infra.ai.dami.DamiAiClient.ClosedInfo;
 
 class ClaudeDamiClientTest {
 
     private final ClaudeDamiClient client = new ClaudeDamiClient(mock(ChatClient.class));
+
+    private String userPrompt(DamiMessageRequest request) {
+        return client.buildUserPrompt(request, ClosedInfo.none());
+    }
 
     private static DamiMessageRequest request() {
         var trip = new DamiTrip("HADONG", new DamiTripDate(LocalDate.of(2026, 12, 20), 2),
@@ -40,7 +50,7 @@ class ClaudeDamiClientTest {
 
     @Test
     void userPrompt_containsTodayTripHistoryAndMessage() {
-        String prompt = client.buildUserPrompt(request());
+        String prompt = userPrompt(request());
 
         assertThat(prompt).contains("[오늘] 2026-12-12 (토)\n", "[지금 여행 상태]", "하동", "2026-12-20", "2박",
                 "화개장터 (126, 하동, 머무는 시간 기본)", "[이전 대화]", "사용자: 하동 어때요?", "담이: 하동은 녹차밭이 좋아요.",
@@ -61,7 +71,7 @@ class ClaudeDamiClientTest {
             history.add(new DamiHistoryTurn("<u" + i + ">" + "가".repeat(900), "<d" + i + ">" + "나".repeat(900), null));
         }
         var trip = new DamiTrip(null, null, null, null, null, null, null);
-        String section = historySection(client.buildUserPrompt(
+        String section = historySection(userPrompt(
                 new DamiMessageRequest("안녕", history, trip, LocalDate.of(2026, 12, 12))));
 
         assertThat(section.length()).isLessThanOrEqualTo(ClaudeDamiClient.HISTORY_CHAR_BUDGET);
@@ -74,7 +84,7 @@ class ClaudeDamiClientTest {
         var history = List.of(new DamiHistoryTurn("<old>", null, null),
                 new DamiHistoryTurn("<new>" + "가".repeat(9000), null, null));
         var trip = new DamiTrip(null, null, null, null, null, null, null);
-        String section = historySection(client.buildUserPrompt(
+        String section = historySection(userPrompt(
                 new DamiMessageRequest("안녕", history, trip, LocalDate.of(2026, 12, 12))));
 
         assertThat(section).startsWith("사용자: <new>").doesNotContain("<old>");
@@ -83,7 +93,7 @@ class ClaudeDamiClientTest {
 
     @Test
     void userPrompt_usesKoreanLabels_notEnumNames() {
-        String prompt = client.buildUserPrompt(request());
+        String prompt = userPrompt(request());
 
         assertThat(prompt).contains("아이와 함께", "걷기 적게");
         assertThat(prompt).doesNotContain("WITH_CHILD", "LESS_WALKING");
@@ -92,7 +102,7 @@ class ClaudeDamiClientTest {
     @Test
     void userPrompt_emptyTrip_usesDash() {
         var trip = new DamiTrip(null, null, null, null, null, null, null);
-        String prompt = client.buildUserPrompt(new DamiMessageRequest("안녕", List.of(), trip, LocalDate.of(2026, 12, 12)));
+        String prompt = userPrompt(new DamiMessageRequest("안녕", List.of(), trip, LocalDate.of(2026, 12, 12)));
 
         assertThat(prompt).contains("- 지역: -", "- 날짜: -", "- 동행: -", "- 바구니: -");
     }
@@ -104,7 +114,7 @@ class ClaudeDamiClientTest {
                         new DamiBasketItem("B", "쌍계사", null, null),
                         new DamiBasketItem("C", "화개장터", " ", 30),
                         new DamiBasketItem("D", "녹차밭", "WEIRD", null)));
-        String prompt = client.buildUserPrompt(new DamiMessageRequest("안녕", List.of(), trip, LocalDate.of(2026, 12, 12)));
+        String prompt = userPrompt(new DamiMessageRequest("안녕", List.of(), trip, LocalDate.of(2026, 12, 12)));
 
         assertThat(prompt).contains("- 첫째 날 출발: 10:00", "최참판댁 (A, 하동, 꼭 가기, 머무는 시간 120분)",
                 "쌍계사 (B, 하동, 머무는 시간 기본)", "화개장터 (C, 하동, 머무는 시간 30분)",
@@ -112,14 +122,14 @@ class ClaudeDamiClientTest {
         assertThat(prompt).doesNotContain("null");
 
         var noTime = new DamiTrip(null, null, null, null, null, null, null);
-        assertThat(client.buildUserPrompt(new DamiMessageRequest("안녕", List.of(), noTime, LocalDate.of(2026, 12, 12))))
+        assertThat(userPrompt(new DamiMessageRequest("안녕", List.of(), noTime, LocalDate.of(2026, 12, 12))))
                 .contains("- 첫째 날 출발: -");
     }
 
     @Test
     void userPrompt_nullTitle_usesContentId() {
         var trip = new DamiTrip("HADONG", null, null, null, null, null, List.of(new DamiBasketItem("126", null, null, null)));
-        String prompt = client.buildUserPrompt(new DamiMessageRequest("안녕", List.of(), trip, LocalDate.of(2026, 12, 12)));
+        String prompt = userPrompt(new DamiMessageRequest("안녕", List.of(), trip, LocalDate.of(2026, 12, 12)));
 
         assertThat(prompt).contains("  - 126 (126, 하동, 머무는 시간 기본)").doesNotContain("null");
     }
@@ -129,7 +139,7 @@ class ClaudeDamiClientTest {
         var trip = new DamiTrip("HADONG", null, null,
                 List.of(TravelCondition.LESS_WALKING, TravelCondition.LESS_WALKING),
                 List.of(TravelMode.CAR, TravelMode.CAR), null, null);
-        String prompt = client.buildUserPrompt(new DamiMessageRequest("안녕", List.of(), trip, LocalDate.of(2026, 12, 12)));
+        String prompt = userPrompt(new DamiMessageRequest("안녕", List.of(), trip, LocalDate.of(2026, 12, 12)));
 
         assertThat(prompt).contains("- 스타일: 걷기 적게\n", "- 이동수단: CAR\n");
     }
@@ -321,7 +331,8 @@ class ClaudeDamiClientTest {
     }
 
     @Test
-    void modelAction_unparsableNights_dropsOnlyThatAction() {
+    @DisplayName("박 수를 읽지 못해도 시작일은 남겨, 서버가 사용자가 말한 박 수로 채울 수 있게 한다.")
+    void modelAction_unparsableNights_keepsStartDate() {
         String json = """
                 {"text":"네","actions":[
                   {"type":"SET_TRIP_DATE","startDate":"2026-12-20","nights":"2박"},
@@ -333,7 +344,8 @@ class ClaudeDamiClientTest {
         List<DamiModelReply.ModelAction> actions = client.parse(json).actions();
 
         for (int i = 0; i < 3; i++) {
-            assertThat(actions.get(i).toAction()).isNull();
+            assertThat(actions.get(i).toAction().startDate()).isEqualTo(LocalDate.of(2026, 12, 20));
+            assertThat(actions.get(i).toAction().nights()).isNull();
         }
         assertThat(actions.get(3).toAction().companion()).isEqualTo(TravelCondition.WITH_CHILD);
         assertThat(actions.get(3).toAction().nights()).isNull();
@@ -359,7 +371,7 @@ class ClaudeDamiClientTest {
         List<DamiModelReply.ModelAction> actions = client.parse(json).actions();
 
         assertThat(actions.get(0).toAction().nights()).isZero();
-        assertThat(actions.get(1).toAction()).isNull();
+        assertThat(actions.get(1).toAction().nights()).isNull();
     }
 
     @Test
@@ -407,8 +419,278 @@ class ClaudeDamiClientTest {
     }
 
     @Test
-    void systemPrompt_companionAskedOnce() {
-        assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("이미 물었으면 다시 묻지 않습니다");
+    @DisplayName("동행과 이동수단을 먼저 물으라는 지시가 없다.")
+    void systemPrompt_doesNotAskCompanionOrTravelMode() {
+        // when
+        String prompt = client.systemPrompt(true);
+
+        // then
+        assertThat(prompt).doesNotContain("동행이나 이동수단을 모르면 한 번만 묻습니다", "동행·날짜·이동수단 중 모르는 것을 묻고")
+                .contains("동행과 이동수단은 먼저 묻지 않습니다");
+    }
+
+    @Test
+    @DisplayName("대화 순서 절은 지역, 장소, 날짜, 휴무, 일정 단계를 차례로 적는다.")
+    void systemPrompt_listsStepsInOrder() {
+        // given
+        String prompt = ClaudeDamiClient.SYSTEM_PROMPT;
+        int start = prompt.indexOf("\n[대화 순서]\n");
+
+        // when
+        String section = prompt.substring(start, prompt.indexOf("\n[", start + 1));
+
+        // then
+        List<Integer> positions = Stream.of("1. 지역:", "2. 장소:", "3. 날짜:", "4. 휴무:", "5. 일정:")
+                .map(section::indexOf).toList();
+        assertThat(positions).doesNotContain(-1).isSorted();
+    }
+
+    @Test
+    @DisplayName("서버와 앱이 글자 그대로 비교하는 말이 지시문에 있다.")
+    void systemPrompt_fixesPhrases() {
+        assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("담은 곳으로 정할게", "이걸로 정할게", "그대로 둘래",
+                "다른 곳도 볼래", "비슷한 곳으로 바꿔 줘", "날짜를 바꿀래", "쉬는 곳은 그대로 둘게요.");
+    }
+
+    @Test
+    @DisplayName("모델에게 요일을 세거나 기간 문구를 만들게 하지 않고, 날짜를 정한 답에서는 휴무를 말하지 않게 한다.")
+    void systemPrompt_leavesClosedCalculationToServer() {
+        // given
+        LocalDate start = LocalDate.of(2027, 1, 11);
+
+        // then: 알림 예시는 서버가 알렸는지 판단할 때 찾는 문구와 같아야 한다.
+        assertThat(ClaudeDamiClient.SYSTEM_PROMPT)
+                .contains("소수박물관은 " + new TripPeriod(start, 1).phrase() + " 쉬어요.",
+                        "SET_TRIP_DATE를 내는 답에서는 휴무를 말하지 않습니다",
+                        // 달력으로 고른 날짜는 앱이 먼저 상태에 넣어 보내므로 담이가 알려야 한다.
+                        "말한 날짜가 이미 [지금 여행 상태]와 같으면",
+                        "이미 알렸으면 다시 알리지 않고", "출발일이나 박 수가 바뀌었으면 다시 알립니다",
+                        "지금 날짜로 그대로 두기로 하면")
+                .doesNotContain("날짜 미정", "요일에서 세어", "쉬는 날 모름", new TripPeriod(start, 0).phrase() + "\"",
+                        new TripPeriod(start, 2).phrase());
+    }
+
+    @Test
+    @DisplayName("동행 부품은 안내와 출력 스키마 어디에도 없다.")
+    void uiGuide_hasNoCompanionPicker() {
+        assertThat(client.systemPrompt(true)).doesNotContain("CompanionPicker");
+        assertThat(client.outputSchema(true)).doesNotContain("CompanionPicker");
+    }
+
+    @Test
+    @DisplayName("쉬는 곳을 묻는 답에는 달력과 일정 부품을 쓰지 않게 한다.")
+    void uiGuide_closedQuestion_withoutDateOrPlanParts() {
+        // then: 서버는 이때 온 DatePicker를 날짜 바꾸기로, PlanPreview를 그대로 두기로 읽는다.
+        assertThat(ClaudeDamiClient.UI_GUIDE).contains("장소를 추천하거나 쉬는 곳을 어떻게 할지 묻는 답에는 쓰지 않습니다",
+                "(지역·날짜·바구니 2곳 이상). 쉬는 곳을 어떻게 할지 묻는 답에는 쓰지 않습니다");
+    }
+
+    private static ClosedInfo closedInfo() {
+        LocalDate monday = LocalDate.of(2027, 1, 11);
+        return new ClosedInfo(new TripPeriod(monday, 1), List.of(
+                new PlaceDays("1", "소수박물관", Status.ALL_CLOSED, List.of(monday, monday.plusDays(1))),
+                new PlaceDays("2", "소수서원", Status.SOME_CLOSED, List.of(monday)),
+                new PlaceDays("3", "무섬마을", Status.UNKNOWN, List.of()),
+                new PlaceDays("4", "부석사", Status.OPEN, List.of())));
+    }
+
+    @Test
+    @DisplayName("날짜를 알면 바구니 휴무를 여행 상태 바로 뒤에 기간 문구와 결과로 적는다.")
+    void userPrompt_closedInfo_listsResultsAfterTrip() {
+        // when
+        String prompt = client.buildUserPrompt(request(), closedInfo());
+
+        // then
+        assertThat(prompt).contains("""
+                화개장터 (126, 하동, 머무는 시간 기본)
+
+                [바구니 휴무] 1월 11일과 12일 모두
+                - 소수박물관: 갈 수 없음
+                - 소수서원: 1월 11일(월)에 쉼
+                - 무섬마을: 확인 필요
+                - 부석사: 매일 엶
+
+                [이전 대화]
+                """);
+    }
+
+    @Test
+    @DisplayName("지도를 보고 있어도 바구니 휴무는 여행 상태와 지도 사이에 온다.")
+    void userPrompt_closedInfo_beforeMapSection() {
+        // given
+        DamiMessageRequest base = request();
+        var request = new DamiMessageRequest(base.message(), base.history(), base.trip(), base.today(), null,
+                new DamiMapView(35.123, 127.6, 35.2, 127.8));
+
+        // when
+        String prompt = client.buildUserPrompt(request, closedInfo());
+
+        // then
+        assertThat(List.of(prompt.indexOf("[지금 여행 상태]"), prompt.indexOf("[바구니 휴무]"),
+                prompt.indexOf("[지금 보는 지도]"))).doesNotContain(-1).isSorted();
+    }
+
+    private String someClosedLine(int nights, LocalDate... closedOn) {
+        var info = new ClosedInfo(new TripPeriod(LocalDate.of(2027, 1, 11), nights),
+                List.of(new PlaceDays("2", "소수서원", Status.SOME_CLOSED, List.of(closedOn))));
+        return client.buildUserPrompt(request(), info).lines()
+                .filter(line -> line.startsWith("- 소수서원: ")).findFirst().orElseThrow();
+    }
+
+    @Test
+    @DisplayName("일부만 쉬면 쉬는 날짜와 요일을 적고, 나흘 이상이면 앞의 사흘만 적고 줄인다.")
+    void userPrompt_someClosed_listsDates() {
+        // given
+        LocalDate day = LocalDate.of(2027, 1, 12);
+
+        // when & then: 요일만 적으면 하루짜리 휴무나 축제 기간 밖의 날이 매주 쉬는 것처럼 읽힌다.
+        assertThat(someClosedLine(3, day, day.plusDays(2))).isEqualTo("- 소수서원: 1월 12일(화), 1월 14일(목)에 쉼");
+        assertThat(someClosedLine(7, day, day.plusDays(1), day.plusDays(7)))
+                .isEqualTo("- 소수서원: 1월 12일(화), 1월 13일(수), 1월 19일(화)에 쉼");
+        assertThat(someClosedLine(9, day, day.plusDays(1), day.plusDays(2), day.plusDays(3), day.plusDays(4)))
+                .isEqualTo("- 소수서원: 1월 12일(화), 1월 13일(수), 1월 14일(목) 외 2일에 쉼");
+    }
+
+    @Test
+    @DisplayName("일부만 쉰다고 한 말은 여행 내내 쉰다고 알린 것으로 잡히지 않는다.")
+    void systemPrompt_someClosedSentence_isNotClosedNotice() {
+        // given
+        LocalDate start = LocalDate.of(2027, 1, 11);
+        String example = "소수서원은 1월 12일(화)에 쉬어요.";
+        List<String> sentences = List.of(example,
+                "소수서원은 1월 11일(월), 1월 12일(화)에 쉬어요.",
+                "소수서원은 1월 11일(월), 1월 12일(화), 1월 13일(수) 외 2일에 쉬어요.");
+
+        // then
+        assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("\"" + example + "\"", "매주 쉰다고 넓혀 말하거나 다른 날은 연다고 단정하지 않습니다");
+        for (String sentence : sentences) {
+            for (int nights : new int[] {1, 2, 5}) {
+                assertThat(DamiClosedNotice.told("소수서원", new TripPeriod(start, nights), sentence)).isFalse();
+            }
+            // 뒤에 그날 당일치기로 바꿔도 새로 알려야 한다.
+            assertThat(DamiClosedNotice.told("소수서원", new TripPeriod(start.plusDays(1), 0), sentence)).isFalse();
+        }
+    }
+
+    /** 담이가 이 말을 한 뒤 "10시에 출발할래"라고 했을 때 프롬프트의 [바구니 휴무] 줄들. */
+    private List<String> closedLinesAfter(String dami, TripPeriod period, PlaceDays... places) {
+        DamiMessageRequest base = request();
+        var request = new DamiMessageRequest("10시에 출발할래", List.of(new DamiHistoryTurn("1월 2일에 1박", dami, List.of())),
+                base.trip(), base.today());
+        String prompt = client.buildUserPrompt(request, new ClosedInfo(period, List.of(places)));
+        return prompt.substring(prompt.indexOf("[바구니 휴무]"), prompt.indexOf("\n\n[이전 대화]")).lines().skip(1).toList();
+    }
+
+    @Test
+    @DisplayName("이미 알린 일부 휴무와 확인할 곳에는 표시를 붙이고, 날짜가 바뀌어 쉬는 날이 달라졌으면 붙이지 않는다.")
+    void userPrompt_closedInfo_marksTold() {
+        // given
+        LocalDate sunday = LocalDate.of(2027, 1, 3);
+        TripPeriod period = new TripPeriod(sunday.minusDays(1), 1);
+        String said = "관사골작업실 협동조합은 1월 3일(일)에 쉬어요. 무섬마을은 가기 전에 쉬는 날을 확인해 보세요. 이대로 정할까요, 더 알아볼까요?";
+        PlaceDays unknown = new PlaceDays("2", "무섬마을", Status.UNKNOWN, List.of());
+
+        // when & then
+        assertThat(closedLinesAfter(said, period,
+                new PlaceDays("1", "관사골작업실 협동조합", Status.SOME_CLOSED, List.of(sunday)), unknown,
+                new PlaceDays("3", "소수서원", Status.SOME_CLOSED, List.of(sunday)),
+                new PlaceDays("4", "부석사", Status.OPEN, List.of()))).containsExactly(
+                        "- 관사골작업실 협동조합: 1월 3일(일)에 쉼 (이미 알림)", "- 무섬마을: 확인 필요 (이미 알림)",
+                        "- 소수서원: 1월 3일(일)에 쉼", "- 부석사: 매일 엶");
+        assertThat(closedLinesAfter(said, new TripPeriod(sunday.plusDays(6), 1),
+                new PlaceDays("1", "관사골작업실 협동조합", Status.SOME_CLOSED, List.of(sunday.plusDays(7)))))
+                .containsExactly("- 관사골작업실 협동조합: 1월 10일(일)에 쉼");
+        // 여행 내내 쉬는 곳은 휴무 단계의 규칙을 따른다.
+        assertThat(closedLinesAfter(DamiClosedNotice.text(List.of("소수박물관"), period), period,
+                new PlaceDays("5", "소수박물관", Status.ALL_CLOSED, period.dates()))).containsExactly("- 소수박물관: 갈 수 없음");
+    }
+
+    @Test
+    @DisplayName("이미 알린 휴무는 물을 때만 말하고, 바꿀지는 갈 수 없는 곳에만 묻게 한다.")
+    void systemPrompt_toldAndPartlyClosed_notAskedAgain() {
+        assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("(이미 알림)은 사용자가 물을 때만 말하고, 바꿀지 묻지 않습니다",
+                "바꿀지, 날짜를 옮길지는 \"갈 수 없음\"에만 묻습니다",
+                "날짜가 있을 때 ADD_PLACES로 담는 곳의 휴무도 사용자가 묻지 않았으면 말하지 않습니다(서버가 알립니다)");
+    }
+
+    @Test
+    @DisplayName("일부만 쉬는 곳과 확인할 곳의 예문은 서버가 알리는 문장과 같다.")
+    void systemPrompt_partlyClosedExamples_sameAsServer() {
+        // given
+        List<String> sentences = DamiClosedNotice.partlyClosed(List.of(
+                new PlaceDays("1", "소수서원", Status.SOME_CLOSED, List.of(LocalDate.of(2027, 1, 12))),
+                new PlaceDays("2", "무섬마을", Status.UNKNOWN, List.of())));
+
+        // then: 다음 턴의 모델이 이미 한 말로 알아보고 되풀이하지 않는다.
+        assertThat(sentences).hasSize(2)
+                .allSatisfy(sentence -> assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("\"" + sentence + "\""));
+    }
+
+    @Test
+    @DisplayName("담이에게묻기는 서버가 남기는 때, 곧 지역은 있고 바구니가 두 곳보다 적을 때만 쓰게 한다.")
+    void uiGuide_askDami_matchesServerRule() {
+        assertThat(ClaudeDamiClient.UI_GUIDE).contains("AskDami: 지역은 정했고 바구니가 두 곳보다 적을 때, 다른 부품이 없는");
+    }
+
+    @Test
+    @DisplayName("출발일과 박 수를 다 알게 된 답에서는 어느 단계든 날짜를 정하고, 하나만 알면 지어내지 않게 한다.")
+    void systemPrompt_setsTripDateAtAnyStep() {
+        assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("이번 메시지로 출발일과 박 수를 다 알게 되면",
+                "어느 단계든 그 답에 SET_TRIP_DATE를 냅니다", "당일치기는 nights가 0입니다", "하나는 이전 대화에서 들었어도",
+                "시작일과 박 수를 지어내지 않습니다", "연도를 말하지 않은 날짜는 오늘 이후 가장 가까운 날입니다");
+    }
+
+    @Test
+    @DisplayName("답과 질문을 한 문장에 섞지 않고, 장소를 정한 뒤에만 출발일을 한 번 묻게 한다.")
+    void systemPrompt_asksDateOnceAfterPlaces() {
+        assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("답과 질문을 한 문장에 섞지 않습니다",
+                "장소를 정하기 전에는 출발일을 묻지 않습니다", "\"날짜를 정해 볼까요?\"를 덧붙이지 않습니다");
+    }
+
+    @Test
+    @DisplayName("제안은 사용자가 그대로 보낼 말만 쓰고, 담이의 질문이나 화면에 이미 있는 말은 넣지 않게 한다.")
+    void systemPrompt_suggestionsAreUserWords() {
+        assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("사용자가 담이에게 그대로 보낼 짧은 말 0~3개",
+                "이번 답의 질문에 바로 답이 되는 말", "담이가 묻는 말, 동행·이동수단을 알려 주겠다는 말, 정하기·더 보기처럼 화면에 이미 있는 말은 넣지 않습니다");
+    }
+
+    @Test
+    @DisplayName("같은 질문과 휴무를 되풀이하지 않고, 그대로 두거나 담은 뒤에는 남은 단계를 따르게 한다.")
+    void systemPrompt_doesNotRepeatOrSkipSteps() {
+        assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("직전 답에서 이미 한 질문이면 붙이지 않습니다",
+                        "같은 날짜로는 한 번만 먼저 꺼내고, 사용자가 물으면 답합니다", "답을 시작하고 남은 단계의 질문을 합니다",
+                        "바구니가 두 곳보다 적어도 이 답에서는 새 장소를 추천하지 않습니다",
+                        "이미 알린 뒤 \"그대로 둘래\"처럼")
+                .doesNotContain("답을 시작하고 일정 단계로 갑니다");
+        assertThat(ClaudeDamiClient.UI_GUIDE).contains("일정을 만들지 묻거나 일정 만들기 버튼을 안내할 때 함께 씁니다");
+    }
+
+    @Test
+    @DisplayName("장소 이름의 줄바꿈을 없애 휴무 절에서도 새 줄을 끼워 넣지 못하게 한다.")
+    void userPrompt_closedInfo_flattensTitle() {
+        // given
+        LocalDate start = LocalDate.of(2027, 1, 11);
+        var info = new ClosedInfo(new TripPeriod(start, 0),
+                List.of(new PlaceDays("1", "소수\n박물관", Status.ALL_CLOSED, List.of(start))));
+
+        // when
+        String prompt = client.buildUserPrompt(request(), info);
+
+        // then
+        assertThat(prompt).contains("\n- 소수 박물관: 갈 수 없음\n");
+    }
+
+    @Test
+    @DisplayName("날짜를 모르거나 바구니 휴무 정보가 없으면 절을 만들지 않는다.")
+    void userPrompt_withoutPeriodOrPlaces_omitsSection() {
+        // given
+        var onlyPeriod = new ClosedInfo(new TripPeriod(LocalDate.of(2027, 1, 11), 1), List.of());
+        var onlyPlaces = new ClosedInfo(null, List.of(new PlaceDays("1", "소수박물관", null, List.of())));
+
+        // when & then
+        for (ClosedInfo info : List.of(ClosedInfo.none(), onlyPeriod, onlyPlaces)) {
+            assertThat(client.buildUserPrompt(request(), info)).doesNotContain("[바구니 휴무]");
+        }
     }
 
     @Test
@@ -481,7 +763,7 @@ class ClaudeDamiClientTest {
 
     private String promptWith(TravelCondition companion, String companionNote, DamiMapView mapView) {
         var trip = new DamiTrip("HADONG", null, companion, null, null, null, null, companionNote);
-        return client.buildUserPrompt(new DamiMessageRequest("이 근처 어때?", List.of(), trip, LocalDate.of(2026, 12, 12),
+        return userPrompt(new DamiMessageRequest("이 근처 어때?", List.of(), trip, LocalDate.of(2026, 12, 12),
                 null, mapView));
     }
 
@@ -507,7 +789,9 @@ class ClaudeDamiClientTest {
     void prompt_mapFollowUp_keepsNearMap() {
         assertThat(promptWith(null, null, new DamiMapView(35.123, 127.6, 35.2, 127.8)))
                 .contains("지도를 가리키는 말이 없어도 계속 nearMap=true로 다시 찾습니다", "이전 장소를 도구 없이 다시 쓰지 않습니다",
-                        "지역 이름이나 지역 전체를 말하거나", "넓힌 뒤에도 다시 지도를 가리키면");
+                        "지역 이름이나 지역 전체를 말하거나", "넓힌 뒤에도 다시 지도를 가리키면",
+                        // 장소를 정하고 날짜를 답했는데 다시 찾으면 장소 단계로 되돌아간다.
+                        "아직 장소를 정하지 않았는데");
         assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("지도 근처를 묻거나 그 이야기를 이어 가는 것도 아니면");
     }
 
@@ -533,7 +817,7 @@ class ClaudeDamiClientTest {
         var history = List.of(new DamiHistoryTurn(attack, attack, List.of(new DamiHistoryPlace(attack, attack, attack))));
 
         // when
-        String prompt = client.buildUserPrompt(
+        String prompt = userPrompt(
                 new DamiMessageRequest(attack, history, trip, LocalDate.of(2026, 12, 12)));
 
         // then
@@ -563,8 +847,8 @@ class ClaudeDamiClientTest {
     @DisplayName("시스템 지시문이 말한 조건 저장, 가정 제외, 고를 수 없는 동행 처리를 담고, 모든 절이 한 번씩만 나온다.")
     void systemPrompt_coversSpokenConditions() {
         assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("자기 여행의 사실로 말한 조건", "만약 아이랑 가면",
-                "WHOLE_FAMILY입니다", "companionNote", "담아 달라고 분명히 말한 경우에만");
-        for (String section : List.of("\n[지역과 장소]\n", "\n[여행 조건]\n", "\n[actions]\n", "\n[그 밖]\n")) {
+                "WHOLE_FAMILY입니다", "companionNote", "추천만 하고 저절로 담지 않습니다");
+        for (String section : List.of("\n[대화 순서]\n", "\n[지역과 장소]\n", "\n[여행 조건]\n", "\n[actions]\n", "\n[그 밖]\n")) {
             assertThat(ClaudeDamiClient.SYSTEM_PROMPT.split(java.util.regex.Pattern.quote(section), -1)).hasSize(2);
         }
     }

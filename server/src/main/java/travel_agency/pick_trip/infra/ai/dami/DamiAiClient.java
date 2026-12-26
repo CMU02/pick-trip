@@ -1,5 +1,8 @@
 package travel_agency.pick_trip.infra.ai.dami;
 
+import java.util.List;
+import travel_agency.pick_trip.domain.dami.closed.DamiClosedDays.PlaceDays;
+import travel_agency.pick_trip.domain.dami.closed.TripPeriod;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiMessageRequest;
 import travel_agency.pick_trip.domain.dami.service.DamiTools;
 
@@ -9,10 +12,18 @@ import travel_agency.pick_trip.domain.dami.service.DamiTools;
  */
 public interface DamiAiClient {
 
-    DamiModelReply reply(DamiMessageRequest request, DamiTools tools);
+    /**
+     * 요청 시점의 여행 날짜와 바구니 장소의 휴무. 모델이 도구를 더 부르지 않고 휴무를 말하게 프롬프트에 싣는다.
+     *
+     * @param period 날짜를 모르면 null
+     */
+    record ClosedInfo(TripPeriod period, List<PlaceDays> places) {
 
-    /** withUi 면 지시문에 여행 부품 안내를 넣어 모델이 ui 를 고르게 한다. 부품을 모르는 구현은 기존 호출과 같다. */
-    default DamiModelReply reply(DamiMessageRequest request, DamiTools tools, boolean withUi) {
-        return reply(request, tools);
+        public static ClosedInfo none() {
+            return new ClosedInfo(null, List.of());
+        }
     }
+
+    /** withUi 면 지시문에 여행 부품 안내를 넣어 모델이 ui 를 고르게 한다. */
+    DamiModelReply reply(DamiMessageRequest request, DamiTools tools, boolean withUi, ClosedInfo closed);
 }

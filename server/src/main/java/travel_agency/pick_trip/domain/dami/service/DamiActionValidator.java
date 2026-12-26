@@ -46,6 +46,7 @@ public class DamiActionValidator {
             TravelCondition.NATURE_FOCUSED, TravelCondition.EXPERIENCE_FOCUSED,
             TravelCondition.FOOD_FOCUSED, TravelCondition.INDOOR_ALTERNATIVE);
 
+    static final int MAX_NIGHTS = 30;
     private static final int BASKET_LIMIT = 30;
     // 바구니 API의 stayMinutes 범위와 같다.
     private static final int STAY_MIN = 10;
@@ -100,7 +101,8 @@ public class DamiActionValidator {
                     }
                 }
                 case SET_REGION -> {
-                    Region region = tryRegion(a.region());
+                    // 모델은 id 대신 "영주" 같은 이름을 내기도 한다.
+                    Region region = DamiTools.parseRegion(a.region());
                     if (region == null) {
                         drop(a.type(), "알 수 없는 지역");
                     } else if (region == currentRegion) {
@@ -114,7 +116,7 @@ public class DamiActionValidator {
                         drop(a.type(), "startDate 없음");
                     } else if (a.startDate().isBefore(today)) {
                         drop(a.type(), "과거 시작일");
-                    } else if (a.nights() == null || a.nights() < 0 || a.nights() > 30) {
+                    } else if (a.nights() == null || a.nights() < 0 || a.nights() > MAX_NIGHTS) {
                         drop(a.type(), "nights 범위 밖");
                     } else {
                         kept.put(a.type(), new DamiAction(a.type(), null, a.startDate(), a.nights(),
@@ -185,6 +187,15 @@ public class DamiActionValidator {
         }
         if (hasAdd) {
             addPlaces(addIds, basketIds, removeIds.keySet(), currentRegion, kept);
+            // 빼기와 담기가 함께 오면 바꾸기라, 새 곳을 못 담았는데 빼면 일정만 줄어든다.
+            // 담으려던 곳이 이미 모두 바구니에 있으면 바꾼 결과가 되므로 뺀다.
+            boolean alreadyInBasket = !addIds.isEmpty() && basketIds.containsAll(addIds.keySet());
+            if (!removeIds.isEmpty() && !kept.containsKey(DamiActionType.ADD_PLACES) && !alreadyInBasket) {
+                kept.remove(DamiActionType.REMOVE_PLACE);
+                // 항목 편집을 거르기 전에 비워야 남는 장소의 편집이 살아 있다.
+                removeIds.clear();
+                drop(DamiActionType.REMOVE_PLACE, "바꿀 장소를 담지 못함");
+            }
         }
         // 같은 턴 SET_REGION이 장소 지역으로 바뀌어 지금 지역과 같아졌으면 변경이 아니다.
         DamiAction setRegion = kept.get(DamiActionType.SET_REGION);

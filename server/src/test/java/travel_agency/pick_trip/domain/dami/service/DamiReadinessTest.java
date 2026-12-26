@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDate;
 import java.util.List;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiBasketItem;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiTrip;
@@ -87,5 +88,35 @@ class DamiReadinessTest {
 
         assertThat(DamiReadiness.compute(t, edits).missing()).isEmpty();
         assertThat(DamiReadiness.compute(t, edits).readyToPlan()).isTrue();
+    }
+
+    @Test
+    @DisplayName("action을 적용한 바구니는 담긴 순서를 지킨다.")
+    void basketAfter_keepsOrder() {
+        // given
+        var t = trip("HADONG", DATE, item("c"), item("a"), item("b"));
+        var actions = List.of(action(DamiActionType.REMOVE_PLACE, null, "a"),
+                action(DamiActionType.ADD_PLACES, null, "e", "d"));
+
+        // when
+        var basket = DamiReadiness.basketAfter(t, actions);
+
+        // then
+        assertThat(basket).containsExactly("c", "b", "e", "d");
+    }
+
+    @Test
+    @DisplayName("지역이 바뀌면 이전 바구니를 비우고 새로 담은 곳만 남긴다.")
+    void basketAfter_regionChangeClears() {
+        // given
+        var t = trip("HADONG", DATE, item("a"), item("b"));
+        var actions = List.of(action(DamiActionType.SET_REGION, "YEONGJU"),
+                action(DamiActionType.ADD_PLACES, null, "y"));
+
+        // when
+        var basket = DamiReadiness.basketAfter(t, actions);
+
+        // then
+        assertThat(basket).containsExactly("y");
     }
 }
