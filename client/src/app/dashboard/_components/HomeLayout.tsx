@@ -1,5 +1,9 @@
 import type { ReactElement, ReactNode } from "react";
 
+import {
+  HOME_VIEW_TOGGLE_SIZE,
+  HomeViewToggle,
+} from "@/components/layout/HomeViewToggle";
 import { cn } from "@/lib/utils";
 
 import styles from "./home.module.css";
@@ -32,19 +36,26 @@ export function HomeLayout({
       className={cn(
         styles.home,
         isPlaceholder && "member-only",
-        "flex min-h-[calc(100dvh-var(--header-h))] flex-col",
+        "flex min-h-[calc(100dvh-var(--header-h)-var(--tabbar-h))] flex-col",
       )}
     >
       <div className={cn(CONTAINER_CLASS, "flex-1 pt-6 pb-6 md:pt-10")}>
         <div className="@container flex flex-col gap-6">
-          <div>
-            <h1 className="text-[26px] leading-8 font-semibold tracking-[-0.025em] md:text-[30px] md:leading-9">
-              고른 곳을 하루 길로 이어 드려요
-            </h1>
-            <p className="mt-1 text-base leading-6 text-muted-foreground">
-              어디로, 며칠, 누구와 가는지 아래에 적어 주세요. 담이가 고른 곳은
-              지도에 바로 표시돼요.
-            </p>
+          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+            <div className="min-w-0 flex-1 basis-80">
+              <h1 className="text-[26px] leading-8 font-semibold tracking-[-0.025em] md:text-[30px] md:leading-9">
+                고른 곳을 하루 길로 이어 드려요
+              </h1>
+              <p className="mt-1 text-base leading-6 text-muted-foreground">
+                어디로, 며칠, 누구와 가는지 아래에 적어 주세요. 담이가 고른 곳은
+                지도에 바로 표시돼요.
+              </p>
+            </div>
+            {isPlaceholder ? (
+              <div className={HOME_VIEW_TOGGLE_SIZE} />
+            ) : (
+              <HomeViewToggle current="dashboard" />
+            )}
           </div>
           <div className="grid grid-cols-1 gap-6 @min-[860px]:grid-cols-[minmax(0,1fr)_420px]">
             {week && (
@@ -81,11 +92,14 @@ export function HomeLayout({
         </div>
       </div>
       {/* 세로가 낮은 화면(가로로 든 휴대폰, 화면 키보드)에서는 붙이지 않는다. */}
-      <div className="pointer-events-none sticky bottom-0 z-10 bg-linear-to-t from-background from-75% to-transparent [@media(max-height:559px)]:static">
+      <div
+        data-slot="home-dock"
+        className="pointer-events-none sticky bottom-(--tabbar-h) z-10 bg-linear-to-t from-background from-75% to-transparent [@media(max-height:559px)]:static"
+      >
         <div
           className={cn(
             CONTAINER_CLASS,
-            "pt-2 pb-[max(14px,env(safe-area-inset-bottom))] md:pb-7",
+            "pt-2 pb-[max(14px,var(--bottom-inset))] md:pb-7",
           )}
         >
           {dock}

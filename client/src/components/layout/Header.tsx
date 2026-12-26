@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useBasket } from "@/hooks/useBasket";
 import { useRoutePathname } from "@/hooks/useRoutePathname";
+import { mapRouteOf } from "@/lib/mapRoutes";
 import { MEMBER_HOME } from "@/lib/memberHint";
 import { cn } from "@/lib/utils";
 
@@ -46,7 +47,8 @@ export function Header() {
   const { status } = useAuth();
   const pathname = useRoutePathname();
   const { items: basketItems, hydrated: isBasketReady } = useBasket();
-  const isChat = pathname === "/chat";
+  // 화면을 꽉 채우는 지도 화면. 헤더도 폭을 다 쓰고, 스크롤이 없어 고정하지 않는다.
+  const isMapRoute = mapRouteOf(pathname) !== null;
   // 랜딩의 "하루 따라가기"가 화면 맨 위에 붙어 움직이므로, 랜딩에서는 헤더를
   // 고정하지 않는다.
   const isLanding = pathname === "/";
@@ -56,14 +58,14 @@ export function Header() {
       className={cn(
         "z-40 h-16 bg-background",
         isLanding ? "relative md:h-22" : "border-b border-border",
-        isChat ? "relative" : !isLanding && "sticky top-0",
+        isMapRoute ? "relative" : !isLanding && "sticky top-0",
       )}
     >
       <div
         className={cn(
           "mx-auto flex h-full items-center justify-between gap-2 px-4",
-          isChat ? "md:px-5" : "md:px-8",
-          !isChat && (isLanding ? "max-w-[1264px]" : "max-w-[1104px]"),
+          isMapRoute ? "md:px-5" : "md:px-8",
+          !isMapRoute && (isLanding ? "max-w-[1264px]" : "max-w-[1104px]"),
         )}
       >
         <Link

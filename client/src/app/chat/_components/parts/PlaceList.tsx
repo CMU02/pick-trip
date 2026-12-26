@@ -14,10 +14,17 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import { cn } from "@/lib/utils";
 import { CATEGORY_LABELS, type Content } from "@/types/content";
 import type { DamiPlace } from "@/types/dami";
 
-import { AddButton, canAddToBasket, contentHref, NumberBadge } from "./shared";
+import {
+  AddButton,
+  canAddToBasket,
+  contentHref,
+  NumberBadge,
+  usePinLink,
+} from "./shared";
 
 interface PlaceListProps {
   places: DamiPlace[];
@@ -46,6 +53,7 @@ export function PlaceList({
   onAddAll,
   onPlan,
 }: PlaceListProps) {
+  const linkPin = usePinLink(numbers);
   if (places.length === 0) return null;
 
   const addable = places.map((p) => p.content).filter(canAddToBasket);
@@ -60,12 +68,17 @@ export function PlaceList({
           const { content } = place;
           const number = numbers.get(content.id);
           const href = contentHref(content.id);
+          const { className, ...pinLink } = linkPin(content.id);
           return (
             <Item
               key={content.id}
               role="listitem"
               size="sm"
-              className="flex-nowrap gap-3 rounded-none border-0 border-b border-b-border px-3 py-2.5 last:border-b-0"
+              {...pinLink}
+              className={cn(
+                className,
+                "flex-nowrap gap-3 rounded-none border-0 border-b border-b-border px-3 py-2.5 last:border-b-0",
+              )}
             >
               {/* 이름 링크와 같은 곳이라 키보드·낭독기에서는 건너뛴다 */}
               <Link href={href} tabIndex={-1} aria-hidden="true">

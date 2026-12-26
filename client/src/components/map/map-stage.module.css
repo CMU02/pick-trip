@@ -1,0 +1,164 @@
+/* 핀은 Kakao CustomOverlay 안에 직접 만든 DOM이라 Tailwind 대신 모듈 CSS로 꾸민다. */
+.anchor {
+  position: relative;
+  width: 0;
+  height: 0;
+}
+
+/* 누르는 자리. 보이는 원은 이 한가운데에 있다. */
+.pin {
+  --hit: 24px;
+  position: absolute;
+  top: calc(var(--hit) / -2);
+  left: calc(var(--hit) / -2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--hit);
+  height: var(--hit);
+  border-radius: 9999px;
+  cursor: pointer;
+}
+
+.pin[data-kind="number"] {
+  --hit: 36px;
+}
+
+.pin:focus-visible {
+  outline: 2px solid var(--foreground);
+}
+
+.dot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--primary);
+  border-radius: 9999px;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.pin[data-kind="number"] .dot {
+  width: 28px;
+  height: 28px;
+  border-width: 2px;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 18%);
+}
+
+.pin[data-in-basket="true"] .dot {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.pin[data-raised] .dot {
+  transform: scale(1.25);
+  box-shadow:
+    0 0 0 2px var(--background),
+    0 2px 8px rgb(0 0 0 / 30%);
+}
+
+.pin[data-selected] .dot {
+  box-shadow:
+    0 0 0 2px var(--background),
+    0 0 0 4px var(--primary);
+}
+
+.name {
+  position: absolute;
+  top: 50%;
+  left: calc(50% + 20px);
+  width: max-content;
+  max-width: 180px;
+  overflow: hidden;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  transform: translateY(-50%);
+}
+
+.pin[data-flipped] .name {
+  right: calc(50% + 20px);
+  left: auto;
+}
+
+.name[hidden] {
+  display: none;
+}
+
+/* 핀 위에 붙는 간단 정보. 아래의 24px은 강조한 핀이 가려지지 않을 만큼이다. */
+.floatingPeek {
+  position: absolute;
+  bottom: 24px;
+  left: 0;
+  width: 304px;
+  /* 카카오가 감싸는 상자의 nowrap을 물려받으면 이름과 이유가 한 줄로 잘린다. */
+  white-space: normal;
+  transform: translateX(-50%);
+}
+
+/* 지도 아래쪽에 고정한 간단 정보. 지도 위에 입력창이 떠 있으면 그만큼 비킨다. */
+.dockedPeek {
+  position: absolute;
+  inset-inline: 12px;
+  bottom: 12px;
+  z-index: 20;
+}
+
+.stage[data-floating] .dockedPeek {
+  bottom: calc(160px + var(--bottom-inset, 0px));
+}
+
+/* 카카오 로고와 축척은 늘 보여야 한다. 화면 아래의 안전 영역만큼 위로 올린다.
+   bottom은 카카오가 인라인으로 정하므로 translate로 옮긴다. 첫 자식은 타일과 핀이다. */
+.stage[data-floating]
+  .canvas
+  > div:not(:first-child):has(a[href*="map.kakao.com"]) {
+  translate: 0 calc(-1 * var(--bottom-inset, 0px));
+}
+
+/* 낮은 화면은 위가 잘리지 않는 것이 먼저다. */
+@media (max-height: 560px) {
+  .stage[data-floating] .dockedPeek {
+    bottom: calc(148px + var(--bottom-inset, 0px));
+  }
+}
+
+@media (max-width: 767px) {
+  .pin,
+  .pin[data-kind="number"] {
+    --hit: 44px;
+  }
+  .name {
+    display: none;
+  }
+}
+
+/* 자리를 재는 중에 크기가 달라지지 않도록 투명도만 바꾼다. */
+@media (prefers-reduced-motion: no-preference) {
+  .dot {
+    transition:
+      transform 160ms ease-out,
+      box-shadow 160ms ease-out;
+  }
+  .floatingPeek,
+  .dockedPeek {
+    animation: appear 160ms ease-out;
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}

@@ -195,16 +195,25 @@ describe("Header", () => {
     container.remove();
   });
 
-  it("담이 채팅에서 로그인하면 대화로 돌아온다", () => {
-    mockUsePathname.mockReturnValue("/chat");
-    mockUseAuth.mockReturnValue({ status: "unauthenticated" });
+  it.each([
+    ["/chat", "/login?next=%2Fchat"],
+    ["/chat/history", "/login?next=%2Fchat%2Fhistory"],
+  ])(
+    "%s에서는 화면 폭을 다 쓰고, 로그인하면 보던 화면으로 돌아온다",
+    (pathname, loginHref) => {
+      mockUsePathname.mockReturnValue(pathname);
+      mockUseAuth.mockReturnValue({ status: "unauthenticated" });
 
-    render(<Header />);
+      render(<Header />);
 
-    expect(screen.getByRole("link", { name: "탐색" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "로그인" })).toHaveAttribute(
-      "href",
-      "/login?next=%2Fchat",
-    );
-  });
+      const header = screen.getByRole("banner");
+      expect(header).not.toHaveClass("sticky");
+      expect(header.firstElementChild).not.toHaveClass("max-w-[1104px]");
+      expect(screen.getByRole("link", { name: "탐색" })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "로그인" })).toHaveAttribute(
+        "href",
+        loginHref,
+      );
+    },
+  );
 });

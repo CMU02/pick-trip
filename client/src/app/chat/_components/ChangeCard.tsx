@@ -37,6 +37,11 @@ export function ChangeCard({
                 <span className="sr-only">지금 </span>
                 {row.after}
               </ins>
+              {row.reason && (
+                <span className="mt-0.5 block text-[13px] text-muted-foreground leading-[18px]">
+                  {row.reason}
+                </span>
+              )}
             </dd>
           </div>
         ))}

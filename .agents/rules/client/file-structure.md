@@ -8,7 +8,7 @@ Pick Trip Client는 Next.js App Router를 기준으로 라우트, 공유 UI, API
 
 ```text
 src/
-├── app/          # 라우트 (contents, explore, itinerary, share/[id] 등)
+├── app/          # 라우트 (chat, chat/history, contents, explore, itinerary, share/[id] 등)
 ├── components/
 ├── hooks/
 ├── lib/
@@ -71,7 +71,9 @@ src/
 | `src/app/**/_lib` | 해당 라우트에서만 쓰는 작은 변환 함수, 상수, helper |
 | `src/components/ui` | shadcn 기반 primitive UI와 재사용 가능한 기초 컴포넌트 |
 | `src/components/layout` | 여러 라우트에서 공유하는 헤더, 내비게이션, 페이지 쉘 |
+| `src/components/map` | 화면을 옮겨도 이어지는 지도(`MapStage`)와 그 위의 핀, 간단 정보. `AppShell`만 그린다 |
 | `src/hooks` | 여러 라우트에서 재사용하는 클라이언트 훅 |
+| `src/stores` | 여러 라우트가 함께 쓰는 클라이언트 상태(바구니, 담이 대화, 지도의 장면, 알림) |
 | `src/services` | API client, 도메인별 API 호출, DTO 변환 경계 |
 | `src/types` | 도메인 타입, API request/response 타입, 공통 API 타입 |
 | `src/lib` | 공통 유틸, 오류 정규화, 환경변수 helper 같은 비도메인 코드 |
@@ -83,6 +85,7 @@ src/
 - route-level 로딩은 `loading.tsx`, 오류는 `error.tsx`, 404는 `not-found.tsx`를 사용한다.
 - 여러 라우트에서 공유되기 전까지는 라우트 내부 `_components`에 둔다.
 - 공유가 확실해진 컴포넌트만 `src/components`로 이동한다.
+- `/chat`과 `/chat/history`는 `AppShell`의 이어지는 지도를 쓴다. 지도를 따로 만들지 않고 `mapStageStore`에 장면을 놓는다. 이어지는 지도를 쓰는 주소는 `src/lib/mapRoutes.ts`에 적는다. (`docs/adr/client/0002-one-map-in-app-shell.md`)
 - `/contents`는 조건(지역 · 날짜 · 기간)을 받아 바구니와 함께 보여주는 콘텐츠 목록, `/explore`는 조건 없이 둘러보는 목록이다. 둘 다 정식 라우트이며, `/contents`는 헤더의 바구니 링크처럼 조건 없이 들어와도 전체 지역 · 오늘 기준 기본 조건으로 렌더한다.
 
 ## API와 타입 경계

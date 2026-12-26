@@ -7,8 +7,10 @@ import type {
   DamiMessage,
   DamiPlace,
   DamiReply,
+  DamiReplyMessage,
   DamiSurface,
 } from "@/types/dami";
+import type { Region } from "@/types/region";
 import {
   activeReply,
   errorMessage,
@@ -50,6 +52,8 @@ const reply = (over: Partial<DamiReply> = {}): DamiReply => ({
   suggestions: [],
   missing: [],
   readyToPlan: false,
+  conditions: null,
+  companionNote: null,
   surface: null,
   ...over,
 });
@@ -170,6 +174,76 @@ describe("numberedPlaces", () => {
 
   it("장소가 나온 답이 없으면 번호가 없다", () => {
     expect(numberedPlaces([user("1"), dami("2")])).toBeNull();
+  });
+});
+
+describe("지금 여행과 맞지 않는 답의 핀 걷기", () => {
+  const inYeongju = (id: string): DamiPlace => {
+    const { content, reason } = place(id);
+    return { content: { ...content, region: "YEONGJU" }, reason };
+  };
+  const answered = (
+    id: string,
+    places: DamiPlace[],
+    over: Partial<DamiReplyMessage> = {},
+  ): DamiMessage => ({
+    id,
+    role: "dami",
+    reply: reply({ places }),
+    changes: [],
+    frozen: null,
+    tripRegion: "HADONG",
+    ...over,
+  });
+  const first = answered("1", [place("a")]);
+  const shown = (
+    messages: DamiMessage[],
+    tripRegion: Region | null,
+    isMoving = false,
+  ) => numberedPlaces(messages, { tripRegion, isMoving })?.messageId;
+
+  it("지역을 바꿀지 묻는 동안에는 마지막 답 대신 앞 답을 보여 준다", () => {
+    const messages = [first, user("2"), answered("3", [inYeongju("y")])];
+
+    expect(shown(messages, "HADONG", true)).toBe("1");
+    expect(shown(messages, "HADONG")).toBe("3");
+    // 장소가 없는 답이 묻고 있을 때는 앞 답의 핀을 걷지 않는다.
+    expect(shown([first, user("2"), answered("3", [])], "HADONG", true)).toBe(
+      "1",
+    );
+  });
+
+  it("바꾸지 않기로 한 답은 건너뛴다", () => {
+    const declined = answered("3", [inYeongju("y")], { declined: true });
+
+    expect(shown([first, user("2"), declined], "HADONG")).toBe("1");
+  });
+
+  it("여행 지역이 바뀌어 추천한 곳이 하나도 없으면 걷고, 돌아오면 다시 보인다", () => {
+    expect(shown([first], "YEONGJU")).toBeUndefined();
+    expect(shown([first], "HADONG")).toBe("1");
+    const mixed = answered("1", [place("a"), inYeongju("y")]);
+    expect(shown([mixed], "YEONGJU")).toBe("1");
+  });
+
+  it("여행 지역을 비우기만 했으면 옮긴 것이 아니므로 걷지 않는다", () => {
+    expect(shown([first], null)).toBe("1");
+  });
+
+  it("담이가 다른 지역을 추천했을 뿐이거나 지역을 적지 않은 예전 답이면 걷지 않는다", () => {
+    expect(shown([answered("1", [inYeongju("y")])], "HADONG")).toBe("1");
+    expect(
+      shown(
+        [answered("1", [place("a")], { tripRegion: undefined })],
+        "YEONGJU",
+      ),
+    ).toBe("1");
+  });
+
+  it("지금 여행을 알려 주지 않으면 건너뛰지 않는다", () => {
+    const declined = answered("3", [inYeongju("y")], { declined: true });
+
+    expect(numberedPlaces([first, declined])?.messageId).toBe("3");
   });
 });
 

@@ -11,7 +11,9 @@ import { BASKET_PRIORITY_TO_SERVER } from "@/types/basket";
 import type {
   DamiAction,
   DamiActionType,
+  DamiCondition,
   DamiHistoryTurn,
+  DamiMapView,
   DamiMissing,
   DamiReply,
   DamiReplyMood,
@@ -31,6 +33,7 @@ const MAX_REGION = 20;
 const MAX_HISTORY_PLACES = 12;
 const MAX_BASKET = 30;
 const MAX_STYLES = 5;
+const MAX_COMPANION_NOTE = 20;
 // 서버 최악(한 턴 45초 + 마지막 모델 요청 20초)보다 길게 기다려 서버의 504를 받는다.
 const TIMEOUT_MS = 70000;
 
@@ -43,6 +46,14 @@ const MOODS: DamiReplyMood[] = [
   "cheer",
 ];
 const MISSING: DamiMissing[] = ["REGION", "TRIP_DATE", "PLACES"];
+const CONDITIONS: DamiCondition[] = [
+  "MAP_AREA",
+  "REGION",
+  "TRIP_DATE",
+  "COMPANION",
+  "TRAVEL_MODES",
+  "STYLES",
+];
 const ACTION_TYPES: DamiActionType[] = [
   "SET_REGION",
   "SET_TRIP_DATE",
@@ -61,6 +72,18 @@ export interface DamiSendInput {
   history: DamiHistoryTurn[];
   snapshot: DamiSnapshot;
   today: string; // "YYYY-MM-DD"
+  // 지도에서 물었을 때만 있다.
+  mapView?: DamiMapView | null;
+}
+
+// 잘린 자리가 이모지 같은 두 칸짜리 글자의 가운데면 그 글자까지 뺀다.
+function clipCompanionNote(note: unknown): string | null {
+  if (typeof note !== "string") return null;
+  const clipped = note
+    .trim()
+    .slice(0, MAX_COMPANION_NOTE)
+    .replace(/[\uD800-\uDBFF]$/, "");
+  return clipped || null;
 }
 
 function toTripPayload(snapshot: DamiSnapshot) {
@@ -69,12 +92,16 @@ function toTripPayload(snapshot: DamiSnapshot) {
   // 다른 지역에서 담은 곳은 이 여행에 들어가지 않는다. 함께 보내면 서버가 두 곳을
   // 채운 것으로 보고 만들 수 없는 일정의 만들기 버튼을 보낸다.
   const basket = snapshot.basket.filter((i) => i.content.region === region);
+  const companionNote = trip.companion
+    ? null
+    : clipCompanionNote(trip.companionNote);
   return {
     region,
     tripDate: trip.tripDate,
     companion: trip.companion
       ? COMPANION_CONDITION_TO_SERVER[trip.companion]
       : null,
+    ...(companionNote && { companionNote }),
     styles: trip.styles
       .slice(0, MAX_STYLES)
       .map((style) => COMPANION_CONDITION_TO_SERVER[style]),
@@ -123,6 +150,7 @@ function parseAction(value: unknown): DamiAction[] {
       priority: stringOrNull(value.priority),
       stayMinutes: numberOrNull(value.stayMinutes),
       departTime: stringOrNull(value.departTime),
+      reason: typeof value.reason === "string" ? value.reason : undefined,
     },
   ];
 }
@@ -141,6 +169,11 @@ function parseReply(data: unknown): DamiReply {
     suggestions: strings(data.suggestions),
     missing: MISSING.filter((m) => toArray(data.missing).includes(m)),
     readyToPlan: data.readyToPlan === true,
+    // 배열이 아니면 필드를 보내지 않는 예전 서버로 본다.
+    conditions: Array.isArray(data.conditions)
+      ? CONDITIONS.filter((c) => toArray(data.conditions).includes(c))
+      : null,
+    companionNote: clipCompanionNote(data.companionNote),
     // 해석에 실패하면 surface 없음으로 고정 화면을 그린다.
     surface: parseDamiSurface(data.a2ui),
   };
@@ -163,6 +196,7 @@ export async function sendDamiMessage(
     })),
     trip: toTripPayload(input.snapshot),
     today: input.today,
+    ...(input.mapView && { mapView: input.mapView }),
     // 그릴 수 있는 A2UI 카탈로그를 알린다. 없으면 서버는 부품을 만들지 않는다.
     supportedCatalogIds: [DAMI_CATALOG_ID],
   };

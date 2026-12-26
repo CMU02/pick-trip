@@ -13,6 +13,23 @@ export type DamiReplyMood =
   | "sad"
   | "cheer";
 
+// 담이가 장소를 고를 때 쓴 조건.
+export type DamiCondition =
+  | "MAP_AREA"
+  | "REGION"
+  | "TRIP_DATE"
+  | "COMPANION"
+  | "TRAVEL_MODES"
+  | "STYLES";
+
+// 지도에 보이는 범위.
+export interface DamiMapView {
+  south: number;
+  west: number;
+  north: number;
+  east: number;
+}
+
 export type DamiMissing = "REGION" | "TRIP_DATE" | "PLACES";
 
 // 웹은 동행과 스타일을 CompanionCondition 하나로 다루지만 담이는 둘을 나눠 다룬다.
@@ -47,6 +64,8 @@ export interface DamiAction {
   priority: string | null;
   stayMinutes: number | null;
   departTime: string | null;
+  // 서버가 적어 준 바꾼 이유.
+  reason?: string | null;
 }
 
 // 담이가 알려 준 장소. 지도에 핀을 찍을 좌표를 함께 들고 있다.
@@ -96,6 +115,10 @@ export interface DamiReply {
   suggestions: string[];
   missing: DamiMissing[];
   readyToPlan: boolean;
+  // null은 이 필드를 보내지 않는 예전 서버다. []는 보여 줄 조건이 없다는 뜻이다.
+  conditions: DamiCondition[] | null;
+  // 고를 말에 없는 동행("친구들과").
+  companionNote: string | null;
   // 부품이 없거나 해석에 실패하면 null이고, 그때는 고정 화면을 그린다.
   surface: DamiSurface | null;
 }
@@ -111,6 +134,8 @@ export interface DamiTrip {
   region: Region | null;
   tripDate: TripDate | null;
   companion: DamiCompanion | null;
+  // 고를 말에 없는 동행. companion과 함께 있지 않는다.
+  companionNote: string | null;
   styles: DamiStyle[];
   travelModes: TravelMode[];
   departTime: string | null; // 'HH:mm', 첫째 날 출발
@@ -124,8 +149,11 @@ export interface DamiSnapshot {
 
 export type DamiStep =
   | { kind: "region"; region: Region }
+  | { kind: "clearRegion" }
   | { kind: "tripDate"; tripDate: TripDate }
+  | { kind: "clearTripDate" }
   | { kind: "companion"; companion: DamiCompanion | null }
+  | { kind: "companionNote"; note: string | null }
   | { kind: "styles"; styles: DamiStyle[] }
   | { kind: "travelModes"; modes: TravelMode[] }
   | { kind: "departTime"; time: string }
@@ -138,14 +166,16 @@ export interface DamiChangeRow {
   label: string;
   before: string;
   after: string;
+  reason?: string;
 }
 
-// undo: available 되돌릴 수 있음, undone 되돌림, changed 그 뒤로 상태가 바뀌어 거절.
+// undo: available 되돌릴 수 있음, undone 되돌림, changed 그 뒤로 상태가 바뀌어 거절,
+// expired 되돌릴 때가 지남(카드에 아무 말도 나오지 않는다).
 export interface DamiChange {
   rows: DamiChangeRow[];
   before: DamiSnapshot;
   after: DamiSnapshot;
-  undo: "available" | "undone" | "changed";
+  undo: "available" | "undone" | "changed" | "expired";
 }
 
 // ── 대화 ──
@@ -157,13 +187,23 @@ export type DamiLocalAction =
 
 // frozen: 다음 말을 보낸 순간의 여행 상태. 지난 답의 부품은 이 값으로 그린다.
 export type DamiMessage =
-  | { id: string; role: "user"; text: string }
+  | {
+      id: string;
+      role: "user";
+      text: string;
+      // 지도 범위를 함께 보냈을 때만 있다. 다시 보낼 때도 처음 보낸 범위를 쓴다.
+      sentFrom?: { mapView: DamiMapView; region: Region | null };
+    }
   | {
       id: string;
       role: "dami";
       reply: DamiReply;
       changes: DamiChange[];
       frozen: DamiSnapshot | null;
+      // 답을 적용한 뒤의 여행 지역.
+      tripRegion?: Region | null;
+      // 지역을 바꾸지 않기로 한 답.
+      declined?: true;
     }
   | {
       id: string;

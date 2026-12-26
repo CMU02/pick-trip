@@ -1,17 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
-import { DamiFace } from "@/components/DamiFace";
 import { Button } from "@/components/ui/button";
 import type { useDamiChat } from "@/hooks/useDamiChat";
 import {
   activeReply,
   latestChange,
-  numberedPlaces,
+  type numberedPlaces,
   retryableMessageId,
 } from "@/lib/dami/chat";
+import type { ConditionChange } from "@/lib/dami/conditionEdit";
+import { conditionChips } from "@/lib/dami/conditions";
 import {
   companionAction,
   dateAction,
@@ -19,34 +26,37 @@ import {
 } from "@/lib/dami/surfaceRules";
 import { dateToKey } from "@/lib/date";
 import { cn } from "@/lib/utils";
+import { useMapStageStore } from "@/stores/mapStageStore";
+import type { BasketItem } from "@/types/basket";
 import type { Content } from "@/types/content";
 import type {
   DamiLocalMessage,
   DamiMessage,
   DamiReplyMessage,
 } from "@/types/dami";
-import { REGION_LABELS, REGIONS } from "@/types/region";
 
 import { loginHref } from "../_lib/plan";
 import { ChangeCard } from "./ChangeCard";
+import { ConditionChips } from "./ConditionChips";
 import styles from "./chat.module.css";
 import { DamiSurfaceView } from "./parts/DamiSurfaceView";
 import { PlaceList } from "./parts/PlaceList";
 
-const EXAMPLE_TAILS = [
-  " 당일치기, 아이와 함께",
-  " 1박 2일, 부모님과",
-  "에서 비 와도 갈 만한 곳",
-];
-
-// 지역이 셋보다 적거나 많아도 맞도록 지역을 돌려 쓴다.
-const EXAMPLES = EXAMPLE_TAILS.map(
-  (tail, i) => `${REGION_LABELS[REGIONS[i % REGIONS.length]]}${tail}`,
-);
+const idsOf = (basket: BasketItem[]) =>
+  new Set(basket.map((item) => item.content.id));
 
 interface MessageListProps {
   chat: ReturnType<typeof useDamiChat>;
   isGuest: boolean;
+  // 지도에 번호 핀으로 올린 추천. 카드에도 같은 번호를 붙인다.
+  numbered: ReturnType<typeof numberedPlaces>;
+  // 대화가 열려 있는지. 접어도 지우지 않는다.
+  isShown: boolean;
+  isThinking: boolean;
+  // 지금 보이는 범위로 다시 물을 수 있는지.
+  isMapAvailable: boolean;
+  onSend: (text: string) => void;
+  onCondition: (change: ConditionChange) => void;
   onToggle: (content: Content) => void;
   onAddAll: (contents: Content[]) => void;
   onPlan: () => void;
@@ -56,35 +66,54 @@ interface MessageListProps {
 export function MessageList({
   chat,
   isGuest,
+  numbered,
+  isShown,
+  isThinking,
+  isMapAvailable,
+  onSend,
+  onCondition,
   onToggle,
   onAddAll,
   onPlan,
   onLoginAndPlan,
 }: MessageListProps) {
-  const { messages, snapshot, pending } = chat;
+  const { messages, snapshot, pending, isReopened } = chat;
+  const selectedId = useMapStageStore((s) => s.selectedId);
   const logRef = useRef<HTMLDivElement>(null);
   const seenCountRef = useRef(0);
-  // 다시 열었을 때 지난 답이 새로 온 것처럼 떠오르지 않게, 이미 있던 것을 기억한다.
+  const scrollTopRef = useRef(0);
+  // 다시 열거나 접었다 폈을 때 지난 말이 새로 온 것처럼 떠오르지 않게, 이미 있던
+  // 것을 기억한다.
   const [knownIds, setKnownIds] = useState<Set<string> | null>(null);
-  if (chat.ready && knownIds === null) {
+  const isNew = (id: string) => knownIds !== null && !knownIds.has(id);
+  const hasMissed = !isShown && messages.some((m) => isNew(m.id));
+  if (chat.ready && (knownIds === null || hasMissed)) {
     setKnownIds(new Set(messages.map((m) => m.id)));
   }
 
   const active = activeReply(messages);
-  const undoTarget = latestChange(messages);
+  const undoTarget = isReopened ? null : latestChange(messages);
   const retryId = retryableMessageId(messages);
-  const numbered = numberedPlaces(messages);
   const numbers = new Map(
     numbered?.places.map((place, i) => [place.content.id, i + 1]),
   );
-  const basketIds = new Set(snapshot.basket.map((item) => item.content.id));
+  const basketIds = idsOf(snapshot.basket);
+  // 다시 연 대화의 날짜와 동행은 지금 여행이 아니라 그때의 것이다.
+  const shownSnapshot = chat.frozenSnapshot ?? snapshot;
   const today = dateToKey(new Date());
+
+  // 숨긴 동안 스크롤 위치를 잃는 브라우저가 있다.
+  useLayoutEffect(() => {
+    if (isShown && logRef.current) {
+      logRef.current.scrollTop = scrollTopRef.current;
+    }
+  }, [isShown]);
 
   // 답이 길어도 첫 문장부터 읽도록, 맨 아래가 아니라 방금 한 말이 맨 위에 오게 한다.
   useEffect(() => {
     const log = logRef.current;
     const isFirst = seenCountRef.current === 0;
-    if (!log || messages.length === seenCountRef.current) return;
+    if (!log || !isShown || messages.length === seenCountRef.current) return;
     seenCountRef.current = messages.length;
     if (isFirst && messages.length > 1) {
       log.scrollTop = log.scrollHeight;
@@ -100,26 +129,56 @@ export function MessageList({
       top: target ? target.offsetTop - 20 : log.scrollHeight,
       behavior: reduced ? "auto" : "smooth",
     });
-  }, [messages]);
+  }, [messages, isShown]);
+
+  // 지도에서 고른 핀의 카드를 보이는 곳으로 옮긴다.
+  useEffect(() => {
+    if (selectedId === null || !isShown) return;
+    const cards =
+      logRef.current?.querySelectorAll<HTMLElement>("[data-pin-card]") ?? [];
+    [...cards]
+      .find((card) => card.dataset.pinCard === selectedId)
+      ?.scrollIntoView?.({ block: "nearest" });
+  }, [selectedId, isShown]);
 
   function renderReply(message: DamiReplyMessage) {
     const { id, reply, changes } = message;
     const layout = replyLayout(reply);
     const isActive = active?.id === id;
     const shownNumbers = numbered?.messageId === id ? numbers : NO_NUMBERS;
+    const partSnapshot = isActive
+      ? shownSnapshot
+      : (message.frozen ?? shownSnapshot);
+    const chips =
+      isActive && !isReopened
+        ? conditionChips(reply, snapshot.trip, chat.tripRegion)
+        : [];
     return (
       <>
         <p>
           <span className="sr-only">담이: </span>
           {reply.text}
         </p>
+        <ConditionChips
+          chips={chips}
+          state={{
+            trip: snapshot.trip,
+            region: chat.tripRegion,
+            hasBasketItems: snapshot.basket.length > 0,
+            isMapAvailable,
+          }}
+          hasPlaces={numbered !== null}
+          today={today}
+          isDisabled={pending}
+          onApply={onCondition}
+        />
         {layout.fixedPlaces.length > 0 && (
           <PlaceList
             places={layout.fixedPlaces}
             numbers={shownNumbers}
             basketIds={basketIds}
             disabled={pending}
-            showPlanButton={layout.showFixedPlanButton}
+            showPlanButton={layout.showFixedPlanButton && !isReopened}
             onToggle={onToggle}
             onAddAll={onAddAll}
             onPlan={onPlan}
@@ -130,8 +189,14 @@ export function MessageList({
             surface={reply.surface}
             active={isActive}
             pending={pending}
-            animate={knownIds !== null && !knownIds.has(id)}
-            snapshot={isActive ? snapshot : (message.frozen ?? snapshot)}
+            isReopened={isReopened}
+            animate={isNew(id)}
+            snapshot={partSnapshot}
+            // 지난 답은 그때 담겨 있던 모습 그대로 둔다. 다시 연 대화에서는 담을 수
+            // 있으므로 지금 바구니를 따른다.
+            basketIds={
+              isActive || isReopened ? basketIds : idsOf(partSnapshot.basket)
+            }
             numbers={shownNumbers}
             showPlanButton={layout.showBlockPlanButton}
             today={today}
@@ -141,7 +206,7 @@ export function MessageList({
             }
             onToggle={onToggle}
             onAddAll={onAddAll}
-            onAsk={chat.send}
+            onAsk={onSend}
             onPlan={onPlan}
           />
         )}
@@ -160,7 +225,7 @@ export function MessageList({
             label="이렇게 말해 보세요"
             items={reply.suggestions}
             isDisabled={pending}
-            onPick={chat.send}
+            onPick={onSend}
           />
         )}
       </>
@@ -197,6 +262,7 @@ export function MessageList({
       }
       if (!isLast) return [];
       const isPlan = action.next.startsWith("/itinerary");
+      if (isPlan && isReopened) return [];
       if (isPlan) {
         // 다른 화면에서 로그인하고 돌아왔으면 로그인하라고 하지 않는다.
         return (
@@ -238,8 +304,8 @@ export function MessageList({
           key={message.id}
           data-user=""
           className={cn(
-            styles.message,
-            "max-w-[80%] self-end rounded-[10px] bg-muted px-3 py-2 whitespace-pre-line [overflow-wrap:anywhere]",
+            isNew(message.id) && styles.message,
+            "max-w-[80%] self-end rounded-[10px] bg-primary px-3 py-2 text-primary-foreground whitespace-pre-line [overflow-wrap:anywhere]",
           )}
         >
           <span className="sr-only">나: </span>
@@ -250,7 +316,10 @@ export function MessageList({
     return (
       <div
         key={message.id}
-        className={cn(styles.message, "flex flex-col gap-3")}
+        className={cn(
+          isNew(message.id) && styles.message,
+          "flex flex-col gap-3",
+        )}
       >
         {message.role === "dami" ? renderReply(message) : renderLocal(message)}
       </div>
@@ -262,30 +331,17 @@ export function MessageList({
       ref={logRef}
       role="log"
       aria-label="담이와 나눈 대화"
-      aria-busy={chat.awaitingReply}
+      aria-busy={isThinking}
+      hidden={!isShown}
+      onScroll={(event) => {
+        if (isShown) scrollTopRef.current = event.currentTarget.scrollTop;
+      }}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: 키보드로도 대화를 스크롤할 수 있어야 한다
       tabIndex={0}
       className="relative flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain p-5 text-[15px] leading-6 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
     >
-      {messages.length === 0 && !chat.isRestoring ? (
-        <div className="my-auto flex flex-col gap-5">
-          <DamiFace mood="cheer" className="w-24 rounded-full" />
-          <p className="text-2xl leading-[34px] font-extrabold tracking-[-0.025em]">
-            어디로, 며칠,
-            <br />
-            누구와 가세요?
-          </p>
-          <Suggestions
-            label="이렇게 말해 보세요"
-            items={EXAMPLES}
-            isDisabled={!chat.ready}
-            onPick={chat.send}
-          />
-        </div>
-      ) : (
-        messages.map(renderMessage)
-      )}
-      {chat.awaitingReply && <Thinking />}
+      {messages.map(renderMessage)}
+      {isThinking && <Thinking />}
     </div>
   );
 }

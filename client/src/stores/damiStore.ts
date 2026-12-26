@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-import { planDamiActions } from "@/lib/dami/actions";
+import { addReasons, planDamiActions } from "@/lib/dami/actions";
 import {
   activeReply,
   errorMessage,
@@ -10,11 +10,6 @@ import {
   retryTextOf,
 } from "@/lib/dami/chat";
 import {
-  clearDamiChat,
-  loadDamiChat,
-  saveDamiChat,
-} from "@/lib/dami/chatStorage";
-import {
   applyStep,
   diffSnapshots,
   droppedByRegion,
@@ -23,10 +18,30 @@ import {
   tripRegionOf,
 } from "@/lib/dami/snapshot";
 import { withEulReul } from "@/lib/dami/surfaceRules";
+import {
+  type CurrentTalk,
+  clearTalks,
+  listTalks,
+  loadTalk,
+  moveGuestTalks,
+  readCurrentTalk,
+  removeTalk as removeSavedTalk,
+  saveTalk,
+  takeLegacyChat,
+  writeCurrentTalk,
+} from "@/lib/dami/talkStorage";
+import { INTERRUPTED, restoreMessages, summarizeTalk } from "@/lib/dami/talks";
+import {
+  claimTrip,
+  clearTrip,
+  loadTrip,
+  saveTrip,
+} from "@/lib/dami/tripStorage";
 import { dateToKey } from "@/lib/date";
 import { getContentSummaries } from "@/services/contentService";
 import type { DamiSendInput } from "@/services/damiService";
 import { useBasketStore } from "@/stores/basketStore";
+import { showNotice } from "@/stores/noticeStore";
 import type { Content } from "@/types/content";
 import type {
   DamiAction,
@@ -34,13 +49,16 @@ import type {
   DamiChangeRow,
   DamiHistoryTurn,
   DamiLocalMessage,
+  DamiMapView,
   DamiMessage,
   DamiReply,
+  DamiReplyMessage,
   DamiSnapshot,
   DamiStep,
   DamiTrip,
 } from "@/types/dami";
 import { REGIONS, type Region } from "@/types/region";
+import type { TalkOwner, TalkRecord, TalkSummary } from "@/types/talk";
 
 const BASKET_STORAGE_KEY = "pick-trip-basket";
 const MAX_TURNS = 20;
@@ -49,9 +67,11 @@ const APPLY_FAILED =
   "바꾸는 중에 문제가 생겨 아무것도 바꾸지 않았어요. 잠시 후 다시 말해 주세요.";
 const UNDO_FAILED = "되돌리지 못했어요. 잠시 후 다시 시도해 주세요.";
 const OTHER_REGION = "지금 지역과 다른 곳은 담지 않았어요.";
-const INTERRUPTED = "답을 받기 전에 화면이 닫혔어요.";
 const BASKET_FAILED = "바구니를 바꾸지 못했어요. 다시 시도해 주세요.";
 const ALL_ADDED = "이미 모두 담았어요";
+const SAVE_FAILED =
+  "이 브라우저에 대화를 저장하지 못했어요. 지금 대화는 계속할 수 있어요.";
+const RESTORE_FAILED = "대화를 되돌리지 못했어요.";
 
 type LocalMessageInput = Omit<DamiLocalMessage, "id" | "role">;
 
@@ -61,33 +81,70 @@ export interface DamiRequester {
   isGuest: boolean;
 }
 
+export interface DamiSendOptions {
+  // 지도가 보이는 화면에서 물을 때만 넘긴다.
+  mapView?: DamiMapView | null;
+}
+
 interface DamiState {
-  // 초기 렌더는 빈 대화이고, 마운트 시 sessionStorage에서 1회 로드한다.
+  // 불러오기를 마쳤는지. 누구의 대화를 불러올지는 로그인 상태를 확인해야 안다.
   hydrated: boolean;
+  talkId: string | null;
   messages: DamiMessage[];
   // 서버에 보낼 이전 턴. 답을 받은 턴만 쌓아, 실패한 말을 다시 보내도 겹치지 않는다.
   turns: DamiHistoryTurn[];
+  // 지금 여행. 대화와 따로 저장하고 모든 탭이 함께 쓴다.
   trip: DamiTrip;
-  owner: string | null;
+  // 이 대화를 저장할 회원. 세션이 끝나도 바뀌지 않는다.
+  owner: TalkOwner;
+  // 지난 대화를 열어 보기만 하는 중. 새로 물으면 보통 대화로 돌아온다.
+  isReopened: boolean;
+  // 다시 연 대화를 마지막으로 저장할 때의 여행과 바구니.
+  frozenSnapshot: DamiSnapshot | null;
+  talks: TalkSummary[];
   // 답을 기다리거나 바꾸는 중. 이 동안 다른 조작은 받지 않는다.
   pending: boolean;
   awaitingReply: boolean;
   regionConfirm: { region: Region; dropCount: number } | null;
-  // 대화를 비울 때마다 1씩 오른다. 그 전에 시작한 일의 결과는 버린다.
+  // 담이의 마지막 답이 여행 지역을 바꾸려 하는데 아직 정해지지 않았는지. 물어보는
+  // 동안과 그 앞뒤로 적용하는 동안이다.
+  isMoving: boolean;
+  // 대화를 바꿀 때마다 1씩 오른다. 그 전에 시작한 일의 결과는 버린다.
   epoch: number;
   draft: string | null;
 
-  hydrate: () => void;
-  // 비회원 대화는 이어받고, 다른 회원의 대화면 비운다. 바구니의 claim과 같은 규칙이다.
+  // 회원이 아니라고 확인됐을 때. 이미 불러왔으면 아무것도 하지 않는다.
+  startGuest: () => void;
+  // 비로그인 대화와 여행을 이 회원의 것으로 옮기고, 이 회원의 것만 보여 준다.
   claim: (uid: string) => void;
-  release: () => void;
+  // 로그아웃. 화면과 지금 여행만 비우고 저장된 대화는 남긴다. 다른 탭에서 끝난
+  // 세션이면 여행은 그 탭이 남긴 것을 따른다.
+  release: (endedIn?: "here" | "elsewhere") => void;
+  // 탈퇴. 저장된 대화까지 지운다.
+  forget: () => void;
   reset: () => void;
+  // 답을 기다리는 중이면 아무것도 하지 않고 false.
+  newTalk: () => boolean;
+  // 기다리는 중이거나 없는 대화면 false.
+  openTalk: (id: string) => boolean;
+  // 되돌리는 함수를 준다. 답을 기다리는 지금 대화는 지우지 않고 null. 다른 탭에서 이미
+  // 지워 되돌릴 것이 없으면 "gone".
+  removeTalk: (id: string) => (() => void) | "gone" | null;
+  removeAllTalks: () => boolean;
+  // 다른 탭이 바꾼 목록을 다시 읽는다.
+  refreshTalks: () => void;
   queueDraft: (text: string) => void;
   sendDraft: (requester: DamiRequester) => Promise<void>;
-  send: (text: string, requester: DamiRequester) => Promise<void>;
+  send: (
+    text: string,
+    requester: DamiRequester,
+    options?: DamiSendOptions,
+  ) => Promise<void>;
   retry: (messageId: string, requester: DamiRequester) => Promise<void>;
   undo: (messageId: string) => void;
   applyAction: (messageId: string, action: DamiAction) => Promise<void>;
+  // 바뀐 조건으로 이어서 물어도 되면 true. 변경 카드는 붙이지 않는다.
+  changeConditions: (steps: DamiStep[]) => Promise<boolean>;
   toggleBasket: (content: Content) => Promise<string | null>;
   addAll: (contents: Content[]) => Promise<string | null>;
   prepareRegion: (region: Region) => Promise<boolean>;
@@ -95,23 +152,32 @@ interface DamiState {
   say: (message: LocalMessageInput) => void;
 }
 
-// 이 페이지에서 로그인이 확인된 회원. 대화를 비운 뒤 새 대화의 주인을 정하는 데 쓴다.
-let memberUid: string | null = null;
 // 묻고 있는 지역 확인의 답을 기다리는 쪽.
 let resolveRegionConfirm: ((ok: boolean) => void) | null = null;
 // 답은 왔지만 변경을 아직 적용하지 않았다. 이때 저장하면 새로고침 뒤에 적용되지 않은
 // 답만 남으므로, 끝날 때까지 "답을 기다리는 중"인 저장본을 그대로 둔다.
 let isApplyingReply = false;
+// 지금 대화를 마지막으로 저장한 모습. 길어서 앞이 잘린 채 다시 연 대화도 제목과 수를 잇는다.
+let saved: TalkSummary | null = null;
+// 그 저장이 됐는지. 저장본이 없을 때 다른 탭에서 지운 것과 저장하지 못한 것을 가른다.
+let isStored = false;
+// 저장하지 못했다고 이미 알린 대화.
+const toldFailures = new Set<string>();
+// 저장된 대화를 한꺼번에 지우거나 로그아웃할 때마다 오른다. 그 전에 지운 것은 되살리지 않는다.
+let wipeCount = 0;
 let messageCount = 0;
 
-// http 환경에는 crypto.randomUUID가 없다. 페이지마다 다른 앞자리를 붙여 새로고침으로
-// 복구한 id와 겹치지 않게 한다.
+// http 환경에는 crypto.randomUUID가 없다. 페이지마다 다른 앞자리를 붙여 저장된 대화의
+// id와 겹치지 않게 한다.
 const pageId = crypto.getRandomValues(new Uint32Array(2)).join("-");
 
 function nextId(): string {
   messageCount += 1;
   return `${pageId}-${messageCount}`;
 }
+
+const sameTrip = (a: DamiTrip, b: DamiTrip) =>
+  sameSnapshot({ trip: a, basket: [] }, { trip: b, basket: [] });
 
 const toLocal = (message: LocalMessageInput): DamiLocalMessage => ({
   ...message,
@@ -253,17 +319,56 @@ type TripResult =
 export const useDamiStore = create<DamiState>((set, get) => {
   const isLive = (epoch: number) => get().epoch === epoch;
 
+  // 다른 탭이 바꾼 여행을 옛 값으로 덮지 않게 바구니처럼 읽기 전에 저장된 값과 맞춘다.
+  const latestTrip = (): DamiTrip => {
+    const stored = loadTrip(dateToKey(new Date()));
+    if (!sameTrip(stored, get().trip)) set({ trip: stored });
+    return get().trip;
+  };
+
   const readSnapshot = (): DamiSnapshot => ({
-    trip: get().trip,
+    trip: latestTrip(),
     basket: latestBasket(),
   });
 
-  const persist = () => {
-    if (isApplyingReply) return;
-    const { messages, turns, trip, owner } = get();
-    // 빈 대화에는 주인이 없다. 남겨 두면 다음 비회원의 대화를 앞사람 것으로 잘못 안다.
-    if (messages.length === 0 && trip === EMPTY_TRIP) clearDamiChat();
-    else saveDamiChat({ messages, turns, trip, owner });
+  // hasSpoken은 이 탭에서 묻거나 답을 받았는지다. 담기나 되돌리기로는 목록의 순서를
+  // 바꾸지 않고, 다른 탭에서 이어 간 대화를 옛 모습으로 덮거나 지운 대화를 되살리지 않는다.
+  const persist = (hasSpoken = false) => {
+    const { messages, turns, talkId, owner, isReopened } = get();
+    // 다시 연 대화에는 그때의 여행이 남아 있다. 지금 여행으로 덮지 않는다.
+    if (isApplyingReply || isReopened || talkId === null) return;
+    const summary = summarizeTalk(messages);
+    if (!summary) return;
+    if (saved && !hasSpoken) {
+      const stored = loadTalk(owner, talkId);
+      if (stored ? stored.updatedAt > saved.updatedAt : isStored) {
+        set({ talks: listTalks(owner) });
+        return;
+      }
+    }
+    const now = Date.now();
+    const talk: TalkSummary = {
+      id: talkId,
+      title: saved?.title ?? summary.title,
+      region: summary.region ?? saved?.region ?? null,
+      placeCount: Math.max(summary.placeCount, saved?.placeCount ?? 0),
+      thumb: summary.thumb ?? saved?.thumb ?? null,
+      createdAt: saved?.createdAt ?? now,
+      updatedAt: saved && !hasSpoken ? saved.updatedAt : now,
+    };
+    saved = talk;
+    isStored = saveTalk(owner, {
+      ...talk,
+      messages,
+      turns,
+      snapshot: readSnapshot(),
+    });
+    if (!isStored && !toldFailures.has(talkId)) {
+      toldFailures.add(talkId);
+      showNotice(SAVE_FAILED);
+    }
+    writeCurrentTalk({ owner, id: talkId, isReopened });
+    set({ talks: listTalks(owner) });
   };
 
   const answerConfirm = (ok: boolean) => {
@@ -273,35 +378,98 @@ export const useDamiStore = create<DamiState>((set, get) => {
     resolve?.(ok);
   };
 
-  // 새 대화로 시작한다. 묻던 확인은 거절로 끝내고, 하던 일의 결과는 버린다.
-  const startOver = (owner: string | null) => {
+  // 화면의 대화를 통째로 바꾼다. talk이 없으면 새 대화다. 묻던 확인은 거절로 끝내고,
+  // 하던 일의 결과는 버린다.
+  const show = (
+    owner: TalkOwner,
+    talk: TalkRecord | null = null,
+    isReopened = false,
+  ) => {
     isApplyingReply = false;
+    const messages = talk ? [...talk.messages] : [];
+    const last = messages.at(-1);
+    if (!isReopened && last?.role === "user") {
+      messages.push(
+        toLocal({
+          mood: "sad",
+          text: INTERRUPTED,
+          actions: [{ kind: "retry", text: last.text }],
+        }),
+      );
+    }
+    const shown = isReopened
+      ? restoreMessages(messages, tripRegionOf(readSnapshot()), nextId)
+      : messages;
+    saved = talk;
+    isStored = talk !== null;
+    const trip = latestTrip();
     set((s) => ({
-      messages: [],
-      turns: [],
-      trip: EMPTY_TRIP,
+      hydrated: true,
+      talkId: talk?.id ?? nextId(),
+      messages: shown,
+      turns: talk?.turns ?? [],
+      trip,
       owner,
+      isReopened,
+      frozenSnapshot: isReopened && talk ? talk.snapshot : null,
+      talks: listTalks(owner),
       pending: false,
       awaitingReply: false,
+      isMoving: false,
       epoch: s.epoch + 1,
     }));
     answerConfirm(false);
+  };
+
+  const showCurrent = (owner: TalkOwner, current: CurrentTalk | null) => {
+    const talk = current && loadTalk(owner, current.id);
+    show(owner, talk, talk !== null && current?.isReopened);
+    writeCurrentTalk(talk && current ? { ...current, owner } : null);
+  };
+
+  // 대화를 하나만 저장하던 때의 값을 목록으로 옮긴다. 이 사람이 이어 가도 되면 true.
+  const adoptLegacy = (owner: TalkOwner): boolean => {
+    const legacy = takeLegacyChat();
+    if (!legacy) return false;
+    const { messages, turns, trip } = legacy;
+    const isMine = legacy.owner === null || legacy.owner === owner;
+    if (isMine && !sameTrip(trip, EMPTY_TRIP)) saveTrip(trip, owner);
+    const summary = summarizeTalk(messages);
+    if (!summary) return false;
+    const now = Date.now();
+    const talk: TalkRecord = {
+      ...summary,
+      id: nextId(),
+      createdAt: now,
+      updatedAt: now,
+      messages,
+      turns,
+      // 앞사람의 대화에 지금 바구니를 붙이지 않는다.
+      snapshot: { trip, basket: isMine ? latestBasket() : [] },
+    };
+    if (!isMine) {
+      saveTalk(legacy.owner, talk);
+      return false;
+    }
+    show(owner, talk);
+    // 아직 저장한 적이 없는 대화다.
+    isStored = false;
     persist();
+    return true;
   };
 
   // 다른 일을 하는 중이면 null. 시작했으면 반드시 settle로 끝낸다.
   const begin = (): number | null => {
-    get().hydrate();
     if (get().pending) return null;
     set({ pending: true });
     return get().epoch;
   };
 
-  const settle = (epoch: number) => {
+  const settle = (epoch: number, hasSpoken = false) => {
     if (!isLive(epoch)) return;
     isApplyingReply = false;
-    set({ pending: false, awaitingReply: false });
-    persist();
+    set({ pending: false, awaitingReply: false, isMoving: false });
+    persist(hasSpoken);
   };
 
   const append = (message: DamiMessage) =>
@@ -314,15 +482,13 @@ export const useDamiStore = create<DamiState>((set, get) => {
     append(toLocal(message));
   };
 
-  const updateChanges = (
+  const updateReply = (
     messageId: string,
-    update: (changes: DamiChange[]) => DamiChange[],
+    update: (message: DamiReplyMessage) => Partial<DamiReplyMessage>,
   ) =>
     set((s) => ({
       messages: s.messages.map((m) =>
-        m.id === messageId && m.role === "dami"
-          ? { ...m, changes: update(m.changes) }
-          : m,
+        m.id === messageId && m.role === "dami" ? { ...m, ...update(m) } : m,
       ),
     }));
 
@@ -334,7 +500,10 @@ export const useDamiStore = create<DamiState>((set, get) => {
     if (isBasketChanged) {
       useBasketStore.getState().save(after.basket);
     }
-    set({ trip: after.trip });
+    if (!sameTrip(before.trip, after.trip)) {
+      saveTrip(after.trip, get().owner);
+      set({ trip: after.trip });
+    }
   };
 
   const askRegion = (region: Region, dropCount: number) =>
@@ -365,38 +534,53 @@ export const useDamiStore = create<DamiState>((set, get) => {
     }
   };
 
-  // 담이 답과 부품 조작이 함께 쓴다. 변경 카드는 그 답에 덧붙인다.
+  const planFrom = (before: DamiSnapshot, actions: DamiAction[]) =>
+    planDamiActions(actions, {
+      region: tripRegionOf(before),
+      tripDate: before.trip.tripDate,
+    });
+
+  // 담이 답과 부품 조작이 함께 쓴다. 변경 카드는 그 답에 덧붙인다. 지역 확인에서
+  // 그만뒀으면 true. note는 답에서 들은, 고를 말에 없는 동행이다.
   const applyActions = async (
     epoch: number,
     messageId: string,
     actions: DamiAction[],
-  ) => {
+    note: string | null = null,
+  ): Promise<boolean> => {
     try {
       const contents = await loadContents(actions, get().messages);
-      if (!isLive(epoch)) return;
+      if (!isLive(epoch)) return false;
       const result = await changeTrip(epoch, (before) =>
         runSteps(
           before,
-          planDamiActions(actions, {
-            region: tripRegionOf(before),
-            tripDate: before.trip.tripDate,
-          }),
+          [
+            ...planFrom(before, actions),
+            ...(note ? [{ kind: "companionNote" as const, note }] : []),
+          ],
           contents,
         ),
       );
-      if (!isLive(epoch)) return;
+      if (!isLive(epoch)) return false;
       if (result.status !== "saved") {
         appendLocal({ mood: "neutral", text: KEEP_BASKET, actions: [] });
-        return;
+        return true;
       }
-      const { before, plan, rows } = result;
+      const { before, rows } = result;
+      const { after, skipped } = result.plan;
       if (rows.length > 0) {
-        updateChanges(messageId, (changes) => [
-          ...changes,
-          { rows, before, after: plan.after, undo: "available" },
-        ]);
+        const applied = actions.filter((a) => planFrom(before, [a]).length > 0);
+        const change: DamiChange = {
+          rows: addReasons(rows, applied, after.basket),
+          before,
+          after,
+          undo: "available",
+        };
+        updateReply(messageId, ({ changes }) => ({
+          changes: [...changes, change],
+        }));
       }
-      if (plan.skipped) {
+      if (skipped) {
         appendLocal({ mood: "neutral", text: OTHER_REGION, actions: [] });
       }
     } catch (error) {
@@ -405,22 +589,25 @@ export const useDamiStore = create<DamiState>((set, get) => {
         appendLocal({ mood: "sad", text: APPLY_FAILED, actions: [] });
       }
     }
+    return false;
   };
 
   // 보낼 말풍선은 이미 messages에 있다. begin으로 잡은 pending을 끝까지 쥔다.
   const converse = async (
     epoch: number,
     text: string,
+    mapView: DamiMapView | null,
     { request, isGuest }: DamiRequester,
   ) => {
     set({ awaitingReply: true });
-    persist();
+    persist(true);
     try {
       const reply = await request({
         message: text,
         history: get().turns,
         snapshot: readSnapshot(),
         today: dateToKey(new Date()),
+        mapView,
       });
       if (!isLive(epoch)) return;
       isApplyingReply = true;
@@ -430,19 +617,34 @@ export const useDamiStore = create<DamiState>((set, get) => {
         dami: reply.text,
         places: historyPlaces(reply),
       };
+      const isMoving = planFrom(readSnapshot(), reply.actions).some(
+        (step) => step.kind === "region",
+      );
       set((s) => ({
         awaitingReply: false,
+        isMoving,
         messages: [
           ...s.messages,
           { id, role: "dami", reply, changes: [], frozen: null },
         ],
         turns: [...s.turns, turn].slice(-MAX_TURNS),
       }));
-      await applyActions(epoch, id, reply.actions);
+      const isDeclined = await applyActions(
+        epoch,
+        id,
+        reply.actions,
+        reply.companionNote,
+      );
+      if (!isLive(epoch)) return;
+      const tripRegion = tripRegionOf(readSnapshot());
+      updateReply(id, () => ({
+        tripRegion,
+        ...(isDeclined && { declined: true as const }),
+      }));
     } catch (error) {
       if (isLive(epoch)) appendLocal(errorMessage(error, text, isGuest));
     } finally {
-      settle(epoch);
+      settle(epoch, true);
     }
   };
 
@@ -464,89 +666,214 @@ export const useDamiStore = create<DamiState>((set, get) => {
 
   return {
     hydrated: false,
+    talkId: null,
     messages: [],
     turns: [],
     trip: EMPTY_TRIP,
     owner: null,
+    isReopened: false,
+    frozenSnapshot: null,
+    talks: [],
     pending: false,
     awaitingReply: false,
     regionConfirm: null,
+    isMoving: false,
     epoch: 0,
     draft: null,
 
-    hydrate: () => {
+    startGuest: () => {
       if (get().hydrated) return;
-      const stored = loadDamiChat();
-      set({ hydrated: true, ...stored });
-      const last = stored?.messages.at(-1);
-      if (last?.role === "user") {
-        appendLocal({
-          mood: "sad",
-          text: INTERRUPTED,
-          actions: [{ kind: "retry", text: last.text }],
-        });
-        persist();
-      }
-    },
-
-    // 세션 확인은 /chat이 아닌 화면에서도 일어나므로 저장된 대화를 먼저 불러와 비교한다.
-    claim: (uid) => {
-      memberUid = uid;
-      get().hydrate();
-      const { owner } = get();
-      if (owner !== null && owner !== uid) {
-        startOver(uid);
+      if (adoptLegacy(null)) return;
+      const current = readCurrentTalk();
+      if (current && current.owner !== null) {
+        // 세션을 확인하지 못했을 뿐일 수 있다. 그 회원으로 확인되면 이어서 연다.
+        show(null);
         return;
       }
-      set({ owner: uid });
-      persist();
+      showCurrent(null, current);
     },
 
-    release: () => {
-      memberUid = null;
-      set({ hydrated: true, draft: null });
-      startOver(null);
+    claim: (uid) => {
+      const { hydrated, owner, messages, talkId, isReopened } = get();
+      if (hydrated && owner === uid) return;
+      claimTrip(uid);
+      const shownId = talkId ?? readCurrentTalk()?.id;
+      const wasStored = talkId !== null && loadTalk(null, talkId) !== null;
+      moveGuestTalks(uid, shownId);
+      // 자리가 없어 옮기지 못한 것을 다른 탭에서 지운 것으로 보지 않게 한다.
+      if (wasStored && !loadTalk(uid, talkId)) isStored = false;
+      if (hydrated && owner === null && messages.length > 0) {
+        set({ owner: uid });
+        if (talkId !== null && readCurrentTalk()?.id === talkId) {
+          writeCurrentTalk({ owner: uid, id: talkId, isReopened });
+        }
+        latestTrip();
+        persist();
+        set({ talks: listTalks(uid) });
+        return;
+      }
+      // 앞 회원이 적어 두고 보내지 않은 말은 이 회원의 이름으로 보내지 않는다.
+      if (owner !== null) set({ draft: null });
+      if (adoptLegacy(uid)) return;
+      const current = readCurrentTalk();
+      const isMine = current?.owner === null || current?.owner === uid;
+      showCurrent(uid, isMine ? current : null);
+    },
+
+    release: (endedIn = "here") => {
+      wipeCount += 1;
+      // 로그아웃한 탭은 이미 비웠다. 여기서 또 비우면 세션이 저절로 끝났을 뿐인 탭이나
+      // 그사이 로그인한 다음 사람의 여행을 지운다.
+      if (endedIn === "here") clearTrip();
+      set({ draft: null });
+      show(null);
+      writeCurrentTalk(null);
+    },
+
+    forget: () => {
+      clearTalks(get().owner);
+      get().release();
     },
 
     reset: () => {
-      set({ hydrated: true });
-      startOver(memberUid);
+      const { hydrated, owner } = get();
+      clearTrip();
+      show(owner);
+      writeCurrentTalk(null);
+      // 아직 누구인지 모르면 불러오기를 마친 것이 아니다.
+      set({ hydrated });
+    },
+
+    newTalk: () => {
+      if (get().pending) return false;
+      get().reset();
+      return true;
+    },
+
+    openTalk: (id) => {
+      const { hydrated, pending, owner, talkId, messages } = get();
+      if (!hydrated || pending) return false;
+      if (id === talkId && messages.length > 0) return true;
+      const talk = loadTalk(owner, id);
+      if (!talk) {
+        // 다른 탭에서 지운 대화가 목록에 남아 있지 않게 한다.
+        set({ talks: listTalks(owner) });
+        return false;
+      }
+      show(owner, talk, true);
+      writeCurrentTalk({ owner, id, isReopened: true });
+      return true;
+    },
+
+    removeTalk: (id) => {
+      const { owner, talkId, messages, isReopened, pending } = get();
+      const isCurrent = id === talkId && messages.length > 0;
+      if (isCurrent && pending) return null;
+      const trip = latestTrip();
+      const removed = removeSavedTalk(owner, id);
+      if (isCurrent) {
+        // 다시 연 대화는 지금 여행과 상관이 없다.
+        if (!isReopened) clearTrip();
+        show(owner);
+        writeCurrentTalk(null);
+      } else {
+        set({ talks: listTalks(owner) });
+      }
+      if (!removed) return "gone";
+      const blankId = get().talkId;
+      const wipedAt = wipeCount;
+      let isRestored = false;
+      return () => {
+        // 그사이 로그아웃했거나 모두 지웠으면 되살리지 않는다.
+        if (isRestored) return;
+        if (get().owner !== owner || wipeCount !== wipedAt) return;
+        isRestored = true;
+        if (!saveTalk(owner, removed)) {
+          showNotice(RESTORE_FAILED);
+          return;
+        }
+        const now = get();
+        const isUntouched =
+          now.talkId === blankId && now.messages.length === 0 && !now.pending;
+        if (!isCurrent || !isUntouched) {
+          set({ talks: listTalks(owner) });
+          return;
+        }
+        if (!isReopened && sameTrip(latestTrip(), EMPTY_TRIP)) {
+          saveTrip(trip, owner);
+        }
+        show(owner, removed, isReopened);
+        writeCurrentTalk({ owner, id, isReopened });
+      };
+    },
+
+    removeAllTalks: () => {
+      const { owner, messages, isReopened, pending } = get();
+      if (pending) return false;
+      wipeCount += 1;
+      clearTalks(owner);
+      if (messages.length > 0 && !isReopened) clearTrip();
+      if (messages.length > 0) show(owner);
+      else set({ talks: [] });
+      writeCurrentTalk(null);
+      return true;
+    },
+
+    refreshTalks: () => {
+      const { hydrated, owner } = get();
+      if (hydrated) set({ talks: listTalks(owner) });
     },
 
     queueDraft: (text) => set({ draft: text.trim() || null }),
 
     // 꺼내는 것과 비우는 것이 한 번에 일어나 effect가 두 번 돌아도 한 번만 보낸다.
     sendDraft: async (requester) => {
-      const { draft, pending } = get();
-      if (draft === null || pending) return;
+      const { draft, pending, hydrated } = get();
+      if (draft === null || pending || !hydrated) return;
       set({ draft: null });
       await get().send(draft, requester);
     },
 
-    send: async (text, requester) => {
+    send: async (text, requester, options) => {
       const message = text.trim();
       if (!message) return;
+      // 아직 누구의 대화인지 모른다. 불러온 뒤에 보내게 맡겨 둔다.
+      if (!get().hydrated) {
+        get().queueDraft(message);
+        return;
+      }
       const epoch = begin();
       if (epoch === null) return;
-      // 보내는 순간 직전 답의 부품을 지금 값으로 굳힌다.
-      const frozen = readSnapshot();
+      const now = readSnapshot();
+      const mapView = options?.mapView ?? null;
+      const sentFrom = mapView && { mapView, region: tripRegionOf(now) };
+      // 보내는 순간 직전 답의 부품을 지금 값으로 굳힌다. 다시 연 대화는 보이던 값이다.
+      const frozen = get().frozenSnapshot ?? now;
       const active = activeReply(get().messages);
       set((s) => ({
+        isReopened: false,
+        frozenSnapshot: null,
         messages: [
           ...s.messages.map((m) =>
             m === active && active.reply.surface ? { ...active, frozen } : m,
           ),
-          { id: nextId(), role: "user", text: message },
+          {
+            id: nextId(),
+            role: "user",
+            text: message,
+            ...(sentFrom && { sentFrom }),
+          },
         ],
       }));
-      await converse(epoch, message, requester);
+      await converse(epoch, message, mapView, requester);
     },
 
     // 사용자 말풍선은 처음 보낼 때 이미 있다. 실패 말풍선만 지우고 다시 보낸다.
     retry: async (messageId, requester) => {
-      const { messages } = get();
+      const { messages, hydrated } = get();
       const failed = messages.find((m) => m.id === messageId);
       if (
+        !hydrated ||
         failed?.role !== "local" ||
         retryableMessageId(messages) !== messageId
       ) {
@@ -555,8 +882,20 @@ export const useDamiStore = create<DamiState>((set, get) => {
       const text = retryTextOf(failed);
       const epoch = text === null ? null : begin();
       if (text === null || epoch === null) return;
-      set((s) => ({ messages: s.messages.filter((m) => m.id !== messageId) }));
-      await converse(epoch, text, requester);
+      const asked = messages.findLast((m) => m.role === "user");
+      const sentFrom = asked?.role === "user" ? asked.sentFrom : undefined;
+      // 지역을 옮긴 뒤라면 그때 보던 범위는 앞 지역이다.
+      const mapView =
+        sentFrom && sentFrom.region === tripRegionOf(readSnapshot())
+          ? sentFrom.mapView
+          : null;
+      // 직전 답의 부품은 이 말을 처음 보낼 때 이미 굳었다.
+      set((s) => ({
+        isReopened: false,
+        frozenSnapshot: null,
+        messages: s.messages.filter((m) => m.id !== messageId),
+      }));
+      await converse(epoch, text, mapView, requester);
     },
 
     // 지금 상태가 카드의 "이후"와 같을 때만 "이전"을 복원한다. 사용자가 그 뒤에 손으로
@@ -565,6 +904,7 @@ export const useDamiStore = create<DamiState>((set, get) => {
       const latest = latestChange(get().messages);
       if (
         get().pending ||
+        get().isReopened ||
         latest?.messageId !== messageId ||
         latest.change.undo !== "available"
       ) {
@@ -572,9 +912,11 @@ export const useDamiStore = create<DamiState>((set, get) => {
       }
       const { before, after } = latest.change;
       const mark = (undo: DamiChange["undo"]) =>
-        updateChanges(messageId, (changes) =>
-          changes.map((c, i) => (i === latest.index ? { ...c, undo } : c)),
-        );
+        updateReply(messageId, ({ changes }) => ({
+          changes: changes.map((c, i) =>
+            i === latest.index ? { ...c, undo } : c,
+          ),
+        }));
       const now = readSnapshot();
       if (sameSnapshot(now, after)) {
         try {
@@ -591,11 +933,31 @@ export const useDamiStore = create<DamiState>((set, get) => {
     },
 
     applyAction: async (messageId, action) => {
-      if (activeReply(get().messages)?.id !== messageId) return;
+      const { isReopened, messages } = get();
+      if (isReopened || activeReply(messages)?.id !== messageId) return;
       const epoch = begin();
       if (epoch === null) return;
       await applyActions(epoch, messageId, [action]);
       settle(epoch);
+    },
+
+    changeConditions: async (steps) => {
+      const epoch = begin();
+      if (epoch === null) return false;
+      try {
+        const result = await changeTrip(epoch, (before) =>
+          runSteps(before, steps, new Map()),
+        );
+        return result.status === "saved" && isLive(epoch);
+      } catch (error) {
+        console.warn("[dami] 조건 변경 실패", error);
+        if (isLive(epoch)) {
+          appendLocal({ mood: "sad", text: APPLY_FAILED, actions: [] });
+        }
+        return false;
+      } finally {
+        settle(epoch);
+      }
     },
 
     toggleBasket: (content) =>
@@ -661,7 +1023,6 @@ export const useDamiStore = create<DamiState>((set, get) => {
     answerRegionConfirm: answerConfirm,
 
     say: (message) => {
-      get().hydrate();
       appendLocal(message);
       persist();
     },

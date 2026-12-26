@@ -43,6 +43,29 @@ describe("useKakaoMap", () => {
     expect(result.current.status).toBe("ready");
   });
 
+  it("다시 시도하면 불러오는 중으로 돌아갔다가 결과를 다시 알린다", async () => {
+    loadKakaoMaps.mockRejectedValueOnce(new Error("x"));
+    const { result } = renderHook(() => useKakaoMap());
+    await waitFor(() => expect(result.current.status).toBe("error"));
+
+    let fail: (error: Error) => void = () => {};
+    loadKakaoMaps.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          fail = reject;
+        }),
+    );
+    act(() => result.current.retry());
+    expect(result.current.status).toBe("loading");
+    act(() => fail(new Error("x")));
+    await waitFor(() => expect(result.current.status).toBe("error"));
+
+    loadKakaoMaps.mockResolvedValueOnce();
+    act(() => result.current.retry());
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    expect(loadKakaoMaps).toHaveBeenCalledTimes(3);
+  });
+
   it("언마운트하면 늦은 초기화 구독을 해제한다", () => {
     loadKakaoMaps.mockReturnValue(new Promise(() => {}));
 

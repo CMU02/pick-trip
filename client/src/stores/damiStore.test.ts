@@ -20,10 +20,14 @@ import type {
   DamiReplyMessage,
 } from "@/types/dami";
 import type { Region } from "@/types/region";
+import type { TalkOwner } from "@/types/talk";
 
 vi.mock("@/services/contentService", () => ({ getContentSummaries: vi.fn() }));
 
-const CHAT_KEY = "pick-trip-dami";
+const LEGACY_KEY = "pick-trip-dami";
+const CURRENT_KEY = "pick-trip-talk-current";
+const TRIP_KEY = "pick-trip-trip";
+const TALK_PREFIX = "pick-trip-talk:";
 const BASKET_KEY = "pick-trip-basket";
 const KEEP = "바꾸지 않았어요. 지금 바구니를 그대로 둘게요.";
 
@@ -32,6 +36,8 @@ let store: typeof import("@/stores/damiStore")["useDamiStore"];
 let basket: typeof import("@/stores/basketStore")["useBasketStore"];
 let summaries: Mock;
 let ApiError: typeof import("@/lib/errors")["ApiError"];
+let notices: typeof import("@/stores/noticeStore")["useNoticeStore"];
+let storage: typeof import("@/lib/dami/talkStorage");
 
 async function openPage() {
   vi.resetModules();
@@ -39,6 +45,8 @@ async function openPage() {
   ({ useBasketStore: basket } = await import("@/stores/basketStore"));
   // 모듈을 다시 읽으면 클래스도 새로 생겨 instanceof가 어긋나므로 함께 읽는다.
   ({ ApiError } = await import("@/lib/errors"));
+  ({ useNoticeStore: notices } = await import("@/stores/noticeStore"));
+  storage = await import("@/lib/dami/talkStorage");
   const service = await import("@/services/contentService");
   summaries = vi.mocked(service.getContentSummaries);
   summaries.mockReset();
@@ -88,6 +96,8 @@ const reply = (over: Partial<DamiReply> = {}): DamiReply => ({
   suggestions: [],
   missing: [],
   readyToPlan: false,
+  conditions: null,
+  companionNote: null,
   surface: null,
   ...over,
 });
@@ -121,7 +131,12 @@ const storedBasketIds = () =>
   JSON.parse(localStorage.getItem(BASKET_KEY) ?? "[]").map(
     (i: BasketItem) => i.content.id,
   );
-const storedChat = () => JSON.parse(sessionStorage.getItem(CHAT_KEY) ?? "null");
+const current = () => JSON.parse(sessionStorage.getItem(CURRENT_KEY) ?? "null");
+const titles = (owner: TalkOwner) =>
+  storage.listTalks(owner).map((talk) => talk.title);
+const savedMessages = () =>
+  storage.loadTalk(chat().owner, chat().talkId ?? "")?.messages ?? [];
+const waiting = { request: () => new Promise<never>(() => {}), isGuest: true };
 const asked = () => vi.waitFor(() => expect(chat().regionConfirm).toBeTruthy());
 
 function lastReply(): DamiReplyMessage {
@@ -138,12 +153,15 @@ beforeEach(async () => {
   localStorage.clear();
   sessionStorage.clear();
   vi.spyOn(console, "warn").mockImplementation(() => {});
+  // 지난 출발일은 버려지므로 날짜를 못박는다.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 26, 12) });
   await openPage();
-  chat().hydrate();
+  chat().startGuest();
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe("보내기", () => {
@@ -523,6 +541,25 @@ describe("답을 기다리는 중 비우기", () => {
     expect(chat().messages).toEqual([]);
   });
 
+  it("답을 기다리는 동안에는 새 대화를 시작하지 않는다", async () => {
+    const wait = deferred<DamiReply>();
+    const sending = chat().send("말", {
+      request: () => wait.promise,
+      isGuest: false,
+    });
+
+    expect(chat().newTalk()).toBe(false);
+    expect(texts()).toEqual(["말"]);
+
+    wait.resolve(reply({ actions: [setRegion("HADONG")] }));
+    await sending;
+    expect(texts()).toEqual(["말", "답"]);
+
+    expect(chat().newTalk()).toBe(true);
+    expect(chat().messages).toEqual([]);
+    expect(chat().trip.region).toBeNull();
+  });
+
   it("장소를 조회하는 중에 비우면 새 사용자의 바구니에 담지 않는다", async () => {
     const wait = deferred<Content[]>();
     summaries.mockReturnValue(wait.promise);
@@ -775,7 +812,7 @@ describe("보관과 복구", () => {
 
     await openPage();
     expect(chat()).toMatchObject({ messages: [], hydrated: false });
-    chat().hydrate();
+    chat().startGuest();
 
     expect(chat().messages).toEqual(before.messages);
     expect(chat().turns).toEqual(before.turns);
@@ -794,7 +831,7 @@ describe("보관과 복구", () => {
     await chat().send("하동 갈래", answering(answer));
 
     await openPage();
-    chat().hydrate();
+    chat().startGuest();
 
     expect(lastReply().reply).toEqual(answer);
   });
@@ -806,7 +843,7 @@ describe("보관과 복구", () => {
     });
 
     await openPage();
-    chat().hydrate();
+    chat().startGuest();
 
     expect(chat().pending).toBe(false);
     expect(texts()).toEqual(["하동", "답을 받기 전에 화면이 닫혔어요."]);
@@ -824,7 +861,7 @@ describe("보관과 복구", () => {
     chat().say({ mood: "neutral", text: "안내", actions: [] });
 
     await openPage();
-    chat().hydrate();
+    chat().startGuest();
 
     expect(texts()).toEqual(["영주로", "답을 받기 전에 화면이 닫혔어요."]);
   });
@@ -835,8 +872,9 @@ describe("보관과 복구", () => {
     }
 
     expect(chat().messages).toHaveLength(50);
-    expect(storedChat().messages).toHaveLength(40);
-    expect(storedChat().messages[0].text).toBe("말5");
+    expect(savedMessages()).toHaveLength(40);
+    expect(savedMessages()[0]).toMatchObject({ text: "말5" });
+    expect(titles(null)).toEqual(["말0"]);
     expect(chat().turns).toHaveLength(20);
   });
 
@@ -847,7 +885,10 @@ describe("보관과 복구", () => {
       key,
       value,
     ) {
-      if (key === CHAT_KEY && JSON.parse(value).messages.length > 10) {
+      if (
+        key.startsWith(TALK_PREFIX) &&
+        JSON.parse(value).messages.length > 10
+      ) {
         throw new DOMException("", "QuotaExceededError");
       }
       setItem.call(this, key, value);
@@ -858,7 +899,7 @@ describe("보관과 복구", () => {
     }
 
     expect(chat().messages).toHaveLength(16);
-    expect(storedChat().messages).toHaveLength(10);
+    expect(savedMessages()).toHaveLength(10);
   });
 
   it("저장소를 전혀 쓸 수 없어도 대화는 계속된다", async () => {
@@ -961,30 +1002,53 @@ describe("보관과 복구", () => {
       }),
     ],
   ])("%s 저장본은 버리고 빈 대화로 시작한다", async (_, stored) => {
-    sessionStorage.setItem(CHAT_KEY, stored);
+    sessionStorage.setItem(LEGACY_KEY, stored);
     await openPage();
 
-    chat().hydrate();
+    chat().startGuest();
 
     expect(chat()).toMatchObject({ hydrated: true, messages: [], turns: [] });
   });
 });
 
 describe("대화 주인", () => {
-  const talk = () => chat().send("하동", answering(reply()));
+  const talk = (text = "하동") => chat().send(text, answering(reply()));
 
-  it("비회원 대화는 로그인한 회원이 이어받는다", async () => {
+  it("비로그인 대화는 로그인한 회원의 목록으로 옮겨 이어 간다", async () => {
     await talk();
     await openPage();
 
-    // /chat이 아닌 화면에서는 대화를 불러오기 전에 세션이 먼저 확인된다.
+    // 로그인하고 돌아오면 비로그인으로 불러오기 전에 세션이 먼저 확인된다.
     chat().claim("uid-1");
 
     expect(texts()).toEqual(["하동", "답"]);
-    expect(storedChat().owner).toBe("uid-1");
+    expect(chat()).toMatchObject({ owner: "uid-1", isReopened: false });
+    expect(titles("uid-1")).toEqual(["하동"]);
+    expect(titles(null)).toEqual([]);
+    expect(current()).toMatchObject({ owner: "uid-1", id: chat().talkId });
   });
 
-  it("같은 회원이면 그대로, 다른 회원이면 비운다", async () => {
+  it("보던 비로그인 대화를 회원 칸으로 옮기지 못하면 저장하지 못했다고 알린다", async () => {
+    chat().startGuest();
+    await talk();
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key,
+      value,
+    ) {
+      if (key.startsWith(`${TALK_PREFIX}uid-1:`))
+        throw new DOMException("", "QuotaExceededError");
+      setItem.call(this, key, value);
+    });
+
+    chat().claim("uid-1");
+
+    expect(texts()).toEqual(["하동", "답"]);
+    expect(notices.getState().notice?.text).toContain("저장하지 못했어요");
+  });
+
+  it("같은 회원이면 새로고침 뒤에도 이어지고, 다른 회원이면 비운다", async () => {
     chat().claim("uid-1");
     await talk();
     await openPage();
@@ -993,45 +1057,1014 @@ describe("대화 주인", () => {
 
     await openPage();
     chat().claim("uid-2");
-    chat().hydrate();
+    chat().startGuest();
 
+    expect(chat()).toMatchObject({ messages: [], talks: [], owner: "uid-2" });
+    expect(titles("uid-1")).toEqual(["하동"]);
+    expect(titles("uid-2")).toEqual([]);
+  });
+
+  it("앞 회원의 세션이 끝난 뒤 비로그인으로 나눈 대화는 다음 회원이 이어받는다", async () => {
+    chat().claim("uid-1");
+    await talk("앞사람");
+    await openPage();
+    chat().startGuest();
+    expect(chat()).toMatchObject({ messages: [], talks: [] });
+    await talk("비로그인");
+
+    await openPage();
+    chat().claim("uid-2");
+
+    expect(texts()).toEqual(["비로그인", "답"]);
+    expect(titles("uid-2")).toEqual(["비로그인"]);
+    expect(titles("uid-1")).toEqual(["앞사람"]);
+  });
+
+  it("세션 확인이 실패해 비로그인으로 시작했어도 나중에 확인되면 그 회원의 대화로 이어진다", async () => {
+    chat().claim("uid-1");
+    await talk("전날 대화");
+    await openPage();
+    chat().startGuest();
+    const wait = deferred<DamiReply>();
+    const sending = chat().send("그사이 물은 말", {
+      request: () => wait.promise,
+      isGuest: true,
+    });
+
+    chat().claim("uid-1");
+    wait.resolve(reply());
+    await sending;
+
+    expect(texts()).toEqual(["그사이 물은 말", "답"]);
+    expect(titles("uid-1").toSorted()).toEqual(["그사이 물은 말", "전날 대화"]);
+    expect(savedMessages()).toHaveLength(2);
+    expect(titles(null)).toEqual([]);
+  });
+
+  it("확인에 실패한 동안 아무 말도 하지 않았으면 회원이 보던 대화를 연다", async () => {
+    chat().claim("uid-1");
+    await talk();
+    await openPage();
+    chat().startGuest();
     expect(chat().messages).toEqual([]);
-    expect(sessionStorage.getItem(CHAT_KEY)).toBeNull();
-  });
 
-  it("새 대화로 비운 뒤 비회원이 나눈 대화는 다른 회원이 이어받는다", async () => {
     chat().claim("uid-1");
-    await talk();
-    await openPage();
-    chat().hydrate();
-    chat().reset();
-    await talk();
-
-    await openPage();
-    chat().claim("uid-2");
 
     expect(texts()).toEqual(["하동", "답"]);
   });
 
-  it("새 대화는 조건을 비우고 바구니는 둔다", async () => {
-    await chat().toggleBasket(content("a"));
-    await talk();
+  it("답을 기다리는 동안 같은 회원으로 다시 확인돼도 그 답을 받는다", async () => {
+    chat().claim("uid-1");
+    const wait = deferred<DamiReply>();
+    const sending = chat().send("하동", {
+      request: () => wait.promise,
+      isGuest: false,
+    });
 
-    chat().reset();
+    chat().claim("uid-1");
+    expect(chat().pending).toBe(true);
+    wait.resolve(reply());
+    await sending;
 
-    expect(chat().trip.region).toBeNull();
-    expect(basketIds()).toEqual(["a"]);
-    expect(sessionStorage.getItem(CHAT_KEY)).toBeNull();
+    expect(texts()).toEqual(["하동", "답"]);
   });
 
-  it("로그아웃하면 저장된 대화와 보내지 않은 첫 문장도 지운다", async () => {
+  it("세션이 끝난 뒤 보낸 말도 원래 회원의 목록에만 저장한다", async () => {
+    chat().claim("uid-1");
     await talk();
+    // 세션이 끝났다고 확인돼도 보던 대화는 그대로다.
+    chat().startGuest();
+
+    await chat().send("또", answering(reply(), true));
+
+    expect(texts()).toEqual(["하동", "답", "또", "답"]);
+    expect(savedMessages()).toHaveLength(4);
+    expect(titles("uid-1")).toEqual(["하동"]);
+    expect(titles(null)).toEqual([]);
+
+    await openPage();
+    chat().startGuest();
+    expect(chat()).toMatchObject({ messages: [], talks: [] });
+  });
+
+  it("보던 화면에서 다른 회원으로 바뀌면 화면, 여행, 보내지 않은 말을 모두 비운다", async () => {
+    chat().claim("uid-1");
+    await chat().send(
+      "하동",
+      answering(reply({ actions: [setRegion("HADONG")] })),
+    );
+    chat().queueDraft("앞사람이 쓰던 말");
+
+    chat().claim("uid-2");
+
+    expect(chat()).toMatchObject({
+      messages: [],
+      turns: [],
+      talks: [],
+      draft: null,
+      owner: "uid-2",
+    });
+    expect(chat().trip.region).toBeNull();
+    expect(titles("uid-1")).toEqual(["하동"]);
+    await talk("다음 사람");
+    expect(titles("uid-1")).toEqual(["하동"]);
+    expect(titles("uid-2")).toEqual(["다음 사람"]);
+  });
+
+  it("로그아웃하면 화면만 비우고, 돌아온 그 회원에게만 목록이 보인다", async () => {
+    chat().claim("uid-1");
+    await chat().send(
+      "하동",
+      answering(reply({ actions: [setRegion("HADONG")] })),
+    );
     chat().queueDraft("영주");
 
     chat().release();
 
-    expect(chat()).toMatchObject({ messages: [], draft: null, owner: null });
-    expect(sessionStorage.getItem(CHAT_KEY)).toBeNull();
+    expect(chat()).toMatchObject({
+      messages: [],
+      talks: [],
+      draft: null,
+      owner: null,
+    });
+    expect(chat().trip.region).toBeNull();
+    expect(current()).toBeNull();
+    chat().claim("uid-2");
+    expect(chat().talks).toEqual([]);
+    chat().release();
+    chat().claim("uid-1");
+    expect(chat().talks.map((t) => t.title)).toEqual(["하동"]);
+    expect(chat().messages).toEqual([]);
+  });
+
+  it("답을 기다리다 로그아웃해도 물은 말은 그 회원의 목록에만 남는다", async () => {
+    chat().claim("uid-1");
+    const wait = deferred<DamiReply>();
+    const sending = chat().send("하동", {
+      request: () => wait.promise,
+      isGuest: false,
+    });
+    chat().release();
+    wait.resolve(reply());
+    await sending;
+
+    expect(titles(null)).toEqual([]);
+    expect(chat().messages).toEqual([]);
+    chat().claim("uid-1");
+    expect(chat().openTalk(chat().talks[0].id)).toBe(true);
+    expect(texts()).toEqual(["하동", "답을 받기 전에 화면이 닫혔어요."]);
+  });
+
+  it("탈퇴하면 그 회원의 저장된 대화까지 지운다", async () => {
+    storage.saveTalk("uid-2", {
+      ...(await savedTalk("다른 회원")),
+      id: "other",
+    });
+    chat().claim("uid-1");
+    await talk();
+
+    chat().forget();
+
+    expect(chat()).toMatchObject({ messages: [], talks: [], owner: null });
+    expect(titles("uid-1")).toEqual([]);
+    expect(titles("uid-2")).toEqual(["다른 회원"]);
+  });
+
+  it("다른 탭에서 세션이 끝났으면 화면을 비우되 저장된 여행은 지우지 않는다", async () => {
+    chat().claim("uid-1");
+    await chat().send(
+      "하동",
+      answering(reply({ actions: [setRegion("HADONG")] })),
+    );
+    localStorage.setItem(
+      TRIP_KEY,
+      JSON.stringify({ ...chat().trip, region: "YEONGJU" }),
+    );
+
+    chat().release("elsewhere");
+
+    expect(chat().messages).toEqual([]);
+    expect(chat().trip.region).toBe("YEONGJU");
+    expect(localStorage.getItem(TRIP_KEY)).not.toBeNull();
+  });
+});
+
+// 지금 대화로 한 번 묻고, 저장된 것을 꺼낸 뒤 새 대화로 돌아온다.
+async function savedTalk(text: string, over: Partial<DamiReply> = {}) {
+  await chat().send(text, answering(reply(over)));
+  const id = chat().talkId ?? "";
+  const record = storage.loadTalk(chat().owner, id);
+  if (!record) throw new Error("저장되지 않았다");
+  chat().newTalk();
+  return record;
+}
+
+function removeUndoable(id: string): () => void {
+  const undo = chat().removeTalk(id);
+  if (typeof undo !== "function") throw new Error("되돌릴 수 없다");
+  return undo;
+}
+
+describe("새 대화와 지난 대화", () => {
+  it("새 대화는 앞 대화를 목록에 남기고 조건을 비우고 바구니는 둔다", async () => {
+    await chat().toggleBasket(content("a"));
+    await chat().send("하동", answering(reply()));
+    const before = chat().talkId;
+
+    expect(chat().newTalk()).toBe(true);
+
+    expect(chat().messages).toEqual([]);
+    expect(chat().talkId).not.toBe(before);
+    expect(chat().talks.map((t) => t.title)).toEqual(["하동"]);
+    expect(chat().trip.region).toBeNull();
+    expect(basketIds()).toEqual(["a"]);
+    await openPage();
+    chat().startGuest();
+    expect(chat().messages).toEqual([]);
+  });
+
+  it("묻지 않은 대화는 남기지 않는다", () => {
+    chat().say({ mood: "neutral", text: "안내", actions: [] });
+
+    expect(chat().talks).toEqual([]);
+    expect(current()).toBeNull();
+  });
+
+  it("불러오기 전에 새 대화를 누르면, 로그인이 확인된 뒤에도 새 대화다", async () => {
+    chat().claim("uid-1");
+    await savedTalk("하동");
+    await chat().send("영주", answering(reply()));
+    await openPage();
+
+    expect(chat().newTalk()).toBe(true);
+    expect(chat().hydrated).toBe(false);
+    chat().claim("uid-1");
+
+    expect(chat().messages).toEqual([]);
+    expect(titles("uid-1").toSorted()).toEqual(["영주", "하동"]);
+  });
+
+  it("불러오기 전에 보낸 말은 누구의 대화에도 넣지 않고 맡아 둔다", async () => {
+    await openPage();
+    const requester = answering(reply());
+
+    await chat().send("하동", requester);
+    await chat().sendDraft(requester);
+
+    expect(requester.request).not.toHaveBeenCalled();
+    expect(chat()).toMatchObject({ messages: [], draft: "하동" });
+  });
+
+  it("답을 기다리는 동안에는 다른 대화를 열거나 지금 대화를 지울 수 없다", async () => {
+    const { id } = await savedTalk("지난 대화");
+    const wait = deferred<DamiReply>();
+    const sending = chat().send("지금 대화", {
+      request: () => wait.promise,
+      isGuest: true,
+    });
+    const now = chat().talkId ?? "";
+
+    expect(chat().newTalk()).toBe(false);
+    expect(chat().openTalk(id)).toBe(false);
+    expect(chat().removeTalk(now)).toBeNull();
+    expect(chat().removeAllTalks()).toBe(false);
+    expect(texts()).toEqual(["지금 대화"]);
+    expect(chat().talks).toHaveLength(2);
+
+    expect(chat().removeTalk(id)).toBeInstanceOf(Function);
+    expect(chat().talks).toHaveLength(1);
+    wait.resolve(reply());
+    await sending;
+    expect(texts()).toEqual(["지금 대화", "답"]);
+  });
+
+  it("없는 대화와 다른 사람의 대화는 열지 않는다", async () => {
+    const { id } = await savedTalk("비로그인");
+    chat().claim("uid-1");
+    chat().release();
+
+    expect(chat().openTalk("없음")).toBe(false);
+    expect(chat().openTalk(id)).toBe(false);
+    expect(chat().messages).toEqual([]);
+  });
+
+  it("하동 여행 중에 영주 대화를 열어도 여행과 바구니가 그대로고, 그때의 값은 따로 준다", async () => {
+    const { id } = await savedTalk("영주", {
+      places: [place("y", "YEONGJU")],
+      actions: [setRegion("YEONGJU"), addPlaces("y")],
+    });
+    basket.getState().save([item("a")]);
+    await chat().send(
+      "하동",
+      answering(reply({ actions: [setRegion("HADONG")] })),
+    );
+    const { trip } = chat();
+
+    expect(chat().openTalk(id)).toBe(true);
+
+    expect(texts()).toEqual(["영주", "답"]);
+    expect(chat()).toMatchObject({ trip, isReopened: true, talkId: id });
+    expect(basketIds()).toEqual(["a"]);
+    expect(chat().frozenSnapshot).toMatchObject({
+      trip: { region: "YEONGJU" },
+      basket: [{ content: { id: "y" } }],
+    });
+    expect(lastReply().tripRegion).toBe("HADONG");
+  });
+
+  it("다시 연 대화에서는 되돌리기와 부품이 아무것도 바꾸지 않는다", async () => {
+    const { id } = await savedTalk("담아", {
+      surface,
+      places: [place("a")],
+      actions: [addPlaces("a")],
+    });
+    chat().openTalk(id);
+    const { trip } = chat();
+
+    chat().undo(lastReply().id);
+    await chat().applyAction(lastReply().id, companionAction("WITH_KIDS"));
+
+    expect(basketIds()).toEqual(["a"]);
+    expect(chat().trip).toEqual(trip);
+    expect(lastReply().changes.map((c) => c.undo)).toEqual(["expired"]);
+  });
+
+  it("다시 연 대화에서 담아도 그 대화에 저장된 여행은 그대로다", async () => {
+    const record = await savedTalk("하동", { places: [place("a")] });
+    chat().openTalk(record.id);
+
+    expect(await chat().toggleBasket(content("a"))).toMatch(/담았어요$/);
+
+    expect(basketIds()).toEqual(["a"]);
+    expect(storage.loadTalk(null, record.id)).toEqual(record);
+    expect(chat().isReopened).toBe(true);
+  });
+
+  it("다시 연 상태는 새로고침해도 이어지고, 새로 물으면 보통 대화로 돌아온다", async () => {
+    const { id, createdAt } = await savedTalk("하동", {
+      surface,
+      actions: [companionAction("WITH_KIDS")],
+    });
+    chat().openTalk(id);
+    await openPage();
+    chat().startGuest();
+    expect(chat()).toMatchObject({ isReopened: true, talkId: id });
+    expect(chat().frozenSnapshot?.trip.companion).toBe("WITH_KIDS");
+
+    vi.setSystemTime(new Date(2026, 11, 26, 13));
+    const next = answering(reply({ text: "이어서" }));
+    await chat().send("또", next);
+
+    expect(chat()).toMatchObject({
+      isReopened: false,
+      frozenSnapshot: null,
+      talkId: id,
+    });
+    const first = chat().messages[1];
+    // 직전 답의 부품은 지금 여행이 아니라 보이던 값으로 굳는다.
+    expect(first.role === "dami" && first.frozen?.trip.companion).toBe(
+      "WITH_KIDS",
+    );
+    expect(next.request.mock.calls[0][0]).toMatchObject({
+      history: [{ user: "하동" }],
+      snapshot: { trip: { companion: null } },
+    });
+    expect(storage.loadTalk(null, id)).toMatchObject({
+      title: "하동",
+      createdAt,
+      updatedAt: new Date(2026, 11, 26, 13).getTime(),
+    });
+    await openPage();
+    chat().startGuest();
+    expect(chat().isReopened).toBe(false);
+  });
+
+  it("앞이 잘린 채 다시 연 대화를 이어도 제목은 처음 물은 말이다", async () => {
+    for (let i = 0; i < 25; i++) {
+      await chat().send(`말${i}`, answering(reply()));
+    }
+    const id = chat().talkId ?? "";
+    chat().newTalk();
+    chat().openTalk(id);
+
+    await chat().send("이어서", answering(reply()));
+
+    expect(titles(null)).toEqual(["말0"]);
+  });
+
+  it("말이 늘지 않으면 목록의 순서를 바꾸지 않는다", async () => {
+    await chat().send(
+      "담아",
+      answering(reply({ places: [place("a")], actions: [addPlaces("a")] })),
+    );
+    const { updatedAt } = chat().talks[0];
+    vi.setSystemTime(new Date(2026, 11, 26, 13));
+
+    chat().undo(lastReply().id);
+    expect(chat().talks[0].updatedAt).toBe(updatedAt);
+    await chat().send("또", answering(reply()));
+    expect(chat().talks[0].updatedAt).toBeGreaterThan(updatedAt);
+  });
+
+  it("끊긴 대화를 다시 보내 답을 받으면 목록의 시각이 오른다", async () => {
+    void chat().send("하동", waiting);
+    await openPage();
+    chat().startGuest();
+    const { updatedAt } = chat().talks[0];
+    vi.setSystemTime(new Date(2026, 11, 26, 13));
+    const wait = deferred<DamiReply>();
+
+    const retrying = chat().retry(chat().messages[1].id, {
+      request: () => wait.promise,
+      isGuest: true,
+    });
+    vi.setSystemTime(new Date(2026, 11, 26, 14));
+    wait.resolve(reply());
+    await retrying;
+
+    expect(updatedAt).toBe(new Date(2026, 11, 26, 12).getTime());
+    expect(chat().talks[0].updatedAt).toBe(
+      new Date(2026, 11, 26, 14).getTime(),
+    );
+  });
+
+  it("지운 대화를 되돌리고, 보던 대화였으면 여행과 함께 다시 연다", async () => {
+    await chat().send(
+      "하동",
+      answering(reply({ actions: [setRegion("HADONG")] })),
+    );
+    const id = chat().talkId ?? "";
+
+    const undo = removeUndoable(id);
+    expect(chat()).toMatchObject({ messages: [], talks: [] });
+    expect(chat().trip.region).toBeNull();
+    undo();
+
+    expect(texts()).toEqual(["하동", "답"]);
+    expect(chat()).toMatchObject({ talkId: id, isReopened: false });
+    expect(chat().trip.region).toBe("HADONG");
+    expect(current()).toEqual({ owner: null, id, isReopened: false });
+  });
+
+  it("보던 대화를 되돌리면 그사이 다른 탭에서 바꾼 여행 조건으로 돌아간다", async () => {
+    await chat().send(
+      "하동",
+      answering(
+        reply({
+          actions: [dateAction({ startDate: "2027-01-01", nights: 1 })],
+        }),
+      ),
+    );
+    const tripDate = { startDate: "2027-05-05", nights: 2 };
+    localStorage.setItem(
+      TRIP_KEY,
+      JSON.stringify({ ...chat().trip, tripDate }),
+    );
+
+    removeUndoable(chat().talkId ?? "")();
+
+    expect(chat().trip.tripDate).toEqual(tripDate);
+    expect(JSON.parse(localStorage.getItem(TRIP_KEY) ?? "null")).toMatchObject({
+      tripDate,
+    });
+  });
+
+  it("다른 탭에서 이미 지운 대화를 지우면 되돌리기 없이 목록만 맞춘다", async () => {
+    const { id } = await savedTalk("지난 대화");
+    await chat().send("지금 대화", answering(reply()));
+    storage.removeTalk(null, id);
+
+    expect(chat().removeTalk(id)).toBe("gone");
+
+    expect(chat().talks.map((t) => t.title)).toEqual(["지금 대화"]);
+    expect(texts()).toEqual(["지금 대화", "답"]);
+  });
+
+  it("보던 대화가 다른 탭에서 이미 지워졌으면 화면도 비운다", async () => {
+    await chat().send("하동", answering(reply()));
+    const id = chat().talkId ?? "";
+    storage.removeTalk(null, id);
+
+    expect(chat().removeTalk(id)).toBe("gone");
+
+    expect(chat()).toMatchObject({ messages: [], talks: [] });
+  });
+
+  it("그사이 새로 물었으면 되돌려도 목록에만 넣는다", async () => {
+    await chat().send("하동", answering(reply()));
+    const undo = removeUndoable(chat().talkId ?? "");
+    await chat().send("영주", answering(reply()));
+
+    undo();
+    undo();
+
+    expect(texts()).toEqual(["영주", "답"]);
+    expect(
+      chat()
+        .talks.map((t) => t.title)
+        .toSorted(),
+    ).toEqual(["영주", "하동"]);
+  });
+
+  it("다시 연 대화를 지워도 지금 여행은 그대로다", async () => {
+    const { id } = await savedTalk("지난 대화");
+    await chat().toggleBasket(content("a"));
+    chat().openTalk(id);
+
+    chat().removeTalk(id);
+
+    expect(chat().messages).toEqual([]);
+    expect(chat().trip.region).toBe("HADONG");
+  });
+
+  it.each([
+    ["로그아웃", () => chat().release()],
+    ["탈퇴", () => chat().forget()],
+    ["다른 회원 로그인", () => chat().claim("uid-2")],
+    ["모두 지우기", () => chat().removeAllTalks()],
+  ])("%s 뒤에는 지운 대화를 되살리지 않는다", async (_, change) => {
+    chat().claim("uid-1");
+    await chat().send("하동", answering(reply()));
+    const undo = removeUndoable(chat().talkId ?? "");
+
+    change();
+    undo();
+
+    expect(chat()).toMatchObject({ messages: [], talks: [] });
+    expect(titles("uid-1")).toEqual([]);
+    expect(titles("uid-2")).toEqual([]);
+    expect(titles(null)).toEqual([]);
+  });
+
+  it("모두 지우면 목록과 화면을 비우고 다른 사람의 대화는 둔다", async () => {
+    const record = await savedTalk("하동");
+    storage.saveTalk("uid-2", record);
+    await chat().send("영주", answering(reply()));
+
+    expect(chat().removeAllTalks()).toBe(true);
+
+    expect(chat()).toMatchObject({ messages: [], talks: [] });
+    expect(titles(null)).toEqual([]);
+    expect(titles("uid-2")).toEqual(["하동"]);
+    await openPage();
+    chat().startGuest();
+    expect(chat().messages).toEqual([]);
+  });
+
+  it("저장하지 못하면 대화는 이어지고 대화마다 한 번만 알린다", async () => {
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key,
+      value,
+    ) {
+      if (key.startsWith(TALK_PREFIX)) {
+        throw new DOMException("", "QuotaExceededError");
+      }
+      setItem.call(this, key, value);
+    });
+    const told = vi.fn();
+    notices.subscribe(({ notice }) => notice && told(notice.text));
+
+    await chat().send("하나", answering(reply()));
+    await chat().send("둘", answering(reply()));
+
+    expect(texts()).toEqual(["하나", "답", "둘", "답"]);
+    expect(told).toHaveBeenCalledExactlyOnceWith(
+      "이 브라우저에 대화를 저장하지 못했어요. 지금 대화는 계속할 수 있어요.",
+    );
+    chat().newTalk();
+    await chat().send("셋", answering(reply()));
+    expect(told).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("같은 대화를 다른 탭에서도 볼 때", () => {
+  const LATER = new Date(2026, 11, 26, 13);
+
+  // 다른 탭에서 한 번 더 묻고 답을 받는다.
+  function continueInOtherTab() {
+    const talk = storage.loadTalk(null, chat().talkId ?? "");
+    if (!talk) throw new Error("저장된 대화가 없다");
+    vi.setSystemTime(LATER);
+    const messages: DamiMessage[] = [
+      ...talk.messages,
+      { id: "other-1", role: "user", text: "다른 탭의 말" },
+      {
+        id: "other-2",
+        role: "dami",
+        reply: reply({ text: "다른 탭의 답" }),
+        changes: [],
+        frozen: null,
+      },
+    ];
+    const next = { ...talk, messages, updatedAt: LATER.getTime() };
+    storage.saveTalk(null, next);
+    return next;
+  }
+
+  it.each([
+    ["담기", () => chat().toggleBasket(content("a"))],
+    ["안내", () => chat().say({ mood: "neutral", text: "안내", actions: [] })],
+  ])(
+    "그 탭에서 이어 간 뒤 여기서 %s만 하면 저장본을 덮지 않는다",
+    async (_, change) => {
+      await chat().send("하동", answering(reply()));
+      const { id, messages } = continueInOtherTab();
+
+      await change();
+      await change();
+
+      expect(storage.loadTalk(null, id)?.messages).toEqual(messages);
+      expect(chat().talks[0].updatedAt).toBe(LATER.getTime());
+    },
+  );
+
+  it("그 탭에서 지운 뒤 여기서 담아도 되살리지 않는다", async () => {
+    await chat().send("하동", answering(reply()));
+    storage.removeTalk(null, chat().talkId ?? "");
+
+    await chat().toggleBasket(content("a"));
+    await chat().toggleBasket(content("a"));
+
+    expect(titles(null)).toEqual([]);
+    expect(chat().talks).toEqual([]);
+    expect(texts()).toEqual(["하동", "답"]);
+  });
+
+  it("그 탭에서 이어 갔어도 여기서 다시 보내면 받은 답을 저장한다", async () => {
+    await chat().send("하동", {
+      request: () => Promise.reject(new Error("끊김")),
+      isGuest: true,
+    });
+    continueInOtherTab();
+
+    await chat().retry(chat().messages[1].id, answering(reply()));
+
+    expect(savedMessages()).toEqual(chat().messages);
+    expect(texts()).toEqual(["하동", "답"]);
+  });
+
+  it("앞서 저장하지 못한 대화는 담을 때 다시 저장한다", async () => {
+    const full = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new DOMException("", "QuotaExceededError");
+      });
+    await chat().send("하동", answering(reply()));
+    expect(titles(null)).toEqual([]);
+    full.mockRestore();
+
+    await chat().toggleBasket(content("a"));
+
+    expect(titles(null)).toEqual(["하동"]);
+  });
+});
+
+describe("대화를 하나만 저장하던 때의 값", () => {
+  const legacy = (owner: string | null) =>
+    sessionStorage.setItem(
+      LEGACY_KEY,
+      JSON.stringify({
+        version: 1,
+        messages: [{ id: "1", role: "user", text: "예전 대화" }],
+        turns: [],
+        trip: {
+          region: "HADONG",
+          tripDate: null,
+          companion: null,
+          styles: [],
+          travelModes: [],
+          departTime: null,
+        },
+        owner,
+      }),
+    );
+
+  it.each([
+    ["비로그인 → 비로그인", null, null],
+    ["비로그인 → 회원", null, "uid-1"],
+    ["회원 → 같은 회원", "uid-1", "uid-1"],
+  ])("%s: 목록에 옮기고 조건과 함께 이어서 연다", async (_, from, to) => {
+    await openPage();
+    legacy(from);
+
+    if (to) chat().claim(to);
+    else chat().startGuest();
+
+    expect(texts()[0]).toBe("예전 대화");
+    expect(chat()).toMatchObject({ owner: to, isReopened: false });
+    expect(chat().trip.region).toBe("HADONG");
+    expect(titles(to)).toEqual(["예전 대화"]);
+    expect(current()).toMatchObject({ owner: to, id: chat().talkId });
+    expect(sessionStorage.getItem(LEGACY_KEY)).toBeNull();
+  });
+
+  it.each([
+    ["회원 → 비로그인", null],
+    ["회원 → 다른 회원", "uid-2"],
+  ])("%s: 원래 주인의 목록에만 넣고 열지 않는다", async (_, to) => {
+    await openPage();
+    legacy("uid-1");
+
+    if (to) chat().claim(to);
+    else chat().startGuest();
+
+    expect(chat()).toMatchObject({ messages: [], talks: [], owner: to });
+    expect(chat().trip.region).toBeNull();
+    expect(titles(to)).toEqual([]);
+    expect(titles("uid-1")).toEqual(["예전 대화"]);
+  });
+});
+
+describe("지도 범위", () => {
+  const mapView = { south: 35, west: 127, north: 36, east: 128 };
+  const failing = () => ({
+    request: vi.fn().mockRejectedValue(new ApiError(0, "연결 확인")),
+    isGuest: true,
+  });
+  const sentView = (requester: { request: Mock }) =>
+    requester.request.mock.calls[0][0].mapView ?? null;
+
+  it("넘겼을 때만 싣고 내 말에 남긴다", async () => {
+    const withView = answering(reply());
+    const without = answering(reply());
+
+    await chat().send("이 근처", withView, { mapView });
+    await chat().send("또", without);
+
+    expect(sentView(withView)).toEqual(mapView);
+    expect(sentView(without)).toBeNull();
+    expect(chat().messages[0]).toMatchObject({
+      sentFrom: { mapView, region: null },
+    });
+    expect(chat().messages[2]).not.toHaveProperty("sentFrom");
+  });
+
+  it("다른 화면에서 넘긴 첫 문장에는 범위가 없다", async () => {
+    const requester = answering(reply());
+    chat().queueDraft("하동");
+
+    await chat().sendDraft(requester);
+
+    expect(sentView(requester)).toBeNull();
+    expect(chat().messages[0]).not.toHaveProperty("sentFrom");
+  });
+
+  it("답을 기다리다 새로고침해도 처음 보낸 범위로 다시 보낸다", async () => {
+    void chat().send("이 근처", waiting, { mapView });
+    await openPage();
+    chat().startGuest();
+    expect(texts()).toEqual(["이 근처", "답을 받기 전에 화면이 닫혔어요."]);
+    const again = answering(reply());
+
+    await chat().retry(chat().messages[1].id, again);
+
+    expect(again.request.mock.calls[0][0].message).toBe("이 근처");
+    expect(sentView(again)).toEqual(mapView);
+    expect(texts()).toEqual(["이 근처", "답"]);
+  });
+
+  it("그사이 여행 지역이 바뀌었으면 범위를 빼고 다시 보낸다", async () => {
+    await chat().send("이 근처", failing(), { mapView });
+    await chat().changeConditions([{ kind: "region", region: "YEONGJU" }]);
+    const again = answering(reply());
+
+    await chat().retry(chat().messages[1].id, again);
+
+    expect(again.request).toHaveBeenCalledTimes(1);
+    expect(sentView(again)).toBeNull();
+  });
+});
+
+describe("조건 고치기", () => {
+  it("변경 카드 없이 바꾸고 true를 준다. 바꿀 것이 없어도 이어서 물을 수 있다", async () => {
+    await chat().send("하나", answering(reply()));
+
+    expect(
+      await chat().changeConditions([
+        { kind: "companion", companion: "WITH_PARENTS" },
+      ]),
+    ).toBe(true);
+    expect(await chat().changeConditions([])).toBe(true);
+
+    expect(chat().trip.companion).toBe("WITH_PARENTS");
+    expect(lastReply().changes).toEqual([]);
+    expect(texts()).toEqual(["하나", "답"]);
+  });
+
+  it("지역 변경을 그만두면 false고 아무것도 바꾸지 않는다", async () => {
+    basket.getState().save([item("a")]);
+    const changing = chat().changeConditions([
+      { kind: "region", region: "YEONGJU" },
+    ]);
+    await asked();
+    expect(chat().isMoving).toBe(false);
+    chat().answerRegionConfirm(false);
+
+    expect(await changing).toBe(false);
+    expect(basketIds()).toEqual(["a"]);
+    expect(chat().trip.region).toBeNull();
+    expect(chat().messages).toEqual([]);
+  });
+
+  it("다른 일을 하는 중이거나 저장하지 못하면 false다", async () => {
+    basket.getState().save([item("a")]);
+    void chat().send("말", waiting);
+    expect(await chat().changeConditions([])).toBe(false);
+    chat().reset();
+
+    vi.spyOn(basket.getState(), "save").mockImplementation(() => {
+      throw new DOMException("", "QuotaExceededError");
+    });
+    const changing = chat().changeConditions([
+      { kind: "region", region: "YEONGJU" },
+    ]);
+    await asked();
+    chat().answerRegionConfirm(true);
+
+    expect(await changing).toBe(false);
+    expect(texts().at(-1)).toContain("아무것도 바꾸지 않았어요");
+  });
+});
+
+describe("지금 여행", () => {
+  it("다른 탭이 바꾼 여행을 옛 값으로 덮지 않는다", async () => {
+    await chat().toggleBasket(content("a"));
+    localStorage.setItem(
+      TRIP_KEY,
+      JSON.stringify({ ...chat().trip, companion: "WITH_KIDS" }),
+    );
+
+    await chat().changeConditions([{ kind: "travelModes", modes: ["CAR"] }]);
+
+    expect(JSON.parse(localStorage.getItem(TRIP_KEY) ?? "null")).toMatchObject({
+      region: "HADONG",
+      companion: "WITH_KIDS",
+      travelModes: ["CAR"],
+    });
+    expect(chat().trip.companion).toBe("WITH_KIDS");
+  });
+
+  it("브라우저를 닫아도 남고, 지난 출발일은 버린다", async () => {
+    await chat().changeConditions([
+      { kind: "region", region: "HADONG" },
+      { kind: "tripDate", tripDate: { startDate: "2026-12-27", nights: 1 } },
+    ]);
+    sessionStorage.clear();
+    vi.setSystemTime(new Date(2026, 11, 28, 9));
+    await openPage();
+    chat().startGuest();
+
+    expect(chat().trip).toMatchObject({ region: "HADONG", tripDate: null });
+  });
+});
+
+describe("답에 남기는 것", () => {
+  it("적용한 뒤의 여행 지역과, 그 action이 바꾼 줄의 이유를 남긴다", async () => {
+    await chat().send(
+      "하동",
+      answering(
+        reply({
+          places: [place("a")],
+          actions: [
+            action({ region: "HADONG", reason: "차밭이 있어요" }),
+            action({
+              type: "ADD_PLACES",
+              contentIds: ["a"],
+              reason: "걷기 좋아요",
+            }),
+            // 받지 않는 값이라 적용되지 않는다.
+            action({
+              type: "SET_DEPART_TIME",
+              departTime: "99:00",
+              reason: "일찍 나서요",
+            }),
+            companionAction("WITH_KIDS"),
+          ],
+        }),
+      ),
+    );
+
+    expect(lastReply().tripRegion).toBe("HADONG");
+    expect(lastReply()).not.toHaveProperty("declined");
+    expect(lastReply().changes[0].rows.map((r) => [r.label, r.reason])).toEqual(
+      [
+        ["지역", "차밭이 있어요"],
+        ["동행", undefined],
+        ["바구니", "걷기 좋아요"],
+      ],
+    );
+  });
+
+  it("담기와 빼기의 이유는 한 줄에 잇고, 장소마다 바꾼 것은 그 장소의 줄에 붙인다", async () => {
+    basket.getState().save([item("a"), item("b")]);
+
+    await chat().send(
+      "바꿔",
+      answering(
+        reply({
+          places: [place("c")],
+          actions: [
+            { ...addPlaces("c"), reason: "가까워요" },
+            action({
+              type: "REMOVE_PLACE",
+              contentIds: ["b"],
+              reason: "쉬는 날이에요",
+            }),
+            action({
+              type: "SET_STAY_MINUTES",
+              contentIds: ["a"],
+              stayMinutes: 60,
+              reason: "작은 곳이에요",
+            }),
+          ],
+        }),
+      ),
+    );
+
+    expect(lastReply().changes[0].rows.map((r) => [r.label, r.reason])).toEqual(
+      [
+        ["바구니", "가까워요 쉬는 날이에요"],
+        ["장소a 머무는 시간", "작은 곳이에요"],
+      ],
+    );
+  });
+
+  it("지역을 바꾸지 않기로 했으면 표시하고, 말로 들은 동행도 버린다", async () => {
+    basket.getState().save([item("a")]);
+    const sending = chat().send(
+      "영주로",
+      answering(
+        reply({
+          actions: [setRegion("YEONGJU")],
+          companionNote: "친구들과",
+        }),
+      ),
+    );
+    await asked();
+    expect(chat().isMoving).toBe(true);
+    // 그만뒀다는 표시가 붙기 전에 풀리면 그사이 그 답의 핀으로 지도가 옮겨 간다.
+    const early: boolean[] = [];
+    const unsubscribe = store.subscribe(({ isMoving, messages }) => {
+      const reply = messages.findLast((m) => m.role === "dami");
+      if (!isMoving) early.push(reply?.role === "dami" && !!reply.declined);
+    });
+    chat().answerRegionConfirm(false);
+    await sending;
+    unsubscribe();
+    expect(early).not.toContain(false);
+
+    expect(chat().isMoving).toBe(false);
+    expect(lastReply()).toMatchObject({ declined: true, tripRegion: "HADONG" });
+    expect(chat().trip.companionNote).toBeNull();
+  });
+
+  it("지역을 바꾸는 답이면 장소를 더 받는 동안에도 아직 옮기지 않은 것으로 본다", async () => {
+    basket.getState().save([item("a")]);
+    const loading = deferred<Content[]>();
+    summaries.mockReturnValueOnce(loading.promise);
+    const sending = chat().send(
+      "영주로",
+      answering(
+        reply({ actions: [setRegion("YEONGJU"), addPlaces("unknown")] }),
+      ),
+    );
+    await vi.waitFor(() => expect(texts()).toHaveLength(2));
+
+    expect(chat().regionConfirm).toBeNull();
+    expect(chat().isMoving).toBe(true);
+    loading.resolve([]);
+    await asked();
+    chat().answerRegionConfirm(true);
+    await sending;
+    expect(chat()).toMatchObject({ isMoving: false });
+    expect(chat().trip.region).toBe("YEONGJU");
+  });
+
+  it("고를 말에 없는 동행은 여행에 남기고, 동행을 고르면 비운다", async () => {
+    await chat().send(
+      "친구들과",
+      answering(reply({ companionNote: "친구들과" })),
+    );
+    expect(chat().trip.companionNote).toBe("친구들과");
+    expect(lastReply().changes[0].rows).toEqual([
+      { label: "동행", before: "정하지 않음", after: "친구들과" },
+    ]);
+
+    await chat().send(
+      "아이도",
+      answering(
+        reply({
+          actions: [companionAction("WITH_KIDS")],
+          companionNote: "친구들과",
+        }),
+      ),
+    );
+    expect(chat().trip).toMatchObject({
+      companion: "WITH_KIDS",
+      companionNote: null,
+    });
   });
 });
 
