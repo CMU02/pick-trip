@@ -331,7 +331,8 @@ class ClaudeDamiClientTest {
     }
 
     @Test
-    void modelAction_unparsableNights_dropsOnlyThatAction() {
+    @DisplayName("박 수를 읽지 못해도 시작일은 남겨, 서버가 사용자가 말한 박 수로 채울 수 있게 한다.")
+    void modelAction_unparsableNights_keepsStartDate() {
         String json = """
                 {"text":"네","actions":[
                   {"type":"SET_TRIP_DATE","startDate":"2026-12-20","nights":"2박"},
@@ -343,7 +344,8 @@ class ClaudeDamiClientTest {
         List<DamiModelReply.ModelAction> actions = client.parse(json).actions();
 
         for (int i = 0; i < 3; i++) {
-            assertThat(actions.get(i).toAction()).isNull();
+            assertThat(actions.get(i).toAction().startDate()).isEqualTo(LocalDate.of(2026, 12, 20));
+            assertThat(actions.get(i).toAction().nights()).isNull();
         }
         assertThat(actions.get(3).toAction().companion()).isEqualTo(TravelCondition.WITH_CHILD);
         assertThat(actions.get(3).toAction().nights()).isNull();
@@ -369,7 +371,7 @@ class ClaudeDamiClientTest {
         List<DamiModelReply.ModelAction> actions = client.parse(json).actions();
 
         assertThat(actions.get(0).toAction().nights()).isZero();
-        assertThat(actions.get(1).toAction()).isNull();
+        assertThat(actions.get(1).toAction().nights()).isNull();
     }
 
     @Test

@@ -159,8 +159,8 @@ public record DamiModelReply(
 
         /**
          * JSON null 은 해제, 아는 값은 설정이다. SET_COMPANION 의 모르는 값·빈 문자열은 action 을 버린다(null).
-         * nights·stayMinutes·departTime 이 "2박"·"2시간"·"10시" 같은 값이면 그 action 만 버린다.
-         * startDate 를 해석 못 하면 null 로 두어 검증기가 SET_TRIP_DATE 를 버린다.
+         * stayMinutes·departTime 이 "2시간"·"10시" 같은 값이면 그 action 만 버린다.
+         * startDate·nights 를 해석 못 하면 null 로 둔다. 사용자가 말한 값으로 채우지 못하면 검증기가 버린다.
          */
         public DamiAction toAction() {
             TravelCondition parsed = parseCompanion(companion);
@@ -171,15 +171,11 @@ public record DamiModelReply(
             if (type == DamiActionType.SET_DEPART_TIME && time == null) {
                 return null;
             }
-            Integer nightCount = parseInteger(nights);
-            if (type == DamiActionType.SET_TRIP_DATE && nightCount == null) {
-                return null;
-            }
             Integer minutes = parseInteger(stayMinutes);
             if (type == DamiActionType.SET_STAY_MINUTES && minutes == null) {
                 return null;
             }
-            return new DamiAction(type, region, parseDate(startDate), nightCount, parsed, styles, travelModes,
+            return new DamiAction(type, region, parseDate(startDate), parseInteger(nights), parsed, styles, travelModes,
                     contentIds, priority, minutes, time, reason);
         }
 

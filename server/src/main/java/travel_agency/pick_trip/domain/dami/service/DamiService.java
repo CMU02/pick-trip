@@ -135,11 +135,11 @@ public class DamiService {
         List<DamiPlace> cards = toCards(reply.places());
         List<ModelAction> modelActions = reply.actions() == null ? List.of()
                 : reply.actions().stream().filter(Objects::nonNull).toList();
+        Set<String> chosenParts = chosenParts(reply.ui());
         // 모델 전용 action 을 공개 타입으로 바꾼다. 알 수 없는 동행 값처럼 바꿀 수 없는 것은 여기서 빠진다.
-        // 모델이 말만 하고 빠뜨린 날짜와 지역을 보태, 뒤의 단계와 휴무가 모델이 낸 경우와 같게 한다.
-        List<DamiAction> missed = DamiSpokenTrip.missed(req, types(modelActions.stream().map(ModelAction::type)), cards);
-        List<DamiAction> proposed = Stream.concat(
-                modelActions.stream().map(ModelAction::toAction).filter(Objects::nonNull), missed.stream()).toList();
+        // 틀리거나 빠뜨린 날짜와 지역은 사용자가 말한 값으로 채워, 뒤의 단계와 휴무가 바르게 낸 경우와 같게 한다.
+        List<DamiAction> proposed = DamiSpokenTrip.complete(req, reply.text(), chosenParts,
+                modelActions.stream().map(ModelAction::toAction).filter(Objects::nonNull).toList(), cards);
         List<DamiAction> actions = validator.validate(proposed, req.trip(), req.today());
         DamiReadiness.Result readiness = DamiReadiness.compute(req.trip(), actions);
         String replyNote = DamiText.oneLineOrNull(reply.companionNote(), MAX_COMPANION_NOTE_LENGTH);
@@ -155,9 +155,8 @@ public class DamiService {
         Set<String> newlyClosed = closed.stream().filter(place -> !closedBefore.contains(place.contentId()))
                 .map(PlaceDays::title).collect(Collectors.toSet());
         Set<DamiActionType> proposedTypes = types(Stream.concat(modelActions.stream().map(ModelAction::type),
-                missed.stream().map(DamiAction::type)));
+                proposed.stream().map(DamiAction::type)));
         Set<DamiActionType> actionTypes = types(actions.stream().map(DamiAction::type));
-        Set<String> chosenParts = chosenParts(reply.ui());
         DamiClosure closure = DamiClosure.of(closed.stream().map(PlaceDays::title).toList(), newlyClosed, newPeriod,
                 req.history(), req.message(), chosenParts, proposedTypes);
         DamiStepResolver.Input stepInput = new DamiStepResolver.Input(req.message(), state.region() != null,
@@ -181,7 +180,7 @@ public class DamiService {
         }
         List<Map<String, Object>> a2ui = withUi
                 ? assembleUi(blocksFor(step, reply.ui(), chosenParts), places, state, readiness,
-                        new StepUi(step, askedNights(proposed), DamiStepResolver.isDateChange(stepInput),
+                        new StepUi(step, DamiSpokenTrip.nights(req, proposed), DamiStepResolver.isDateChange(stepInput),
                                 !canDecide && !swapFailed))
                 : List.of();
         // 묻기 부품과 제안 칩은 둘 다 문장을 보내는 같은 동작이라, 묻기 부품이 남으면 칩을 비운다.
@@ -270,14 +269,6 @@ public class DamiService {
             return blocks;
         }
         return List.of(new ModelUiBlock(DamiUiAssembler.DATE_PICKER, null, null, null, null));
-    }
-
-    /** 출발일 없이 말한 박 수. 검증기는 이런 action 을 버리지만 달력의 초깃값으로는 쓸 수 있다. */
-    private static Integer askedNights(List<DamiAction> proposed) {
-        return proposed.stream()
-                .filter(a -> a.type() == DamiActionType.SET_TRIP_DATE && a.startDate() == null && a.nights() != null
-                        && a.nights() >= 0 && a.nights() <= DamiActionValidator.MAX_NIGHTS)
-                .map(DamiAction::nights).findFirst().orElse(null);
     }
 
     /**

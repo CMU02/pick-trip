@@ -318,7 +318,8 @@ public class DamiTools {
         return out;
     }
 
-    private static Region parseRegion(String value) {
+    /** 지역 id 나 이름. 모르는 값이면 null. */
+    static Region parseRegion(String value) {
         if (value == null || value.isBlank()) {
             return null;
         }

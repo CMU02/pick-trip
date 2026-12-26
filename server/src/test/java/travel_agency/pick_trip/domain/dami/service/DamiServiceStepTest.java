@@ -595,6 +595,105 @@ class DamiServiceStepTest {
         }
     }
 
+    /** 모델이 이 action 들을 냈을 때의 답. 추천과 조건은 같게 둔다. */
+    private DamiMessageResponse sendWith(List<ModelAction> actions, String text, List<String> placeIds, String message,
+                                         DamiTrip trip, DamiHistoryTurn... history) {
+        modelSays("");
+        given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(new DamiModelReply(text, DamiMood.happy,
+                placeIds.stream().map(id -> new ModelPlace(id, "이유")).toList(), actions, List.of(),
+                List.of(new ModelUiBlock("PlaceCard", null, null, null, null)), null,
+                List.of(DamiModelReply.ModelCondition.TRIP_DATE)));
+        return send(message, trip, history);
+    }
+
+    private static ModelAction modelRegion(String region) {
+        return new ModelAction(DamiActionType.SET_REGION, region, null, null, null, null, null, null, null, null, null);
+    }
+
+    @Test
+    @DisplayName("모델이 날짜와 지역을 틀리게 내면 말한 값으로 고치고, 답은 바르게 낸 경우와 같다.")
+    void reply_invalidRegionAndDate_sameAsValid() {
+        // given
+        useRealValidator();
+        DamiTrip empty = new DamiTrip(null, null, null, null, null, null, List.of());
+        String message = "1월 11일에 영주 1박 2일";
+        String text = "1월 11일 출발 1박 2일로 정했어요. 여기는 어때요?";
+        List<String> places = List.of("Y1", "Y2");
+        DamiMessageResponse expected = sendWith(List.of(modelRegion("YEONGJU"), modelDate("2027-01-11", "1")), text,
+                places, message, empty);
+
+        for (ModelAction date : List.of(modelDate(null, "1"), modelDate("2026-01-11", "1"), modelDate("2026-01-11", null),
+                modelDate("2027-01-11", null), modelDate("1월 11일", "1박"))) {
+            for (String region : Arrays.asList("YEONGJU", "영주", "영주시", null)) {
+                // when
+                DamiMessageResponse res = sendWith(List.of(modelRegion(region), date), text, places, message, empty);
+
+                // then
+                assertThat(res).as("region=%s date=%s", region, date).isEqualTo(expected);
+            }
+        }
+        assertThat(expected.step()).isEqualTo(DamiStep.PLACES);
+        assertThat(expected.actions()).extracting(DamiAction::type)
+                .containsExactly(DamiActionType.SET_REGION, DamiActionType.SET_TRIP_DATE);
+        assertThat(expected.conditions()).containsExactlyInAnyOrder(DamiCondition.REGION, DamiCondition.TRIP_DATE);
+    }
+
+    @Test
+    @DisplayName("날짜를 물은 뒤 날짜만 답했는데 모델이 지난해로 내면, 앞서 말한 박 수로 날짜를 정하고 쉬는 곳을 알린다.")
+    void reply_dateOnlyWithPastYear_filledFromHistory() {
+        // given
+        useRealValidator();
+        closedDuring(PERIOD, "Y1");
+        DamiTrip trip = new DamiTrip("YEONGJU", null, null, null, null, null,
+                List.of(new DamiBasketItem("Y1", null, null, null), new DamiBasketItem("Y2", null, null, null)));
+        DamiHistoryTurn asked = new DamiHistoryTurn("영주 1박 2일, 부모님과 함께 가요", "언제 출발하세요?", List.of());
+        String text = "1월 11일 출발 1박 2일로 정했어요. 이대로 일정을 만들까요?";
+
+        // when & then
+        for (ModelAction date : List.of(modelDate("2026-01-11", "1"), modelDate("2026-01-11", null), modelDate(null, null))) {
+            DamiMessageResponse res = sendWith(List.of(date), text, List.of(), "1월 11일", trip, asked);
+            assertThat(res.actions()).extracting(DamiAction::startDate, DamiAction::nights).containsExactly(tuple(START, 1));
+            assertThat(res.text()).isEqualTo(DamiClosedNotice.text(List.of("장소Y1"), PERIOD));
+            assertThat(res.step()).isEqualTo(DamiStep.CLOSED);
+        }
+    }
+
+    @Test
+    @DisplayName("당일치기 날짜를 지난해로 내도 바로잡아 그날 쉬는 곳을 알린다.")
+    void reply_dayTripWithPastYear_tellsClosed() {
+        // given
+        useRealValidator();
+        TripPeriod dayTrip = new TripPeriod(LocalDate.of(2027, 1, 4), 0);
+        closedDuring(dayTrip, "1");
+
+        // when
+        DamiMessageResponse res = sendWith(List.of(modelDate("2026-01-04", "0")), "1월 4일 당일치기로 정했어요.",
+                List.of(), "1월 4일에 당일치기로 갈게", tripOf(null, "1", "2"));
+
+        // then
+        assertThat(res.actions()).extracting(DamiAction::startDate, DamiAction::nights)
+                .containsExactly(tuple(dayTrip.startDate(), 0));
+        assertThat(res.text()).isEqualTo(DamiClosedNotice.text(List.of("장소1"), dayTrip));
+        assertThat(res.step()).isEqualTo(DamiStep.CLOSED);
+    }
+
+    @Test
+    @DisplayName("지역을 고른 답에서 모델이 지역 이름이나 모르는 값을 내도 지역이 정해진다.")
+    void reply_unknownRegionValue_movesPastRegion() {
+        // given
+        useRealValidator();
+
+        for (String region : Arrays.asList("영주", " 영주 ", "yeongju", "경북 영주", null)) {
+            // when
+            DamiMessageResponse res = sendWith(List.of(modelRegion(region)), "영주로 여행지를 정했어요.", List.of(),
+                    "영주로 볼래", new DamiTrip(null, null, null, null, null, null, List.of()));
+
+            // then
+            assertThat(res.actions()).extracting(DamiAction::region).containsExactly("YEONGJU");
+            assertThat(res.step()).isEqualTo(DamiStep.PLACES);
+        }
+    }
+
     @Test
     @DisplayName("말한 지역의 장소를 추천하면서 지역 action을 빠뜨리면 서버가 지역을 정해 장소 단계로 간다.")
     void reply_missedRegion_added() {
@@ -974,7 +1073,7 @@ class DamiServiceStepTest {
     }
 
     @Test
-    @DisplayName("출발일 없이 박 수만 말했으면 조립에 넘기고, 범위를 넘거나 출발일이 있으면 넘기지 않는다.")
+    @DisplayName("날짜를 정하지 못했으면 말한 박 수를 조립에 넘기고, 범위를 넘으면 넘기지 않는다.")
     void reply_nightsOnly_passedToAssembler() {
         // given
         DamiTrip trip = tripOf(null, "1", "2");
@@ -983,7 +1082,8 @@ class DamiServiceStepTest {
         expected.put(modelDate(null, "0"), 0);
         expected.put(modelDate(null, "45"), null);
         expected.put(modelDate(null, "-1"), null);
-        expected.put(modelDate("2020-01-01", "1"), null);
+        // 지난 날짜는 버려져도 말한 박 수는 달력에 남긴다.
+        expected.put(modelDate("2020-01-01", "1"), 1);
 
         expected.forEach((action, nights) -> {
             modelSays("언제 출발하세요?", List.of(), List.of(action), List.of(), "DatePicker");

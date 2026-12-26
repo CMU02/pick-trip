@@ -101,7 +101,8 @@ public class DamiActionValidator {
                     }
                 }
                 case SET_REGION -> {
-                    Region region = tryRegion(a.region());
+                    // 모델은 id 대신 "영주" 같은 이름을 내기도 한다.
+                    Region region = DamiTools.parseRegion(a.region());
                     if (region == null) {
                         drop(a.type(), "알 수 없는 지역");
                     } else if (region == currentRegion) {
