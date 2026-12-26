@@ -67,14 +67,16 @@ class DamiUiConformanceTest {
                 new ModelUiBlock("AskDami", null, null, null, "1박이면 충분해?"),
                 new ModelUiBlock("PrimaryButton", null, null, null, null));
         List<DamiPlace> places = List.of(place(contents.get("A")), place(contents.get("B")), place(contents.get("C")));
-        DamiTrip trip = new DamiTrip("HADONG", new DamiTripDate(LocalDate.of(2026, 12, 20), 1), null, null,
+        // 날짜선택은 날짜가 없을 때만 남으므로 날짜가 있는 상태는 두 번째 조립에서 확인한다.
+        DamiTrip withoutDate = new DamiTrip("HADONG", null, null, null, List.of(TravelMode.CAR), null, null);
+        DamiTrip withDate = new DamiTrip("HADONG", new DamiTripDate(LocalDate.of(2026, 12, 20), 1), null, null,
                 List.of(TravelMode.CAR), null, null);
         DamiReadiness.Result ready = new DamiReadiness.Result(List.of(), true);
 
         // when
         // 한 surface에는 5개까지만 들어가므로 7종을 두 번에 나눠 조립한다.
-        List<Map<String, Object>> first = assembler.assemble(blocks, places, trip, List.of(), ready);
-        List<Map<String, Object>> second = assembler.assemble(restBlocks, places, trip, List.of(), ready);
+        List<Map<String, Object>> first = assembler.assemble(blocks, places, withoutDate, List.of(), ready);
+        List<Map<String, Object>> second = assembler.assemble(restBlocks, places, withDate, List.of(), ready);
         List<String> firstErrors = A2uiSchemas.validateMessages(MAPPER.writeValueAsString(first));
         List<String> secondErrors = A2uiSchemas.validateMessages(MAPPER.writeValueAsString(second));
 

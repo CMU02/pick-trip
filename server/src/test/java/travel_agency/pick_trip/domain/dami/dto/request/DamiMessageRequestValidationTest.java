@@ -69,4 +69,16 @@ class DamiMessageRequestValidationTest {
                 .anyMatch(p -> p.startsWith("trip.styles["))
                 .anyMatch(p -> p.startsWith("trip.travelModes["));
     }
+
+    @Test
+    void companionNoteOver40_rejected_andOddMapViewAllowed() {
+        var ok = new DamiTrip("HADONG", null, null, null, null, null, null, "가".repeat(40));
+        var tooLong = new DamiTrip("HADONG", null, null, null, null, null, null, "가".repeat(41));
+        var today = LocalDate.of(2026, 12, 12);
+        var oddView = new DamiMapView(null, Double.NaN, 999.0, -999.0);
+
+        assertThat(violations(new DamiMessageRequest("안녕", List.of(), ok, today, null, oddView))).isEmpty();
+        assertThat(violations(new DamiMessageRequest("안녕", List.of(), tooLong, today)))
+                .containsExactly("trip.companionNote");
+    }
 }

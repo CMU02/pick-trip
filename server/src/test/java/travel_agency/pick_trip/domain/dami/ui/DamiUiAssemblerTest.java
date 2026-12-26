@@ -36,6 +36,7 @@ import travel_agency.pick_trip.domain.dami.dto.response.DamiActionType;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiMissing;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiPlace;
 import travel_agency.pick_trip.domain.dami.service.DamiReadiness;
+import travel_agency.pick_trip.domain.dami.service.DamiTripState;
 import travel_agency.pick_trip.domain.itinerary.scheduling.TravelMode;
 import travel_agency.pick_trip.domain.region.Region;
 import travel_agency.pick_trip.infra.ai.dami.DamiModelReply.ModelUiBlock;
@@ -352,7 +353,7 @@ class DamiUiAssemblerTest {
         // given
         List<DamiAction> actions = List.of(new DamiAction(DamiActionType.SET_TRIP_DATE, null,
                 LocalDate.of(2026, 12, 20), 1, null, null, null, null, null, null, null));
-        List<ModelUiBlock> blocks = List.of(block("DatePicker"));
+        List<ModelUiBlock> blocks = List.of(block("PrimaryButton"));
 
         // when
         List<Map<String, Object>> before = assembler.assemble(blocks, List.of(), EMPTY_TRIP, List.of(), READY);
@@ -395,6 +396,49 @@ class DamiUiAssemblerTest {
         assertThat(tripModel.get("nights")).isEqualTo(2);
         assertThat(tripModel).containsEntry("companion", null);
         assertThat(tripModel.get("travelModes")).isEqualTo(List.of("TRANSIT"));
+    }
+
+    @Test
+    @DisplayName("날짜선택은 action을 적용한 뒤 날짜가 있으면 버린다.")
+    void assemble_datePicker_droppedWhenTripDateKnown() {
+        // given
+        List<ModelUiBlock> blocks = List.of(block("DatePicker"), block("PrimaryButton"));
+        DamiTrip withDate = new DamiTrip("HADONG", new DamiTripDate(LocalDate.of(2026, 12, 24), 0), null, null, null, null,
+                null);
+        List<DamiAction> setDate = List.of(new DamiAction(DamiActionType.SET_TRIP_DATE, null,
+                LocalDate.of(2026, 12, 20), 1, null, null, null, null, null, null, null));
+
+        // when & then
+        assertThat(names(components(assembler.assemble(blocks, List.of(), withDate, List.of(), READY))))
+                .containsExactly("Stack", "PrimaryButton");
+        assertThat(names(components(assembler.assemble(blocks, List.of(), EMPTY_TRIP, setDate, READY))))
+                .containsExactly("Stack", "PrimaryButton");
+        assertThat(names(components(assembler.assemble(blocks, List.of(), EMPTY_TRIP, List.of(), READY))))
+                .containsExactly("Stack", "DatePicker", "PrimaryButton");
+    }
+
+    @Test
+    @DisplayName("동행선택은 요청이나 이번 답에 동행 말이 있으면 버리고, 동행을 지운 턴에는 요청의 말을 보지 않는다.")
+    void assemble_companionPicker_droppedWhenCompanionNoteKnown() {
+        // given
+        List<ModelUiBlock> blocks = List.of(block("CompanionPicker"), block("PrimaryButton"));
+        DamiTrip withNote = new DamiTrip("HADONG", null, null, null, null, null, null, "친구들과");
+        List<DamiAction> clear = List.of(new DamiAction(DamiActionType.SET_COMPANION, null, null, null, null, null, null,
+                null, null, null, null));
+
+        // when & then
+        assertThat(names(assembled(blocks, DamiTripState.of(withNote, List.of(), null))))
+                .containsExactly("Stack", "PrimaryButton");
+        assertThat(names(assembled(blocks, DamiTripState.of(EMPTY_TRIP, List.of(), "친구들과"))))
+                .containsExactly("Stack", "PrimaryButton");
+        assertThat(names(assembled(blocks, DamiTripState.of(withNote, clear, "연인과"))))
+                .containsExactly("Stack", "PrimaryButton");
+        assertThat(names(assembled(blocks, DamiTripState.of(withNote, clear, null))))
+                .containsExactly("Stack", "CompanionPicker", "PrimaryButton");
+    }
+
+    private List<Map<String, Object>> assembled(List<ModelUiBlock> blocks, DamiTripState state) {
+        return components(assembler.assemble(blocks, List.of(), state, READY));
     }
 
     // --- fixtures ---
