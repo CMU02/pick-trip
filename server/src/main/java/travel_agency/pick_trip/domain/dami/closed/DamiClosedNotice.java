@@ -3,6 +3,7 @@ package travel_agency.pick_trip.domain.dami.closed;
 import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiHistoryTurn;
 
 /** 서버는 대화를 저장하지 않아, 휴무를 알렸는지와 그대로 두기로 했는지를 지난 답의 글자로만 안다. */
@@ -11,7 +12,11 @@ public final class DamiClosedNotice {
     public static final String KEEP_TEXT = "쉬는 곳은 그대로 둘게요.";
     public static final String KEEP_MESSAGE = "그대로 둘래";
 
-    private static final Pattern SENTENCE_END = Pattern.compile("(?<=[요다까])[.!?]\\s*|\\n");
+    private static final Pattern SENTENCE_END = Pattern.compile("(?<=[요다까])[.!?]\\s*");
+    private static final String TAIL = " 쉬어요. 비슷한 곳으로 바꿀까요, 날짜를 옮길까요?";
+    // "아쉽다"와 "쉽다", "쉬운"은 쉰다는 말이 아니다.
+    private static final String CLOSED = "(?<!아)(?:쉬(?![운워])|쉽(?=니)|쉰|쉴)|휴무";
+    private static final Pattern CLOSED_WORD = Pattern.compile(CLOSED);
 
     // "부석사"가 "부석사 박물관"이나 "부석사가든"에 묻어 알린 것으로 잡히지 않게 이름 뒤를 본다.
     // 놓치면 같은 안내가 한 번 더 나갈 뿐이지만, 잘못 잡으면 휴무를 끝내 알리지 못해 좁게 받는다.
@@ -21,13 +26,12 @@ public final class DamiClosedNotice {
             // 쉼표, 마침표처럼 이름이 이어질 수 없는 것이 온다.
             + "|(?!\\s*[\\p{L}\\p{N}(])"
             // 띄어 쓴 뒤에는 이름이 아닌 것이 분명한 말만 받는다. 기간 문구는 %s 자리에 넣는다.
-            + "|(?=\\s+(?:%s|역시|또한|그리고|및|모두|이번|휴무|쉬)))";
+            + "|(?=\\s+(?:%s|역시|모두|" + CLOSED + ")))";
 
     private DamiClosedNotice() {}
 
     public static String text(List<String> titles, TripPeriod period) {
-        return String.join(", ", titles) + topicParticle(titles.getLast()) + " " + period.phrase()
-                + " 쉬어요. 비슷한 곳으로 바꿀까요, 날짜를 옮길까요?";
+        return String.join(", ", titles) + topicParticle(titles.getLast()) + " " + period.phrase() + TAIL;
     }
 
     public static boolean told(String title, TripPeriod period, String damiText) {
@@ -39,10 +43,16 @@ public final class DamiClosedNotice {
         Pattern name = Pattern.compile(
                 "(?<![\\p{L}\\p{N}])" + Pattern.quote(title) + NAME_END.formatted(phrase));
         Pattern when = Pattern.compile(phrase);
-        return Arrays.stream(SENTENCE_END.split(damiText))
-                .anyMatch(sentence -> (sentence.contains("쉬") || sentence.contains("휴무"))
+        return damiText.lines()
+                .flatMap(line -> sentences(line, period))
+                .anyMatch(sentence -> CLOSED_WORD.matcher(sentence).find()
                         && when.matcher(sentence).find()
                         && name.matcher(sentence).find());
+    }
+
+    /** 서버가 만든 안내는 한 줄이라, 이름 속 문장 부호에서 잘리지 않게 통째로 본다. */
+    private static Stream<String> sentences(String line, TripPeriod period) {
+        return line.endsWith(period.phrase() + TAIL) ? Stream.of(line) : Arrays.stream(SENTENCE_END.split(line));
     }
 
     public static boolean toldInHistory(String title, TripPeriod period, List<DamiHistoryTurn> history) {

@@ -266,6 +266,77 @@ class DamiClosedNoticeTest {
         assertThat(result).isFalse();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"어서와요! 장터", "뭐 먹을까? 식당", "카페 바다."})
+    @DisplayName("이름에 문장 부호가 있어도 서버가 만든 문장은 알린 것으로 보고, 그대로 두기도 안다.")
+    void toldTitleWithSentencePunctuation(String title) {
+        // given
+        String notice = text(List.of(title), P);
+        List<DamiHistoryTurn> history = List.of(turn(notice), turn(KEEP_TEXT));
+
+        // when
+        boolean alone = told(title, P, notice);
+        boolean appended = told(title, P, "좋은 곳을 골랐어요.\n" + notice);
+        boolean result = kept(List.of(title), P, history);
+
+        // then
+        assertThat(alone).isTrue();
+        assertThat(appended).isTrue();
+        assertThat(result).isTrue();
+    }
+
+    @Test
+    @DisplayName("문장 부호가 있는 이름과 함께 알린 이름도 알린 것이다.")
+    void toldTitlesListedWithPunctuation() {
+        // given
+        List<String> titles = List.of("소수박물관", "뭐 먹을까? 식당");
+
+        // when
+        String notice = text(titles, P);
+
+        // then
+        assertThat(titles).allMatch(title -> told(title, P, notice));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "소수박물관은 1월 11일과 12일 모두 쉽니다.",
+            "소수박물관은 1월 11일과 12일 모두 쉰다고 해요.",
+            "소수박물관은 1월 11일과 12일 모두 쉴 예정이에요.",
+            "소수박물관 쉽니다, 1월 11일과 12일 모두요."
+    })
+    @DisplayName("쉬다의 다른 활용형도 쉰다는 말로 본다.")
+    void toldOtherClosedForms(String damiText) {
+        // given
+        String title = "소수박물관";
+
+        // when
+        boolean told = told(title, P, damiText);
+
+        // then
+        assertThat(told).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "소수박물관은 1월 11일과 12일 모두 못 가면 아쉬움이 남아요.",
+            "소수박물관은 1월 11일과 12일 모두 못 가면 아쉬운 곳이에요.",
+            "소수박물관은 1월 11일과 12일 모두 못 가면 아쉽죠.",
+            "소수박물관은 1월 11일과 12일 모두 가기 쉽게 열려 있어요.",
+            "소수박물관은 1월 11일과 12일 모두 가기 쉬운 곳이에요."
+    })
+    @DisplayName("아쉽다와 쉽다는 쉰다는 말이 아니다.")
+    void toldRegretOrEasyWording(String damiText) {
+        // given
+        String title = "소수박물관";
+
+        // when
+        boolean told = told(title, P, damiText);
+
+        // then
+        assertThat(told).isFalse();
+    }
+
     private static DamiHistoryTurn turn(String dami) {
         return new DamiHistoryTurn("응", dami, List.of());
     }
