@@ -16,9 +16,11 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.hibernate.Hibernate;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import travel_agency.pick_trip.domain.basket.entity.Basket;
 import travel_agency.pick_trip.domain.basket.entity.BasketItem;
 import travel_agency.pick_trip.domain.basket.entity.Priority;
@@ -112,9 +114,9 @@ public class ItineraryService {
     private final ItineraryCostProperties costProperties;
     private final ElevationResolver elevationResolver;
     private final PublicHolidayService publicHolidayService;
+    private final TransactionTemplate transactionTemplate;
 
     /** 바디 없이 호출한 기존 클라이언트를 위한 기본(STRICT) 생성. */
-    @Transactional(readOnly = true)
     public ItineraryGenerateResponse generate(UUID userId) {
         return generate(userId, GenerateItineraryRequest.defaults());
     }
@@ -123,12 +125,12 @@ public class ItineraryService {
      * 사용자 바구니를 입력으로 AI 일정을 생성한다 (저장 전 미리보기).
      * {@code AUGMENT} 모드에서는 AI 가 제안한 바구니 밖 장소도 허용하되, 같은 지역에 적재된 콘텐츠로만 한정한다.
      *
+     * <p>AI 와 외부 API 를 기다리는 동안 DB 연결을 쥐지 않도록 메서드에 트랜잭션을 걸지 않고, 바구니만 짧은 트랜잭션에서 읽는다.
+     *
      * @throws ItineraryException 입력 조건이 부족하거나 AI 호출이 실패한 경우
      */
-    @Transactional(readOnly = true)
     public ItineraryGenerateResponse generate(UUID userId, GenerateItineraryRequest generateRequest) {
-        Basket basket = basketRepository.findByUserId(userId)
-                .orElseThrow(() -> new ItineraryException(ErrorCode.ITINERARY_INPUT_INSUFFICIENT));
+        Basket basket = transactionTemplate.execute(status -> findBasket(userId));
 
         validateInput(basket);
         validateStartContent(basket, generateRequest.startContentId());
@@ -227,14 +229,18 @@ public class ItineraryService {
 
     /**
      * 저장된 일정을 바구니 기준으로 다시 생성해 덮어쓴다.
+     * 생성은 트랜잭션 밖에서 하고, 그동안 지워지거나 수정됐을 수 있어 덮어쓰기 직전에 일정을 다시 읽는다.
      */
-    @Transactional
     public ItineraryResponse regenerate(UUID userId, UUID itineraryId) {
-        Itinerary itinerary = findOwned(userId, itineraryId);
+        // 덮어쓸 수 없는 일정이면 AI 를 부르기 전에 끝낸다.
+        findOwned(userId, itineraryId);
         ItineraryGenerateResponse generated = generate(userId);
-        itinerary.updateTitle(generated.title());
-        itinerary.replaceDays(toDaysFromGenerated(generated.days()));
-        return ItineraryResponse.from(itinerary);
+        return transactionTemplate.execute(status -> {
+            Itinerary itinerary = findOwned(userId, itineraryId);
+            itinerary.updateTitle(generated.title());
+            itinerary.replaceDays(toDaysFromGenerated(generated.days()));
+            return ItineraryResponse.from(itinerary);
+        });
     }
 
     // --- 혼잡 기반 순서변경 제안 (#73) ---
@@ -425,6 +431,14 @@ public class ItineraryService {
         if (!basketContentIds(basket).contains(startContentId)) {
             throw new ItineraryException(ErrorCode.ITINERARY_INPUT_INSUFFICIENT);
         }
+    }
+
+    /** 트랜잭션이 끝난 뒤에도 쓸 수 있도록, 지연 로딩인 동행 조건까지 읽어 둔다(항목은 조회할 때 함께 온다). */
+    private Basket findBasket(UUID userId) {
+        Basket basket = basketRepository.findByUserId(userId)
+                .orElseThrow(() -> new ItineraryException(ErrorCode.ITINERARY_INPUT_INSUFFICIENT));
+        Hibernate.initialize(basket.getCompanions());
+        return basket;
     }
 
     private Itinerary findOwned(UUID userId, UUID itineraryId) {
