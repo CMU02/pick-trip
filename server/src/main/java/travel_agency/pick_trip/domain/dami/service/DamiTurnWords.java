@@ -1,0 +1,98 @@
+package travel_agency.pick_trip.domain.dami.service;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.springframework.util.StringUtils;
+import travel_agency.pick_trip.domain.dami.closed.DamiClosedNotice;
+import travel_agency.pick_trip.domain.dami.dto.response.DamiPlace;
+import travel_agency.pick_trip.domain.dami.dto.response.DamiStep;
+
+/** 단계에 맞춰 이번 답의 말과 제안 칩을 고른다. */
+final class DamiTurnWords {
+
+    static final String SWAP_FAILED_TEXT = "그곳은 지금 담을 수 없어요. 다른 곳을 찾아볼까요?";
+
+    private static final String MORE_PLACES = "다른 곳도 볼래";
+    private static final String SWAP_CLOSED = "비슷한 곳으로 바꿔 줘";
+    private static final int MAX_SUGGESTIONS = 3;
+
+    private DamiTurnWords() {}
+
+    /** @param replaced 모델의 말을 서버 문장으로 바꿨다. 모델의 분위기도 더는 맞지 않는다 */
+    record Text(String value, boolean replaced) {}
+
+    /** @param tripChanged 이번 턴에 날짜나 바구니가 바뀌었다. 모델은 바뀐 뒤의 휴무를 모르고 말했다 */
+    static Text text(String modelText, DamiStep step, DamiClosure closure, boolean swapFailed, boolean tripChanged) {
+        if (swapFailed) {
+            return new Text(SWAP_FAILED_TEXT, true);
+        }
+        if (step == DamiStep.CLOSED) {
+            List<String> untoldBefore = closure.untoldInHistory();
+            List<String> untold = untoldBefore.stream()
+                    .filter(title -> !DamiClosedNotice.told(title, closure.period(), modelText)).toList();
+            if (!untold.isEmpty()) {
+                // 그대로 둔다는 말과 안내가 한 답에 남으면 다음 턴에 그대로 두기로 한 것으로 읽힌다.
+                if (tripChanged || modelText.contains(DamiClosedNotice.KEEP_TEXT)) {
+                    // 모델이 이번에 알린 곳도 그 말과 함께 사라지므로 다시 넣는다.
+                    return new Text(DamiClosedNotice.text(untoldBefore, closure.period()), true);
+                }
+                return new Text(modelText + "\n" + DamiClosedNotice.text(untold, closure.period()), false);
+            }
+        }
+        return keepText(modelText, step, closure);
+    }
+
+    /** 다음 턴은 이 문장이 있는지로 그대로 두기로 했는지 알기 때문에, 그렇게 정한 답에만 남긴다. */
+    private static Text keepText(String modelText, DamiStep step, DamiClosure closure) {
+        // 날짜를 바꾸려는 답이면 아직 그대로 두기로 한 것이 아니다.
+        boolean keepNow = closure.keptNow() && step != DamiStep.DATE;
+        if (!keepNow && (closure.kept() || !modelText.contains(DamiClosedNotice.KEEP_TEXT))) {
+            return new Text(modelText, false);
+        }
+        String rest = modelText.replace(DamiClosedNotice.KEEP_TEXT + " ", "")
+                .replace(DamiClosedNotice.KEEP_TEXT, "").strip();
+        if (keepNow) {
+            return new Text(rest.isEmpty() ? DamiClosedNotice.KEEP_TEXT : DamiClosedNotice.KEEP_TEXT + " " + rest, false);
+        }
+        if (!rest.isEmpty()) {
+            return new Text(rest, false);
+        }
+        // 그 문장뿐이던 답이다. 쉬는 곳이 있으면 다시 묻고, 없으면 말을 비울 수 없어 그대로 둔다.
+        return closure.titles().isEmpty() ? new Text(modelText, false)
+                : new Text(DamiClosedNotice.text(closure.titles(), closure.period()), true);
+    }
+
+    /**
+     * 담은 곳과 이번에 추천한 곳으로 장소를 정할 수 있는지.
+     * 여러 지역이 섞였거나 바구니와 지역이 다르면 함께 담을 수 없어 추천한 곳을 세지 않는다.
+     */
+    static boolean canDecide(Set<String> basketIds, List<DamiPlace> places, String region) {
+        Set<String> regions = places.stream().map(p -> p.content().region()).collect(Collectors.toSet());
+        Set<String> ids = new HashSet<>(basketIds);
+        if (regions.size() == 1 && (basketIds.isEmpty() || regions.contains(region))) {
+            places.forEach(p -> ids.add(p.content().contentId()));
+        }
+        return ids.size() >= DamiReadiness.MIN_PLACES;
+    }
+
+    /**
+     * @param canDecide 장소 단계에서 장소를 정할 수 있다
+     * @param hasSwap   휴무 단계에서 바꿀 곳을 추천했다
+     */
+    static List<String> suggestions(List<String> modelSuggestions, DamiStep step, boolean canDecide, boolean hasSwap) {
+        if (step == DamiStep.CLOSED) {
+            List<String> chips = List.of(DamiStepResolver.DATE_CHANGE_MESSAGE, DamiClosedNotice.KEEP_MESSAGE);
+            return hasSwap ? chips : Stream.concat(Stream.of(SWAP_CLOSED), chips.stream()).toList();
+        }
+        Stream<String> own = modelSuggestions == null ? Stream.of()
+                : modelSuggestions.stream().filter(StringUtils::hasText).map(String::strip).distinct();
+        if (step != DamiStep.PLACES || !canDecide) {
+            return own.limit(MAX_SUGGESTIONS).toList();
+        }
+        return Stream.concat(Stream.of(DamiStepResolver.DECIDE_MESSAGE, MORE_PLACES),
+                own.filter(s -> !DamiStepResolver.isDecideMessage(s) && !MORE_PLACES.equals(s)).limit(1)).toList();
+    }
+}

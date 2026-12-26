@@ -46,6 +46,7 @@ public class DamiActionValidator {
             TravelCondition.NATURE_FOCUSED, TravelCondition.EXPERIENCE_FOCUSED,
             TravelCondition.FOOD_FOCUSED, TravelCondition.INDOOR_ALTERNATIVE);
 
+    static final int MAX_NIGHTS = 30;
     private static final int BASKET_LIMIT = 30;
     // 바구니 API의 stayMinutes 범위와 같다.
     private static final int STAY_MIN = 10;
@@ -114,7 +115,7 @@ public class DamiActionValidator {
                         drop(a.type(), "startDate 없음");
                     } else if (a.startDate().isBefore(today)) {
                         drop(a.type(), "과거 시작일");
-                    } else if (a.nights() == null || a.nights() < 0 || a.nights() > 30) {
+                    } else if (a.nights() == null || a.nights() < 0 || a.nights() > MAX_NIGHTS) {
                         drop(a.type(), "nights 범위 밖");
                     } else {
                         kept.put(a.type(), new DamiAction(a.type(), null, a.startDate(), a.nights(),

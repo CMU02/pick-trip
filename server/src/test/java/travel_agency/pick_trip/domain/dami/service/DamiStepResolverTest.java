@@ -170,6 +170,17 @@ class DamiStepResolverTest {
     }
 
     @Test
+    @DisplayName("그대로 두겠다는 말에는 모델이 날짜 선택기를 골라도 날짜 바꾸기로 보지 않는다.")
+    void keepMessage_isNotDateChange() {
+        // given
+        In in = new In().withDate().datePicker().message("그대로 둘래");
+
+        // when, then
+        assertStep(in, DamiStep.PLAN);
+        assertStep(in.closedPending(), DamiStep.CLOSED);
+    }
+
+    @Test
     @DisplayName("이미 담은 곳을 다시 보여 주면 일정 단계를 유지한다.")
     void swapShownAgain_plan() {
         // given

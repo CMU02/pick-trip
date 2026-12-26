@@ -34,6 +34,7 @@ import travel_agency.pick_trip.domain.dami.dto.response.DamiActionType;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiCondition;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiMessageResponse;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiMood;
+import travel_agency.pick_trip.domain.dami.dto.response.DamiStep;
 import travel_agency.pick_trip.gloal.error.exception.DamiException;
 import travel_agency.pick_trip.domain.dami.service.DamiService;
 import travel_agency.pick_trip.domain.dami.ui.DamiUiAssembler;
@@ -219,20 +220,21 @@ class DamiControllerTest {
     }
 
     @Test
-    @DisplayName("응답에 action 이유, 쓴 조건, 동행 말이 정해진 이름으로 나간다.")
+    @DisplayName("응답에 action 이유, 쓴 조건, 동행 말, 단계가 정해진 이름으로 나간다.")
     void response_writesNewFields() throws Exception {
         // given
         var action = new DamiAction(DamiActionType.SET_TRIP_DATE, null, LocalDate.of(2027, 1, 8), 2, null, null, null, null,
                 null, null, null, "떠나는 날은 그대로 뒀어요.");
         given(damiService.reply(any(), eq(null), eq("d"))).willReturn(new DamiMessageResponse("hi", DamiMood.happy,
                 List.of(), List.of(action), List.of(), List.of(), false, List.of(),
-                List.of(DamiCondition.MAP_AREA, DamiCondition.COMPANION), "친구들과"));
+                List.of(DamiCondition.MAP_AREA, DamiCondition.COMPANION), "친구들과", DamiStep.PLACES));
 
         // when & then
         call(body("hi", 0, 0), "d").andExpect(status().isOk())
                 .andExpect(jsonPath("$.actions[0].reason").value("떠나는 날은 그대로 뒀어요."))
                 .andExpect(jsonPath("$.conditions[0]").value("MAP_AREA"))
                 .andExpect(jsonPath("$.conditions[1]").value("COMPANION"))
-                .andExpect(jsonPath("$.companionNote").value("친구들과"));
+                .andExpect(jsonPath("$.companionNote").value("친구들과"))
+                .andExpect(jsonPath("$.step").value("PLACES"));
     }
 }
