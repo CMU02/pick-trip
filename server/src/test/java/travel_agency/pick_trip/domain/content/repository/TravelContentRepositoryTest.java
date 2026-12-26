@@ -145,6 +145,30 @@ class TravelContentRepositoryTest {
         assertThat(result).extracting(RegionContentProjection::contentId).containsExactly("b1", "b2");
     }
 
+    @Test
+    @DisplayName("지도 범위(경계 포함) 안의 ACTIVE 콘텐츠만 지역과 상관없이 찾는다")
+    void findInBounds_returnsActiveContentsInsideMap() {
+        // given
+        persist("inside", ORIGIN_LAT, ORIGIN_LNG, DataStatus.ACTIVE);
+        persist("edge", ORIGIN_LAT + 0.1, ORIGIN_LNG + 0.1, DataStatus.ACTIVE);
+        persist("north", ORIGIN_LAT + 0.2, ORIGIN_LNG, DataStatus.ACTIVE);
+        persist("east", ORIGIN_LAT, ORIGIN_LNG + 0.2, DataStatus.ACTIVE);
+        persist("inactive", ORIGIN_LAT, ORIGIN_LNG, DataStatus.INACTIVE);
+        persist("noCoord", null, null, DataStatus.ACTIVE);
+        entityManager.persist(TravelContent.builder().sourceContentId("otherRegion").title("다른 지역")
+                .region(Region.YEONGJU).latitude(ORIGIN_LAT).longitude(ORIGIN_LNG).build());
+        entityManager.flush();
+        entityManager.clear();
+
+        // when
+        List<TravelContent> result = travelContentRepository.findByDataStatusAndLatitudeBetweenAndLongitudeBetween(
+                DataStatus.ACTIVE, ORIGIN_LAT - 0.1, ORIGIN_LAT + 0.1, ORIGIN_LNG - 0.1, ORIGIN_LNG + 0.1);
+
+        // then
+        assertThat(result).extracting(TravelContent::getSourceContentId)
+                .containsExactlyInAnyOrder("inside", "edge", "otherRegion");
+    }
+
     private void persist(String id, Double latitude, Double longitude, DataStatus dataStatus) {
         entityManager.persist(TravelContent.builder()
                 .sourceContentId(id)
