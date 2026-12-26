@@ -455,7 +455,7 @@ export function MapHomeScreen({
         ? buildKakaoMapHomeHtml({
             appKey: KAKAO_MAP_JS_KEY,
             places,
-            fitPadding: { top: fitTop, bottom: fitBottom },
+            fitPadding: { top: fitTop, minTop: fitTop, bottom: fitBottom },
           })
         : null,
     [placesKey, fitTop, fitBottom],
@@ -508,7 +508,7 @@ export function MapHomeScreen({
     const message = parseMapHomeMessage(data);
     if (!message) return;
     if (message.type === 'bounds') setBounds(message);
-    else onPressDetail(message.id);
+    else if (message.type === 'select') onPressDetail(message.id);
   };
 
   const barTop = insets.top;
