@@ -192,8 +192,9 @@ export interface StepButton {
 }
 // step이 PLACES가 아니면 []. 여러 지역 카드면 [].
 export function placeStepButtons(cards: { content: Content }[], ctx: CardContext): StepButton[];
-// 서버가 앞에 넣은 두 칩을 뺀 제안
-export function suggestionsBeside(suggestions: string[], step: DamiStepName | null): string[];
+// 버튼 줄과 겹치는 서버 칩(`이걸로 정할게`, `다른 곳도 볼래`)을 뺀 제안. 하나만 와도 뺀다.
+// 버튼이 없으면(buttons=[]) 그대로 돌려준다.
+export function suggestionsBeside(suggestions: string[], buttons: StepButton[]): string[];
 
 // useDamiPlaceActions
 addAll: (contents: Content[]) => Promise<AddResult>;   // 'added' | 'already' | 'cancelled' | 'failed' | 'full' | 'busy'
@@ -223,13 +224,15 @@ decide: (contents: Content[]) => void;
   - `decide_whenAddFails_doesNotSend`: 결과가 `failed`·`cancelled`·`full`·`busy`거나 담은 뒤에도 2곳이 안 되면 보내지 않는다.
   - 답을 기다리는 동안에는 `decide`가 아무것도 하지 않는다.
   - `toReply`: `step: 'PLACES'`는 그대로, `'LATER'`나 없음은 null이다.
+  - `sendDamiMessage`: `history[].dami`가 1000자를 넘을 때 `쉬는 곳은 그대로 둘게요.`로 시작하면 앞 1000자를, 아니면 끝 1000자를 보낸다. 앞 문장은 그대로 두기의 표시고, 휴무 안내는 끝에 붙는다.
 - [ ] **Step 3: 화면 규칙 테스트를 쓴다**
   - `answerButtons`: `step`이 `PLACES`면 `placeStepButtons`의 결과를, 지역을 고르는 답이면 지금의 `영주로 볼래`를, null이면 지금 결과를 준다. `CLOSED`·`DATE`는 `[]`다.
   - `replyLayout(reply).showBlockPlanButton`과 `showFixedPlanButton`은 `step`이 있으면 `PLAN`일 때만 true다.
   - 준비가 됐다는 답의 `이대로 일정 만들기`(`renderReadyActions`, `hasExtras`)는 `step`이 있으면 `PLAN`일 때만 나온다.
   - `PLACES`인데 카드가 없는 답(두 곳을 담고 다른 것을 물음)에도 두 버튼이 나온다.
     `answerButtons`는 카드가 없으면 곧바로 `[]`를 주므로 단계를 먼저 본다.
-  - `mapDockChips`와 `DamiMessage`의 제안 칩: `PLACES`에서는 `suggestionsBeside`로 두 칩을 뺀 제안만 둔다. `CLOSED`에서는 서버가 준 칩을 그대로 둔다.
+  - `mapDockChips`와 `DamiMessage`의 제안 칩: `PLACES`에서는 `suggestionsBeside`로 버튼과 겹치는 칩을 뺀다. 서버는 장소를 정할 수 없으면 `다른 곳도 볼래`만 앞에 넣는다. 여러 지역 카드처럼 버튼이 없는 답은 그 칩을 남긴다. `CLOSED`에서는 서버가 준 칩을 그대로 둔다.
+  - 바꾸기에 실패한 답은 `DATE`·`PLAN`이 아니라 `CLOSED`나 `PLACES`로 온다. 그 단계의 규칙을 그대로 쓴다.
 - [ ] **Step 4: 실패 확인.** Run: `bun run test:run components/dami components/map services/damiService.test.ts hooks/useDamiPlaceActions.test.ts utils/mapDockChips.test.ts`
 - [ ] **Step 5: 구현한다.** `DamiPlaceBlock`은 `buttons: StepButton[] | null`을 받는다. null이면 지금 버튼을 그린다. 카드가 없는 `PLACES` 답은 `DamiPlaceBlock`이 그려지지 않으므로 `DamiMessage`가 같은 버튼 줄을 그린다. 버튼은 마지막 답에만 두고, 지난 답에는 두지 않는다.
 - [ ] **Step 6: 통과 확인 후 커밋** `feat(app): 담이 대화 단계에 맞는 버튼만 보여 주기`
