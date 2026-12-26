@@ -85,24 +85,11 @@ public class DamiTools {
     private final AtomicInteger calls = new AtomicInteger();
     private final Set<String> nearMapIds = ConcurrentHashMap.newKeySet();
 
-    /** 턴 시간 상한 없이 만든다. */
+    /** 턴 시간 상한, 지도 범위, 휴무 거르기 없이 만든다. */
     public DamiTools(RecommendationService recommendationService, ContentDetailRepository detailRepository,
                      TravelContentRepository contentRepository, ContentTraitService traitService, int maxCalls) {
         this(recommendationService, detailRepository, contentRepository, traitService, maxCalls,
-                Clock.systemUTC(), Instant.MAX);
-    }
-
-    public DamiTools(RecommendationService recommendationService, ContentDetailRepository detailRepository,
-                     TravelContentRepository contentRepository, ContentTraitService traitService, int maxCalls,
-                     Clock clock, Instant deadline) {
-        this(recommendationService, detailRepository, contentRepository, traitService, maxCalls, clock, deadline, null);
-    }
-
-    public DamiTools(RecommendationService recommendationService, ContentDetailRepository detailRepository,
-                     TravelContentRepository contentRepository, ContentTraitService traitService, int maxCalls,
-                     Clock clock, Instant deadline, MapBounds mapBounds) {
-        this(recommendationService, detailRepository, contentRepository, traitService, maxCalls, clock, deadline,
-                mapBounds, null, null);
+                Clock.systemUTC(), Instant.MAX, null, null, null);
     }
 
     public DamiTools(RecommendationService recommendationService, ContentDetailRepository detailRepository,

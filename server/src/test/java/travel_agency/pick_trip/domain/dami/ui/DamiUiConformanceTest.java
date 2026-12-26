@@ -41,7 +41,7 @@ class DamiUiConformanceTest {
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
     @Test
-    @DisplayName("부품 7종이 모두 나오도록 조립한 메시지는 우리 카탈로그 기준 A2UI v1.0 메시지 스키마를 통과한다.")
+    @DisplayName("담이가 고를 수 있는 부품 6종이 모두 나오도록 단계마다 조립한 메시지는 우리 카탈로그 기준 A2UI v1.0 메시지 스키마를 통과한다.")
     void assembled_allComponents_conformToV1Schema() {
         // given
         Map<String, TravelContent> contents = Map.of(
@@ -59,37 +59,36 @@ class DamiUiConformanceTest {
                 "B", new ContentTraits(WalkingLevel.EASY, null, Set.of(FamilyTag.PARKING))));
         DamiUiAssembler assembler = new DamiUiAssembler(contentRepository, detailRepository, traitService);
 
-        List<ModelUiBlock> blocks = List.of(
-                new ModelUiBlock("PlaceCard", null, null, null, null),
-                new ModelUiBlock("DatePicker", null, null, null, null),
-                new ModelUiBlock("CompanionPicker", null, null, null, null),
-                new ModelUiBlock("PlaceCompare", List.of("A", "B"), "A", "아이와 걷기 편해요", null),
-                new ModelUiBlock("PlanPreview", null, null, null, null));
-        List<ModelUiBlock> restBlocks = List.of(
-                new ModelUiBlock("AskDami", null, null, null, "1박이면 충분해?"),
-                new ModelUiBlock("PrimaryButton", null, null, null, null));
         List<DamiPlace> places = List.of(place(contents.get("A")), place(contents.get("B")), place(contents.get("C")));
-        // 날짜선택은 날짜가 없을 때만 남으므로 날짜가 있는 상태는 두 번째 조립에서 확인한다.
         DamiTrip withoutDate = new DamiTrip("HADONG", null, null, null, List.of(TravelMode.CAR), null, null);
         DamiTrip withDate = new DamiTrip("HADONG", new DamiTripDate(LocalDate.of(2026, 12, 20), 1), null, null,
                 List.of(TravelMode.CAR), null, null);
         DamiReadiness.Result ready = new DamiReadiness.Result(List.of(), true);
 
         // when
-        // 한 surface에는 5개까지만 들어가므로 7종을 두 번에 나눠 조립한다.
-        // 동행선택은 어느 단계에도 없지만 예전 앱을 위해 카탈로그에 남아 있어, 단계 없이 조립해 확인한다.
-        List<Map<String, Object>> first = assembler.assemble(blocks, places,
-                DamiTripState.of(withoutDate, List.of(), null), ready, null);
-        List<Map<String, Object>> second = assembler.assemble(restBlocks, places,
-                DamiTripState.of(withDate, List.of(), null), ready, null);
-        List<String> firstErrors = A2uiSchemas.validateMessages(MAPPER.writeValueAsString(first));
-        List<String> secondErrors = A2uiSchemas.validateMessages(MAPPER.writeValueAsString(second));
+        List<List<Map<String, Object>>> surfaces = List.of(
+                assembler.assemble(List.of(new ModelUiBlock("PlaceCard", null, null, null, null),
+                                new ModelUiBlock("PlaceCompare", List.of("A", "B"), "A", "아이와 걷기 편해요", null)), places,
+                        DamiTripState.of(withoutDate, List.of(), null), ready, stepUi(DamiStep.PLACES)),
+                // 묻기는 장소를 보여 주지 않는 답에만 남는다.
+                assembler.assemble(List.of(new ModelUiBlock("AskDami", null, null, null, "1박이면 충분해?")), List.of(),
+                        DamiTripState.of(withoutDate, List.of(), null), ready, stepUi(DamiStep.PLACES)),
+                assembler.assemble(List.of(new ModelUiBlock("DatePicker", null, null, null, null)), List.of(),
+                        DamiTripState.of(withoutDate, List.of(), null), ready, stepUi(DamiStep.DATE)),
+                assembler.assemble(List.of(new ModelUiBlock("PlanPreview", null, null, null, null),
+                                new ModelUiBlock("PrimaryButton", null, null, null, null)), List.of(),
+                        DamiTripState.of(withDate, List.of(), null), ready, stepUi(DamiStep.PLAN)));
 
         // then
-        assertThat(DamiUiAssemblerTest.components(first)).hasSize(6);
-        assertThat(DamiUiAssemblerTest.components(second)).hasSize(3);
-        assertThat(firstErrors).isEmpty();
-        assertThat(secondErrors).isEmpty();
+        assertThat(surfaces.stream().flatMap(m -> DamiUiAssemblerTest.components(m).stream())
+                .map(c -> c.get("component"))).containsExactly("Stack", "PlaceCard", "PlaceCompare", "Stack", "AskDami",
+                        "Stack", "DatePicker", "Stack", "PlanPreview", "PrimaryButton");
+        assertThat(surfaces).allSatisfy(
+                messages -> assertThat(A2uiSchemas.validateMessages(MAPPER.writeValueAsString(messages))).isEmpty());
+    }
+
+    private static DamiUiAssembler.StepUi stepUi(DamiStep step) {
+        return new DamiUiAssembler.StepUi(step, null, false, true);
     }
 
     @Test

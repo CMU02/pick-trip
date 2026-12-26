@@ -17,7 +17,6 @@ import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
-import travel_agency.pick_trip.domain.basket.entity.TravelCondition;
 import travel_agency.pick_trip.domain.content.dto.response.ContentSummaryResponse;
 import travel_agency.pick_trip.domain.content.entity.ContentDetail;
 import travel_agency.pick_trip.domain.content.entity.DataStatus;
@@ -27,8 +26,6 @@ import travel_agency.pick_trip.domain.content.repository.TravelContentRepository
 import travel_agency.pick_trip.domain.content.service.ContentSummaries;
 import travel_agency.pick_trip.domain.content.service.ContentTraitService;
 import travel_agency.pick_trip.domain.content.service.ContentTraits;
-import travel_agency.pick_trip.domain.dami.dto.request.DamiTrip;
-import travel_agency.pick_trip.domain.dami.dto.response.DamiAction;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiPlace;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiStep;
 import travel_agency.pick_trip.domain.dami.service.DamiReadiness;
@@ -54,30 +51,23 @@ public class DamiUiAssembler {
     public static final String PLAN_PREVIEW = "PlanPreview";
 
     private static final String VERSION = "1.0";
-    private static final int MAX_COMPONENTS = 5;
     private static final int MAX_ASK_DAMI = 2;
     private static final int MAX_QUESTION_LENGTH = 30;
     private static final int MAX_REASON_LENGTH = 40;
-    private static final List<String> COMPANION_OPTIONS = List.of(
-            TravelCondition.WITH_CHILD.name(), TravelCondition.WITH_PARENTS.name(),
-            TravelCondition.WHOLE_FAMILY.name());
 
     private static final String PLACE_CARD = "PlaceCard";
-    private static final String COMPANION_PICKER = "CompanionPicker";
     private static final String PLACE_COMPARE = "PlaceCompare";
     private static final String ASK_DAMI = "AskDami";
     private static final String PRIMARY_BUTTON = "PrimaryButton";
     /** 담이가 고를 수 있는 부품. 레이아웃 {@code Stack}은 서버만 넣으므로 여기 없다. */
-    private static final Set<String> SELECTABLE = Set.of(PLACE_CARD, DATE_PICKER, COMPANION_PICKER, PLACE_COMPARE,
-            PLAN_PREVIEW, ASK_DAMI, PRIMARY_BUTTON);
+    private static final Set<String> SELECTABLE = Set.of(PLACE_CARD, DATE_PICKER, PLACE_COMPARE, PLAN_PREVIEW,
+            ASK_DAMI, PRIMARY_BUTTON);
 
     private static final String DROP_UNKNOWN = "unknown";
     private static final String DROP_WRONG_STEP = "wrongStep";
     private static final String DROP_DUPLICATE = "duplicate";
-    private static final String DROP_LIMIT = "limit";
     private static final String DROP_INVALID = "invalid";
     private static final String DROP_NOT_READY = "notReady";
-    private static final String DROP_COMPANION_SET = "companionSet";
     private static final String DROP_DATE_SET = "dateSet";
     private static final String DROP_NO_PLACES = "noPlaces";
 
@@ -122,22 +112,9 @@ public class DamiUiAssembler {
     /** 검증을 통과한 부품 하나. question은 strip한 AskDami 질문이다. */
     private record Accepted(String component, String question) {}
 
-    // Task 8에서 지운다.
-    public List<Map<String, Object>> assemble(List<ModelUiBlock> blocks, List<DamiPlace> places, DamiTrip trip,
-                                              List<DamiAction> actions, DamiReadiness.Result readiness) {
-        return assemble(blocks, places, DamiTripState.of(trip, actions, null), readiness);
-    }
-
-    // Task 8에서 지운다.
-    public List<Map<String, Object>> assemble(List<ModelUiBlock> blocks, List<DamiPlace> places, DamiTripState state,
-                                              DamiReadiness.Result readiness) {
-        return assemble(blocks, places, state, readiness, null);
-    }
-
     /**
      * 부품을 검증해 A2UI 메시지 목록을 만든다. 상태에는 이번 턴 action과 동행 말이 이미 적용돼 있어야 한다.
      *
-     * @param stepUi null이면 단계로 거르지 않는다
      * @return 남은 부품이 없으면 빈 목록, 있으면 {@code createSurface} 메시지 1개짜리 목록
      */
     public List<Map<String, Object>> assemble(List<ModelUiBlock> blocks, List<DamiPlace> places, DamiTripState state,
@@ -154,11 +131,6 @@ public class DamiUiAssembler {
         // PlaceCompare를 먼저 확정해야 목록 어디에 있든 장소카드에서 두 곳을 같은 결과로 뺄 수 있다.
         Compare compare = fitsStep(PLACE_COMPARE, stepUi) ? findCompare(blocks) : null;
         Selection selection = select(blocks, compare, cardPlaces, state, ready, stepUi);
-        if (compare != null && !selection.compareAccepted()) {
-            // 확정한 비교가 5개 상한에 걸려 빠졌으면 장소카드는 그 두 곳을 빼지 않은 채로 다시 고른다.
-            // 다시 골라도 비교 앞의 통과 수는 줄지 않으므로 비교는 여전히 상한에 걸린다.
-            selection = select(blocks, null, cardPlaces, state, ready, stepUi);
-        }
 
         int dropped = selection.drops().values().stream().mapToInt(Integer::intValue).sum();
         if (dropped > 0) {
@@ -167,14 +139,10 @@ public class DamiUiAssembler {
         if (selection.accepted().isEmpty()) {
             return List.of();
         }
-        return List.of(message(selection.accepted(), cardPlaces, selection.compareAccepted() ? compare : null,
-                state, stepUi == null ? null : stepUi.askedNights()));
+        return List.of(message(selection.accepted(), cardPlaces, compare, state, stepUi.askedNights()));
     }
 
     private static boolean fitsStep(String name, StepUi stepUi) {
-        if (stepUi == null) {
-            return true;
-        }
         return switch (stepUi.step()) {
             case REGION, CLOSED -> PLACE_CARD.equals(name);
             case PLACES -> PLACE_CARD.equals(name) || PLACE_COMPARE.equals(name)
@@ -185,7 +153,7 @@ public class DamiUiAssembler {
     }
 
     /** 고른 부품과 버린 이유 코드별 개수. */
-    private record Selection(List<Accepted> accepted, Map<String, Integer> drops, boolean compareAccepted) {}
+    private record Selection(List<Accepted> accepted, Map<String, Integer> drops) {}
 
     /** 입력 순서대로 부품을 검사한다. compare가 null이면 두곳비교는 모두 버리고 장소카드에서 빼는 장소도 없다. */
     private static Selection select(List<ModelUiBlock> blocks, Compare compare, List<DamiPlace> cardPlaces,
@@ -194,20 +162,14 @@ public class DamiUiAssembler {
         Map<String, Integer> drops = new TreeMap<>();
         Map<String, Integer> passedByName = new LinkedHashMap<>();
         List<Accepted> accepted = new ArrayList<>();
-        boolean compareAccepted = false;
         for (ModelUiBlock block : blocks) {
             String name = block == null || block.component() == null ? null : block.component().strip();
             if (name == null || !SELECTABLE.contains(name)) {
                 drops.merge(DROP_UNKNOWN, 1, Integer::sum);
                 continue;
             }
-            // 상한·중복보다 먼저 봐야 버릴 부품이 자리를 차지하지 않는다.
             if (!fitsStep(name, stepUi)) {
                 drops.merge(DROP_WRONG_STEP, 1, Integer::sum);
-                continue;
-            }
-            if (accepted.size() >= MAX_COMPONENTS) {
-                drops.merge(DROP_LIMIT, 1, Integer::sum);
                 continue;
             }
             int allowed = ASK_DAMI.equals(name) ? MAX_ASK_DAMI : 1;
@@ -220,10 +182,8 @@ public class DamiUiAssembler {
                 case PLACE_COMPARE -> compare != null && compare.block() == block ? null : DROP_INVALID;
                 case PLACE_CARD -> cardPlaces.stream().map(p -> p.content().contentId())
                         .anyMatch(id -> !comparedIds.contains(id)) ? null : DROP_NO_PLACES;
-                case COMPANION_PICKER -> state.hasCompanion() ? DROP_COMPANION_SET : null;
-                case DATE_PICKER -> state.hasTripDate() && (stepUi == null || !stepUi.dateChange())
-                        ? DROP_DATE_SET : null;
-                case PLAN_PREVIEW -> ready ? null : DROP_NOT_READY;
+                case DATE_PICKER -> state.hasTripDate() && !stepUi.dateChange() ? DROP_DATE_SET : null;
+                case PLAN_PREVIEW, PRIMARY_BUTTON -> ready ? null : DROP_NOT_READY;
                 case ASK_DAMI -> {
                     question = DamiText.oneLineOrNull(block.question(), MAX_QUESTION_LENGTH);
                     if (question == null) {
@@ -232,7 +192,6 @@ public class DamiUiAssembler {
                     String asked = question;
                     yield accepted.stream().anyMatch(a -> asked.equals(a.question())) ? DROP_DUPLICATE : null;
                 }
-                case PRIMARY_BUTTON -> stepUi == null || ready ? null : DROP_NOT_READY;
                 default -> null;
             };
             if (reject != null) {
@@ -241,10 +200,9 @@ public class DamiUiAssembler {
             }
             passedByName.merge(name, 1, Integer::sum);
             accepted.add(new Accepted(name, question));
-            compareAccepted |= PLACE_COMPARE.equals(name);
         }
         // 장소를 보여 주는 답에는 묻기를 두지 않는다. 장소 부품이 뒤에 올 수 있어 다 고른 뒤에 뺀다.
-        if (stepUi != null && accepted.stream()
+        if (accepted.stream()
                 .anyMatch(a -> PLACE_CARD.equals(a.component()) || PLACE_COMPARE.equals(a.component()))) {
             int before = accepted.size();
             accepted.removeIf(a -> ASK_DAMI.equals(a.component()));
@@ -252,7 +210,7 @@ public class DamiUiAssembler {
                 drops.merge(DROP_WRONG_STEP, before - accepted.size(), Integer::sum);
             }
         }
-        return new Selection(List.copyOf(accepted), drops, compareAccepted);
+        return new Selection(List.copyOf(accepted), drops);
     }
 
     /**
@@ -404,11 +362,6 @@ public class DamiUiAssembler {
                 c.put("startDate", path("/trip/startDate"));
                 c.put("nights", path("/trip/nights"));
                 c.put("action", event("set_trip_date"));
-            }
-            case COMPANION_PICKER -> {
-                c.put("value", path("/trip/companion"));
-                c.put("options", COMPANION_OPTIONS);
-                c.put("action", event("set_companion"));
             }
             case PLACE_COMPARE -> {
                 c.put("placeIds", compare.ids());

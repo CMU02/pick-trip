@@ -26,13 +26,4 @@ public interface DamiAiClient {
 
     /** withUi 면 지시문에 여행 부품 안내를 넣어 모델이 ui 를 고르게 한다. */
     DamiModelReply reply(DamiMessageRequest request, DamiTools tools, boolean withUi, ClosedInfo closed);
-
-    // 아래 둘은 DamiService 가 휴무 정보를 넘기기 전까지만 둔다. 그 뒤에는 지운다.
-    default DamiModelReply reply(DamiMessageRequest request, DamiTools tools) {
-        return reply(request, tools, false);
-    }
-
-    default DamiModelReply reply(DamiMessageRequest request, DamiTools tools, boolean withUi) {
-        return reply(request, tools, withUi, ClosedInfo.none());
-    }
 }

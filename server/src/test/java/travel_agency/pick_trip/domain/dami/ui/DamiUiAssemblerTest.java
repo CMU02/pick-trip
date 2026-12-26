@@ -144,25 +144,23 @@ class DamiUiAssemblerTest {
     }
 
     @Test
-    @DisplayName("통과한 부품이 5개가 되면 멈추고, 같은 부품은 한 번만 두되 담이에게묻기는 2개까지 둔다.")
-    void assemble_capsAtFiveAndAllowsTwoAskDami() {
+    @DisplayName("같은 부품은 한 번만 두되 담이에게묻기는 2개까지 둔다.")
+    void assemble_dropsDuplicatesButAllowsTwoAskDami() {
         // given
-        List<ModelUiBlock> blocks = List.of(block("DatePicker"), block("DatePicker"), ask("질문 하나"), ask("질문 둘"),
-                ask("질문 셋"), block("PrimaryButton"), block("PlanPreview"), block("CompanionPicker"));
+        List<ModelUiBlock> pickers = List.of(block("DatePicker"), block("DatePicker"));
+        List<ModelUiBlock> asks = List.of(ask("질문 하나"), ask("질문 둘"), ask("질문 셋"));
 
         // when
-        // 어느 단계도 5개를 채울 수 없어 단계 없이 확인한다.
-        List<Map<String, Object>> messages = assembler.assemble(blocks, List.of(),
-                DamiTripState.of(EMPTY_TRIP, List.of(), null), READY, null);
+        List<Map<String, Object>> date = assemble(DamiStep.DATE, pickers, List.of(), EMPTY_TRIP, List.of(), READY);
+        List<Map<String, Object>> asked = assemble(DamiStep.PLACES, asks, List.of(), EMPTY_TRIP, List.of(), READY);
 
         // then
-        List<Map<String, Object>> components = components(messages);
-        assertThat(components).hasSize(6);
-        assertThat(names(components)).containsExactly("Stack", "DatePicker", "AskDami", "AskDami", "PrimaryButton",
-                "PlanPreview");
-        assertThat(components.get(2).get("question")).isEqualTo("질문 하나");
-        assertThat(components.get(3).get("question")).isEqualTo("질문 둘");
-        assertThat(components.get(0).get("children")).isEqualTo(List.of("c1", "c2", "c3", "c4", "c5"));
+        assertThat(names(components(date))).containsExactly("Stack", "DatePicker");
+        List<Map<String, Object>> components = components(asked);
+        assertThat(names(components)).containsExactly("Stack", "AskDami", "AskDami");
+        assertThat(components.get(1).get("question")).isEqualTo("질문 하나");
+        assertThat(components.get(2).get("question")).isEqualTo("질문 둘");
+        assertThat(components.get(0).get("children")).isEqualTo(List.of("c1", "c2"));
     }
 
     @Test
@@ -250,17 +248,6 @@ class DamiUiAssemblerTest {
 
         assertThat(names(components(withTwo))).containsExactly("Stack", "PlaceCompare");
         assertThat(dataModel(withTwo)).doesNotContainKey("placeList");
-
-        // 비교가 5개 상한에 걸려 빠지면 장소카드는 두 곳을 빼지 않는다. 상한은 단계가 없을 때만 닿는다.
-        List<ModelUiBlock> compareOverLimit = List.of(block("PlaceCard"), block("DatePicker"),
-                block("CompanionPicker"), ask("질문 하나"), ask("질문 둘"), block("PrimaryButton"),
-                compare(List.of("A", "B"), "A", null));
-        List<Map<String, Object>> overLimit = assembler.assemble(compareOverLimit, twoPlaces,
-                DamiTripState.of(EMPTY_TRIP, List.of(), null), READY, null);
-        assertThat(names(components(overLimit))).containsExactly("Stack", "PlaceCard", "DatePicker",
-                "CompanionPicker", "AskDami", "AskDami");
-        assertThat(dataModel(overLimit).get("placeList")).isEqualTo(List.of("A", "B"));
-        assertThat(dataModel(overLimit)).doesNotContainKey("compare");
     }
 
     @Test
@@ -381,21 +368,6 @@ class DamiUiAssemblerTest {
         Map<String, Object> button = components(ready).get(1);
         assertThat(button.get("intent")).isEqualTo("MAKE_PLAN");
         assertThat(eventName(button, "action")).isEqualTo("make_plan");
-    }
-
-    @Test
-    @DisplayName("5개 상한은 단계에 맞는 부품만 센다.")
-    void assemble_limitCountsOnlyPartsOfStep() {
-        // given
-        List<ModelUiBlock> blocks = List.of(ask("질문 하나"), ask("질문 둘"), block("PlaceCard"), block("PlaceCard"),
-                block("PlaceCard"), block("DatePicker"));
-
-        // when
-        List<Map<String, Object>> messages = assemble(DamiStep.DATE, blocks, List.of(place("C")), EMPTY_TRIP,
-                List.of(), READY);
-
-        // then
-        assertThat(names(components(messages))).containsExactly("Stack", "DatePicker");
     }
 
     @Test

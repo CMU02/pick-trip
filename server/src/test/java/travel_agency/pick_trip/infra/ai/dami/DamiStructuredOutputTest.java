@@ -248,7 +248,7 @@ class DamiStructuredOutputTest {
         responses.addAll(List.of(toolUse("t1"), toolUse("t2"), text("end_turn", clearCompanionReply(withUi))));
 
         // when
-        client().reply(request, tools(), withUi);
+        client().reply(request, tools(), withUi, ClosedInfo.none());
 
         // then
         assertThat(bodies).hasSize(3);
@@ -290,7 +290,7 @@ class DamiStructuredOutputTest {
         responses.add("{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"busy\"}}");
 
         // when & then
-        assertThatThrownBy(() -> client().reply(request, tools(), true))
+        assertThatThrownBy(() -> client().reply(request, tools(), true, ClosedInfo.none()))
                 .extracting("errorCode").isEqualTo(ErrorCode.DAMI_PROVIDER_FAILED);
         assertThat(bodies).hasSize(1);
     }
@@ -306,7 +306,7 @@ class DamiStructuredOutputTest {
                 .build());
 
         // when
-        new ClaudeDamiClient(chatClient).reply(request, tools(), false);
+        new ClaudeDamiClient(chatClient).reply(request, tools(), false, ClosedInfo.none());
 
         // then
         assertThat(bodies.get(0).at("/output_config/effort").asString()).isEqualTo("low");
@@ -321,7 +321,7 @@ class DamiStructuredOutputTest {
         responses.add(text("end_turn", clearCompanionReply(withUi)));
 
         // when
-        DamiModelReply reply = client().reply(request, tools(), withUi);
+        DamiModelReply reply = client().reply(request, tools(), withUi, ClosedInfo.none());
         List<DamiAction> actions = new DamiActionValidator(null).validate(
                 reply.actions().stream().map(DamiModelReply.ModelAction::toAction).toList(), request.trip(), request.today());
 
@@ -340,7 +340,7 @@ class DamiStructuredOutputTest {
         responses.add(text(stopReason, clearCompanionReply(false)));
 
         // when & then
-        assertThatThrownBy(() -> client().reply(request, tools(), false))
+        assertThatThrownBy(() -> client().reply(request, tools(), false, ClosedInfo.none()))
                 .extracting("errorCode").isEqualTo(ErrorCode.DAMI_PROVIDER_FAILED);
     }
 }

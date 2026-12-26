@@ -267,8 +267,9 @@ class DamiToolsTest {
     void callAfterTurnDeadline_throwsTurnTimeout() {
         var now = java.time.Instant.parse("2026-12-12T03:00:00Z");
         var clock = java.time.Clock.fixed(now, java.time.ZoneOffset.UTC);
-        var onTime = new DamiTools(recommendation, details, contents, traits, 6, clock, now);
-        var late = new DamiTools(recommendation, details, contents, traits, 6, clock, now.minusMillis(1));
+        var onTime = new DamiTools(recommendation, details, contents, traits, 6, clock, now, null, null, null);
+        var late = new DamiTools(recommendation, details, contents, traits, 6, clock, now.minusMillis(1), null,
+                null, null);
 
         assertThat(onTime.listRegions()).isNotInstanceOf(ToolNotice.class);
         assertThatThrownBy(late::listRegions).isInstanceOf(DamiTurnTimeoutException.class);
@@ -279,7 +280,7 @@ class DamiToolsTest {
 
     private DamiTools mapTools() {
         return new DamiTools(recommendation, details, contents, traits, 6, java.time.Clock.systemUTC(),
-                java.time.Instant.MAX, BOUNDS);
+                java.time.Instant.MAX, BOUNDS, null, null);
     }
 
     @Test
