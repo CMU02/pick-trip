@@ -1,0 +1,272 @@
+package travel_agency.pick_trip.domain.dami.closed;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static travel_agency.pick_trip.domain.dami.closed.DamiClosedNotice.KEEP_TEXT;
+import static travel_agency.pick_trip.domain.dami.closed.DamiClosedNotice.kept;
+import static travel_agency.pick_trip.domain.dami.closed.DamiClosedNotice.text;
+import static travel_agency.pick_trip.domain.dami.closed.DamiClosedNotice.told;
+import static travel_agency.pick_trip.domain.dami.closed.DamiClosedNotice.toldInHistory;
+
+import java.time.LocalDate;
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import travel_agency.pick_trip.domain.dami.dto.request.DamiHistoryTurn;
+
+class DamiClosedNoticeTest {
+
+    private static final TripPeriod P = new TripPeriod(LocalDate.of(2027, 1, 11), 1);
+
+    @Test
+    @DisplayName("알리는 문장은 이름, 기간, 묻는 말로 만든다.")
+    void textBuildsNotice() {
+        // given
+        List<String> titles = List.of("소수박물관");
+
+        // when
+        String notice = text(titles, P);
+
+        // then
+        assertThat(notice)
+                .isEqualTo("소수박물관은 1월 11일과 12일 모두 쉬어요. 비슷한 곳으로 바꿀까요, 날짜를 옮길까요?");
+    }
+
+    @Test
+    @DisplayName("이름이 여럿이면 쉼표로 잇고, 마지막 이름의 받침으로 조사를 고른다.")
+    void textChoosesParticle() {
+        // given
+        List<String> several = List.of("소수박물관", "선비촌");
+        List<String> withoutFinal = List.of("부석사");
+        List<String> notHangul = List.of("카페 ABC");
+
+        // when
+        String severalNotice = text(several, P);
+        String withoutFinalNotice = text(withoutFinal, P);
+        String notHangulNotice = text(notHangul, P);
+
+        // then
+        assertThat(severalNotice).startsWith("소수박물관, 선비촌은 1월 11일과 12일 모두 쉬어요.");
+        assertThat(withoutFinalNotice).startsWith("부석사는 ");
+        assertThat(notHangulNotice).startsWith("카페 ABC은(는) ");
+    }
+
+    @Test
+    @DisplayName("서버가 만든 문장은 담긴 이름을 모두 알린 것으로 본다.")
+    void toldEveryTitleOfOwnText() {
+        // given
+        List<String> titles = List.of("부석사", "부석사 박물관", "St. Mary 카페 (2호점)");
+
+        // when
+        String notice = text(titles, P);
+
+        // then
+        assertThat(titles).allMatch(title -> told(title, P, notice));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "소수박물관은 1월 11일과 12일 모두 쉬어요.",
+            "소수박물관, 선비촌은 1월 11일과 12일 모두 쉬어요",
+            "소수박물관과 선비촌은 1월 11일과 12일 모두 휴무예요.",
+            "소수박물관도 1월 11일과 12일 모두 쉬네요!",
+            "아쉽게도 소수박물관 역시 1월 11일과 12일 모두 쉬어요.",
+            "소수박물관 1월 11일과 12일 모두 휴무입니다.",
+            "소수박물관에는 못 가요, 1월 11일과 12일 모두 쉬거든요."
+    })
+    @DisplayName("모델이 쓴 문장도 이름, 기간, 쉰다는 말이 있으면 알린 것이다.")
+    void toldModelSentence(String damiText) {
+        // given
+        String title = "소수박물관";
+
+        // when
+        boolean told = told(title, P, damiText);
+
+        // then
+        assertThat(told).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "부석사 박물관은 1월 11일과 12일 모두 쉬어요.",
+            "부석사박물관은 1월 11일과 12일 모두 쉬어요.",
+            "부석사 (분원)은 1월 11일과 12일 모두 쉬어요.",
+            "부석사가든은 1월 11일과 12일 모두 쉬어요.",
+            "영주부석사는 1월 11일과 12일 모두 쉬어요."
+    })
+    @DisplayName("이름이 더 긴 다른 장소의 일부이면 알린 것이 아니다.")
+    void toldLongerTitleOnly(String damiText) {
+        // given
+        String title = "부석사";
+
+        // when
+        boolean told = told(title, P, damiText);
+
+        // then
+        assertThat(told).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "소수박물관은 월요일에 쉬니 둘째 날이 좋아요.",
+            "소수박물관도 좋아요. 선비촌은 1월 11일과 12일 모두 쉬어요.",
+            "소수박물관도 좋아요\n선비촌은 1월 11일과 12일 모두 쉬어요.",
+            "소수박물관은 1월 11일과 12일 모두 열어요.",
+            " "
+    })
+    @DisplayName("한 문장에 이름, 기간, 쉰다는 말이 모두 있지 않으면 알린 것이 아니다.")
+    void toldIncompleteSentence(String damiText) {
+        // given
+        String title = "소수박물관";
+
+        // when
+        boolean told = told(title, P, damiText);
+
+        // then
+        assertThat(told).isFalse();
+    }
+
+    @Test
+    @DisplayName("기간이 다르면 알린 것이 아니다.")
+    void toldOtherPeriod() {
+        // given
+        String oneNight = text(List.of("소수박물관"), P);
+        String november = "소수박물관은 11월 11일에 쉬어요.";
+        TripPeriod dayTrip = new TripPeriod(LocalDate.of(2027, 1, 11), 0);
+
+        // when
+        boolean fromOneNight = told("소수박물관", dayTrip, oneNight);
+        boolean fromNovember = told("소수박물관", dayTrip, november);
+
+        // then
+        assertThat(fromOneNight).isFalse();
+        assertThat(fromNovember).isFalse();
+    }
+
+    @Test
+    @DisplayName("지난 답 가운데 하나라도 알렸으면 알린 것이다.")
+    void toldInAnyHistoryTurn() {
+        // given
+        List<DamiHistoryTurn> history = List.of(turn(null), turn(text(List.of("소수박물관"), P)), turn("좋아요."));
+
+        // when
+        boolean announced = toldInHistory("소수박물관", P, history);
+        boolean other = toldInHistory("선비촌", P, history);
+
+        // then
+        assertThat(announced).isTrue();
+        assertThat(other).isFalse();
+    }
+
+    @Test
+    @DisplayName("알린 뒤 그대로 두기로 했으면 그대로 둔 것이다.")
+    void keptAfterNotice() {
+        // given
+        List<DamiHistoryTurn> history = List.of(
+                turn(text(List.of("소수박물관"), P)),
+                turn(KEEP_TEXT + " 일정을 만들까요?"),
+                turn("주차장이 있어요."));
+
+        // when
+        boolean result = kept(List.of("소수박물관"), P, history);
+
+        // then
+        assertThat(result).isTrue();
+    }
+
+    @Test
+    @DisplayName("그대로 둔 뒤 닫힌 곳이 늘면 그대로 둔 것이 아니다.")
+    void keptNewClosedPlaceAfterKeep() {
+        // given
+        List<DamiHistoryTurn> history = List.of(
+                turn(text(List.of("소수박물관"), P)),
+                turn(KEEP_TEXT + " 일정을 만들까요?"));
+
+        // when
+        boolean result = kept(List.of("소수박물관", "선비촌"), P, history);
+
+        // then
+        assertThat(result).isFalse();
+    }
+
+    @Test
+    @DisplayName("그대로 둔 뒤 다시 알렸으면 그대로 둔 것이 아니다.")
+    void keptNoticeAfterKeep() {
+        // given
+        List<DamiHistoryTurn> history = List.of(
+                turn(text(List.of("소수박물관"), P)),
+                turn(KEEP_TEXT + " 일정을 만들까요?"),
+                turn(text(List.of("선비촌"), P)));
+
+        // when
+        boolean result = kept(List.of("소수박물관", "선비촌"), P, history);
+
+        // then
+        assertThat(result).isFalse();
+    }
+
+    @Test
+    @DisplayName("알린 적이 없으면 그대로 둔 것이 아니다.")
+    void keptWithoutNotice() {
+        // given
+        List<DamiHistoryTurn> history = List.of(
+                turn(KEEP_TEXT + " 일정을 만들까요?"));
+
+        // when
+        boolean result = kept(List.of("소수박물관"), P, history);
+
+        // then
+        assertThat(result).isFalse();
+    }
+
+    @Test
+    @DisplayName("알리기만 하고 그대로 두지 않았으면 그대로 둔 것이 아니다.")
+    void keptWithoutKeep() {
+        // given
+        List<DamiHistoryTurn> history = List.of(
+                turn(text(List.of("소수박물관"), P)));
+
+        // when
+        boolean result = kept(List.of("소수박물관"), P, history);
+
+        // then
+        assertThat(result).isFalse();
+    }
+
+    @Test
+    @DisplayName("여러 번 그대로 두었으면 앞선 알림을 모두 센다.")
+    void keptTwiceCountsEveryNotice() {
+        // given
+        List<DamiHistoryTurn> history = List.of(
+                turn(text(List.of("소수박물관"), P)),
+                turn(KEEP_TEXT + " 일정을 만들까요?"),
+                turn(text(List.of("선비촌"), P)),
+                turn(KEEP_TEXT + " 일정을 만들까요?"));
+
+        // when
+        boolean result = kept(List.of("소수박물관", "선비촌"), P, history);
+
+        // then
+        assertThat(result).isTrue();
+    }
+
+    @Test
+    @DisplayName("지금 닫힌 곳이 없으면 그대로 둔 것이 아니다.")
+    void keptWithoutClosedPlace() {
+        // given
+        List<DamiHistoryTurn> history = List.of(
+                turn(text(List.of("소수박물관"), P)),
+                turn(KEEP_TEXT + " 일정을 만들까요?"));
+
+        // when
+        boolean result = kept(List.of(), P, history);
+
+        // then
+        assertThat(result).isFalse();
+    }
+
+    private static DamiHistoryTurn turn(String dami) {
+        return new DamiHistoryTurn("응", dami, List.of());
+    }
+}
