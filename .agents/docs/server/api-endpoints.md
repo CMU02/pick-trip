@@ -346,17 +346,19 @@ Naismith 규칙 근사(상승 600m 당 +60분)로 이동시간에 더한다. 자
 | `mapView` | object | X | 지금 지도에 보이는 범위 `{ south, west, north, east }`. 있으면 "이 근처"를 이 범위 안에서 찾는다. 값이 없거나 위도 ±90·경도 ±180을 벗어나거나 `south < north`, `west < east`가 아니면 400이 아니라 보내지 않은 것으로 본다 |
 | `today` | `yyyy-MM-dd` | O | 클라이언트 기준 오늘. 서버가 자기 날짜로 다시 맞춘다 |
 
-응답: `{ text, mood, places, actions, suggestions, missing, readyToPlan, a2ui, conditions, companionNote }`
+응답: `{ text, mood, places, actions, suggestions, missing, readyToPlan, a2ui, conditions, companionNote, step }`
 
 - `mood` — `neutral` `happy` `thinking` `surprised` `sad` `cheer`
-- `places` — `{ content: <콘텐츠 카드>, reason }`
-- `suggestions` — 다음 말 제안, 최대 3개
+- `places` — `{ content: <콘텐츠 카드>, reason }`. `step`이 `DATE`·`PLAN`이면 빈 배열이고, `CLOSED`면 여행 내내 쉬는 곳을 뺀다.
+- `suggestions` — 다음 말 제안, 최대 3개. 단계에 따라 서버가 정하는 칩은 아래 "단계와 칩"을 따른다.
 - `missing` — 아직 없는 것 `REGION` `TRIP_DATE` `PLACES`
 - `conditions` — 이번 답을 고를 때 쓴 조건. `MAP_AREA` `REGION` `TRIP_DATE` `COMPANION` `TRAVEL_MODES` `STYLES` 가운데 해당하는 것이 이 순서로 오며, 없으면 빈 배열이다.
   - 장소를 고르지 않은 답이면 빈 배열이다. `MAP_AREA`는 `places`가 모두 `mapView` 범위 안에서 찾은 장소일 때 온다. `REGION`은 그렇지 않고 `places`가 모두 정해진 지역의 장소일 때 온다. 둘은 함께 오지 않는다.
   - 나머지는 모델이 고르고, `actions`를 적용한 뒤 값이 있는 것만 남긴다. `COMPANION`은 `companion`이나 `companionNote`가 있으면 된다.
 - `companionNote` — 이번 메시지로 알게 된, 고를 말에 없는 동행(20자 이내 한 줄). 없으면 `null`이다. `actions`를 적용한 뒤 `companion`이 있으면 `null`이다. 앱은 이 값을 기억했다가 다음 요청의 `trip.companionNote`로 보낸다. `SET_COMPANION`이 오면 기억한 값을 지우고, 같은 응답의 `companionNote`가 있으면 그것으로 바꾼다.
-- `a2ui` — 여행 부품. `actions`를 적용한 뒤 날짜가 있으면 `DatePicker`를, `companion`이나 `companionNote`가 있으면 `CompanionPicker`를 뺀다.
+- `a2ui` — 여행 부품. `step`에 맞지 않는 부품은 서버가 뺀다. `CompanionPicker`는 어느 단계에도 오지 않는다. `actions`를 적용한 뒤 날짜가 있으면 `DatePicker`를 빼되, 날짜를 바꾸려는 답에는 남긴다.
+  - 박 수만 말하고 출발일을 모르면 달력의 `dataModel`에 `/trip/startDate`는 `null`, `/trip/nights`만 값이 있다(0~30). 이때 `SET_TRIP_DATE` action은 오지 않는다.
+- `step` — 지금 단계. `REGION` `PLACES` `DATE` `CLOSED` `PLAN` 중 하나다. 부품을 그리지 않는 앱에도 온다. 아래 "단계와 칩"을 본다.
 - `actions` — 서버가 검증한 것만 오며, 앱은 배열 순서대로 적용한다. `type`은 10종이며 아래 순서가 적용 순서다.
   - `SET_REGION`(`region`), `SET_TRIP_DATE`(`startDate`, `nights`), `SET_COMPANION`(`companion`), `SET_STYLES`(`styles`), `SET_TRAVEL_MODES`(`travelModes`), `SET_DEPART_TIME`(`departTime`), `ADD_PLACES`(`contentIds`), `REMOVE_PLACE`(`contentIds`), `SET_PRIORITY`(`contentIds`, `priority`), `SET_STAY_MINUTES`(`contentIds`, `stayMinutes`)
   - 바꿔 달라는 말뿐 아니라 사용자가 자기 여행의 사실로 말한 조건도 action으로 온다("가족이랑 갈 만한 곳 있어?" → `SET_COMPANION`). 장소는 담아 달라고 말할 때만 담는다.
@@ -369,6 +371,28 @@ Naismith 규칙 근사(상승 600m 당 +60분)로 이동시간에 더한다. 자
   - `SET_PRIORITY`는 `contentIds`와 `priority`(`MUST_VISIT` `PREFERRED` `OPTIONAL`), `SET_STAY_MINUTES`는 `contentIds`와 `stayMinutes`(10~480)를 쓴다. `contentIds`가 비었거나 요청 `trip.basket`에 없는 id가 하나라도 있으면 action 전체를 버린다. 같은 응답에서 `REMOVE_PLACE`로 빠지는 id는 뺀다. `SET_REGION`이 남으면 항목 편집은 모두 버린다. 같은 id가 여러 번 오면 마지막 값을 쓰며, 값마다 action 하나로 묶는다.
 - `places[].reason`은 없으면 `""`다. `suggestions`는 공백을 지우고 중복을 뺀다.
 - `trip.region`이 지원하지 않는 값이거나 비어 있으면 `missing`에 `REGION`이 들어간다.
+
+### 단계와 칩
+
+서버가 요청의 `trip`에 이번 `actions`를 적용한 상태로 단계를 하나 정한다(ADR 0034).
+
+| `step` | 뜻 | 남는 부품 |
+| ---- | ---- | ---- |
+| `REGION` | 지역이 없다 | `PlaceCard` |
+| `PLACES` | 장소를 고르는 중 | `PlaceCard`, `PlaceCompare`, `AskDami` |
+| `DATE` | 날짜를 묻거나 바꾼다 | `DatePicker` |
+| `CLOSED` | 여행 내내 갈 수 없는 바구니 장소가 있다 | `PlaceCard` |
+| `PLAN` | 일정을 만들지 묻는다 | `PlanPreview`, `PrimaryButton` |
+
+- `AskDami`는 장소 부품이 없는 답에만 남는다. `PlanPreview`·`PrimaryButton`은 일정을 만들 준비가 됐을 때만 남는다.
+- 앱 버튼과 칩이 보내는 말은 `담은 곳으로 정할게`, `이걸로 정할게`, `날짜를 바꿀래`, `그대로 둘래`처럼 글자가 정해져 있다.
+- `PLACES` 칩: 바구니와 이번에 추천한 한 지역 장소를 합쳐 2곳 이상이면 `이걸로 정할게`, `다른 곳도 볼래`, 모델 제안 하나 순서다. 2곳이 안 되면 모델 제안을 그대로 쓴다.
+- `CLOSED` 칩: 추천 장소가 없으면 `비슷한 곳으로 바꿔 줘`, `날짜를 바꿀래`, `그대로 둘래`, 있으면 `날짜를 바꿀래`, `그대로 둘래`다.
+- `CLOSED`에서 쉬는 곳을 아직 알리지 않았으면 `text`가 서버의 안내 문장이 되거나(날짜나 바구니가 이번에 바뀐 답) 모델 말 뒤에 붙는다.
+- `그대로 둘래`로 그대로 두기로 하면 `text`는 `쉬는 곳은 그대로 둘게요.`로 시작하고 `PLAN`으로 간다.
+- 바꿀 곳을 담지 못하면 기존 장소도 빼지 않고, `text`는 `그곳은 지금 담을 수 없어요. 다른 곳을 찾아볼까요?`다.
+
+담이가 장소를 찾는 도구 `findPlaces`는 여행 내내 쉬는 곳을 빼고 돌려준다. 날짜는 `trip`에서, 이번 메시지에서 새로 말한 날짜는 도구 인자에서 읽는다. 추천 API(`POST /api/v1/recommendations`)의 결과는 바뀌지 않는다.
 
 제한: 하루 기준 비로그인 기기당 20회, 비로그인 전체 1000회(기기 ID를 바꿔 가며 보내는 경우 대비), 로그인 사용자당 60회, 전체 2000회. 막힌 호출은 횟수에 세지 않는다. 메모리로 세므로 서버 재시작 시 초기화되고 인스턴스 간에 공유되지 않는다.
 
