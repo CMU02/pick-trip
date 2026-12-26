@@ -52,6 +52,7 @@ import travel_agency.pick_trip.domain.dami.dto.request.DamiTrip;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiTripDate;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiAction;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiActionType;
+import travel_agency.pick_trip.domain.dami.dto.response.DamiCondition;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiMessageResponse;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiMood;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiPlace;
@@ -530,6 +531,53 @@ class DamiServiceStepTest {
         assertThat(failed.step()).isEqualTo(DamiStep.CLOSED);
         assertThat(next.text()).isEqualTo(DamiClosedNotice.text(List.of("장소1"), PERIOD));
         assertThat(next.step()).isEqualTo(DamiStep.CLOSED);
+    }
+
+    @Test
+    @DisplayName("모델이 말만 하고 날짜 action을 빠뜨리면 서버가 보태고, 답은 모델이 낸 경우와 같다.")
+    void reply_missedTripDate_sameAsModelAction() {
+        // given
+        useRealValidator();
+        closedDuring(PERIOD, "1");
+        DamiModelReply missed = new DamiModelReply("1월 11일 출발 1박 2일로 정했어요. 여기는 어때요?", DamiMood.happy,
+                List.of(new ModelPlace("9", "이유")), List.of(), List.of(), List.of(), null,
+                List.of(DamiModelReply.ModelCondition.TRIP_DATE));
+        DamiModelReply given = new DamiModelReply(missed.text(), missed.mood(), missed.places(),
+                List.of(modelDate("2027-01-11", "1")), missed.suggestions(), missed.ui(), null, missed.conditions());
+
+        for (String[] basket : List.of(new String[] {"1", "2"}, new String[] {"2"})) {
+            // when
+            modelSays("");
+            given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(missed);
+            DamiMessageResponse added = send("1월 11일 출발 1박 2일이에요", tripOf(null, basket));
+            given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(given);
+            DamiMessageResponse expected = send("1월 11일 출발 1박 2일이에요", tripOf(null, basket));
+
+            // then
+            assertThat(added).isEqualTo(expected);
+            assertThat(added.actions()).extracting(DamiAction::type, DamiAction::startDate, DamiAction::nights)
+                    .containsExactly(tuple(DamiActionType.SET_TRIP_DATE, START, 1));
+            assertThat(added.step()).isEqualTo(basket.length == 2 ? DamiStep.CLOSED : DamiStep.PLACES);
+            assertThat(added.conditions()).contains(DamiCondition.TRIP_DATE);
+        }
+    }
+
+    @Test
+    @DisplayName("말한 지역의 장소를 추천하면서 지역 action을 빠뜨리면 서버가 지역을 정해 장소 단계로 간다.")
+    void reply_missedRegion_added() {
+        // given
+        useRealValidator();
+        modelSays("영주에서 부모님과 가기 좋은 곳이에요.", List.of("Y1", "Y2"), List.of(), List.of(), "PlaceCard");
+
+        // when
+        DamiMessageResponse res = send("영주 1박 2일, 부모님과 함께 가요",
+                new DamiTrip(null, null, null, null, null, null, List.of()));
+
+        // then
+        assertThat(res.actions()).extracting(DamiAction::type, DamiAction::region)
+                .containsExactly(tuple(DamiActionType.SET_REGION, "YEONGJU"));
+        assertThat(res.step()).isEqualTo(DamiStep.PLACES);
+        assertThat(res.suggestions()).containsExactly("이걸로 정할게", "다른 곳도 볼래");
     }
 
     @Test

@@ -136,7 +136,10 @@ public class DamiService {
         List<ModelAction> modelActions = reply.actions() == null ? List.of()
                 : reply.actions().stream().filter(Objects::nonNull).toList();
         // 모델 전용 action 을 공개 타입으로 바꾼다. 알 수 없는 동행 값처럼 바꿀 수 없는 것은 여기서 빠진다.
-        List<DamiAction> proposed = modelActions.stream().map(ModelAction::toAction).filter(Objects::nonNull).toList();
+        // 모델이 말만 하고 빠뜨린 날짜와 지역을 보태, 뒤의 단계와 휴무가 모델이 낸 경우와 같게 한다.
+        List<DamiAction> missed = DamiSpokenTrip.missed(req, types(modelActions.stream().map(ModelAction::type)), cards);
+        List<DamiAction> proposed = Stream.concat(
+                modelActions.stream().map(ModelAction::toAction).filter(Objects::nonNull), missed.stream()).toList();
         List<DamiAction> actions = validator.validate(proposed, req.trip(), req.today());
         DamiReadiness.Result readiness = DamiReadiness.compute(req.trip(), actions);
         String replyNote = DamiText.oneLineOrNull(reply.companionNote(), MAX_COMPANION_NOTE_LENGTH);
@@ -151,7 +154,8 @@ public class DamiService {
                 .collect(Collectors.toSet());
         Set<String> newlyClosed = closed.stream().filter(place -> !closedBefore.contains(place.contentId()))
                 .map(PlaceDays::title).collect(Collectors.toSet());
-        Set<DamiActionType> proposedTypes = types(modelActions.stream().map(ModelAction::type));
+        Set<DamiActionType> proposedTypes = types(Stream.concat(modelActions.stream().map(ModelAction::type),
+                missed.stream().map(DamiAction::type)));
         Set<DamiActionType> actionTypes = types(actions.stream().map(DamiAction::type));
         Set<String> chosenParts = chosenParts(reply.ui());
         DamiClosure closure = DamiClosure.of(closed.stream().map(PlaceDays::title).toList(), newlyClosed, newPeriod,
