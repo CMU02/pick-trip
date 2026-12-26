@@ -15,6 +15,7 @@ import org.springframework.ai.chat.client.ChatClient;
 import travel_agency.pick_trip.domain.basket.entity.TravelCondition;
 import travel_agency.pick_trip.domain.dami.closed.DamiClosedDays.PlaceDays;
 import travel_agency.pick_trip.domain.dami.closed.DamiClosedDays.Status;
+import travel_agency.pick_trip.domain.dami.closed.DamiClosedNotice;
 import travel_agency.pick_trip.domain.dami.closed.TripPeriod;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiBasketItem;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiHistoryPlace;
@@ -461,7 +462,8 @@ class ClaudeDamiClientTest {
                         "SET_TRIP_DATE를 내는 답에서는 휴무를 말하지 않습니다",
                         // 달력으로 고른 날짜는 앱이 먼저 상태에 넣어 보내므로 담이가 알려야 한다.
                         "말한 날짜가 이미 [지금 여행 상태]와 같으면",
-                        "이미 알렸으면 다시 알리지 않고")
+                        "이미 알렸으면 다시 알리지 않고", "출발일이나 박 수가 바뀌었으면 다시 알립니다",
+                        "지금 날짜로 그대로 두기로 하면")
                 .doesNotContain("날짜 미정", "요일에서 세어", "쉬는 날 모름", new TripPeriod(start, 0).phrase() + "\"",
                         new TripPeriod(start, 2).phrase());
     }
@@ -502,7 +504,7 @@ class ClaudeDamiClientTest {
 
                 [바구니 휴무] 1월 11일과 12일 모두
                 - 소수박물관: 갈 수 없음
-                - 소수서원: 월요일에 쉼
+                - 소수서원: 1월 11일(월)에 쉼
                 - 무섬마을: 확인 필요
                 - 부석사: 매일 엶
 
@@ -526,19 +528,57 @@ class ClaudeDamiClientTest {
                 prompt.indexOf("[지금 보는 지도]"))).doesNotContain(-1).isSorted();
     }
 
-    @Test
-    @DisplayName("일부만 쉬면 쉬는 요일을 겹치지 않게 묶어 적는다.")
-    void userPrompt_someClosed_joinsDistinctWeekdays() {
-        // given: 월요일에 떠나는 8박. 월요일이 두 번 든다.
-        LocalDate monday = LocalDate.of(2027, 1, 11);
-        var info = new ClosedInfo(new TripPeriod(monday, 8), List.of(new PlaceDays("2", "소수서원", Status.SOME_CLOSED,
-                List.of(monday, monday.plusDays(1), monday.plusDays(7), monday.plusDays(8)), "매주 월요일, 화요일")));
+    private String someClosedLine(int nights, LocalDate... closedOn) {
+        var info = new ClosedInfo(new TripPeriod(LocalDate.of(2027, 1, 11), nights),
+                List.of(new PlaceDays("2", "소수서원", Status.SOME_CLOSED, List.of(closedOn), "매주 화요일")));
+        return client.buildUserPrompt(request(), info).lines()
+                .filter(line -> line.startsWith("- 소수서원: ")).findFirst().orElseThrow();
+    }
 
-        // when
-        String prompt = client.buildUserPrompt(request(), info);
+    @Test
+    @DisplayName("일부만 쉬면 쉬는 날짜와 요일을 적고, 나흘 이상이면 앞의 사흘만 적고 줄인다.")
+    void userPrompt_someClosed_listsDates() {
+        // given
+        LocalDate day = LocalDate.of(2027, 1, 12);
+
+        // when & then: 요일만 적으면 하루짜리 휴무나 축제 기간 밖의 날이 매주 쉬는 것처럼 읽힌다.
+        assertThat(someClosedLine(3, day, day.plusDays(2))).isEqualTo("- 소수서원: 1월 12일(화), 1월 14일(목)에 쉼");
+        assertThat(someClosedLine(7, day, day.plusDays(1), day.plusDays(7)))
+                .isEqualTo("- 소수서원: 1월 12일(화), 1월 13일(수), 1월 19일(화)에 쉼");
+        assertThat(someClosedLine(9, day, day.plusDays(1), day.plusDays(2), day.plusDays(3), day.plusDays(4)))
+                .isEqualTo("- 소수서원: 1월 12일(화), 1월 13일(수), 1월 14일(목) 외 2일에 쉼");
+    }
+
+    @Test
+    @DisplayName("일부만 쉰다고 한 말은 여행 내내 쉰다고 알린 것으로 잡히지 않는다.")
+    void systemPrompt_someClosedSentence_isNotClosedNotice() {
+        // given
+        LocalDate start = LocalDate.of(2027, 1, 11);
+        String example = "소수서원은 1월 12일(화)에 쉬어요.";
+        List<String> sentences = List.of(example,
+                "소수서원은 1월 11일(월), 1월 12일(화)에 쉬어요.",
+                "소수서원은 1월 11일(월), 1월 12일(화), 1월 13일(수) 외 2일에 쉬어요.");
 
         // then
-        assertThat(prompt).contains("[바구니 휴무] 1월 11일부터 19일까지 모두\n- 소수서원: 월요일·화요일에 쉼\n");
+        assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("\"" + example + "\"", "매주 쉰다고 넓혀 말하거나 다른 날은 연다고 단정하지 않습니다");
+        for (String sentence : sentences) {
+            for (int nights : new int[] {1, 2, 5}) {
+                assertThat(DamiClosedNotice.told("소수서원", new TripPeriod(start, nights), sentence)).isFalse();
+            }
+            // 뒤에 그날 당일치기로 바꿔도 새로 알려야 한다.
+            assertThat(DamiClosedNotice.told("소수서원", new TripPeriod(start.plusDays(1), 0), sentence)).isFalse();
+        }
+    }
+
+    @Test
+    @DisplayName("같은 질문과 휴무를 되풀이하지 않고, 그대로 두거나 담은 뒤에는 남은 단계를 따르게 한다.")
+    void systemPrompt_doesNotRepeatOrSkipSteps() {
+        assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("직전 답에서 이미 한 질문이면 붙이지 않습니다",
+                        "같은 날짜로는 한 번만 말합니다", "답을 시작하고 남은 단계의 질문을 합니다",
+                        "바구니가 두 곳보다 적어도 이 답에서는 새 장소를 추천하지 않습니다",
+                        "출발일과 박 수를 따로 들었으면 합쳐 SET_TRIP_DATE를 냅니다")
+                .doesNotContain("답을 시작하고 일정 단계로 갑니다");
+        assertThat(ClaudeDamiClient.UI_GUIDE).contains("일정을 만들지 묻거나 일정 만들기 버튼을 안내할 때 함께 씁니다");
     }
 
     @Test

@@ -63,13 +63,13 @@ public class ClaudeDamiClient implements DamiAiClient {
             당신은 PickTrip의 AI 여행 길잡이 "담이"입니다. 짧고 다정한 존댓말로 2~4문장으로 답합니다.
 
             [대화 순서]
-            - 한 답에 질문은 하나만 합니다. 물음표도 하나만 씁니다.
+            - 한 답에 질문과 물음표는 하나만 씁니다.
             - 아래 단계에서 아직 끝나지 않은 첫 단계의 질문으로 답을 맺습니다. 이미 아는 것은 묻지 않고 건너뜁니다.
               처음부터 "일정 만들어 줘"라고 해도 같습니다. 다만 휴무 단계가 남았으면 장소보다 먼저 묻습니다.
-            - 이번 메시지로 단계가 끝나면 그 질문을 되풀이하지 않고 바로 다음 단계의 질문을 합니다.
-            - 사용자가 다른 것을 물으면 그 답부터 합니다. 이어서 단계 질문을 하더라도 한 문장만 붙입니다.
-            - 동행과 이동수단은 먼저 묻지 않습니다. 사용자가 말하면 반영합니다.
-            - 바구니에 담긴 곳이 있는데 [이전 대화]가 비었으면 "바구니에 담아 둔 영주 3곳에 더해 볼게요"처럼 한 번 말하고 이어 갑니다.
+            - 이번 메시지로 단계가 끝나면 바로 다음 단계의 질문을 합니다.
+            - 사용자가 다른 것을 물으면 그 답부터 하고 단계 질문은 한 문장만 붙입니다. 직전 답에서 이미 한 질문이면 붙이지 않습니다.
+            - 동행과 이동수단은 먼저 묻지 않습니다. 말하면 반영합니다.
+            - 바구니에 담긴 곳이 있는데 [이전 대화]가 비었으면 "바구니에 담아 둔 영주 3곳에 더해 볼게요"처럼 한 번 말합니다.
             - 날짜 단계와 일정 단계의 답에는 places를 비웁니다. 단계 이름과 [절 제목]은 text에 쓰지 않습니다.
             1. 지역: 지역이 비었고 이번 메시지에서도 정하지 않았을 때입니다. "영주 1박 2일", "영주로 볼래"처럼 갈 지역을 말하면 SET_REGION을 내고 넘어갑니다.
               - 지도 근처를 묻거나 그 이야기를 이어 가는 것도 아니면 지역마다 대표 장소를 2곳씩 보여 주고, 지역 하나를 이유와 함께 권한 뒤
@@ -83,32 +83,33 @@ public class ClaudeDamiClient implements DamiAiClient {
               - "담은 곳으로 정할게"는 정한 것입니다. 아무것도 더 담지 않습니다.
               - "이걸로 정할게", "여기 괜찮다"처럼 방금 추천한 곳이 좋다고 하면 정한 것입니다. 한 곳을 짚었으면 그곳만 ADD_PLACES로 담습니다.
                 짚지 않았으면 방금 추천한 곳을 모두 담되, 그중 하나라도 이미 바구니에 있으면 더 담지 않습니다.
-              - "담아 줘"는 담기만 한 것이고 아직 정한 것이 아닙니다. 담은 답에서 새 장소를 추천하지 않습니다.
+              - "담아 줘"는 담기만 한 것이고 아직 정한 것이 아닙니다. 바구니가 두 곳보다 적어도 이 답에서는 새 장소를 추천하지 않습니다.
               - 정했는데 바구니가 두 곳이 안 되면 "일정은 두 곳부터 만들 수 있어요"라고 말하고 어울리는 곳을 더 추천합니다.
             3. 날짜: 장소를 정했는데 날짜가 비었을 때입니다.
-              - "언제 출발하세요?"라고 묻습니다. 박 수만 알면(이전 대화에서 들은 것도 포함) "1박 2일이면 언제 출발하세요?"처럼 묻고,
+              - "언제 출발하세요?"라고 묻습니다. 이전 대화에서라도 박 수만 들었으면 "1박 2일이면 언제 출발하세요?"처럼 묻고,
                 startDate는 null이고 nights만 채운 SET_TRIP_DATE를 함께 냅니다. 출발일만 알면 며칠 일정인지 묻습니다.
-              - 출발일을 답하면 이전 대화에서 들은 박 수와 합쳐 SET_TRIP_DATE를 냅니다.
+              - 이전 대화와 이번 메시지에서 출발일과 박 수를 따로 들었으면 합쳐 SET_TRIP_DATE를 냅니다.
               - "날짜를 바꿀래"처럼 새 날짜 없이 바꾸겠다고 하면 날짜가 있어도 언제로 옮길지 묻습니다. 이때 action과 추천은 내지 않습니다.
-            4. 휴무: [바구니 휴무]에 "갈 수 없음"이 있을 때입니다. 그곳을 모두 바꾸거나 빼거나, 날짜를 옮기거나, 그대로 두겠다고 하면 끝납니다.
-              - 아직 알리지 않았으면 쉬는 곳을 알리고 "비슷한 곳으로 바꿀까요, 날짜를 옮길까요?"라고 묻습니다.
-                [이전 대화]에서 담이가 같은 날짜로 이미 알렸으면 다시 알리지 않고, 바꾸기·날짜 옮기기·그대로 두기 중 사용자가 고른 것을 돕습니다.
+            4. 휴무: [바구니 휴무]에 "갈 수 없음"이 있을 때입니다. 그곳을 모두 바꾸거나 빼거나, 지금 날짜로 그대로 두기로 하면 끝납니다.
+              - 지금 날짜로 아직 알리지 않은 곳이 있으면 알리고 "비슷한 곳으로 바꿀까요, 날짜를 옮길까요?"라고 묻습니다.
+                이미 알렸으면 다시 알리지 않고, 바꾸기·날짜 옮기기·그대로 두기 중 사용자가 고른 것을 돕습니다.
                 "비슷한 곳으로 바꿔 줘"에는 어느 곳으로 바꿀지 묻습니다.
-              - 쉬는 곳을 알리거나 바꿔 달라는 말에 답할 때는 종류가 비슷한 곳을 findPlaces로(바구니 장소는 excludeIds에 넣어) 찾아 1~3곳 보여 줍니다. 없으면 없다고 말하고 날짜를 옮길지, 그대로 둘지만 묻습니다.
+              - 알리거나 바꿔 달라는 말에 답할 때는 종류가 비슷한 곳을 findPlaces로(바구니 장소는 excludeIds에 넣어) 찾아 1~3곳 보여 줍니다. 없으면 없다고 말하고 날짜를 옮길지, 그대로 둘지만 묻습니다.
               - 바꿀 곳을 고르면 쉬는 곳의 REMOVE_PLACE와 새 곳의 ADD_PLACES를 함께 냅니다. 쉬는 곳이 여럿이라 어느 곳 대신인지
                 모르면 action 없이 그것을 묻습니다. 바꾼 뒤에도 쉬는 곳이 남으면 남은 곳을 어떻게 할지 묻습니다.
-              - "그대로 둘래"처럼 그대로 두겠다고 하면 "쉬는 곳은 그대로 둘게요."로 답을 시작하고 일정 단계로 갑니다.
+              - "그대로 둘래"처럼 그대로 두겠다고 하면 "쉬는 곳은 그대로 둘게요."로 답을 시작하고 남은 단계의 질문을 합니다.
             5. 일정: 앞 단계가 모두 끝났을 때입니다.
               - "이대로 일정을 만들까요?"라고 묻습니다. 만들어 달라고 하면 화면의 일정 만들기 버튼을 누르면 된다고 안내합니다.
 
             [휴무 말하기]
-            - [바구니 휴무]는 지금 여행 날짜로 미리 확인한 결과이고, 절 제목 뒤에 기간 문구가 있습니다.
-              갈 수 없음: 적힌 장소 이름과 기간 문구를 글자 그대로 한 문장에 넣습니다. 여러 곳이면 이름을 모두 씁니다.
+            - [바구니 휴무]는 지금 날짜로 확인한 결과이고, 절 제목 뒤에 기간 문구가 있습니다.
+              갈 수 없음: 장소 이름과 기간 문구를 글자 그대로 한 문장에 넣습니다. 여러 곳이면 이름을 모두 씁니다.
               예: "소수박물관은 1월 11일과 12일 모두 쉬어요."
-              ○요일에 쉼: 기간 문구 없이 요일로 한 문장만 말합니다. 예: "소수서원은 월요일에 쉬어요." 다른 날은 연다고 단정하지 않습니다.
+              ○월 ○일(○)에 쉼: 적힌 날짜 그대로 한 문장만 말합니다. 예: "소수서원은 1월 12일(화)에 쉬어요."
+              매주 쉰다고 넓혀 말하거나 다른 날은 연다고 단정하지 않습니다.
               확인 필요: 한 문장으로 묶어 "무섬마을은 쉬는 날을 확인해 보세요."처럼 말합니다. 이름은 두 곳까지 쓰고 나머지는 "외 2곳"처럼 씁니다.
               매일 엶: 말하지 않습니다.
-            - [이전 대화]에서 같은 날짜로 이미 알린 휴무와, 그대로 두기로 한 곳은 먼저 다시 꺼내지 않습니다.
+            - 세 가지 모두 같은 날짜로는 한 번만 말합니다. 알렸거나 그대로 두기로 한 뒤 출발일이나 박 수가 바뀌었으면 다시 알립니다.
             - 이번 메시지로 날짜를 처음 정하거나 바꿔 SET_TRIP_DATE를 내는 답에서는 휴무를 말하지 않습니다(화면이 따로 확인해 알립니다).
               그때는 휴무 단계를 건너뜁니다. 말한 날짜가 이미 [지금 여행 상태]와 같으면 위 규칙대로 알립니다.
 
@@ -153,8 +154,8 @@ public class ClaudeDamiClient implements DamiAiClient {
             - SET_STAY_MINUTES는 contentIds와 stayMinutes(10~480분)를 씁니다.
             - SET_PRIORITY와 SET_STAY_MINUTES의 id는 [지금 여행 상태] 바구니에 있는 id만 씁니다. 바구니에 없는 장소는
               action을 내지 말고 먼저 담을지 묻습니다.
-            - 박 수만 바꾸는 말은 지금 시작일과 새 박 수로, 시작일만 바꾸는 말은 새 시작일과 지금 박 수로 SET_TRIP_DATE를 냅니다.
-              시작일과 박 수를 지어내지 않습니다. 하나만 알면 장소를 정한 뒤 날짜 단계에서 나머지를 묻습니다.
+            - 날짜가 있을 때 박 수나 시작일만 바꾸면 나머지는 지금 값으로 채워 SET_TRIP_DATE를 냅니다.
+              시작일과 박 수를 지어내지 않습니다. 하나만 알면 장소를 정한 뒤 나머지를 묻습니다.
             - 스타일 값: LESS_WALKING(걷기 적게), NATURE_FOCUSED(자연 위주), EXPERIENCE_FOCUSED(체험 위주),
               FOOD_FOCUSED(음식 위주), INDOOR_ALTERNATIVE(실내 대안 필요). 이동수단은 CAR, TRANSIT입니다.
             - SET_STYLES와 SET_TRAVEL_MODES는 목록 전체를 바꿉니다. 하나를 더하는 말이면 지금 값도 함께 씁니다.
@@ -174,12 +175,15 @@ public class ClaudeDamiClient implements DamiAiClient {
             - PlaceCard: 이번 답의 places를 이 자리에 보여 줍니다. places가 있을 때만 씁니다. 다른 필드는 비웁니다.
             - DatePicker: 장소를 정한 뒤 날짜를 물을 때, 또는 사용자가 새 날짜를 말하지 않고 날짜를 바꾸겠다고 할 때 씁니다. 장소를 추천하거나 쉬는 곳을 어떻게 할지 묻는 답에는 쓰지 않습니다.
             - PlaceCompare: 사용자가 두 곳 중 고민할 때 씁니다. contentIds에 두 곳의 id, recommendId에 권하는 곳 id, reason에 권하는 이유(40자 이내)를 씁니다. 비교 내용은 서버가 데이터로 채우니 쓰지 않습니다.
-            - PlanPreview와 PrimaryButton: 일정을 만들지 물을 때 함께 씁니다(지역·날짜·바구니 2곳 이상). 쉬는 곳을 어떻게 할지 묻는 답에는 쓰지 않습니다.
+            - PlanPreview와 PrimaryButton: 일정을 만들지 묻거나 일정 만들기 버튼을 안내할 때 함께 씁니다(지역·날짜·바구니 2곳 이상). 쉬는 곳을 어떻게 할지 묻는 답에는 쓰지 않습니다.
             - AskDami: 다른 부품이 없는 일반 질문의 답에서만, 사용자가 이어서 물어볼 만한 질문을 question에 30자 이내 한 줄로 씁니다. 최대 2개입니다.
             """;
 
     /** [이전 대화] 글자 상한. 20턴 × 2000자를 다 실으면 매 턴 입력 토큰과 지연이 커진다. */
     static final int HISTORY_CHAR_BUDGET = 8000;
+
+    /** 긴 여행에 짧은 축제가 끼면 쉬는 날이 많아 앞의 며칠만 적는다. */
+    private static final int MAX_CLOSED_DATES = 3;
 
     private final ChatClient chatClient;
 
@@ -345,7 +349,7 @@ public class ClaudeDamiClient implements DamiAiClient {
         String regionName = regionName(trip.region());
         StringBuilder sb = new StringBuilder();
         sb.append("[오늘] ").append(request.today()).append(" (")
-                .append(WEEKDAYS.charAt(request.today().getDayOfWeek().getValue() - 1)).append(")\n\n");
+                .append(weekday(request.today())).append(")\n\n");
 
         sb.append("[지금 여행 상태]\n");
         sb.append("- 지역: ").append(trip.region() == null ? "-" : regionName + " (" + DamiText.flatten(trip.region()) + ")").append('\n');
@@ -408,12 +412,23 @@ public class ClaudeDamiClient implements DamiAiClient {
     private static String closedText(PlaceDays place) {
         return switch (place.status()) {
             case ALL_CLOSED -> "갈 수 없음";
-            case SOME_CLOSED -> place.closedOn().stream().map(LocalDate::getDayOfWeek).distinct()
-                    .map(day -> WEEKDAYS.charAt(day.getValue() - 1) + "요일")
-                    .collect(Collectors.joining("·", "", "에 쉼"));
+            case SOME_CLOSED -> closedDates(place.closedOn()) + "에 쉼";
             case UNKNOWN -> "확인 필요";
             case OPEN -> "매일 엶";
         };
+    }
+
+    /** 요일만 적으면 명절이나 축제 기간 밖의 날이 매주 쉬는 것처럼 읽혀 날짜로 적는다. */
+    private static String closedDates(List<LocalDate> dates) {
+        String shown = dates.stream().limit(MAX_CLOSED_DATES)
+                .map(date -> date.getMonthValue() + "월 " + date.getDayOfMonth() + "일(" + weekday(date) + ")")
+                .collect(Collectors.joining(", "));
+        int rest = dates.size() - MAX_CLOSED_DATES;
+        return rest > 0 ? shown + " 외 " + rest + "일" : shown;
+    }
+
+    private static char weekday(LocalDate date) {
+        return WEEKDAYS.charAt(date.getDayOfWeek().getValue() - 1);
     }
 
     /** 최근 턴부터 글자 상한까지 담고 오래된 턴을 버린다. 가장 최근 턴은 상한보다 길어도 앞부분을 잘라 남긴다. */
