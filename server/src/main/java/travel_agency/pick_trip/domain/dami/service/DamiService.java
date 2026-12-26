@@ -307,7 +307,7 @@ public class DamiService {
         }
     }
 
-    /** createSurface.components 에 AskDami 부품이 있는지. */
+    /** createSurface.components 에 담이에게묻기 부품이 있는지. */
     private static boolean hasAskDami(List<Map<String, Object>> a2ui) {
         if (a2ui == null) {
             return false;
@@ -316,7 +316,7 @@ public class DamiService {
             if (message != null && message.get("createSurface") instanceof Map<?, ?> surface
                     && surface.get("components") instanceof List<?> components) {
                 for (Object component : components) {
-                    if (component instanceof Map<?, ?> c && "AskDami".equals(c.get("component"))) {
+                    if (component instanceof Map<?, ?> c && DamiUiAssembler.ASK_DAMI.equals(c.get("component"))) {
                         return true;
                     }
                 }

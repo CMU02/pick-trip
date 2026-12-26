@@ -5,6 +5,7 @@ import java.util.Set;
 import travel_agency.pick_trip.domain.dami.closed.DamiClosedNotice;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiActionType;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiStep;
+import travel_agency.pick_trip.domain.dami.ui.DamiUiAssembler;
 
 /** 모델에 맡기면 단계가 흔들려서, 이번 턴의 단계를 서버가 순수 함수로 정한다. */
 public final class DamiStepResolver {
@@ -12,7 +13,6 @@ public final class DamiStepResolver {
     static final String DECIDE_MESSAGE = "이걸로 정할게";
     static final String DATE_CHANGE_MESSAGE = "날짜를 바꿀래";
     private static final Set<String> DECIDE_MESSAGES = Set.of("담은 곳으로 정할게", DECIDE_MESSAGE);
-    private static final String DATE_PICKER = "DatePicker";
 
     private DamiStepResolver() {}
 
@@ -35,7 +35,7 @@ public final class DamiStepResolver {
         // 다 정했다고 하기 전에는 새로 추천한 곳을 고를 기회를 준다.
         if (!decided && !in.keptNow() && !in.basketIds().containsAll(in.placeIds())) return DamiStep.PLACES;
         if (in.hasDate()) return DamiStep.PLAN;
-        if (decided || in.chosenParts().contains(DATE_PICKER)) return DamiStep.DATE;
+        if (decided || in.chosenParts().contains(DamiUiAssembler.DATE_PICKER)) return DamiStep.DATE;
         return DamiStep.PLACES;
     }
 
@@ -47,7 +47,7 @@ public final class DamiStepResolver {
         // 이번 턴에 날짜를 받았다면 이미 바꾼 것이다.
         if (!in.hasDate() || in.actionTypes().contains(DamiActionType.SET_TRIP_DATE)) return false;
         return DATE_CHANGE_MESSAGE.equals(trimmed(in.message()))
-                || (in.chosenParts().contains(DATE_PICKER) && in.placeIds().isEmpty()
+                || (in.chosenParts().contains(DamiUiAssembler.DATE_PICKER) && in.placeIds().isEmpty()
                         && !isDecideMessage(in.message()) && !isKeepMessage(in.message()));
     }
 

@@ -49,6 +49,7 @@ public class DamiUiAssembler {
     public static final String CATALOG_ID = "pick-trip:dami-travel/1";
     public static final String DATE_PICKER = "DatePicker";
     public static final String PLAN_PREVIEW = "PlanPreview";
+    public static final String ASK_DAMI = "AskDami";
 
     private static final String VERSION = "1.0";
     private static final int MAX_ASK_DAMI = 2;
@@ -57,7 +58,6 @@ public class DamiUiAssembler {
 
     private static final String PLACE_CARD = "PlaceCard";
     private static final String PLACE_COMPARE = "PlaceCompare";
-    private static final String ASK_DAMI = "AskDami";
     private static final String PRIMARY_BUTTON = "PrimaryButton";
     /** 담이가 고를 수 있는 부품. 레이아웃 {@code Stack}은 서버만 넣으므로 여기 없다. */
     private static final Set<String> SELECTABLE = Set.of(PLACE_CARD, DATE_PICKER, PLACE_COMPARE, PLAN_PREVIEW,
