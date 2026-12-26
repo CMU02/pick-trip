@@ -244,7 +244,7 @@ export function MapAskDock({
               paddingBottom: 10,
             }}
           >
-            {chips.map(renderChip)}
+            {chips.map((chip, index) => renderChip(chip, index))}
           </ScrollView>
         </ChipRow>
       )}

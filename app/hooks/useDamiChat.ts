@@ -369,7 +369,7 @@ export function withCurrentMissing(
   const asked = messages.findLastIndex((message) => message.role === 'user');
   const isAsking = (message: DamiChatMessage, index: number) =>
     index > asked && message.role === 'dami-local' && message.mood === 'thinking';
-  if (!messages.some(isAsking)) return messages;
+  if (!messages.some((message, index) => isAsking(message, index))) return messages;
   if (!missing.length) return messages.filter((message, index) => !isAsking(message, index));
   const bubble = missingBubble(missing, lastReply);
   return messages.map((message, index) => (isAsking(message, index) ? { ...bubble } : message));
