@@ -26,9 +26,6 @@ SCENARIO="${SCENARIO:-}"
 SERVER_LOG="${SERVER_LOG:-}"
 ALL_SCENARIOS="full no-region date-first question keep"
 PARALLEL=4
-# ADR 0031의 중앙값 3.9초, p90 8.5초에서 20%까지
-MEDIAN_LIMIT=4.68
-P90_LIMIT=10.2
 TOOL_LIMIT=5
 
 case "$REPEAT" in ''|*[!0-9]*|0) echo "반복은 1 이상의 정수입니다: $REPEAT" >&2; exit 2;; esac
@@ -159,7 +156,7 @@ say() {
             (if $a.type == "SET_PRIORITY" then .priority = $a.priority else .stayMinutes = $a.stayMinutes end) else . end)
         else . end)
     | if $res.companionNote then .trip.companionNote = $res.companionNote else . end
-    | .history += [{user:$m, dami:($res.text[0:1000]),
+    | .history += [{user:$m, dami:(if ($res.text | startswith("쉬는 곳은 그대로 둘게요.")) then $res.text[0:1000] else $res.text[-1000:] end),
         places:[($res.places // [])[:12][].content | {contentId, title, region}]}]' \
     || { fail_row "$secs" "응답을 적용하지 못함 ($body)"; return 1; }
   cp "$DIR/state.json" "$DIR/state-$TURN.json"
@@ -280,7 +277,8 @@ unmet_reason() {
       elif $s == "date-first" then
         need(date(0) == "\($d) 1박"; "첫 답에서 날짜가 반영되지 않음(\(date(0)))"),
         need($st[0].region == "YEONGJU"; "첫 답에서 지역이 반영되지 않음"),
-        need(basket(1) >= 2; "둘째 답 뒤 바구니가 \(basket(1))곳")
+        need(basket(1) >= 2; "둘째 답 뒤 바구니가 \(basket(1))곳"),
+        need(step(1) == "PLAN" or step(1) == "CLOSED"; "둘째 턴이 PLAN·CLOSED가 아님(\(step(1)))")
       elif $s == "keep" then
         need(step(0) == "CLOSED"; "첫 턴이 CLOSED가 아님(\(step(0)))"),
         need(date(0) == "\($k) 0박"; "첫 답에서 당일치기 날짜가 반영되지 않음(\(date(0)))"),
@@ -466,11 +464,18 @@ done | sort | uniq -c
 if [[ -n "$RAN" ]]; then
   IFS=$'\t' read -r turns failed wrong double closure nostep partial parts judged median p90 max <<<"$(stats "$OUT/all.tsv")"
   echo
-  echo "전체 ${turns}턴: 중앙값 ${median}초(기준 ${MEDIAN_LIMIT} 이하), p90 ${p90}초(기준 ${P90_LIMIT} 이하), 최대 ${max}초"
+  echo "전체 ${turns}턴: 중앙값 ${median}초, p90 ${p90}초, 최대 ${max}초(참고, 기준 아님)"
+  echo "속도는 모델 상태에 따라 달라지므로 이전 서버에 같은 요청($OUT/*/request-*.json)을 같은 때에 보내 비교하세요."
   echo "기준: 맞지 않는 부품 0, 휴무 미안내 0, 질문 둘 이상 시나리오마다 ${DOUBLE_ALLOWED} 이하, 미성립 시나리오마다 ${UNMET_ALLOWED} 이하, 요청 실패 0"
-  [[ "$median" != - ]] && jq -en "$median > $MEDIAN_LIMIT" >/dev/null && reason "중앙값 ${median}초"
-  [[ "$p90" != - ]] && jq -en "$p90 > $P90_LIMIT" >/dev/null && reason "p90 ${p90}초"
-  [[ $parts -eq 0 ]] && reason "부품이 하나도 오지 않아 부품 검사를 하지 못함(서버의 담이 UI 설정 확인)"
+  # question의 답은 부품이 없어도 되므로, 부품이 와야 하는 시나리오만 센다.
+  expected=0; expected_parts=0
+  for s in $RAN; do
+    [[ "$s" = question ]] && continue
+    expected=1
+    expected_parts=$((expected_parts + $(stats "$OUT/$s.tsv" | cut -f8)))
+  done
+  [[ $expected -eq 1 && $expected_parts -eq 0 ]] && reason "부품이 하나도 오지 않아 부품 검사를 하지 못함(서버의 담이 UI 설정 확인)"
+  [[ $parts -eq 0 ]] && echo "부품 검사: 하지 못함(받은 부품이 없음)"
   [[ $partial -gt 0 ]] && echo "휴무 확인: ${partial}턴은 쉬는 곳을 밖에서 정할 수 없어 부분 확인(바구니 장소 하나라도 알렸는지만 봄)"
   echo "휴무 확인은 '매주 ○요일' 원문으로 알 수 있는 곳만 본다. 나머지 휴무는 이 표의 0에 들어 있지 않다."
   chips="$(for s in $RAN; do cat "$OUT/$s"-*/chips.txt 2>/dev/null; done)"
