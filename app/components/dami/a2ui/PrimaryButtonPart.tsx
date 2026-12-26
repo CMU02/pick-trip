@@ -1,5 +1,10 @@
 import styled from 'styled-components';
 import { ActionButton, ActionLabel } from '../damiButtons';
+import {
+  FLOATING_BUTTON_SHADOW,
+  FLOATING_PRIMARY_DISABLED,
+  useDamiFloating,
+} from '../damiFloating';
 
 interface PrimaryButtonPartProps {
   disabled: boolean;
@@ -24,11 +29,23 @@ export function PrimaryButtonPart({
   dimmedByParent = false,
   onPress,
 }: PrimaryButtonPartProps) {
+  const floating = useDamiFloating();
+  const faded = floating && disabled && !dimmedByParent;
   return (
     <PrimaryButton
       $primary
       disabled={disabled}
-      $dimmedByParent={dimmedByParent}
+      $dimmedByParent={dimmedByParent || floating}
+      style={[
+        floating && [
+          FLOATING_BUTTON_SHADOW,
+          { height: 'auto', minHeight: 48, paddingVertical: 10 },
+        ],
+        faded && {
+          backgroundColor: FLOATING_PRIMARY_DISABLED,
+          borderColor: FLOATING_PRIMARY_DISABLED,
+        },
+      ]}
       onPress={onPress}
       activeOpacity={0.8}
       accessibilityRole="button"

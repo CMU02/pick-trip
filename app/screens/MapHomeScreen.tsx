@@ -685,7 +685,6 @@ export function MapHomeScreen({
                     onExplore={onBrowse}
                     onPressDetail={onPressDetail}
                     onOpenBasket={onOpenBasket}
-                    compact
                   />
                 </ChatClip>
               </ChatCard>

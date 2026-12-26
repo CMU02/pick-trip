@@ -7,7 +7,8 @@ import { FONT } from '../../constants/typography';
 // 막힌 버튼은 흐리게 그린다. 다만 지난 답 부품처럼 바깥이 이미 통째로 흐린 자리에서는
 // $dimmedByParent로 버튼 자체 흐림을 꺼서 투명도가 겹쳐 곱해지지 않게 한다.
 
-export const ActionRow = styled(View)`
+// 버튼이 없는 빈 곳의 누름은 뒤로 넘긴다. 지도 위에서는 그 자리로 지도를 옮길 수 있어야 한다.
+export const ActionRow = styled(View).attrs({ pointerEvents: 'box-none' })`
   flex-direction: row;
   flex-wrap: wrap;
   gap: 8px;

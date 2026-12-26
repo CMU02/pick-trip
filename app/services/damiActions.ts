@@ -22,9 +22,32 @@ function toDepartTime(value: string | null): string | null {
   return minutes !== null && minutes >= 300 && minutes <= 1080 ? value.slice(0, 5) : null;
 }
 
+// 앱이 만드는 action(부품·조건 칩). 담이 답과 같은 적용 경로를 타게 한다.
+export function damiAction(
+  type: DamiAction['type'],
+  fields: Partial<Omit<DamiAction, 'type'>> = {},
+): DamiAction {
+  return {
+    type,
+    region: null,
+    startDate: null,
+    nights: null,
+    companion: null,
+    styles: null,
+    travelModes: null,
+    contentIds: null,
+    priority: null,
+    stayMinutes: null,
+    departTime: null,
+    ...fields,
+  };
+}
+
 export interface DamiPlan {
   needsRegionConfirm: boolean;
   steps: DamiStep[];
+  // steps와 같은 순서의, 그 step을 만든 action. 거른 action은 없다.
+  sources: DamiAction[];
 }
 
 // 서버가 정렬한 순서를 그대로 유지한다. 서버가 거른 뒤에도 앱은 멱등하게 한 번 더 거른다.
@@ -33,8 +56,10 @@ export function planDamiActions(
   current: { regionId: string | null; hasBasketItems: boolean; tripDate: TripDate | null },
 ): DamiPlan {
   const steps: DamiStep[] = [];
+  const sources: DamiAction[] = [];
   let needsRegionConfirm = false;
   for (const action of actions) {
+    const planned = steps.length;
     switch (action.type) {
       case 'SET_REGION': {
         const regionId = action.region?.toLowerCase();
@@ -120,6 +145,7 @@ export function planDamiActions(
         break;
       }
     }
+    if (steps.length > planned) sources.push(action);
   }
-  return { needsRegionConfirm, steps };
+  return { needsRegionConfirm, steps, sources };
 }

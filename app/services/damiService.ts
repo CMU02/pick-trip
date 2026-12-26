@@ -3,7 +3,9 @@ import { DAMI_CATALOG_ID } from '../constants/damiCatalog';
 import type { CompanionType, StylePreference } from '../types/companion';
 import type {
   DamiAction,
+  DamiCondition,
   DamiHistoryTurn,
+  DamiMapView,
   DamiMissing,
   DamiMood,
   DamiReply,
@@ -26,6 +28,31 @@ const MAX_TITLE = 100;
 const MAX_CONTENT_ID = 40;
 const MAX_REGION = 20;
 const MAX_HISTORY_PLACES = 12;
+const MAX_COMPANION_NOTE = 20;
+
+const CONDITIONS: DamiCondition[] = [
+  'MAP_AREA',
+  'REGION',
+  'TRIP_DATE',
+  'COMPANION',
+  'TRAVEL_MODES',
+  'STYLES',
+];
+
+// 잘린 자리가 이모지 같은 두 칸짜리 글자의 가운데면 그 글자까지 뺀다.
+function clipCompanionNote(note: unknown): string | null {
+  if (typeof note !== 'string') return null;
+  const clipped = note
+    .trim()
+    .slice(0, MAX_COMPANION_NOTE)
+    .replace(/[\uD800-\uDBFF]$/, '');
+  return clipped || null;
+}
+
+// 배열이 아니면 필드를 보내지 않는 예전 서버로 본다. 모르는 값은 버린다.
+function toConditions(value: unknown): DamiCondition[] | null {
+  return Array.isArray(value) ? CONDITIONS.filter((c) => value.includes(c)) : null;
+}
 
 interface DamiReplyResponse {
   text: string;
@@ -35,8 +62,10 @@ interface DamiReplyResponse {
   suggestions: string[];
   missing: DamiMissing[];
   readyToPlan: boolean;
-  // A2UI v1.0 메시지 배열. 구 서버는 이 필드를 보내지 않는다.
+  // 아래 셋은 구 서버가 보내지 않는다. a2ui는 A2UI v1.0 메시지 배열이다.
   a2ui?: unknown;
+  conditions?: unknown;
+  companionNote?: unknown;
 }
 
 export interface DamiSendInput {
@@ -44,14 +73,18 @@ export interface DamiSendInput {
   history: DamiHistoryTurn[];
   trip: DamiTripPayload;
   today: string; // 'YYYY-MM-DD'
+  // 지도에서 물었을 때만 있다.
+  mapView?: DamiMapView | null;
 }
 
 // 앱이 그릴 수 있는 A2UI 카탈로그를 알린다. 없으면 서버는 부품을 만들지 않는다.
 type DamiSendBody = DamiSendInput & { supportedCatalogIds: string[] };
 
 export async function sendDamiMessage(input: DamiSendInput): Promise<DamiReply> {
+  const { mapView, ...rest } = input;
   const body: DamiSendBody = {
-    ...input,
+    ...rest,
+    ...(mapView ? { mapView } : null),
     supportedCatalogIds: [DAMI_CATALOG_ID],
     message: input.message.slice(0, MAX_MESSAGE),
     history: input.history.slice(-MAX_HISTORY).map((turn) => ({
@@ -70,10 +103,12 @@ export async function sendDamiMessage(input: DamiSendInput): Promise<DamiReply> 
     headers: { 'X-Device-Id': await getDeviceId() },
   });
   // a2ui 원본은 답에 싣지 않는다. 해석에 실패하면 surface 없음으로 고정 화면을 그린다.
-  const { a2ui, ...rest } = data;
+  const { a2ui, conditions, companionNote, ...reply } = data;
   return {
-    ...rest,
-    places: rest.places.map((p) => ({ ...p, content: toContent(p.content) })),
+    ...reply,
+    places: reply.places.map((p) => ({ ...p, content: toContent(p.content) })),
+    conditions: toConditions(conditions),
+    companionNote: clipCompanionNote(companionNote),
     surface: parseDamiSurface(a2ui),
   };
 }
@@ -82,6 +117,7 @@ export interface DamiTripState {
   selectedRegions: string[];
   tripDate: TripDate | null;
   companion: CompanionType | null;
+  companionNote?: string | null;
   stylePrefs: StylePreference[];
   travelModes: TravelMode[];
   dayStartTimesByDay: Record<number, string>;
@@ -100,6 +136,7 @@ export function buildDamiTrip(state: DamiTripState): DamiTripPayload {
       ? { startDate: toDateString(state.tripDate.startDate), nights: state.tripDate.nights }
       : null,
     companion: state.companion ? COMPANION_TO_API[state.companion] : null,
+    companionNote: state.companion ? null : clipCompanionNote(state.companionNote),
     styles: state.stylePrefs.map((s) => STYLE_TO_API[s]),
     travelModes: state.travelModes,
     departTime: state.dayStartTimesByDay[1] ?? null,

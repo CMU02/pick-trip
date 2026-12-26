@@ -10,6 +10,12 @@ export interface CalendarDay {
   inMonth: boolean;
 }
 
+export const DAY_SIZE = 34;
+
+// 날짜 버튼의 좌우 누름 영역. 44px까지 넓히되, 화면이 좁아 칸이 44px보다 작으면 칸을 넘지 않는다.
+export const daySideSlop = (cellWidth: number) =>
+  Math.min(5, Math.max(0, (cellWidth - DAY_SIZE) / 2));
+
 export type DayMark = 'single' | 'start' | 'middle' | 'end';
 
 export function monthStart(date: string): string {

@@ -7,7 +7,7 @@ import {
   formatDamiTripRange,
   nextDateSelection,
   placeCardPlaces,
-  planPreviewSummary,
+  planPreviewLines,
   replyLayout,
   stayLabel,
   surfaceDateAction,
@@ -48,6 +48,8 @@ const reply = (places: string[], s: DamiSurface | null): DamiReply => ({
   suggestions: [],
   missing: [],
   readyToPlan: false,
+  conditions: null,
+  companionNote: null,
   surface: s,
 });
 
@@ -157,6 +159,7 @@ describe('nextDateSelection', () => {
     expect(nextDateSelection(null, '2027-05-01', today)).toEqual({
       pendingStart: '2027-05-01',
       apply: null,
+      tooLong: false,
     });
   });
 
@@ -164,6 +167,7 @@ describe('nextDateSelection', () => {
     expect(nextDateSelection('2027-05-01', '2027-05-03', today)).toEqual({
       pendingStart: null,
       apply: { startDate: '2027-05-01', nights: 2 },
+      tooLong: false,
     });
   });
 
@@ -171,6 +175,7 @@ describe('nextDateSelection', () => {
     expect(nextDateSelection('2027-05-02', '2027-05-02', today)).toEqual({
       pendingStart: null,
       apply: { startDate: '2027-05-02', nights: 0 },
+      tooLong: false,
     });
   });
 
@@ -178,13 +183,18 @@ describe('nextDateSelection', () => {
     expect(nextDateSelection('2027-05-05', '2027-05-03', today)).toEqual({
       pendingStart: '2027-05-03',
       apply: null,
+      tooLong: false,
     });
   });
 
-  it('a range over 30 nights becomes the new start', () => {
-    expect(nextDateSelection('2027-05-01', '2027-06-01', today)).toEqual({
-      pendingStart: '2027-06-01',
-      apply: null,
+  it('a range over 30 nights keeps the start and reports it', () => {
+    const tooLong = nextDateSelection('2027-05-01', '2027-06-01', today);
+    expect(tooLong).toEqual({ pendingStart: '2027-05-01', apply: null, tooLong: true });
+    // 끝나는 날만 다시 고르면 바로 적용된다.
+    expect(nextDateSelection(tooLong.pendingStart, '2027-05-02', today)).toEqual({
+      pendingStart: null,
+      apply: { startDate: '2027-05-01', nights: 1 },
+      tooLong: false,
     });
   });
 
@@ -192,6 +202,7 @@ describe('nextDateSelection', () => {
     expect(nextDateSelection('2027-05-01', '2027-05-31', today)).toEqual({
       pendingStart: null,
       apply: { startDate: '2027-05-01', nights: 30 },
+      tooLong: false,
     });
   });
 
@@ -199,10 +210,12 @@ describe('nextDateSelection', () => {
     expect(nextDateSelection(null, '2027-04-30', today)).toEqual({
       pendingStart: null,
       apply: null,
+      tooLong: false,
     });
     expect(nextDateSelection('2027-05-02', '2027-04-30', today)).toEqual({
       pendingStart: '2027-05-02',
       apply: null,
+      tooLong: false,
     });
   });
 
@@ -210,6 +223,7 @@ describe('nextDateSelection', () => {
     expect(nextDateSelection('2027-04-30', '2027-04-29', today)).toEqual({
       pendingStart: null,
       apply: null,
+      tooLong: false,
     });
   });
 
@@ -217,17 +231,22 @@ describe('nextDateSelection', () => {
     expect(nextDateSelection('2027-04-30', '2027-05-03', today)).toEqual({
       pendingStart: '2027-05-03',
       apply: null,
+      tooLong: false,
     });
   });
 });
 
 describe('formatDamiTripRange', () => {
   it('formats an overnight range', () => {
-    expect(formatDamiTripRange('2027-05-01', 1)).toBe('5월 1일(토) → 5월 2일(일) · 1박 2일');
+    expect(formatDamiTripRange('2027-05-01', 1)).toBe('5월 1일(토) → 2일(일) · 1박 2일');
   });
 
   it('formats a day trip', () => {
     expect(formatDamiTripRange('2027-05-01', 0)).toBe('5월 1일(토) · 당일치기');
+  });
+
+  it('names the month again across a year', () => {
+    expect(formatDamiTripRange('2027-12-31', 1)).toBe('12월 31일(금) → 1월 1일(토) · 1박 2일');
   });
 
   it('crosses a month boundary', () => {
@@ -323,26 +342,27 @@ describe('surface actions', () => {
   });
 });
 
-describe('planPreviewSummary', () => {
-  it('joins date, companion and travel modes', () => {
+describe('planPreviewLines', () => {
+  it('splits date from companion and travel modes', () => {
     expect(
-      planPreviewSummary({
+      planPreviewLines({
         ...emptyValues,
         tripDate: { startDate: '2027-05-01', nights: 1 },
         companion: 'with_kids',
         travelModes: ['CAR'],
       }),
-    ).toBe('5월 1일(토) → 5월 2일(일) · 1박 2일 · 아이와 함께 · 자동차');
+    ).toEqual({ date: '5월 1일(토) → 2일(일) · 1박 2일', conditions: '아이와 함께 · 자동차' });
   });
 
   it('joins several travel modes with a middle dot', () => {
-    expect(planPreviewSummary({ ...emptyValues, travelModes: ['CAR', 'TRANSIT'] })).toBe(
-      '날짜 미정 · 자동차·대중교통',
-    );
+    expect(planPreviewLines({ ...emptyValues, travelModes: ['CAR', 'TRANSIT'] })).toEqual({
+      date: '날짜 미정',
+      conditions: '자동차·대중교통',
+    });
   });
 
   it('shows only the missing date when nothing is set', () => {
-    expect(planPreviewSummary(emptyValues)).toBe('날짜 미정');
+    expect(planPreviewLines(emptyValues)).toEqual({ date: '날짜 미정', conditions: '' });
   });
 });
 

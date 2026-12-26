@@ -1,11 +1,26 @@
 import {
   calendarWeeks,
+  DAY_SIZE,
   dayAccessibilityLabel,
   dayMark,
+  daySideSlop,
   formatMonthTitle,
   monthStart,
   shiftMonth,
 } from './calendarMonth';
+
+describe('daySideSlop', () => {
+  // 지도 카드(옆 여백 합 64px)에 놓인 달력의 한 칸
+  it.each([402, 360, 320])('폭 %i에서 옆 날과 겹치지 않는다', (width) => {
+    const cell = (width - 64) / 7;
+    expect(DAY_SIZE + daySideSlop(cell) * 2).toBeLessThanOrEqual(cell);
+  });
+
+  it('칸이 넉넉하면 44px까지 넓히고, 아직 재지 못했으면 넓히지 않는다', () => {
+    expect(daySideSlop(48)).toBe(5);
+    expect(daySideSlop(0)).toBe(0);
+  });
+});
 
 describe('monthStart', () => {
   it('returns the first day of the month', () => {

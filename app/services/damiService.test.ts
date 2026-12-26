@@ -126,6 +126,65 @@ describe('sendDamiMessage', () => {
     expect(reply.places[0].reason).toBe('좋아요');
   });
 
+  it('mapView is sent only when given', async () => {
+    const mapView = { south: 35.1, west: 127.6, north: 35.3, east: 127.8 };
+    const base = { message: 'a', history: [], trip, today: '2026-12-12' };
+
+    await sendDamiMessage({ ...base, mapView });
+    expect(post.mock.calls[0][1].mapView).toEqual(mapView);
+
+    await sendDamiMessage({ ...base, mapView: null });
+    await sendDamiMessage(base);
+    expect('mapView' in post.mock.calls[1][1]).toBe(false);
+    expect('mapView' in post.mock.calls[2][1]).toBe(false);
+  });
+
+  const replyWith = (over: Record<string, unknown>) => {
+    post.mockResolvedValue({
+      data: {
+        text: '안녕',
+        mood: 'happy',
+        places: [],
+        actions: [],
+        suggestions: [],
+        missing: [],
+        readyToPlan: false,
+        ...over,
+      },
+    });
+    return sendDamiMessage({ message: 'a', history: [], trip, today: '2026-12-12' });
+  };
+
+  it('old server without the new fields: conditions and companionNote are null', async () => {
+    const reply = await replyWith({});
+    expect(reply.conditions).toBeNull();
+    expect(reply.companionNote).toBeNull();
+  });
+
+  it('keeps an empty conditions list apart from a missing one', async () => {
+    expect((await replyWith({ conditions: [] })).conditions).toEqual([]);
+  });
+
+  it('drops unknown and repeated conditions, in display order', async () => {
+    const reply = await replyWith({
+      conditions: ['COMPANION', 'WEATHER', 'MAP_AREA', 'COMPANION', null],
+    });
+    expect(reply.conditions).toEqual(['MAP_AREA', 'COMPANION']);
+  });
+
+  it('clips companionNote to 20 UTF-16 units without splitting an emoji', async () => {
+    expect((await replyWith({ companionNote: ' 친구들과 ' })).companionNote).toBe('친구들과');
+    expect((await replyWith({ companionNote: '   ' })).companionNote).toBeNull();
+    expect((await replyWith({ companionNote: 3 })).companionNote).toBeNull();
+    expect((await replyWith({ companionNote: 'a'.repeat(25) })).companionNote).toHaveLength(20);
+    expect((await replyWith({ companionNote: `${'a'.repeat(19)}😀` })).companionNote).toBe(
+      'a'.repeat(19),
+    );
+    expect((await replyWith({ companionNote: `${'a'.repeat(18)}😀` })).companionNote).toBe(
+      `${'a'.repeat(18)}😀`,
+    );
+  });
+
   it('truncatesToServerLimits', async () => {
     const turn = (i: number) => ({
       user: 'u'.repeat(1500),
@@ -196,11 +255,26 @@ describe('buildDamiTrip', () => {
       region: 'HADONG',
       tripDate: { startDate: '2026-12-20', nights: 1 },
       companion: 'WITH_CHILD',
+      companionNote: null,
       styles: ['LESS_WALKING'],
       travelModes: ['CAR'],
       departTime: '09:30',
       basket: [{ contentId: 'a', title: '가', priority: 'MUST_VISIT', stayMinutes: 60 }],
     });
+  });
+
+  it('sends companionNote only while no companion is chosen', () => {
+    const state = {
+      selectedRegions: [],
+      tripDate: null,
+      stylePrefs: [],
+      travelModes: [],
+      dayStartTimesByDay: {},
+      basketItems: [],
+      companionNote: '친구들과',
+    };
+    expect(buildDamiTrip({ ...state, companion: null }).companionNote).toBe('친구들과');
+    expect(buildDamiTrip({ ...state, companion: 'with_kids' }).companionNote).toBeNull();
   });
 
   it('buildDamiTrip_nullDateAndRegion', () => {
