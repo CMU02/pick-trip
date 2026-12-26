@@ -32,6 +32,12 @@ describe('buildKakaoMapHomeHtml 여백', () => {
   });
 });
 
+describe('buildKakaoMapHomeHtml 색', () => {
+  it('지도 타일에 색을 바꾸는 필터를 걸지 않아 카카오맵 기본 색으로 보인다', () => {
+    expect(buildKakaoMapHomeHtml({ appKey: 'k', places: [] })).not.toMatch(/filter\s*:/);
+  });
+});
+
 describe('parseMapHomeMessage', () => {
   it('핀 선택 메시지를 읽는다', () => {
     expect(parseMapHomeMessage('{"type":"select","id":"126"}')).toEqual({

@@ -56,7 +56,7 @@ const WORDMARK = require('../assets/brand/wordmark.png');
 
 // 지도에 올릴 장소 수 상한. 목록 API는 20곳씩 주므로 최대 세 페이지까지 이어 받는다.
 const MAX_PLACES = 60;
-// 장소를 처음 맞출 때 위·아래에 둘 여백. 위는 앱 바(64)와 지역 알약 줄, 아래는 요약 카드와
+// 장소를 처음 맞출 때 위·아래에 둘 여백. 위는 앱 바(64)와 여행 일정 알약 줄, 아래는 요약 카드와
 // 추천 질문·입력창이 덮는 높이에 맞춘 대략값이다.
 const FIT_PADDING_TOP = APP_BAR_HEIGHT + 72;
 const FIT_PADDING_BOTTOM = 330;
@@ -143,40 +143,7 @@ const PillRow = styled(View)`
   right: ${SCREEN_SIDE_PADDING}px;
   flex-direction: row;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-`;
-
-const DistrictPill = styled(View)`
-  flex-shrink: 1;
-  flex-direction: row;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 13px;
-  border-radius: 24px;
-  border-width: 1px;
-  border-color: ${HOME_THEME.glassLine};
-  background-color: ${HOME_THEME.glassFill};
-  shadow-color: #000;
-  shadow-opacity: 0.12;
-  shadow-radius: 5px;
-  shadow-offset: 0px 2px;
-  elevation: 2;
-`;
-
-const DistrictDot = styled(View)`
-  width: 6px;
-  height: 6px;
-  border-radius: 3px;
-  background-color: ${COLORS.black};
-`;
-
-const DistrictLabel = styled(Text)`
-  flex-shrink: 1;
-  font-family: ${FONT.semibold};
-  font-size: 13px;
-  line-height: 16px;
-  color: ${COLORS.black};
+  justify-content: flex-end;
 `;
 
 const TripPill = styled(View)`
@@ -290,13 +257,6 @@ const PanelToggle = styled(TouchableOpacity)`
 `;
 
 // 유리(iOS 26 이상): 지도 위 알약·컨트롤·패널 토글을 유리로 그린다. 크기·여백은 지금 값과 같다.
-const GLASS_DISTRICT = {
-  flexDirection: 'row',
-  alignItems: 'center',
-  gap: 6,
-  paddingVertical: 8,
-  paddingHorizontal: 13,
-} as const;
 const GLASS_TRIP = {
   flexDirection: 'row',
   alignItems: 'center',
@@ -554,12 +514,6 @@ export function MapHomeScreen({
   const barTop = insets.top;
   const overlayTop = insets.top + APP_BAR_HEIGHT;
 
-  const districtContent = (
-    <>
-      <DistrictDot />
-      <DistrictLabel numberOfLines={1}>{region.name} 보는 중</DistrictLabel>
-    </>
-  );
   const tripA11yLabel = `이번 여행 ${tripLabel}${tripDday ? `, ${tripDday}` : ''}`;
   const tripContent = (
     <>
@@ -650,21 +604,6 @@ export function MapHomeScreen({
         {toast}
 
         <PillRow style={{ top: overlayTop + 12 }} pointerEvents="none">
-          {LIQUID_GLASS ? (
-            <View
-              accessible
-              accessibilityLabel={`${region.name} 지도를 보는 중`}
-              style={{ flexShrink: 1 }}
-            >
-              <GlassSurface radius={24} style={GLASS_DISTRICT} fallbackStyle={null}>
-                {districtContent}
-              </GlassSurface>
-            </View>
-          ) : (
-            <DistrictPill accessible accessibilityLabel={`${region.name} 지도를 보는 중`}>
-              {districtContent}
-            </DistrictPill>
-          )}
           {tripLabel &&
             (LIQUID_GLASS ? (
               <View accessible accessibilityLabel={tripA11yLabel}>
