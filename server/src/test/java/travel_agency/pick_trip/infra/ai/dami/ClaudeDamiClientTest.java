@@ -450,18 +450,20 @@ class ClaudeDamiClientTest {
     }
 
     @Test
-    @DisplayName("휴무를 알리는 기간 문구 예시는 서버가 만드는 문구와 같다.")
-    void systemPrompt_periodPhrasesMatchServer() {
+    @DisplayName("모델에게 요일을 세거나 기간 문구를 만들게 하지 않고, 날짜를 정한 답에서는 휴무를 말하지 않게 한다.")
+    void systemPrompt_leavesClosedCalculationToServer() {
         // given
         LocalDate start = LocalDate.of(2027, 1, 11);
 
-        // then: 서버는 이 글자로 알렸는지 판단하므로 한쪽만 바뀌면 안 된다.
-        for (int nights : new int[] {0, 1, 2}) {
-            assertThat(ClaudeDamiClient.SYSTEM_PROMPT)
-                    .contains("\"" + new TripPeriod(start, nights).phrase() + "\"");
-        }
+        // then: 알림 예시는 서버가 알렸는지 판단할 때 찾는 문구와 같아야 한다.
         assertThat(ClaudeDamiClient.SYSTEM_PROMPT)
-                .contains("\"" + new TripPeriod(LocalDate.of(2027, 1, 31), 1).phrase() + "\"");
+                .contains("소수박물관은 " + new TripPeriod(start, 1).phrase() + " 쉬어요.",
+                        "SET_TRIP_DATE를 내는 답에서는 휴무를 말하지 않습니다",
+                        // 달력으로 고른 날짜는 앱이 먼저 상태에 넣어 보내므로 담이가 알려야 한다.
+                        "말한 날짜가 이미 [지금 여행 상태]와 같으면",
+                        "이미 알렸으면 다시 알리지 않고")
+                .doesNotContain("날짜 미정", "요일에서 세어", "쉬는 날 모름", new TripPeriod(start, 0).phrase() + "\"",
+                        new TripPeriod(start, 2).phrase());
     }
 
     @Test
@@ -540,36 +542,31 @@ class ClaudeDamiClientTest {
     }
 
     @Test
-    @DisplayName("날짜를 모르면 쉬는 날 원문을 적고, 이름과 원문은 한 줄로 만든다.")
-    void userPrompt_closedInfoWithoutPeriod_listsRestDates() {
+    @DisplayName("장소 이름의 줄바꿈을 없애 휴무 절에서도 새 줄을 끼워 넣지 못하게 한다.")
+    void userPrompt_closedInfo_flattensTitle() {
         // given
-        var info = new ClosedInfo(null, List.of(
-                new PlaceDays("1", "소수\n박물관", null, List.of(), "매주\n월요일"),
-                new PlaceDays("3", "무섬마을", null, List.of(), null),
-                new PlaceDays("5", "회룡포", null, List.of(), " \n ")));
+        LocalDate start = LocalDate.of(2027, 1, 11);
+        var info = new ClosedInfo(new TripPeriod(start, 0),
+                List.of(new PlaceDays("1", "소수\n박물관", Status.ALL_CLOSED, List.of(start), "매주 월요일")));
 
         // when
         String prompt = client.buildUserPrompt(request(), info);
 
         // then
-        assertThat(prompt).contains("""
-
-                [바구니 휴무] 날짜 미정
-                - 소수 박물관: 쉬는 날 "매주 월요일"
-                - 무섬마을: 쉬는 날 모름
-                - 회룡포: 쉬는 날 모름
-                """);
+        assertThat(prompt).contains("\n- 소수 박물관: 갈 수 없음\n");
     }
 
     @Test
-    @DisplayName("바구니 휴무 정보가 없으면 절을 만들지 않는다.")
-    void userPrompt_withoutClosedPlaces_omitsSection() {
+    @DisplayName("날짜를 모르거나 바구니 휴무 정보가 없으면 절을 만들지 않는다.")
+    void userPrompt_withoutPeriodOrPlaces_omitsSection() {
         // given
         var onlyPeriod = new ClosedInfo(new TripPeriod(LocalDate.of(2027, 1, 11), 1), List.of());
+        var onlyPlaces = new ClosedInfo(null, List.of(new PlaceDays("1", "소수박물관", null, List.of(), "매주 월요일")));
 
         // when & then
-        assertThat(client.buildUserPrompt(request(), ClosedInfo.none())).doesNotContain("[바구니 휴무]");
-        assertThat(client.buildUserPrompt(request(), onlyPeriod)).doesNotContain("[바구니 휴무]");
+        for (ClosedInfo info : List.of(ClosedInfo.none(), onlyPeriod, onlyPlaces)) {
+            assertThat(client.buildUserPrompt(request(), info)).doesNotContain("[바구니 휴무]", "매주 월요일");
+        }
     }
 
     @Test

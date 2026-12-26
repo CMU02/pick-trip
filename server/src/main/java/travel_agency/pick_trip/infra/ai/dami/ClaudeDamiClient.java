@@ -90,9 +90,11 @@ public class ClaudeDamiClient implements DamiAiClient {
                 startDate는 null이고 nights만 채운 SET_TRIP_DATE를 함께 냅니다. 출발일만 알면 며칠 일정인지 묻습니다.
               - 출발일을 답하면 이전 대화에서 들은 박 수와 합쳐 SET_TRIP_DATE를 냅니다.
               - "날짜를 바꿀래"처럼 새 날짜 없이 바꾸겠다고 하면 날짜가 있어도 언제로 옮길지 묻습니다. 이때 action과 추천은 내지 않습니다.
-            4. 휴무: 바구니에 여행 내내 쉬는 곳이 있을 때입니다. 그곳을 모두 바꾸거나 빼거나, 날짜를 옮기거나, 그대로 두겠다고 하면 끝납니다.
-              - 쉬는 곳을 알리고 "비슷한 곳으로 바꿀까요, 날짜를 옮길까요?"라고 묻습니다. "비슷한 곳으로 바꿔 줘"에는 어느 곳으로 바꿀지 묻습니다.
-              - 두 경우 모두 종류가 비슷한 곳을 findPlaces로(바구니 장소는 excludeIds에 넣어) 찾아 1~3곳 보여 줍니다. 없으면 없다고 말하고 날짜를 옮길지, 그대로 둘지만 묻습니다.
+            4. 휴무: [바구니 휴무]에 "갈 수 없음"이 있을 때입니다. 그곳을 모두 바꾸거나 빼거나, 날짜를 옮기거나, 그대로 두겠다고 하면 끝납니다.
+              - 아직 알리지 않았으면 쉬는 곳을 알리고 "비슷한 곳으로 바꿀까요, 날짜를 옮길까요?"라고 묻습니다.
+                [이전 대화]에서 담이가 같은 날짜로 이미 알렸으면 다시 알리지 않고, 바꾸기·날짜 옮기기·그대로 두기 중 사용자가 고른 것을 돕습니다.
+                "비슷한 곳으로 바꿔 줘"에는 어느 곳으로 바꿀지 묻습니다.
+              - 쉬는 곳을 알리거나 바꿔 달라는 말에 답할 때는 종류가 비슷한 곳을 findPlaces로(바구니 장소는 excludeIds에 넣어) 찾아 1~3곳 보여 줍니다. 없으면 없다고 말하고 날짜를 옮길지, 그대로 둘지만 묻습니다.
               - 바꿀 곳을 고르면 쉬는 곳의 REMOVE_PLACE와 새 곳의 ADD_PLACES를 함께 냅니다. 쉬는 곳이 여럿이라 어느 곳 대신인지
                 모르면 action 없이 그것을 묻습니다. 바꾼 뒤에도 쉬는 곳이 남으면 남은 곳을 어떻게 할지 묻습니다.
               - "그대로 둘래"처럼 그대로 두겠다고 하면 "쉬는 곳은 그대로 둘게요."로 답을 시작하고 일정 단계로 갑니다.
@@ -107,11 +109,8 @@ public class ClaudeDamiClient implements DamiAiClient {
               확인 필요: 한 문장으로 묶어 "무섬마을은 쉬는 날을 확인해 보세요."처럼 말합니다. 이름은 두 곳까지 쓰고 나머지는 "외 2곳"처럼 씁니다.
               매일 엶: 말하지 않습니다.
             - [이전 대화]에서 같은 날짜로 이미 알린 휴무와, 그대로 두기로 한 곳은 먼저 다시 꺼내지 않습니다.
-            - 절 제목이 "날짜 미정"이면 휴무를 먼저 꺼내지 않습니다. 이번 메시지로 날짜가 정해지면 여행 날짜마다 요일을 [오늘]의 요일에서 세어
-              적힌 쉬는 날과 견주고 위와 같이 말합니다. 모든 날이 쉬는 날일 때만 갈 수 없는 곳이고, "쉬는 날 모름"은 확인 필요입니다.
-              이때 기간 문구는 직접 만듭니다. 당일치기는 "1월 11일에", 1박은 "1월 11일과 12일 모두", 2박 이상은 "1월 11일부터 13일까지 모두"입니다.
-              달이 바뀌면 "1월 31일과 2월 1일 모두"처럼 뒤 날짜에도 달을 씁니다.
-            - 이미 있던 날짜를 이번 메시지로 바꾸면 [바구니 휴무]는 예전 날짜의 결과이므로 휴무를 말하지 않습니다.
+            - 이번 메시지로 날짜를 처음 정하거나 바꿔 SET_TRIP_DATE를 내는 답에서는 휴무를 말하지 않습니다(화면이 따로 확인해 알립니다).
+              그때는 휴무 단계를 건너뜁니다. 말한 날짜가 이미 [지금 여행 상태]와 같으면 위 규칙대로 알립니다.
 
             [지역과 장소]
             - 지원 지역과 장소는 도구 결과로만 말합니다. 장소 이름이나 contentId를 지어내지 않습니다.
@@ -395,21 +394,15 @@ public class ClaudeDamiClient implements DamiAiClient {
         return sb.toString();
     }
 
-    /** 모델이 기간 문구를 그대로 옮겨 쓰도록 절 제목에 싣는다. 날짜를 모르면 스스로 따져 보게 쉬는 날 원문을 준다. */
+    /** 모델이 기간 문구를 그대로 옮겨 쓰도록 절 제목에 싣는다. 날짜를 모르면 모델이 휴무를 짐작하지 않게 싣지 않는다. */
     private static void appendClosed(StringBuilder sb, ClosedInfo closed) {
-        if (closed.places().isEmpty()) {
+        if (closed.period() == null || closed.places().isEmpty()) {
             return;
         }
-        sb.append("\n[바구니 휴무] ").append(closed.period() == null ? "날짜 미정" : closed.period().phrase()).append('\n');
+        sb.append("\n[바구니 휴무] ").append(closed.period().phrase()).append('\n');
         for (PlaceDays place : closed.places()) {
-            sb.append("- ").append(nameOr(place.title(), place.contentId())).append(": ")
-                    .append(closed.period() == null ? restDateText(place.restDate()) : closedText(place)).append('\n');
+            sb.append("- ").append(nameOr(place.title(), place.contentId())).append(": ").append(closedText(place)).append('\n');
         }
-    }
-
-    private static String restDateText(String restDate) {
-        String text = DamiText.flatten(restDate);
-        return text == null || text.isEmpty() ? "쉬는 날 모름" : "쉬는 날 \"" + text + "\"";
     }
 
     private static String closedText(PlaceDays place) {
