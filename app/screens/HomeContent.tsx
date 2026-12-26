@@ -19,7 +19,7 @@ import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import styled from 'styled-components';
 import { GlassBottomFade } from '../components/atoms/GlassBottomFade';
-import { ROUND_ICON_BUTTON_SIZE, RoundIconButton } from '../components/atoms/RoundIconButton';
+import { RoundIconButton } from '../components/atoms/RoundIconButton';
 import { DamiChat } from '../components/dami/DamiChat';
 import { HomeDock } from '../components/dami/HomeDock';
 import { FloatingAppBar } from '../components/molecules/FloatingAppBar';
@@ -75,9 +75,6 @@ const SLIDE_HEIGHT = 320;
 const SLIDE_COUNT = 6;
 // 시안: 5초마다 다음 사진으로 넘기고, 손대면 멈춘다.
 const AUTOPLAY_MS = 5000;
-// 펼친 헤더 검색은 오른쪽 원형 버튼 두 개(알림·지도, 40 + 간격 8씩)를 가리지 않고, 시안 최대 폭을 넘지 않는다.
-const SEARCH_MAX_WIDTH = 278;
-const BAR_BUTTONS_WIDTH = (ROUND_ICON_BUTTON_SIZE + 8) * 2;
 // 선호 지역이 없는 새 사용자도 캐러셀이 비지 않게 지원 지역 전체로 조회한다.
 const ALL_REGION_IDS = REGIONS.map((r) => r.id);
 
@@ -330,10 +327,6 @@ export function HomeContent({
   const [searchQuery, setSearchQuery] = useState('');
   const { showToast, toast } = useToast(insets.top + APP_BAR_HEIGHT + 8);
   const { style: wordmarkStyle, a11yProps: wordmarkA11y } = useHideWhileSearching(searchOpen);
-  const searchExpandedWidth = Math.min(
-    width - SCREEN_SIDE_PADDING * 2 - BAR_BUTTONS_WIDTH,
-    SEARCH_MAX_WIDTH,
-  );
 
   // 지도를 덮기 전에 펼친 검색을 접고 키보드를 내린다. 남아 있으면 지도 입력창이 그 키보드 위로 뜬다.
   // 채팅 모드도 풀어 둔다 — 리셋된 대화가 지도에서 다시 시작되면 가려진 대시보드가 채팅으로 바뀐다.
@@ -353,18 +346,24 @@ export function HomeContent({
   const [chatOpen, setChatOpen] = useState(false);
   const showChat = chatOpen && (chat.messages.length > 0 || chat.pending);
 
-  // 안드로이드 뒤로 가기도 ‹와 같이 홈 본문으로 돌아간다. 홈 탭이 보일 때만 가로챈다.
+  // 안드로이드 뒤로 가기도 ‹와 같이 홈 본문으로 돌아가고, 본문에서는 펼친 검색을 먼저 접는다.
+  // 홈 탭이 보일 때만 가로챈다.
   useFocusEffect(
     useCallback(() => {
-      if (!showChat || covered) return;
+      if ((!showChat && !searchOpen) || covered) return;
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-        setChatOpen(false);
+        if (showChat) setChatOpen(false);
+        else setSearchOpen(false);
         return true;
       });
       return () => subscription.remove();
-    }, [showChat, covered]),
+    }, [showChat, searchOpen, covered]),
   );
 
+  const resumeChat = () => {
+    setSearchOpen(false);
+    setChatOpen(true);
+  };
   const send = (text: string) => {
     // 펼친 검색창이 채팅에서 돌아왔을 때 다시 열리지 않도록 접는다.
     setSearchOpen(false);
@@ -467,21 +466,25 @@ export function HomeContent({
                 <HeaderSearch
                   open={searchOpen}
                   onOpenChange={setSearchOpen}
-                  expandedWidth={searchExpandedWidth}
+                  expandedWidth={width - SCREEN_SIDE_PADDING * 2}
                   value={searchQuery}
                   onChangeText={setSearchQuery}
                   placeholder="장소, 지역, 축제 검색"
                   onSubmit={handleSearch}
-                />
-                <RoundIconButton
-                  icon="notifications-outline"
-                  accessibilityLabel="알림"
-                  onPress={() => showToast('새 알림이 없어요')}
-                />
-                <RoundIconButton
-                  icon="map-outline"
-                  accessibilityLabel="지도로 보기"
-                  onPress={openMap}
+                  sideButtons={[
+                    <RoundIconButton
+                      key="notifications"
+                      icon="notifications-outline"
+                      accessibilityLabel="알림"
+                      onPress={() => showToast('새 알림이 없어요')}
+                    />,
+                    <RoundIconButton
+                      key="map"
+                      icon="map-outline"
+                      accessibilityLabel="지도로 보기"
+                      onPress={openMap}
+                    />,
+                  ]}
                 />
               </BarActions>
             </>
@@ -628,7 +631,7 @@ export function HomeContent({
         pending={chat.pending}
         onSend={send}
         showExamples={!showChat}
-        onResume={!showChat && chat.messages.length > 0 ? () => setChatOpen(true) : undefined}
+        onResume={!showChat && chat.messages.length > 0 ? resumeChat : undefined}
         floatingBottom={LIQUID_GLASS ? dockBottom : undefined}
         paused={covered}
         onHeightChange={setDockHeight}
