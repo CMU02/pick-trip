@@ -14,8 +14,11 @@ public final class DamiClosedNotice {
 
     private static final Pattern SENTENCE_END = Pattern.compile("(?<=[요다까])[.!?]\\s*");
     private static final String TAIL = " 쉬어요. 비슷한 곳으로 바꿀까요, 날짜를 옮길까요?";
-    // "아쉽다"와 "쉽다", "쉬운"은 쉰다는 말이 아니다.
-    private static final String CLOSED = "(?<!아)(?:쉬(?![운워])|쉽(?=니)|쉰|쉴)|휴무";
+    /** 바꿀지 다시 묻는 말. TAIL 도 이 말을 담는다. */
+    private static final Pattern ASKS_CHANGE = Pattern.compile("(?:바꿀|옮길)까요");
+    // "아쉽다"와 "쉽다", "쉬운"은 쉰다는 말이 아니다. "쉬지 않아요", "안 쉬어요", "휴무가 없어요"는 연다는 말이다.
+    private static final String CLOSED = "(?<!아)(?<!(?<!동)안 )(?:쉬(?![운워]|지[는도]? ?않|는 ?날[이은도]? ?없)|쉽(?=니)|쉰|쉴)"
+            + "|휴무(?!일?[이가은는도]? ?없)";
     private static final Pattern CLOSED_WORD = Pattern.compile(CLOSED);
 
     // "부석사"가 "부석사 박물관"이나 "부석사가든"에 묻어 알린 것으로 잡히지 않게 이름 뒤를 본다.
@@ -32,6 +35,11 @@ public final class DamiClosedNotice {
 
     public static String text(List<String> titles, TripPeriod period) {
         return String.join(", ", titles) + topicParticle(titles.getLast()) + " " + period.phrase() + TAIL;
+    }
+
+    /** 쉬는 곳을 바꾸거나 날짜를 옮길지 묻는 답인지. */
+    public static boolean asksChange(String damiText) {
+        return ASKS_CHANGE.matcher(damiText).find();
     }
 
     public static boolean told(String title, TripPeriod period, String damiText) {
@@ -59,7 +67,10 @@ public final class DamiClosedNotice {
         return history.stream().anyMatch(turn -> told(title, period, turn.dami()));
     }
 
-    /** 그대로 두기로 한 뒤에 닫힌 곳을 다시 알렸거나 새로 생겼으면 다시 물어야 한다. */
+    /**
+     * 그대로 두기로 한 뒤에 닫힌 곳이 새로 생겼거나, 다시 알리며 바꿀지 물었으면 다시 정해야 한다.
+     * 모델이 쉰다고 덧붙이기만 한 답은 정한 것을 풀지 않는다.
+     */
     public static boolean kept(List<String> closedTitles, TripPeriod period, List<DamiHistoryTurn> history) {
         if (closedTitles.isEmpty()) {
             return false;
@@ -69,9 +80,10 @@ public final class DamiClosedNotice {
             end--;
         }
         List<DamiHistoryTurn> untilKeep = history.subList(0, end);
-        List<DamiHistoryTurn> afterKeep = history.subList(end, history.size());
+        List<DamiHistoryTurn> askedAfterKeep = history.subList(end, history.size()).stream()
+                .filter(turn -> turn.dami() != null && asksChange(turn.dami())).toList();
         return closedTitles.stream().allMatch(title -> toldInHistory(title, period, untilKeep))
-                && closedTitles.stream().noneMatch(title -> toldInHistory(title, period, afterKeep));
+                && closedTitles.stream().noneMatch(title -> toldInHistory(title, period, askedAfterKeep));
     }
 
     private static boolean saidKeep(DamiHistoryTurn turn) {

@@ -20,7 +20,7 @@ final class DamiTurnWords {
     static final String SWAP_FAILED_TEXT = "그곳은 지금 담을 수 없어요. 다른 곳을 찾아볼까요?";
 
     static final String MORE_PLACES = "다른 곳도 볼래";
-    private static final String SWAP_CLOSED = "비슷한 곳으로 바꿔 줘";
+    static final String SWAP_CLOSED = "비슷한 곳으로 바꿔 줘";
     private static final int MAX_SUGGESTIONS = 3;
 
     /** 정해진 칩과 뜻이 같은 말. 장소 이름이나 다른 조건이 끼면 맞지 않아 남는다. */

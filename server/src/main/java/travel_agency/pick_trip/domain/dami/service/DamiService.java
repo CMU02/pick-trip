@@ -158,7 +158,7 @@ public class DamiService {
                 proposed.stream().map(DamiAction::type)));
         Set<DamiActionType> actionTypes = types(actions.stream().map(DamiAction::type));
         DamiClosure closure = DamiClosure.of(closed.stream().map(PlaceDays::title).toList(), newlyClosed, newPeriod,
-                req.history(), req.message(), chosenParts, proposedTypes);
+                req.history(), req.message(), reply.text(), chosenParts, proposedTypes);
         DamiStepResolver.Input stepInput = new DamiStepResolver.Input(req.message(), state.region() != null,
                 state.hasTripDate(), basket, cards.stream().map(DamiService::idOf).toList(), actionTypes, chosenParts,
                 closure.pending(), closure.keptNow());

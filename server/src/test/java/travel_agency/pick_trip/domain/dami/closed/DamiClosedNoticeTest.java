@@ -9,6 +9,7 @@ import static travel_agency.pick_trip.domain.dami.closed.DamiClosedNotice.toldIn
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -335,6 +336,46 @@ class DamiClosedNoticeTest {
 
         // then
         assertThat(told).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "소수박물관은 1월 11일과 12일 모두 쉬지 않아요.",
+            "소수박물관은 1월 11일과 12일 모두 쉬지는 않아요.",
+            "소수박물관은 1월 11일과 12일 모두 안 쉬어요.",
+            "소수박물관은 1월 11일과 12일 모두 쉬는 날이 없어요.",
+            "소수박물관은 1월 11일과 12일 모두 휴무 없이 열어요.",
+            "소수박물관은 1월 11일과 12일 모두 휴무가 없어요.",
+            "소수박물관은 1월 11일과 12일 모두 휴무일이 없어요.",
+            "소수박물관은 연중무휴라 1월 11일과 12일 모두 열어요."
+    })
+    @DisplayName("쉬지 않는다는 말은 쉰다고 알린 것이 아니다.")
+    void toldNegatedClosing(String damiText) {
+        assertThat(told("소수박물관", P, damiText)).isFalse();
+    }
+
+    @Test
+    @DisplayName("쉬는 동안이라는 말이나 뒤에 붙은 부정은 쉰다고 알린 것을 지우지 않는다.")
+    void toldClosingWithOtherWords() {
+        assertThat(told("소수박물관", P, "소수박물관은 1월 11일과 12일 모두 이틀 동안 쉬어요.")).isTrue();
+        assertThat(told("소수박물관", P, "소수박물관은 1월 11일과 12일 모두 쉬어요, 13일은 쉬지 않아요.")).isTrue();
+    }
+
+    @Test
+    @DisplayName("그대로 둔 뒤 쉰다고만 다시 말했으면 그대로 둔 것이고, 바꿀지 다시 물었으면 아니다.")
+    void keptClosedMentionedAfterKeep() {
+        // given
+        String mention = "소수박물관은 1월 11일과 12일 모두 쉬니 선비촌부터 들르면 좋아요.";
+        List<DamiHistoryTurn> keep = List.of(turn(text(List.of("소수박물관"), P)), turn(KEEP_TEXT + " 일정을 만들까요?"));
+
+        // when & then
+        assertThat(kept(List.of("소수박물관"), P, plus(keep, mention))).isTrue();
+        assertThat(kept(List.of("소수박물관"), P, plus(keep, mention + " 다른 곳으로 바꿀까요?"))).isFalse();
+        assertThat(kept(List.of("소수박물관"), P, plus(keep, mention + " 날짜를 옮길까요?"))).isFalse();
+    }
+
+    private static List<DamiHistoryTurn> plus(List<DamiHistoryTurn> history, String dami) {
+        return Stream.concat(history.stream(), Stream.of(turn(dami))).toList();
     }
 
     private static DamiHistoryTurn turn(String dami) {

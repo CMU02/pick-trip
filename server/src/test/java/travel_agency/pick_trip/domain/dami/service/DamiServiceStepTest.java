@@ -1069,6 +1069,58 @@ class DamiServiceStepTest {
     }
 
     @Test
+    @DisplayName("그대로 두기로 한 뒤 모델이 그 휴무를 다시 말해도 다시 묻지 않는다.")
+    void reply_closedMentionedAfterKeep_staysKept() {
+        // given
+        TripPeriod dayTrip = new TripPeriod(LocalDate.of(2027, 1, 4), 0);
+        closedDuring(dayTrip, "1");
+        DamiTrip trip = new DamiTrip("HADONG", new DamiTripDate(dayTrip.startDate(), 0), null, null, null, null,
+                List.of(new DamiBasketItem("1", null, null, null), new DamiBasketItem("2", null, null, null)));
+        List<DamiHistoryTurn> history = new ArrayList<>();
+        history.add(said(DamiClosedNotice.text(List.of("장소1"), dayTrip)));
+
+        // when
+        for (Map.Entry<String, String> turn : List.of(Map.entry("그대로 둘래", "이대로 일정을 만들까요?"),
+                Map.entry("10시에 출발할래", "10시로 바꿨어요. 장소1은 1월 4일에 쉬니 장소2부터 들러 보세요."),
+                Map.entry("장소2 주차 돼?", "주차할 수 있어요."))) {
+            modelSays(turn.getValue());
+            DamiMessageResponse res = send(turn.getKey(), trip, history.toArray(DamiHistoryTurn[]::new));
+            history.add(said(res.text()));
+
+            // then
+            assertThat(res.step()).as(turn.getKey()).isEqualTo(DamiStep.PLAN);
+            assertThat(res.text()).endsWith(turn.getValue());
+        }
+    }
+
+    @Test
+    @DisplayName("칩과 다른 말로 그대로 두겠다고 해도 모델이 정해진 문장으로 답을 시작하면 그대로 두기로 받는다.")
+    void reply_modelStartsWithKeepText_countsAsKeep() {
+        // given
+        useRealValidator();
+        closedDuring(PERIOD, "1");
+        DamiTrip trip = tripOf(START, "1", "2");
+        String keep = DamiClosedNotice.KEEP_TEXT + " 이대로 일정을 만들까요?";
+
+        // when
+        modelSays(keep);
+        DamiMessageResponse kept = send("그냥 그대로 가자", trip, said(TOLD));
+        DamiMessageResponse untold = send("그냥 그대로 가자", trip);
+        modelSays(DamiClosedNotice.KEEP_TEXT + " 다른 곳으로 바꿀까요?");
+        DamiMessageResponse asked = send("음", trip, said(TOLD));
+        modelSays(keep, List.of(), List.of(modelAction(DamiActionType.ADD_PLACES, "3")), List.of());
+        DamiMessageResponse changed = send("장소3도 담아 줘", trip, said(TOLD));
+
+        // then
+        assertThat(kept.text()).isEqualTo(keep);
+        assertThat(kept.step()).isEqualTo(DamiStep.PLAN);
+        assertThat(List.of(untold, asked, changed)).allSatisfy(res -> {
+            assertThat(res.text()).doesNotContain(DamiClosedNotice.KEEP_TEXT);
+            assertThat(res.step()).isEqualTo(DamiStep.CLOSED);
+        });
+    }
+
+    @Test
     @DisplayName("부품을 그리지 못하는 예전 앱에도 단계를 알려 준다.")
     void reply_oldAppWithoutCatalog_stillGetsStep() {
         // given
