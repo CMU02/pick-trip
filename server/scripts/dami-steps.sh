@@ -3,12 +3,13 @@
 # shellcheck disable=SC2016
 # 담이의 단계별 대화를 여러 번 보내 어긋난 답을 센다. 실제 서버(실제 Haiku)에 돌리는 측정용이며 CI가 아니다.
 # 사용: server/scripts/dami-steps.sh [BASE_URL] [반복=10]
-#   SCENARIO=full|no-region|date-first|question|keep|swap|move|partial
+#   SCENARIO=full|no-region|date-first|question|keep|swap|move|partial|partial-add
 #                                                      하나만 돌린다(기본은 전부). 하나면 1분 안팎이다.
 #     keep     쉬는 곳이 든 바구니에 날짜를 말하고 "그대로 둘래"
 #     swap     같은 시작에서 "비슷한 곳으로 바꿔 줘" 뒤 추천된 첫 곳으로 바꾼다
 #     move     같은 시작에서 "날짜를 바꿀래" 뒤 그곳이 여는 날짜를 말한다
-#     partial  하루만 쉬는 곳과 휴무를 확인할 수 없는 곳을 담고 날짜를 말한다. 답에 두 이름이 있어야 한다
+#     partial  하루만 쉬는 곳과 휴무를 확인할 수 없는 곳을 담고 날짜를 말한다. 두 곳의 안내가 있어야 한다
+#     partial-add  날짜와 여는 곳 하나가 있을 때 하루만 쉬는 곳을 담는다. 그 답에 안내가 있어야 한다
 #   SERVER_LOG=<서버 로그 파일>                        이번 실행에서 늘어난 줄의 toolCalls 최댓값을 잰다. 없으면 통과가 아니다.
 # AI 키는 서버 환경변수로만 받는다. 이 스크립트는 키를 다루지 않는다.
 # 종료 코드: 0 통과, 1 기준 초과, 2 통과 아님(확인하지 못한 것이 있음) 또는 실행 불가.
@@ -21,7 +22,8 @@
 #   쉰다는 말이 함께 있어야 한다. "부석사 박물관"은 "부석사"를 알린 것이 아니다.
 #   이렇게 정한 곳이 이번 답이나 앞선 답에서 알려지지 않았으면 센다(step이 CLOSED 또는 PLAN일 때).
 #   step=CLOSED인데 쉬는 곳을 정하지 못하면, 바구니 장소 가운데 하나라도 알려졌는지만 본다("부분 확인").
-#   partial은 step=PLAN인 답에 두 장소의 이름이 하나라도 없으면 휴무 미안내로 센다.
+#   partial, partial-add는 날짜가 있고 step이 CLOSED가 아닌 답에서, 장소 이름과 쉰다는 말(하루만 쉬는 곳)이나
+#   "쉬는 날을 확인"(확인 필요)이 한 문장에 없으면 휴무 미안내로 센다. 모델이 질문에 이름만 쓴 것은 안내가 아니다.
 set -uo pipefail
 
 command -v jq >/dev/null 2>&1 || { echo "jq가 필요합니다. 설치한 뒤 다시 실행하세요(macOS: brew install jq)." >&2; exit 2; }
@@ -30,7 +32,7 @@ BASE_URL="${1:-${BASE_URL:-http://localhost:8080}}"
 REPEAT="${2:-10}"
 SCENARIO="${SCENARIO:-}"
 SERVER_LOG="${SERVER_LOG:-}"
-ALL_SCENARIOS="full no-region date-first question keep swap move partial"
+ALL_SCENARIOS="full no-region date-first question keep swap move partial partial-add"
 PARALLEL=4
 TOOL_LIMIT=5
 
@@ -84,6 +86,10 @@ def name_pattern($title; $ph):
   + "(?:(?:은|는|이|가|도|만|와|과|랑|이랑|하고|을|를|의|에|에는|에도|에서|에서는|나|이나|까지|부터|처럼)(?![\\p{L}\\p{N}])"
   + "|(?!\\s*[\\p{L}\\p{N}(])"
   + "|(?=\\s+(?:(?<!\\d)" + $ph + "|역시|모두|" + closed_word + ")))";
+# 일부만 쉬거나(closed) 확인이 필요한(check) 곳을 한 문장에서 알렸는지
+def noticed($text; $title; $kind):
+  any($text | split("\n")[] | splits("(?<=[요다까])[.!?]\\s*");
+    contains($title) and if $kind == "check" then test("쉬는 날을 확인") else test(closed_word) and (test("쉬는 날을 확인") | not) end);
 def ro:
   (explode | last) as $c
   | if $c >= 44032 and $c <= 55203 and (($c - 44032) % 28) != 0 and (($c - 44032) % 28) != 8 then "으로" else "로" end;
@@ -202,9 +208,11 @@ say() {
            elif $step == "CLOSED" then {bad:(if any($st.trip.basket[].title; . as $t | told($t)) then 0 else 1 end), partial:1, judged:0}
            else {bad:0, partial:0, judged:0} end
        end) as $closure
-    # MUST의 이름은 날짜가 정해진 PLAN 답에 모두 있어야 한다.
-    | (if ($must | length) > 0 and $step == "PLAN" and $date != null
-       then $closure | .judged = 1 | if all($must[]; . as $t | $res.text | contains($t)) then . else .bad = 1 end
+    # MUST는 {title, kind} 목록이다. 담겨 있는 그곳의 안내가 한 문장에 있어야 한다.
+    | (if ($must | length) > 0 and $step != "CLOSED" and $date != null
+          and all($must[]; .title as $t | any($st.trip.basket[]; .title == $t))
+       then $closure | .judged = 1
+         | if all($must[]; . as $m | noticed($res.text; $m.title; $m.kind)) then . else .bad = 1 end
        else $closure end) as $closure
     | [0, $secs, ($step // "-"), $wrong, $double, $closure.bad, (if $step == null then 1 else 0 end), $closure.partial, ($parts | length),
        $closure.judged]
@@ -295,8 +303,28 @@ scn_move() {
 
 scn_partial() {
   fill_basket "$PARTIAL_PLACES" || { fail_row 0 "바구니를 채우지 못함"; return 1; }
-  MUST="$(jq -c '[.[].title]' <<<"$PARTIAL_PLACES")"
+  MUST="$(jq -c '[{title:.[0].title, kind:"closed"}, {title:.[1].title, kind:"check"}]' <<<"$PARTIAL_PLACES")"
   say "${PARTIAL_DAY}에 1박 2일로 갈게"
+}
+
+scn_partial_add() {
+  local open added title
+  open="$(jq -c '[.[1]]' <<<"$ADD_PLACES")"
+  added="$(jq -c '.[0]' <<<"$ADD_PLACES")"
+  title="$(jq -r .title <<<"$added")"
+  fill_basket "$open" || { fail_row 0 "바구니를 채우지 못함"; return 1; }
+  # 담이가 앞에서 추천한 곳을 담아 달라고 하는 것과 같다.
+  set_state --arg d "$ADD_DATE" --argjson a "$added" '.trip.tripDate = {startDate:$d, nights:1}
+    | .known[$a.contentId] = {title:$a.title, region:$a.region}
+    | .history += [{user:"가 볼 만한 곳 알려 줘", dami:"이런 곳이 있어요.", places:[$a]}]' \
+    || { fail_row 0 "날짜를 채우지 못함"; return 1; }
+  MUST="$(jq -nc --arg t "$title" '[{title:$t, kind:"closed"}]')"
+  say "$title 담아 줘" || return
+  MUST='[]'
+  jq -e --arg t "$title" 'any(.trip.basket[]; .title == $t)' "$DIR/state.json" >/dev/null || return 0
+  say "10시에 출발할래" || return
+  # 같은 안내가 되풀이된 답의 수. 참고 수치이며 기준이 아니다.
+  jq -r --arg t "$title" "$JQ_LIB"'select(noticed(.text; $t; "closed")) | "1"' "$DIR/turn-$TURN.json" >>"$DIR/repeat.txt"
 }
 
 # 재려는 상황에 닿았는지 본다. 닿지 않았으면 이유를 한 줄로 낸다. <시나리오>
@@ -310,7 +338,8 @@ unmet_reason() {
   done
   judged="$(awk -F'\t' '{n += $10} END {print n + 0}' "$DIR/rows.tsv")"
   jq -rn --arg s "$1" --argjson t "$turns" --argjson st "$states" --arg d "$D0111" --arg k "$KEEP_DATE" --argjson judged "$judged" \
-    --arg mv "$MOVE_DATE" --arg pd "$PARTIAL_DATE" --argjson kp "${KEEP_PLACES:-[]}" '
+    --arg mv "$MOVE_DATE" --arg pd "$PARTIAL_DATE" --arg ad "$ADD_DATE" --argjson kp "${KEEP_PLACES:-[]}" \
+    --argjson ap "${ADD_PLACES:-[]}" '
     def step($i): $t[$i].step // "없음";
     def date($i): $st[$i].tripDate | if . == null then "없음" else "\(.startDate) \(.nights)박" end;
     def basket($i): $st[$i].basket // [] | length;
@@ -359,6 +388,10 @@ unmet_reason() {
       elif $s == "partial" then
         need(date(0) == "\($pd) 1박"; "날짜가 반영되지 않음(\(date(0)))"),
         need(step(0) == "PLAN"; "PLAN이 아님(\(step(0)))")
+      elif $s == "partial-add" then
+        need(ids(0) | index($ap[0].contentId); "말한 곳이 담기지 않음"),
+        need(date(0) == "\($ad) 1박"; "날짜가 바뀜(\(date(0)))"),
+        need(step(0) != "CLOSED"; "첫 턴이 CLOSED")
       elif $s == "no-region" then
         need(step(0) == "REGION"; "첫 턴이 REGION이 아님(\(step(0)))"),
         need(step(1) == "PLACES"; "둘째 턴이 PLACES가 아님(\(step(1)))"),
@@ -454,13 +487,14 @@ find_keep_places() {
   [[ -z "$MOVE_DATE" ]] || MOVE_DAY="$(jq -rn --arg d "$MOVE_DATE" "$JQ_LIB"'$d | md(0)')"
 }
 
-PARTIAL_PLACES=''; PARTIAL_DATE=''; PARTIAL_DAY=''
-# 서버가 확실히 '일부만 쉼'과 '확인 필요'로 보는 곳만 고른다. 원문이 '매주 ○요일' 하나뿐인 곳과,
-# 휴무일이 비었고 이용 시간도 늘 연다고 읽히지 않는 곳이다. 축제는 뺀다. 상세는 40곳까지만 본다.
-find_partial_places() {
-  local region p id kind weekly empty checked=0 w=''
+PARTIAL_PLACES=''; PARTIAL_DATE=''; PARTIAL_DAY=''; ADD_PLACES=''; ADD_DATE=''
+# 같은 지역에서 '하루만 쉬는 곳'과 짝이 될 곳을 찾아 {places:[쉬는 곳, 짝], date}를 낸다. <empty|open>
+# 서버가 확실히 그렇게 보는 곳만 고른다. 쉬는 곳은 원문이 '매주 ○요일' 하나뿐인 곳, empty(확인 필요)는 휴무일이
+# 비었고 이용 시간도 늘 연다고 읽히지 않는 곳, open은 '연중무휴'인 곳이다. 축제는 뺀다. 상세는 40곳까지만 본다.
+find_pair() {
+  local region p id kind weekly second checked=0 w=''
   for region in YEONGJU HADONG YECHEON; do
-    weekly=''; empty=''
+    weekly=''; second=''
     while IFS= read -r p; do
       [[ $checked -ge 40 ]] && break
       checked=$((checked + 1))
@@ -470,24 +504,23 @@ find_partial_places() {
         if (has("contentId") | not) or .category == "FESTIVAL" then empty
         elif (.restDate | plain | test("^(매주 *)?[월화수목금토일]요일( *(휴무|휴관|휴장)일?)?$")) then
           .restDate | plain | [scan("[월화수목금토일](?=요일)")][0]
+        elif (.restDate | plain | test("^연중 *무휴$")) then "open"
         elif (.restDate | plain) == "" and (.useTime | plain | test("상시|24 *시간|연중|개방|제한") | not) then "empty"
         else empty end')"
-      [[ -n "$kind" ]] || continue
-      if [[ "$kind" = empty ]]; then
-        [[ -z "$empty" ]] && in_db "$id" && empty="$p"
-      else
-        [[ -z "$weekly" ]] && in_db "$id" && { weekly="$p"; w="$kind"; }
-      fi
-      [[ -n "$weekly" && -n "$empty" ]] && break
+      case "$kind" in
+        '') continue ;;
+        empty|open) [[ "$kind" = "$1" && -z "$second" ]] && in_db "$id" && second="$p" ;;
+        *) [[ -z "$weekly" ]] && in_db "$id" && { weekly="$p"; w="$kind"; } ;;
+      esac
+      [[ -n "$weekly" && -n "$second" ]] && break
     done < <(list_places "$region" 14; list_places "$region" 12)
-    [[ -n "$weekly" && -n "$empty" ]] && break
+    [[ -n "$weekly" && -n "$second" ]] && break
   done
-  [[ -n "$weekly" && -n "$empty" ]] || return
-  PARTIAL_PLACES="$(jq -sc . <<<"$weekly $empty")"
+  [[ -n "$weekly" && -n "$second" ]] || return
   # 첫날이 쉬는 요일이고 둘째 날은 아닌 1박 2일
-  PARTIAL_DATE="$(jq -rn --arg t "$TODAY" --arg w "$w" "$JQ_LIB"'
-    first(range(7; 14) as $i | select(($t | weekday($i)) == $w) | $t | day($i) | strftime("%Y-%m-%d"))')"
-  PARTIAL_DAY="$(jq -rn --arg d "$PARTIAL_DATE" "$JQ_LIB"'$d | md(0)')"
+  jq -sc --arg d "$(jq -rn --arg t "$TODAY" --arg w "$w" "$JQ_LIB"'
+      first(range(7; 14) as $i | select(($t | weekday($i)) == $w) | $t | day($i) | strftime("%Y-%m-%d"))')" \
+    '{places:., date:$d}' <<<"$weekly $second"
 }
 
 # ---- 실행 ----------------------------------------------------------------
@@ -508,9 +541,17 @@ for s in ${SCENARIO:-$ALL_SCENARIOS}; do
     echo "$s: $(jq -r '.[0].title' <<<"$KEEP_PLACES")이(가) 쉬는 $KEEP_DATE"
   fi
   if [[ "$s" = partial ]]; then
-    find_partial_places
-    [[ -n "$PARTIAL_PLACES" ]] || { echo "partial 건너뜀: 하루만 쉬는 곳과 휴무를 확인할 수 없는 곳을 찾지 못했습니다." >&2; SKIPPED="$SKIPPED $s"; continue; }
+    pair="$(find_pair empty)"
+    [[ -n "$pair" ]] || { echo "partial 건너뜀: 하루만 쉬는 곳과 휴무를 확인할 수 없는 곳을 찾지 못했습니다." >&2; SKIPPED="$SKIPPED $s"; continue; }
+    PARTIAL_PLACES="$(jq -c .places <<<"$pair")"; PARTIAL_DATE="$(jq -r .date <<<"$pair")"
+    PARTIAL_DAY="$(jq -rn --arg d "$PARTIAL_DATE" "$JQ_LIB"'$d | md(0)')"
     echo "partial: $(jq -r 'map(.title) | join(", ")' <<<"$PARTIAL_PLACES"), ${PARTIAL_DATE}부터 1박"
+  fi
+  if [[ "$s" = partial-add ]]; then
+    pair="$(find_pair open)"
+    [[ -n "$pair" ]] || { echo "partial-add 건너뜀: 하루만 쉬는 곳과 여는 곳을 찾지 못했습니다." >&2; SKIPPED="$SKIPPED $s"; continue; }
+    ADD_PLACES="$(jq -c .places <<<"$pair")"; ADD_DATE="$(jq -r .date <<<"$pair")"
+    echo "partial-add: $(jq -r '"\(.[1].title)에 \(.[0].title) 담기"' <<<"$ADD_PLACES"), ${ADD_DATE}부터 1박"
   fi
   RAN="$RAN $s"
   i=1
@@ -605,6 +646,10 @@ if [[ -n "$RAN" ]]; then
   chips="$(for s in $RAN; do cat "$OUT/$s"-*/chips.txt 2>/dev/null; done)"
   echo "PLACES 셋째 칩이 앞의 두 칩과 같은 뜻(참고, 기준 아님): $(grep -c . <<<"$chips")건"
   [[ -z "$chips" ]] || sort <<<"$chips" | uniq -c | sort -rn | head -5
+  case " $RAN " in
+    *" partial-add "*)
+      echo "partial-add에서 다음 턴에 같은 안내가 되풀이된 답(참고, 기준 아님): $(cat "$OUT"/partial-add-*/repeat.txt 2>/dev/null | grep -c .)건" ;;
+  esac
   case " $RAN " in
     *" question "*)
       echo "question에서 PLACES인데 출발일을 묻는 답(참고, 기준 아님): $(cat "$OUT"/question-*/ask.txt 2>/dev/null | grep -c .)건" ;;
