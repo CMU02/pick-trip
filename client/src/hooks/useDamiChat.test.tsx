@@ -24,6 +24,8 @@ const reply: DamiReply = {
   missing: [],
   readyToPlan: false,
   surface: null,
+  conditions: null,
+  companionNote: null,
 };
 const companion = {
   type: "SET_COMPANION" as const,

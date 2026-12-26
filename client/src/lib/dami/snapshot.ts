@@ -24,6 +24,7 @@ export const EMPTY_TRIP: DamiTrip = {
   region: null,
   tripDate: null,
   companion: null,
+  companionNote: null,
   styles: [],
   travelModes: [],
   departTime: null,
@@ -31,6 +32,13 @@ export const EMPTY_TRIP: DamiTrip = {
 
 export function tripRegionOf(s: DamiSnapshot): Region | null {
   return s.trip.region ?? s.basket[0]?.content.region ?? null;
+}
+
+// 고른 동행이 없으면 말로 적어 둔 동행을 보여 준다.
+export function companionLabel(trip: DamiTrip): string | null {
+  return trip.companion
+    ? COMPANION_CONDITION_LABELS[trip.companion]
+    : trip.companionNote;
 }
 
 export function droppedByRegion(s: DamiSnapshot, region: Region): number {
@@ -65,12 +73,18 @@ export function applyStep(
         trip: { ...s.trip, region: step.region, departTime: null },
         basket: s.basket.filter((item) => item.content.region === step.region),
       };
+    case "clearRegion":
+      return withTrip({ region: null, departTime: null });
     case "tripDate":
       return withTrip({ tripDate: step.tripDate, departTime: null });
+    case "clearTripDate":
+      return withTrip({ tripDate: null, departTime: null });
     case "departTime":
       return withTrip({ departTime: step.time });
     case "companion":
-      return withTrip({ companion: step.companion });
+      return withTrip({ companion: step.companion, companionNote: null });
+    case "companionNote":
+      return s.trip.companion ? s : withTrip({ companionNote: step.note });
     case "styles":
       return withTrip({ styles: [...step.styles] });
     case "travelModes":
@@ -118,6 +132,7 @@ export function sameSnapshot(a: DamiSnapshot, b: DamiSnapshot): boolean {
     a.trip.region === b.trip.region &&
     sameTripDate(a.trip.tripDate, b.trip.tripDate) &&
     a.trip.companion === b.trip.companion &&
+    a.trip.companionNote === b.trip.companionNote &&
     sortedKey(a.trip.styles) === sortedKey(b.trip.styles) &&
     sortedKey(a.trip.travelModes) === sortedKey(b.trip.travelModes) &&
     a.trip.departTime === b.trip.departTime &&
@@ -180,9 +195,7 @@ export function diffSnapshots(
       formatDate(a.tripDate, withYear),
     );
   }
-  const companion = (value: DamiTrip["companion"]) =>
-    value ? COMPANION_CONDITION_LABELS[value] : NONE;
-  push("동행", companion(b.companion), companion(a.companion));
+  push("동행", companionLabel(b) ?? NONE, companionLabel(a) ?? NONE);
   if (sortedKey(b.styles) !== sortedKey(a.styles)) {
     push(
       "스타일",

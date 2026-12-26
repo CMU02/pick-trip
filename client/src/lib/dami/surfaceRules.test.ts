@@ -57,6 +57,8 @@ const reply = (places: string[], s: DamiSurface | null): DamiReply => ({
   suggestions: [],
   missing: [],
   readyToPlan: false,
+  conditions: null,
+  companionNote: null,
   surface: s,
 });
 const fixedIds = (r: DamiReply) =>
@@ -200,6 +202,9 @@ describe("문구", () => {
     expect(
       tripTitle({ ...EMPTY_TRIP, tripDate, companion: "WITH_KIDS" }, "HADONG"),
     ).toEqual({ title: "하동 당일치기", detail: "아이와 함께" });
+    expect(
+      tripTitle({ ...EMPTY_TRIP, companionNote: "친구들과" }, "HADONG").detail,
+    ).toBe("친구들과");
     expect(tripTitle(EMPTY_TRIP, "HADONG").title).toBe("하동 여행");
     expect(
       tripTitle({ ...EMPTY_TRIP, tripDate: { ...tripDate, nights: 1 } }, null)

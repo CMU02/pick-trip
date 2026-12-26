@@ -12,6 +12,7 @@ import type {
   DamiReply,
   DamiReplyMessage,
 } from "@/types/dami";
+import type { Region } from "@/types/region";
 
 // 서버가 이전 턴 하나에서 받는 장소 수의 상한.
 const MAX_TURN_PLACES = 12;
@@ -77,13 +78,39 @@ function visiblePlaces(reply: DamiReply): DamiPlace[] {
   return [...unique.values()];
 }
 
+interface NumberedOptions {
+  tripRegion: Region | null;
+  // 마지막 답이 여행 지역을 바꾸려 하는데 아직 정해지지 않았는지.
+  isMoving: boolean;
+}
+
+// 답이 온 뒤로 여행 지역이 바뀌어 추천한 곳이 지금 지역에 하나도 없는지. 지역이
+// 그대로면 담이가 다른 지역을 추천한 것이고, 비었으면 옮겨 간 지역이 없으므로 남긴다.
+const isLeftBehind = (
+  { tripRegion }: DamiReplyMessage,
+  places: DamiPlace[],
+  now: Region | null,
+) =>
+  now !== null &&
+  tripRegion !== undefined &&
+  tripRegion !== now &&
+  places.every(({ content }) => content.region !== now);
+
+// 지도에 번호 핀으로 올릴 추천. 뒤에 장소 없는 답이 와도 남는다. options를 주면
+// 지금 여행과 맞지 않는 답을 건너뛴다.
 export function numberedPlaces(
   messages: DamiMessage[],
+  options?: NumberedOptions,
 ): { messageId: string; places: DamiPlace[] } | null {
-  for (const message of messages.toReversed()) {
-    if (message.role !== "dami") continue;
+  const replies = messages.filter((m) => m.role === "dami").reverse();
+  for (const [i, message] of replies.entries()) {
     const places = visiblePlaces(message.reply);
-    if (places.length > 0) return { messageId: message.id, places };
+    if (places.length === 0) continue;
+    if (options) {
+      if (message.declined || (options.isMoving && i === 0)) continue;
+      if (isLeftBehind(message, places, options.tripRegion)) continue;
+    }
+    return { messageId: message.id, places };
   }
   return null;
 }

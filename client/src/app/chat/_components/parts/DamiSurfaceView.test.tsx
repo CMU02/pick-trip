@@ -38,6 +38,7 @@ const emptySnapshot: DamiSnapshot = {
     region: null,
     tripDate: null,
     companion: null,
+    companionNote: null,
     styles: [],
     travelModes: [],
     departTime: null,

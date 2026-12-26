@@ -55,6 +55,7 @@ const READY_TRIP: DamiTrip = {
   region: "HADONG",
   tripDate: { startDate: "2027-01-09", nights: 0 },
   companion: "WITH_KIDS",
+  companionNote: null,
   styles: [],
   travelModes: ["CAR"],
   departTime: null,
@@ -63,6 +64,7 @@ const EMPTY_TRIP: DamiTrip = {
   region: null,
   tripDate: null,
   companion: null,
+  companionNote: null,
   styles: [],
   travelModes: [],
   departTime: null,
@@ -83,6 +85,8 @@ const reply = (over: Partial<DamiReply> = {}): DamiReply => ({
   missing: [],
   readyToPlan: true,
   surface: null,
+  conditions: null,
+  companionNote: null,
   ...over,
 });
 const user = (id: string, text = "하동 가요"): DamiMessage => ({
