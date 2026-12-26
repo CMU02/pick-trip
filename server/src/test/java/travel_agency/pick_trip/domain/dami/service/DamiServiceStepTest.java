@@ -23,6 +23,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -370,7 +371,7 @@ class DamiServiceStepTest {
         // given
         closedDuring(PERIOD, "1");
         String notice = DamiClosedNotice.text(List.of("장소1"), PERIOD);
-        Map<String, String> expected = Map.of(
+        Map<String, String> expected = new HashMap<>(Map.of(
                 "1월 11일 출발, 1박 2일로 바꿔 두었어요. 이대로 일정을 만들까요?", "1월 11일 출발, 1박 2일로 바꿔 두었어요.\n" + notice,
                 "주차는 3대까지 돼요.", "주차는 3대까지 돼요.\n" + notice,
                 "주차는 3대까지(무료). 이대로 일정을 만들까요?", "주차는 3대까지(무료).\n" + notice,
@@ -379,7 +380,10 @@ class DamiServiceStepTest {
                 "**주차는 돼요.** **이대로 만들까요?** 😊", "**주차는 돼요.**\n" + notice,
                 "1. 주차는 돼요.\n2. 이대로 만들까요?!", "1. 주차는 돼요.\n" + notice,
                 "1. 2. 이대로 만들까요?😊", notice,
-                "주차는 돼요. (이대로 만들까요?)", "주차는 돼요.\n" + notice);
+                "주차는 돼요. (이대로 만들까요?)", "주차는 돼요.\n" + notice));
+        expected.put("전화번호예요.\n054-639-7691\n이대로 만들까요?", "전화번호예요.\n054-639-7691\n" + notice);
+        expected.put("1. 주차를 볼까요?\n2. 이대로 만들까요?", notice);
+        expected.put("**1.** 주차를 볼까요?\n- 2. 이대로 만들까요?", notice);
 
         expected.forEach((modelText, text) -> {
             modelSays(modelText);
@@ -406,7 +410,12 @@ class DamiServiceStepTest {
         modelSays("장소1은 1월 11일과 12일 모두 쉬어요. 비슷한 곳으로 바꿀까요?");
         DamiMessageResponse inAnswer = send("주차 돼?", trip);
 
+        // 가운데 질문이 빠지며 앞뒤가 붙으면 알린 것처럼 읽힌다.
+        modelSays("장소1도 좋죠! 주차가 궁금하셨어요? 1월 11일과 12일 모두 쉬어요.");
+        DamiMessageResponse joined = send("주차 돼?", tripOf(START, "1", "3"));
+
         // then
+        assertThat(joined.text()).endsWith("\n" + DamiClosedNotice.text(List.of("장소1"), PERIOD));
         assertThat(inQuestion.text()).isEqualTo("주차 돼요.\n" + DamiClosedNotice.text(List.of("장소1", "장소2"), PERIOD));
         assertThat(inAnswer.text()).isEqualTo("장소1은 1월 11일과 12일 모두 쉬어요.\n"
                 + DamiClosedNotice.text(List.of("장소2"), PERIOD));
@@ -839,6 +848,23 @@ class DamiServiceStepTest {
     }
 
     @Test
+    @DisplayName("바꾸기에 실패했는데 칩이 하나도 없으면 다른 곳을 볼 칩을 두고, 버린 말에 딸린 묻기 부품도 쓰지 않는다.")
+    void reply_failedSwapWithoutChips_offersMorePlaces() {
+        // given
+        closedDuring(PERIOD);
+        modelSays("바꿨어요!", List.of("9"), List.of(modelAction(DamiActionType.REMOVE_PLACE, "1"),
+                modelAction(DamiActionType.ADD_PLACES, "9")), List.of(), "AskDami");
+
+        // when
+        DamiMessageResponse res = send("장소9로 바꿔 줘", tripOf(START, "1"));
+
+        // then
+        assertThat(res.step()).isEqualTo(DamiStep.PLACES);
+        assertThat(res.suggestions()).containsExactly("다른 곳도 볼래");
+        assertThat(assembled().stepUi().allowAsk()).isFalse();
+    }
+
+    @Test
     @DisplayName("쉬는 곳이 남은 채 바꾸기에 실패하면 날짜를 바꾸려던 답이라도 휴무 단계에 머문다.")
     void reply_failedSwapWithClosedLeft_staysOnClosed() {
         // given
@@ -906,7 +932,7 @@ class DamiServiceStepTest {
         DamiTrip trip = tripOf(null, "1", "2");
         List<String> same = List.of("이대로 정할게요", "이걸로 할게요!", "이 중에서 두 곳만 담을게요", "이대로 모두 담을게",
                 "담은 곳으로 정할게", "더 보여 줘", "다른 곳 더 보여 주세요.", "다른 곳도 볼래요", "더 알아볼래요",
-                "더 보여줘", "다른 곳 추천해줘", "더 찾아볼래요", "응, 더 보여 줘", "네, 이대로 정할게요");
+                "더 보여줘", "다른 곳 추천해줘", "더 찾아볼래요", "응, 더 보여 줘", "네, 이대로 정할게요", "이 두 곳으로 정할게", "이 두 곳으로 정할게요.");
         List<String> different = List.of("죽계구곡이랑 희방폭포 담아 줘", "이 중에서 죽계구곡으로 정할게", "죽계구곡 담을게요",
                 "맛집 더 보여 줘", "실내로 더 찾아 줘", "주차 돼?",
                 "응, 죽계구곡 담아줘", "죽계구곡 근처 더 추천해 줘");
@@ -952,7 +978,7 @@ class DamiServiceStepTest {
     void reply_nightsOnly_passedToAssembler() {
         // given
         DamiTrip trip = tripOf(null, "1", "2");
-        Map<ModelAction, Integer> expected = new java.util.HashMap<>();
+        Map<ModelAction, Integer> expected = new HashMap<>();
         expected.put(modelDate(null, "1"), 1);
         expected.put(modelDate(null, "0"), 0);
         expected.put(modelDate(null, "45"), null);

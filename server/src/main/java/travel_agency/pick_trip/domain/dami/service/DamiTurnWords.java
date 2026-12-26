@@ -19,13 +19,14 @@ final class DamiTurnWords {
 
     static final String SWAP_FAILED_TEXT = "그곳은 지금 담을 수 없어요. 다른 곳을 찾아볼까요?";
 
-    private static final String MORE_PLACES = "다른 곳도 볼래";
+    static final String MORE_PLACES = "다른 곳도 볼래";
     private static final String SWAP_CLOSED = "비슷한 곳으로 바꿔 줘";
     private static final int MAX_SUGGESTIONS = 3;
 
     /** 정해진 칩과 뜻이 같은 말. 장소 이름이나 다른 조건이 끼면 맞지 않아 남는다. */
     private static final Pattern SAME_AS_FIXED = Pattern.compile("(?:(?:응|네),? )?(?:"
-            + "(?:이대로|이걸로|이 중에서|담은 곳으로) (?:(?:모두|다|전부|골라서?|[한두세네몇] 곳만?) )?(?:정할|담을|할)(?:게|래)"
+            + "(?:이대로|이걸로|이 중에서|이 [한두세네몇] 곳으로|담은 곳으로) "
+            + "(?:(?:모두|다|전부|골라서?|[한두세네몇] 곳만?) )?(?:정할|담을|할)(?:게|래)"
             + "|(?:다른 (?:곳|데|장소)[도을를]? )?(?:더 )?(?:(?:보여|찾아|추천해) ?(?:줘|주세요)|(?:알아|찾아)?볼(?:래|게))"
             + ")요?[.!?]*");
     /**
@@ -33,8 +34,9 @@ final class DamiTurnWords {
      * 뒤 문장에 붙인다.
      */
     private static final Pattern SENTENCE = Pattern.compile(
-            "(?:\\d+\\.\\s+)*[^\\n]+?(?:[.!?]+[^\\p{L}\\p{N}\\s]*(?=\\s)|(?=\\n)|\\z)\\s*");
-    private static final Pattern LETTER = Pattern.compile("\\p{L}");
+            "(?:(?:[-*•]\\s+)?[^\\p{L}\\p{N}\\s]*\\d{1,2}\\.[^\\p{L}\\p{N}\\s]*\\s+)*"
+                    + "[^\\n]+?(?:[.!?]+[^\\p{L}\\p{N}\\s]*(?=\\s)|(?=\\n)|\\z)\\s*");
+    private static final Pattern LETTER_OR_DIGIT = Pattern.compile("[\\p{L}\\p{N}]");
     /** 물음표 뒤에 붙은 느낌표, 괄호, 이모지, 굵은 글씨 표시. */
     private static final Pattern QUESTION_END = Pattern.compile("\\?[^\\p{L}\\p{N}]*\\z");
 
@@ -62,7 +64,10 @@ final class DamiTurnWords {
                 // 안내가 질문으로 끝나므로 모델의 질문까지 남으면 한 답에 질문이 둘이 된다.
                 String answer = withoutQuestions(modelText, placeNames);
                 // 모델이 질문 문장 안에서 알린 곳은 그 문장과 함께 사라지므로 남은 말을 보고 고른다.
-                String notice = DamiClosedNotice.text(untoldIn(answer, closure), closure.period());
+                List<String> untold = untoldIn(answer, closure);
+                // 가운데 질문이 빠지며 앞뒤 문장이 붙어 모두 알린 것처럼 읽힐 수 있다.
+                String notice = DamiClosedNotice.text(untold.isEmpty() ? untoldIn(modelText, closure) : untold,
+                        closure.period());
                 return answer.isEmpty() ? new Text(notice, true) : new Text(answer + "\n" + notice, false);
             }
         }
@@ -84,7 +89,7 @@ final class DamiTurnWords {
         StringBuilder rest = new StringBuilder();
         Matcher sentence = SENTENCE.matcher(masked);
         while (sentence.find()) {
-            if (!QUESTION_END.matcher(sentence.group()).find() && LETTER.matcher(sentence.group()).find()) {
+            if (!QUESTION_END.matcher(sentence.group()).find() && LETTER_OR_DIGIT.matcher(sentence.group()).find()) {
                 rest.append(text, sentence.start(), sentence.end());
             }
         }

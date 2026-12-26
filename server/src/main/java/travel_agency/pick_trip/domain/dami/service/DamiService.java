@@ -173,12 +173,16 @@ public class DamiService {
         List<DamiPlace> places = placesFor(step, cards, newPeriod, swapFailed ? notAdded : Set.of());
         boolean canDecide = DamiTurnWords.canDecide(basket, places, state.region());
         boolean hasSwap = places.stream().anyMatch(place -> !basket.contains(idOf(place)));
-        // 바꾸지 못했으면 모델의 말을 버리므로 그 말에 딸린 제안도 쓰지 않는다.
+        // 바꾸지 못했으면 모델의 말을 버리므로 그 말에 딸린 제안과 묻기 부품도 쓰지 않는다.
         List<String> suggestions = DamiTurnWords.suggestions(swapFailed ? List.of() : reply.suggestions(), step,
                 canDecide, !places.isEmpty(), hasSwap);
+        if (swapFailed && suggestions.isEmpty()) {
+            suggestions = List.of(DamiTurnWords.MORE_PLACES);
+        }
         List<Map<String, Object>> a2ui = withUi
                 ? assembleUi(blocksFor(step, reply.ui(), chosenParts), places, state, readiness,
-                        new StepUi(step, askedNights(proposed), DamiStepResolver.isDateChange(stepInput), !canDecide))
+                        new StepUi(step, askedNights(proposed), DamiStepResolver.isDateChange(stepInput),
+                                !canDecide && !swapFailed))
                 : List.of();
         // 묻기 부품과 제안 칩은 둘 다 문장을 보내는 같은 동작이라, 묻기 부품이 남으면 칩을 비운다.
         if (hasAskDami(a2ui)) {
