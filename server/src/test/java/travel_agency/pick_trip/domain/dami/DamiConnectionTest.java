@@ -14,6 +14,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -105,11 +106,13 @@ class DamiConnectionTest {
     }
 
     @Test
-    @DisplayName("요청 동안 영속성 컨텍스트를 여는 것은 담이 메시지에서만 빠진다.")
-    void openInView_excludedOnlyForDamiMessages() throws Exception {
+    @DisplayName("요청 동안 영속성 컨텍스트를 여는 것은 모델을 기다리는 담이 메시지와 일정 생성·다시 생성에서만 빠진다.")
+    void openInView_excludedOnlyWhereModelIsAwaited() throws Exception {
         assertThat(opensInView("POST", "/api/v1/dami/messages")).isFalse();
+        assertThat(opensInView("POST", "/api/v1/itineraries/generate")).isFalse();
+        assertThat(opensInView("POST", "/api/v1/itineraries/" + UUID.randomUUID() + "/regenerate")).isFalse();
         assertThat(opensInView("GET", "/api/v1/contents")).isTrue();
-        assertThat(opensInView("POST", "/api/v1/itineraries/generate")).isTrue();
+        assertThat(opensInView("GET", "/api/v1/itineraries/" + UUID.randomUUID())).isTrue();
     }
 
     private boolean opensInView(String method, String path) throws Exception {
