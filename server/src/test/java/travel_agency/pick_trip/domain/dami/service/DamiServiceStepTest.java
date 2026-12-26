@@ -5,11 +5,13 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -1184,6 +1186,32 @@ class DamiServiceStepTest {
             assertThat(res.text()).doesNotContain(DamiClosedNotice.KEEP_TEXT);
             assertThat(res.step()).isEqualTo(DamiStep.CLOSED);
         });
+    }
+
+    @Test
+    @DisplayName("기간과 바구니가 그대로면 휴무를 다시 읽지 않고, 바뀌었거나 처음에 못 읽었으면 다시 읽는다.")
+    void reply_closedDays_readAgainOnlyWhenNeeded() {
+        // given
+        useRealValidator();
+        closedDuring(PERIOD, "1");
+        DamiTrip trip = tripOf(START, "1", "2");
+
+        // when & then
+        modelSays("주차할 수 있어요.");
+        send("주차 돼?", trip);
+        verify(closedDays, times(1)).check(argThat(ids -> !ids.isEmpty()), any());
+
+        clearInvocations(closedDays);
+        modelSays("담았어요.", List.of(), List.of(modelAction(DamiActionType.ADD_PLACES, "3")), List.of());
+        send("장소3 담아 줘", trip);
+        verify(closedDays, times(2)).check(argThat(ids -> !ids.isEmpty()), any());
+
+        clearInvocations(closedDays);
+        willThrow(new IllegalStateException("db down"))
+                .willReturn(List.of(new PlaceDays("1", "장소1", Status.ALL_CLOSED, PERIOD.dates())))
+                .given(closedDays).check(any(), any());
+        modelSays("주차할 수 있어요.");
+        assertThat(send("주차 돼?", trip).step()).isEqualTo(DamiStep.CLOSED);
     }
 
     @Test

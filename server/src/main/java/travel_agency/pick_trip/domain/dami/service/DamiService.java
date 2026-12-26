@@ -121,8 +121,8 @@ public class DamiService {
 
         TripPeriod period = req.trip().tripDate() == null ? null
                 : TripPeriod.of(req.trip().tripDate().startDate(), req.trip().tripDate().nights());
-        ClosedInfo closedInfo = new ClosedInfo(period,
-                checkClosed(DamiReadiness.basketAfter(req.trip(), List.of()), period));
+        Set<String> basketBefore = DamiReadiness.basketAfter(req.trip(), List.of());
+        ClosedInfo closedInfo = new ClosedInfo(period, checkClosed(basketBefore, period));
         Instant deadline = turnTimeout == null ? Instant.MAX : clock.instant().plus(turnTimeout);
         DamiTools tools = new DamiTools(recommendationService, detailRepository, contentRepository, traitService,
                 MAX_TOOL_CALLS, clock, deadline, mapBounds, closedDays, period);
@@ -149,7 +149,10 @@ public class DamiService {
         // 이번 턴에 날짜나 바구니가 바뀌었을 수 있어 적용한 뒤의 값으로 휴무를 다시 본다.
         Set<String> basket = DamiReadiness.basketAfter(req.trip(), actions);
         TripPeriod newPeriod = TripPeriod.of(state.startDate(), state.nights());
-        List<PlaceDays> basketDays = checkClosed(basket, newPeriod);
+        // 바뀐 것이 없으면 다시 읽지 않는다. 비어 있으면 처음에 못 읽은 것일 수 있다.
+        boolean sameTrip = Objects.equals(period, newPeriod) && basketBefore.equals(basket);
+        List<PlaceDays> basketDays = sameTrip && !closedInfo.places().isEmpty() ? closedInfo.places()
+                : checkClosed(basket, newPeriod);
         List<PlaceDays> closed = allClosed(basketDays);
         Set<String> closedBefore = allClosed(closedInfo.places()).stream().map(PlaceDays::contentId)
                 .collect(Collectors.toSet());
@@ -217,11 +220,11 @@ public class DamiService {
     }
 
     /**
-     * 기간을 모르거나 볼 장소가 없으면 빈 목록.
+     * 기간을 모르면 빈 목록.
      * 휴무를 못 읽어도 이미 쓴 하루 횟수를 버리지 않게 쉬는 곳이 없는 것으로 답한다.
      */
     private List<PlaceDays> checkClosed(Set<String> contentIds, TripPeriod period) {
-        if (period == null || contentIds.isEmpty()) {
+        if (period == null) {
             return List.of();
         }
         try {

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -364,6 +365,17 @@ class DamiClosedDaysTest {
 
         // then
         assertThat(result.status()).isEqualTo(Status.OPEN);
+    }
+
+    @Test
+    @DisplayName("볼 장소가 없으면 DB를 읽지 않는다.")
+    void check_noIds_doesNotRead() {
+        // when
+        List<PlaceDays> result = closedDays.check(List.of(), ONE_NIGHT);
+
+        // then
+        assertThat(result).isEmpty();
+        verifyNoInteractions(contentRepository, detailRepository, holidayService);
     }
 
     @Test

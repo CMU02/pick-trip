@@ -80,6 +80,9 @@ public class DamiClosedDays {
 
     /** 받은 ID 순서를 지키고 DB에 없는 ID는 뺀다. */
     public List<PlaceDays> check(Collection<String> contentIds, TripPeriod period) {
+        if (contentIds.isEmpty()) {
+            return List.of();
+        }
         Map<String, TravelContent> contents = contentRepository.findAllById(contentIds).stream()
                 .collect(Collectors.toMap(TravelContent::getSourceContentId, Function.identity()));
         Map<String, ContentDetail> details = detailRepository.findAllById(contentIds).stream()
