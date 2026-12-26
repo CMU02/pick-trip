@@ -138,7 +138,7 @@
   }
 }
 .frame:has(> [data-map-route="chat"][data-panel="floating"]) {
-  --notice-gap: 200px;
+  --notice-gap: 212px;
 }
 /* 좁은 화면에서는 그 자리에 고른 핀의 간단 정보가 있다. 거기서 담은 결과가 카드를 가리지
    않게 위로 옮긴다. 위에는 보기 전환이, 오른쪽에는 지도 버튼이 있다. */

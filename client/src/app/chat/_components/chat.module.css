@@ -18,6 +18,7 @@
   width: min(620px, calc(100% - 48px));
   min-height: 0;
   margin-inline: auto;
+  /* 입력창 아래로 카카오 로고 한 줄(19px)이 보이게 둔다. */
   padding-bottom: calc(24px + var(--bottom-inset));
   outline: none;
 }
@@ -67,7 +68,6 @@ html[data-talk] .root:not([data-ready]) .start {
 @media (max-width: 767px) {
   .panel {
     width: calc(100% - 24px);
-    padding-bottom: calc(12px + var(--bottom-inset));
   }
   .view {
     left: 50%;

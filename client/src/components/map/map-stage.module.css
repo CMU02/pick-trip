@@ -117,7 +117,22 @@
 }
 
 .stage[data-floating] .dockedPeek {
-  bottom: calc(148px + var(--bottom-inset, 0px));
+  bottom: calc(160px + var(--bottom-inset, 0px));
+}
+
+/* 카카오 로고와 축척은 늘 보여야 한다. 화면 아래의 안전 영역만큼 위로 올린다.
+   bottom은 카카오가 인라인으로 정하므로 translate로 옮긴다. 첫 자식은 타일과 핀이다. */
+.stage[data-floating]
+  .canvas
+  > div:not(:first-child):has(a[href*="map.kakao.com"]) {
+  translate: 0 calc(-1 * var(--bottom-inset, 0px));
+}
+
+/* 낮은 화면은 위가 잘리지 않는 것이 먼저다. */
+@media (max-height: 560px) {
+  .stage[data-floating] .dockedPeek {
+    bottom: calc(148px + var(--bottom-inset, 0px));
+  }
 }
 
 @media (max-width: 767px) {

@@ -118,7 +118,7 @@ function fitPoints(
     bounds,
     down(64),
     across(isWide ? 180 : 72),
-    down(isFloating ? 180 : 48),
+    down(isFloating ? 212 : 48),
     across(48),
   );
   if (map.getLevel() < CLOSEST_LEVEL) map.setLevel(CLOSEST_LEVEL);
@@ -351,7 +351,7 @@ export function MapStage({ isVisible }: MapStageProps): ReactElement {
           if (event.key === "Escape" && !event.defaultPrevented) closePeek();
         }}
       >
-        <div ref={boxRef} className="h-full w-full" />
+        <div ref={boxRef} className={`${styles.canvas} h-full w-full`} />
         {(status === "error" || isReloading) && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center text-sm">
             <p role="status" className="text-muted-foreground">
