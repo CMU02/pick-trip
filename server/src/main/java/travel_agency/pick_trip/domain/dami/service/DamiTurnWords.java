@@ -1,8 +1,12 @@
 package travel_agency.pick_trip.domain.dami.service;
 
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.util.StringUtils;
@@ -19,30 +23,61 @@ final class DamiTurnWords {
     private static final String SWAP_CLOSED = "비슷한 곳으로 바꿔 줘";
     private static final int MAX_SUGGESTIONS = 3;
 
+    /** 정해진 칩과 뜻이 같은 말. 장소 이름이나 다른 조건이 끼면 맞지 않아 남는다. */
+    private static final Pattern SAME_AS_FIXED = Pattern.compile("(?:"
+            + "(?:이대로|이걸로|이 중에서|담은 곳으로) (?:(?:모두|다|전부|골라서?|[한두세네몇] 곳만?) )?(?:정할|담을|할)(?:게|래)"
+            + "|(?:다른 (?:곳|데|장소)[도을를]? )?(?:더 )?(?:보여 (?:줘|주세요)|(?:알아)?볼(?:래|게)|찾아 (?:줘|주세요))"
+            + ")요?[.!?]*");
+    /** 문장 부호 뒤가 비었을 때만 끊어 "1.5km" 같은 말을 자르지 않는다. */
+    private static final Pattern SENTENCE = Pattern.compile("[^\\n]+?(?:[.!?]+(?=\\s)|(?=\\n)|\\z)\\s*");
+
     private DamiTurnWords() {}
 
     /** @param replaced 모델의 말을 서버 문장으로 바꿨다. 모델의 분위기도 더는 맞지 않는다 */
     record Text(String value, boolean replaced) {}
 
-    /** @param tripChanged 이번 턴에 날짜나 바구니가 바뀌었다. 모델은 바뀐 뒤의 휴무를 모르고 말했다 */
-    static Text text(String modelText, DamiStep step, DamiClosure closure, boolean swapFailed, boolean tripChanged) {
+    /**
+     * @param tripChanged 이번 턴에 날짜나 바구니가 바뀌었다. 모델은 바뀐 뒤의 휴무를 모르고 말했다
+     * @param placeNames  모델의 말에 나올 만한 장소 이름
+     */
+    static Text text(String modelText, DamiStep step, DamiClosure closure, boolean swapFailed, boolean tripChanged,
+                     Collection<String> placeNames) {
         if (swapFailed) {
             return new Text(SWAP_FAILED_TEXT, true);
         }
         if (step == DamiStep.CLOSED) {
-            List<String> untoldBefore = closure.untoldInHistory();
-            List<String> untold = untoldBefore.stream()
+            List<String> untold = closure.untold().stream()
                     .filter(title -> !DamiClosedNotice.told(title, closure.period(), modelText)).toList();
             if (!untold.isEmpty()) {
                 // 그대로 둔다는 말과 안내가 한 답에 남으면 다음 턴에 그대로 두기로 한 것으로 읽힌다.
                 if (tripChanged || modelText.contains(DamiClosedNotice.KEEP_TEXT)) {
                     // 모델이 이번에 알린 곳도 그 말과 함께 사라지므로 다시 넣는다.
-                    return new Text(DamiClosedNotice.text(untoldBefore, closure.period()), true);
+                    return new Text(DamiClosedNotice.text(closure.untold(), closure.period()), true);
                 }
-                return new Text(modelText + "\n" + DamiClosedNotice.text(untold, closure.period()), false);
+                // 안내가 질문으로 끝나므로 모델의 질문까지 남으면 한 답에 질문이 둘이 된다.
+                String answer = withoutQuestions(modelText, placeNames);
+                String notice = DamiClosedNotice.text(untold, closure.period());
+                return answer.isEmpty() ? new Text(notice, true) : new Text(answer + "\n" + notice, false);
             }
         }
         return keepText(modelText, step, closure);
+    }
+
+    private static String withoutQuestions(String text, Collection<String> placeNames) {
+        // 이름 속 문장 부호에서 끊지 않게, 이름을 같은 길이의 글자로 가린 글에서 문장을 나눈다.
+        String masked = text;
+        for (String name : placeNames.stream().filter(StringUtils::hasText)
+                .sorted(Comparator.comparingInt(String::length).reversed()).toList()) {
+            masked = masked.replace(name, "_".repeat(name.length()));
+        }
+        StringBuilder rest = new StringBuilder();
+        Matcher sentence = SENTENCE.matcher(masked);
+        while (sentence.find()) {
+            if (!sentence.group().strip().endsWith("?")) {
+                rest.append(text, sentence.start(), sentence.end());
+            }
+        }
+        return rest.toString().strip();
     }
 
     /** 다음 턴은 이 문장이 있는지로 그대로 두기로 했는지 알기 때문에, 그렇게 정한 답에만 남긴다. */
@@ -93,6 +128,6 @@ final class DamiTurnWords {
             return own.limit(MAX_SUGGESTIONS).toList();
         }
         return Stream.concat(Stream.of(DamiStepResolver.DECIDE_MESSAGE, MORE_PLACES),
-                own.filter(s -> !DamiStepResolver.isDecideMessage(s) && !MORE_PLACES.equals(s)).limit(1)).toList();
+                own.filter(s -> !SAME_AS_FIXED.matcher(s).matches()).limit(1)).toList();
     }
 }

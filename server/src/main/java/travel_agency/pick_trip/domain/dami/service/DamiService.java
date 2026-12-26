@@ -145,20 +145,27 @@ public class DamiService {
         // 이번 턴에 날짜나 바구니가 바뀌었을 수 있어 적용한 뒤의 값으로 휴무를 다시 본다.
         Set<String> basket = DamiReadiness.basketAfter(req.trip(), actions);
         TripPeriod newPeriod = TripPeriod.of(state.startDate(), state.nights());
-        List<String> closedTitles = checkClosed(basket, newPeriod).stream()
-                .filter(place -> place.status() == Status.ALL_CLOSED).map(PlaceDays::title).toList();
+        List<PlaceDays> basketDays = checkClosed(basket, newPeriod);
+        List<PlaceDays> closed = allClosed(basketDays);
+        Set<String> closedBefore = allClosed(closedInfo.places()).stream().map(PlaceDays::contentId)
+                .collect(Collectors.toSet());
+        Set<String> newlyClosed = closed.stream().filter(place -> !closedBefore.contains(place.contentId()))
+                .map(PlaceDays::title).collect(Collectors.toSet());
         Set<DamiActionType> proposedTypes = types(modelActions.stream().map(ModelAction::type));
         Set<DamiActionType> actionTypes = types(actions.stream().map(DamiAction::type));
         Set<String> chosenParts = chosenParts(reply.ui());
-        DamiClosure closure = DamiClosure.of(closedTitles, newPeriod, req.history(), req.message(), chosenParts,
-                proposedTypes);
+        DamiClosure closure = DamiClosure.of(closed.stream().map(PlaceDays::title).toList(), newlyClosed, newPeriod,
+                req.history(), req.message(), chosenParts, proposedTypes);
         DamiStepResolver.Input stepInput = new DamiStepResolver.Input(req.message(), state.region() != null,
                 state.hasTripDate(), basket, cards.stream().map(DamiService::idOf).toList(), actionTypes, chosenParts,
                 closure.pending(), closure.keptNow());
-        DamiStep step = DamiStepResolver.resolve(stepInput);
-
         Set<String> notAdded = notAdded(proposed, basket);
         boolean swapFailed = swapFailed(proposedTypes, actionTypes, proposed, notAdded);
+        DamiStep step = DamiStepResolver.resolve(stepInput);
+        // 바꾸지 못한 답은 다른 곳을 찾을지 묻는다. 그 아래에 달력이나 일정 만들기가 붙지 않게 장소 단계에 머문다.
+        if (swapFailed && (step == DamiStep.DATE || step == DamiStep.PLAN)) {
+            step = DamiStep.PLACES;
+        }
         List<DamiPlace> places = placesFor(step, cards, newPeriod, swapFailed ? notAdded : Set.of());
         boolean canDecide = DamiTurnWords.canDecide(basket, places, state.region());
         boolean hasSwap = places.stream().anyMatch(place -> !basket.contains(idOf(place)));
@@ -172,7 +179,9 @@ public class DamiService {
             suggestions = List.of();
         }
         DamiTurnWords.Text text = DamiTurnWords.text(reply.text(), step, closure, swapFailed,
-                !Collections.disjoint(actionTypes, DamiClosure.TRIP_CHANGES));
+                !Collections.disjoint(actionTypes, DamiClosure.TRIP_CHANGES),
+                Stream.concat(basketDays.stream().map(PlaceDays::title), cards.stream().map(p -> p.content().title()))
+                        .toList());
         DamiMood mood = text.replaced() ? DamiMood.sad : reply.mood() == null ? DamiMood.neutral : reply.mood();
         log.info("담이 턴 step={} toolCalls={}", step, tools.callCount());
         return new DamiMessageResponse(text.value(), mood, places, actions, suggestions,
@@ -211,6 +220,10 @@ public class DamiService {
         }
     }
 
+    private static List<PlaceDays> allClosed(List<PlaceDays> places) {
+        return places.stream().filter(place -> place.status() == Status.ALL_CLOSED).toList();
+    }
+
     /** 담으려 했지만 바구니에 들어가지 않은 장소. */
     private static Set<String> notAdded(List<DamiAction> proposed, Set<String> basket) {
         return proposed.stream().filter(a -> a.type() == DamiActionType.ADD_PLACES && a.contentIds() != null)
@@ -235,8 +248,8 @@ public class DamiService {
         }
         Set<String> hidden = new HashSet<>(notAdded);
         if (step == DamiStep.CLOSED) {
-            checkClosed(cards.stream().map(DamiService::idOf).collect(Collectors.toSet()), period).stream()
-                    .filter(place -> place.status() == Status.ALL_CLOSED).map(PlaceDays::contentId).forEach(hidden::add);
+            allClosed(checkClosed(cards.stream().map(DamiService::idOf).collect(Collectors.toSet()), period))
+                    .forEach(place -> hidden.add(place.contentId()));
         }
         return cards.stream().filter(place -> !hidden.contains(idOf(place))).toList();
     }
