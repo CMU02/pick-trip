@@ -682,7 +682,7 @@ class DamiServiceTest {
         Set<String> closed = Set.of(ids);
         given(closedDays.check(any(), any())).willAnswer(inv -> inv.<Collection<String>>getArgument(0).stream()
                 .map(id -> new PlaceDays(id, "장소" + id, period.equals(inv.getArgument(1)) && closed.contains(id)
-                        ? Status.ALL_CLOSED : Status.OPEN, List.of(), null)).toList());
+                        ? Status.ALL_CLOSED : Status.OPEN, List.of())).toList());
         given(closedDays.closedThroughout(any(), any())).willAnswer(inv -> inv.<Collection<String>>getArgument(0)
                 .stream().filter(id -> period.equals(inv.getArgument(1)) && closed.contains(id))
                 .collect(Collectors.toSet()));

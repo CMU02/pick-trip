@@ -486,10 +486,10 @@ class ClaudeDamiClientTest {
     private static ClosedInfo closedInfo() {
         LocalDate monday = LocalDate.of(2027, 1, 11);
         return new ClosedInfo(new TripPeriod(monday, 1), List.of(
-                new PlaceDays("1", "소수박물관", Status.ALL_CLOSED, List.of(monday, monday.plusDays(1)), "매주 월요일, 화요일"),
-                new PlaceDays("2", "소수서원", Status.SOME_CLOSED, List.of(monday), "매주 월요일"),
-                new PlaceDays("3", "무섬마을", Status.UNKNOWN, List.of(), null),
-                new PlaceDays("4", "부석사", Status.OPEN, List.of(), "연중무휴")));
+                new PlaceDays("1", "소수박물관", Status.ALL_CLOSED, List.of(monday, monday.plusDays(1))),
+                new PlaceDays("2", "소수서원", Status.SOME_CLOSED, List.of(monday)),
+                new PlaceDays("3", "무섬마을", Status.UNKNOWN, List.of()),
+                new PlaceDays("4", "부석사", Status.OPEN, List.of())));
     }
 
     @Test
@@ -530,7 +530,7 @@ class ClaudeDamiClientTest {
 
     private String someClosedLine(int nights, LocalDate... closedOn) {
         var info = new ClosedInfo(new TripPeriod(LocalDate.of(2027, 1, 11), nights),
-                List.of(new PlaceDays("2", "소수서원", Status.SOME_CLOSED, List.of(closedOn), "매주 화요일")));
+                List.of(new PlaceDays("2", "소수서원", Status.SOME_CLOSED, List.of(closedOn))));
         return client.buildUserPrompt(request(), info).lines()
                 .filter(line -> line.startsWith("- 소수서원: ")).findFirst().orElseThrow();
     }
@@ -587,7 +587,7 @@ class ClaudeDamiClientTest {
         // given
         LocalDate start = LocalDate.of(2027, 1, 11);
         var info = new ClosedInfo(new TripPeriod(start, 0),
-                List.of(new PlaceDays("1", "소수\n박물관", Status.ALL_CLOSED, List.of(start), "매주 월요일")));
+                List.of(new PlaceDays("1", "소수\n박물관", Status.ALL_CLOSED, List.of(start))));
 
         // when
         String prompt = client.buildUserPrompt(request(), info);
@@ -601,11 +601,11 @@ class ClaudeDamiClientTest {
     void userPrompt_withoutPeriodOrPlaces_omitsSection() {
         // given
         var onlyPeriod = new ClosedInfo(new TripPeriod(LocalDate.of(2027, 1, 11), 1), List.of());
-        var onlyPlaces = new ClosedInfo(null, List.of(new PlaceDays("1", "소수박물관", null, List.of(), "매주 월요일")));
+        var onlyPlaces = new ClosedInfo(null, List.of(new PlaceDays("1", "소수박물관", null, List.of())));
 
         // when & then
         for (ClosedInfo info : List.of(ClosedInfo.none(), onlyPeriod, onlyPlaces)) {
-            assertThat(client.buildUserPrompt(request(), info)).doesNotContain("[바구니 휴무]", "매주 월요일");
+            assertThat(client.buildUserPrompt(request(), info)).doesNotContain("[바구니 휴무]");
         }
     }
 

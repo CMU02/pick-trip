@@ -32,7 +32,6 @@ import travel_agency.pick_trip.domain.itinerary.service.PublicHolidayService;
 public class DamiClosedDays {
 
     private static final Pattern HTML_TAG = Pattern.compile("<[^>]*>");
-    private static final int REST_DATE_MAX = 40;
 
     /*
      * 파서는 일부만 읽어도 parsed 라고 알려서, 못 읽는 말을 골라내는 방식은 늘 빠뜨리는 것이 생긴다.
@@ -69,8 +68,7 @@ public class DamiClosedDays {
 
     public enum Status { OPEN, SOME_CLOSED, ALL_CLOSED, UNKNOWN }
 
-    /** @param status 여행 기간을 모르면 null */
-    public record PlaceDays(String contentId, String title, Status status, List<LocalDate> closedOn, String restDate) {}
+    public record PlaceDays(String contentId, String title, Status status, List<LocalDate> closedOn) {}
 
     private record Verdict(Status status, List<LocalDate> closedOn) {}
 
@@ -86,7 +84,7 @@ public class DamiClosedDays {
                 .collect(Collectors.toMap(TravelContent::getSourceContentId, Function.identity()));
         Map<String, ContentDetail> details = detailRepository.findAllById(contentIds).stream()
                 .collect(Collectors.toMap(ContentDetail::getSourceContentId, Function.identity()));
-        Set<LocalDate> holidays = period == null ? Set.of() : publicHolidayService.findDates();
+        Set<LocalDate> holidays = publicHolidayService.findDates();
 
         return contentIds.stream()
                 .distinct()
@@ -96,7 +94,7 @@ public class DamiClosedDays {
                 .toList();
     }
 
-    /** 여행 내내 쉬는 장소의 ID. 기간을 모르면 비어 있다. */
+    /** 여행 내내 쉬는 장소의 ID. */
     public Set<String> closedThroughout(Collection<String> contentIds, TripPeriod period) {
         return check(contentIds, period).stream()
                 .filter(place -> place.status() == Status.ALL_CLOSED)
@@ -106,11 +104,8 @@ public class DamiClosedDays {
 
     private PlaceDays placeDays(TravelContent content, ContentDetail detail, TripPeriod period,
                                 Set<LocalDate> holidays) {
-        Verdict verdict = period == null
-                ? new Verdict(null, List.of())
-                : judge(content.getCategory(), detail, period.dates(), holidays);
-        return new PlaceDays(content.getSourceContentId(), content.getTitle(), verdict.status(), verdict.closedOn(),
-                detail == null ? null : shortRestDate(detail.getRestDate()));
+        Verdict verdict = judge(content.getCategory(), detail, period.dates(), holidays);
+        return new PlaceDays(content.getSourceContentId(), content.getTitle(), verdict.status(), verdict.closedOn());
     }
 
     private Verdict judge(ContentCategory category, ContentDetail detail, List<LocalDate> dates,
@@ -208,13 +203,5 @@ public class DamiClosedDays {
 
     private static String plain(String raw) {
         return raw == null ? "" : DamiText.flatten(HTML_TAG.matcher(raw).replaceAll(" ").replace("&nbsp;", " "));
-    }
-
-    private static String shortRestDate(String raw) {
-        String text = plain(raw);
-        if (text.codePointCount(0, text.length()) > REST_DATE_MAX) {
-            text = text.substring(0, text.offsetByCodePoints(0, REST_DATE_MAX));
-        }
-        return text.isEmpty() ? null : text;
     }
 }

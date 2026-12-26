@@ -198,35 +198,6 @@ class DamiClosedDaysTest {
 
         // then
         assertThat(result.status()).isEqualTo(Status.UNKNOWN);
-        assertThat(result.restDate()).isNull();
-    }
-
-    @Test
-    @DisplayName("기간이 없으면 상태 없이 휴무일 원문만 준다.")
-    void check_withoutPeriod_onlyRestDate() {
-        // given
-        place("1", ContentCategory.CULTURE, "매주 월요일<br>", null);
-
-        // when
-        PlaceDays result = checkOne(null);
-
-        // then
-        assertThat(result.status()).isNull();
-        assertThat(result.closedOn()).isEmpty();
-        assertThat(result.restDate()).isEqualTo("매주 월요일");
-    }
-
-    @Test
-    @DisplayName("휴무일 원문은 한 줄로 40자까지만 준다.")
-    void check_longRestDate_truncated() {
-        // given
-        place("1", ContentCategory.CULTURE, "가".repeat(20) + "<br />\n" + "나".repeat(30), null);
-
-        // when
-        PlaceDays result = checkOne(null);
-
-        // then
-        assertThat(result.restDate()).isEqualTo("가".repeat(20) + " " + "나".repeat(19));
     }
 
     @Test
@@ -252,11 +223,9 @@ class DamiClosedDaysTest {
 
         // when
         Set<String> result = closedDays.closedThroughout(List.of("1", "2"), ONE_NIGHT);
-        Set<String> withoutPeriod = closedDays.closedThroughout(List.of("1", "2"), null);
 
         // then
         assertThat(result).containsExactly("2");
-        assertThat(withoutPeriod).isEmpty();
     }
 
     @ParameterizedTest

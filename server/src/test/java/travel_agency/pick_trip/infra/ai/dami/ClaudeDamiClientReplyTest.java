@@ -215,7 +215,7 @@ class ClaudeDamiClientReplyTest {
         given(call.chatResponse()).willReturn(response("{\"text\":\"안녕하세요!\"}"));
         LocalDate start = LocalDate.of(2027, 1, 11);
         var closed = new ClosedInfo(new TripPeriod(start, 0),
-                List.of(new PlaceDays("1", "소수박물관", Status.ALL_CLOSED, List.of(start), "매주 월요일")));
+                List.of(new PlaceDays("1", "소수박물관", Status.ALL_CLOSED, List.of(start))));
 
         // when
         client.reply(request, tools, true, closed);
