@@ -1209,6 +1209,8 @@ class DamiServiceStepTest {
         modelSays(keep);
         DamiMessageResponse kept = send("그냥 그대로 가자", trip, said(TOLD));
         DamiMessageResponse untold = send("그냥 그대로 가자", trip);
+        modelSays("어느 곳으로 바꿀까요?", "PlanPreview");
+        DamiMessageResponse swap = send("비슷한 곳으로 바꿔 줘", trip, said(TOLD));
         modelSays(DamiClosedNotice.KEEP_TEXT + " 다른 곳으로 바꿀까요?");
         DamiMessageResponse asked = send("음", trip, said(TOLD));
         modelSays(keep, List.of(), List.of(modelAction(DamiActionType.ADD_PLACES, "3")), List.of());
@@ -1217,7 +1219,7 @@ class DamiServiceStepTest {
         // then
         assertThat(kept.text()).isEqualTo(keep);
         assertThat(kept.step()).isEqualTo(DamiStep.PLAN);
-        assertThat(List.of(untold, asked, changed)).allSatisfy(res -> {
+        assertThat(List.of(untold, swap, asked, changed)).allSatisfy(res -> {
             assertThat(res.text()).doesNotContain(DamiClosedNotice.KEEP_TEXT);
             assertThat(res.step()).isEqualTo(DamiStep.CLOSED);
         });

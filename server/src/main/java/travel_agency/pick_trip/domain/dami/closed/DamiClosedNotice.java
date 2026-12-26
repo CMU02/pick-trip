@@ -25,9 +25,9 @@ public final class DamiClosedNotice {
     private static final String TAIL = " 쉬어요. 비슷한 곳으로 바꿀까요, 날짜를 옮길까요?";
     /** 바꿀지 다시 묻는 말. TAIL 도 이 말을 담는다. */
     private static final Pattern ASKS_CHANGE = Pattern.compile("(?:바꿀|옮길)까요");
-    // "아쉽다"와 "쉽다", "쉬운"은 쉰다는 말이 아니다. "쉬지 않아요", "안 쉬어요", "휴무가 없어요"는 연다는 말이다.
-    private static final String CLOSED = "(?<!아)(?<!(?<!동)안 )(?:쉬(?![운워]|지[는도]? ?않|는 ?날[이은도]? ?없)|쉽(?=니)|쉰|쉴)"
-            + "|휴무(?!일?[이가은는도]? ?없)";
+    // "아쉽다"와 "쉽다", "쉬운"은 쉰다는 말이 아니다. "쉬지 않아요", "안 쉬어요", "휴무가 아니에요"는 연다는 말이다.
+    private static final String CLOSED = "(?<!아)(?<!(?<!동)안 ?)(?:쉬(?![운워]|지[는도]? ?않|는 ?날[이은도]? ?(?:없|아[니닌닙]))|쉽(?=니)|쉰|쉴)"
+            + "|휴무(?!일?[이가은는도]? ?(?:없|아[니닌닙]))";
     private static final Pattern CLOSED_WORD = Pattern.compile(CLOSED);
 
     // "부석사"가 "부석사 박물관"이나 "부석사가든"에 묻어 알린 것으로 잡히지 않게 이름 뒤를 본다.

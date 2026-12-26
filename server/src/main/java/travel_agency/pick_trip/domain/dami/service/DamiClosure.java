@@ -41,14 +41,14 @@ record DamiClosure(List<String> titles, List<String> untold, TripPeriod period, 
         // 이미 그대로 두기로 했으면 일정 미리보기는 흔한 답이라 새로 정한 것이 아니다.
         boolean choseToKeep = DamiStepResolver.isKeepMessage(message)
                 || !kept && Collections.disjoint(proposed, TRIP_CHANGES)
-                        && (chosenParts.contains(DamiUiAssembler.PLAN_PREVIEW) || acceptsKeep(message, modelText));
+                        && !message.strip().startsWith(DamiTurnWords.SWAP_CLOSED)
+                        && (chosenParts.contains(DamiUiAssembler.PLAN_PREVIEW) || acceptsKeep(modelText));
         return new DamiClosure(titles, untold, period, kept, told && choseToKeep);
     }
 
-    /** 바꿔 달라는 말에 답했거나 바꿀지 다시 묻는 답이면, 정해진 문장이 있어도 모델이 잘못 쓴 것이다. */
-    private static boolean acceptsKeep(String message, String modelText) {
-        return modelText.strip().startsWith(DamiClosedNotice.KEEP_TEXT) && !DamiClosedNotice.asksChange(modelText)
-                && !message.strip().startsWith(DamiTurnWords.SWAP_CLOSED);
+    /** 바꿀지 다시 묻는 답이면 정해진 문장이 있어도 모델이 잘못 쓴 것이다. */
+    private static boolean acceptsKeep(String modelText) {
+        return modelText.strip().startsWith(DamiClosedNotice.KEEP_TEXT) && !DamiClosedNotice.asksChange(modelText);
     }
 
     /** 쉬는 곳을 어떻게 할지 아직 정하지 않았다. */
