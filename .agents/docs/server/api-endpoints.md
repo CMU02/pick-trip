@@ -341,19 +341,19 @@ Naismith 규칙 근사(상승 600m 당 +60분)로 이동시간에 더한다. 자
 | 필드 | 타입 | 필수 | 설명 |
 | ---- | ---- | :--: | ---- |
 | `message` | string | O | 사용자 말. 최대 500자 |
-| `history` | 배열 | O | 이전 턴 `{ user, dami, places[] }`. 최대 20턴, 턴당 말 1000자, `places` 최대 12개. 모델에는 최근 턴부터 8000자까지만 싣는다 |
+| `history` | 배열 | O | 이전 턴 `{ user, dami, places[] }`. `dami`에는 받은 `text`를 그대로 넣는다("단계와 칩" 참고). 최대 20턴, 턴당 말 1000자, `places` 최대 12개. 모델에는 최근 턴부터 8000자까지만 싣는다 |
 | `trip` | object | O | 현재 여행 상태 `{ region, tripDate{startDate,nights}, companion, styles, travelModes, departTime, basket[], companionNote }`. `styles` 최대 5개·`travelModes` 최대 2개(null 원소 불가), `basket`은 최대 30개 `{ contentId, title, priority(최대 20자), stayMinutes }`. `companionNote`(선택)는 고를 말에 없는 동행("친구들과")이다. 앱은 20자까지 보내고 서버는 40까지 받는다. `companion`이 있으면 무시한다 |
 | `mapView` | object | X | 지금 지도에 보이는 범위 `{ south, west, north, east }`. 있으면 "이 근처"를 이 범위 안에서 찾는다. 값이 없거나 위도 ±90·경도 ±180을 벗어나거나 `south < north`, `west < east`가 아니면 400이 아니라 보내지 않은 것으로 본다 |
 | `today` | `yyyy-MM-dd` | O | 클라이언트 기준 오늘. 서버가 자기 날짜로 다시 맞춘다 |
 
 응답: `{ text, mood, places, actions, suggestions, missing, readyToPlan, a2ui, conditions, companionNote, step }`
 
-- `mood` — `neutral` `happy` `thinking` `surprised` `sad` `cheer`
-- `places` — `{ content: <콘텐츠 카드>, reason }`. `step`이 `DATE`·`PLAN`이면 빈 배열이고, `CLOSED`면 여행 내내 쉬는 곳을 뺀다.
+- `mood` — `neutral` `happy` `thinking` `surprised` `sad` `cheer`. 서버가 `text`를 바꾼 답은 `sad`다.
+- `places` — `{ content: <콘텐츠 카드>, reason }`. `step`이 `DATE`·`PLAN`이면 빈 배열이고, `CLOSED`면 여행 내내 쉬는 곳을 뺀다. 바꾸지 못한 답에서는 담지 못한 장소도 뺀다.
 - `suggestions` — 다음 말 제안, 최대 3개. 단계에 따라 서버가 정하는 칩은 아래 "단계와 칩"을 따른다.
 - `missing` — 아직 없는 것 `REGION` `TRIP_DATE` `PLACES`
 - `conditions` — 이번 답을 고를 때 쓴 조건. `MAP_AREA` `REGION` `TRIP_DATE` `COMPANION` `TRAVEL_MODES` `STYLES` 가운데 해당하는 것이 이 순서로 오며, 없으면 빈 배열이다.
-  - 장소를 고르지 않은 답이면 빈 배열이다. `MAP_AREA`는 `places`가 모두 `mapView` 범위 안에서 찾은 장소일 때 온다. `REGION`은 그렇지 않고 `places`가 모두 정해진 지역의 장소일 때 온다. 둘은 함께 오지 않는다.
+  - 장소를 고르지 않은 답이면 빈 배열이다(`DATE`·`PLAN`도 그렇다). `MAP_AREA`는 `places`가 모두 `mapView` 범위 안에서 찾은 장소일 때 온다. `REGION`은 그렇지 않고 `places`가 모두 정해진 지역의 장소일 때 온다. 둘은 함께 오지 않는다.
   - 나머지는 모델이 고르고, `actions`를 적용한 뒤 값이 있는 것만 남긴다. `COMPANION`은 `companion`이나 `companionNote`가 있으면 된다.
 - `companionNote` — 이번 메시지로 알게 된, 고를 말에 없는 동행(20자 이내 한 줄). 없으면 `null`이다. `actions`를 적용한 뒤 `companion`이 있으면 `null`이다. 앱은 이 값을 기억했다가 다음 요청의 `trip.companionNote`로 보낸다. `SET_COMPANION`이 오면 기억한 값을 지우고, 같은 응답의 `companionNote`가 있으면 그것으로 바꾼다.
 - `a2ui` — 여행 부품. `step`에 맞지 않는 부품은 서버가 뺀다. `CompanionPicker`는 어느 단계에도 오지 않는다. `actions`를 적용한 뒤 날짜가 있으면 `DatePicker`를 빼되, 날짜를 바꾸려는 답에는 남긴다.
@@ -361,7 +361,7 @@ Naismith 규칙 근사(상승 600m 당 +60분)로 이동시간에 더한다. 자
 - `step` — 지금 단계. `REGION` `PLACES` `DATE` `CLOSED` `PLAN` 중 하나다. 부품을 그리지 않는 앱에도 온다. 아래 "단계와 칩"을 본다.
 - `actions` — 서버가 검증한 것만 오며, 앱은 배열 순서대로 적용한다. `type`은 10종이며 아래 순서가 적용 순서다.
   - `SET_REGION`(`region`), `SET_TRIP_DATE`(`startDate`, `nights`), `SET_COMPANION`(`companion`), `SET_STYLES`(`styles`), `SET_TRAVEL_MODES`(`travelModes`), `SET_DEPART_TIME`(`departTime`), `ADD_PLACES`(`contentIds`), `REMOVE_PLACE`(`contentIds`), `SET_PRIORITY`(`contentIds`, `priority`), `SET_STAY_MINUTES`(`contentIds`, `stayMinutes`)
-  - 바꿔 달라는 말뿐 아니라 사용자가 자기 여행의 사실로 말한 조건도 action으로 온다("가족이랑 갈 만한 곳 있어?" → `SET_COMPANION`). 장소는 담아 달라고 말할 때만 담는다.
+  - 바꿔 달라는 말뿐 아니라 사용자가 자기 여행의 사실로 말한 조건도 action으로 온다("가족이랑 갈 만한 곳 있어?" → `SET_COMPANION`). 장소는 담아 달라고 말할 때, 장소를 정할 때, 쉬는 곳을 바꿀 때 담는다.
   - 모든 action에는 `reason`(바꾼 이유, 60자 이내 한 줄)이 있다. 없거나 60자를 넘거나 줄바꿈이 있으면 `null`이다. 여러 action을 하나로 묶으면 남은 것 가운데 처음으로 비지 않은 이유를 쓴다. 장소 지역을 따라 서버가 만든 `SET_REGION`은 `null`이다.
   - 날짜·동행·스타일·이동수단·출발 시각을 지금과 같은 값으로 다시 정하는 action은 내지 않는다. 다만 `SET_REGION`이나 `SET_TRIP_DATE`가 함께 오면 앱이 출발 시각을 비우므로 같은 값의 `SET_DEPART_TIME`도 낸다.
   - `ADD_PLACES`는 한 지역 장소만 담는다. 바구니가 비어 있고 지역이 다르면 장소 지역으로 `SET_REGION`을 함께 낸다. 바구니가 차 있으면 바구니에 실제로 담긴 장소의 지역(섞였거나 못 찾으면 `trip.region`)과 다른 장소는 버린다. 지금 지역과 같은 `SET_REGION`은 내지 않는다.
@@ -384,19 +384,48 @@ Naismith 규칙 근사(상승 600m 당 +60분)로 이동시간에 더한다. 자
 | `CLOSED` | 여행 내내 갈 수 없는 바구니 장소가 있다 | `PlaceCard` |
 | `PLAN` | 일정을 만들지 묻는다 | `PlanPreview`, `PrimaryButton` |
 
-- `AskDami`는 장소 부품이 없는 답에만 남는다. `PlanPreview`·`PrimaryButton`은 일정을 만들 준비가 됐을 때만 남는다.
-- 앱 버튼과 칩이 보내는 말은 `담은 곳으로 정할게`, `이걸로 정할게`, `날짜를 바꿀래`, `그대로 둘래`처럼 글자가 정해져 있다.
-- `PLACES` 칩: 바구니와 이번에 추천한 한 지역 장소를 합쳐 2곳 이상이면 `이걸로 정할게`, `다른 곳도 볼래`, 모델 제안 하나 순서다. 2곳이 안 되면 모델 제안을 그대로 쓴다.
-- `CLOSED` 칩: 추천 장소가 없으면 `비슷한 곳으로 바꿔 줘`, `날짜를 바꿀래`, `그대로 둘래`, 있으면 `날짜를 바꿀래`, `그대로 둘래`다.
-- `CLOSED`에서 쉬는 곳을 아직 알리지 않았으면 `text`가 서버의 안내 문장이 되거나(날짜나 바구니가 이번에 바뀐 답) 모델 말 뒤에 붙는다.
-- `그대로 둘래`로 그대로 두기로 하면 `text`는 `쉬는 곳은 그대로 둘게요.`로 시작하고 `PLAN`으로 간다.
-- 바꿀 곳을 담지 못하면 기존 장소도 빼지 않고, `text`는 `그곳은 지금 담을 수 없어요. 다른 곳을 찾아볼까요?`다.
+단계는 위에서부터 처음 맞는 것이다.
 
-담이가 장소를 찾는 도구 `findPlaces`는 여행 내내 쉬는 곳을 빼고 돌려준다. 날짜는 `trip`에서, 이번 메시지에서 새로 말한 날짜는 도구 인자에서 읽는다. 추천 API(`POST /api/v1/recommendations`)의 결과는 바뀌지 않는다.
+1. 지역이 없으면 `REGION`
+2. 날짜를 바꾸려는 답이면 `DATE`
+3. 갈 수 없는 곳이 있고 그대로 두기로 하지 않았으면 `CLOSED`
+4. 바구니가 두 곳보다 적으면 `PLACES`
+5. 바구니에 없는 장소를 추천했으면 `PLACES` (정하는 말이나 그대로 두기로 한 답은 건너뛴다)
+6. 날짜가 있으면 `PLAN`
+7. 정하는 말이거나 모델이 달력을 골랐으면 `DATE`, 아니면 `PLACES`
 
-제한: 하루 기준 비로그인 기기당 20회, 비로그인 전체 1000회(기기 ID를 바꿔 가며 보내는 경우 대비), 로그인 사용자당 60회, 전체 2000회. 막힌 호출은 횟수에 세지 않는다. 메모리로 세므로 서버 재시작 시 초기화되고 인스턴스 간에 공유되지 않는다.
+앱이 보내는 정해진 말(끝의 마침표는 무시한다):
 
-오류 코드: `DAMI_DEVICE_ID_REQUIRED`(400), `DAMI_RATE_LIMITED`(429), `DAMI_TIMEOUT`(504, Haiku 요청 하나가 20초를 넘었거나 한 턴이 45초를 넘긴 뒤 도구를 또 부름), `DAMI_PROVIDER_FAILED`(502, 연결 실패·응답 해석 실패·한 턴 도구 호출 한도 초과). 요청 검증 실패는 400.
+| `message` | 효과 |
+| ---- | ---- |
+| `담은 곳으로 정할게`, `이걸로 정할게` | 장소를 정한 것으로 본다. 바구니가 두 곳 이상이고 날짜가 없으면 `DATE` |
+| `날짜를 바꿀래` | 날짜가 있고 새 날짜가 없으면 `DATE`. 날짜가 있어도 달력이 온다 |
+| `그대로 둘래` | 아래 "휴무" 참고 |
+
+- `DATE`인데 모델이 달력을 빠뜨리면 서버가 `DatePicker`를 넣는다.
+- `PlanPreview`·`PrimaryButton`은 일정을 만들 준비가 됐을 때만 남는다.
+- `AskDami`는 `PLACES`에서 아직 장소를 정할 수 없고 장소 부품이 없는 답에만 남는다. 남으면 `suggestions`는 빈 배열이다.
+- "장소를 정할 수 있다"는 바구니와 이번 추천을 합쳐 두 곳 이상이라는 뜻이다. 추천이 여러 지역이면 세지 않는다. 바구니가 있는데 추천의 지역이 여행 지역과 달라도 세지 않는다.
+
+| `step` | `suggestions` |
+| ---- | ---- |
+| `PLACES` (장소를 정할 수 있다) | `이걸로 정할게`, `다른 곳도 볼래`, 모델 제안 하나 |
+| `CLOSED`, 바구니에 없는 추천 장소가 없다 | `비슷한 곳으로 바꿔 줘`, `날짜를 바꿀래`, `그대로 둘래` |
+| `CLOSED`, 바구니에 없는 추천 장소가 있다 | `날짜를 바꿀래`, `그대로 둘래` |
+| 그 밖 | 모델 제안 (최대 3개) |
+
+### 휴무
+
+서버는 대화를 저장하지 않는다. 휴무를 알렸는지, 그대로 두기로 했는지는 `history[].dami`의 글자로만 안다. 그래서 앱은 받은 `text`를 서버가 덧붙인 문장까지 그대로 넣는다. 빼면 같은 안내가 또 나오고 "그대로 둘래"가 적용되지 않는다.
+
+- `CLOSED`에서 아직 알리지 않은 곳이 있으면 서버의 안내 문장이 들어간다.
+  - 날짜·지역·바구니가 이번에 바뀌었으면 `text`를 안내 문장으로 바꾼다.
+  - 아니면 모델 말 뒤에 붙인다.
+- 그대로 두기는 그 휴무를 이미 알린 상태에서만 적용된다. 아니면 `CLOSED`에 머문다.
+  - `그대로 둘래`를 보내거나, 모델이 `PlanPreview`를 고르고 날짜·바구니를 바꾸는 action이 없을 때다.
+  - 적용되면 `text`는 `쉬는 곳은 그대로 둘게요.`로 시작한다. 바구니가 두 곳보다 적으면 `PLAN`이 아니라 `PLACES`다.
+- 바꿀 곳을 담지 못하면 기존 장소도 빼지 않는다. `text`는 `그곳은 지금 담을 수 없어요. 다른 곳을 찾아볼까요?`다.
+- 담이의 장소 찾기 도구 `findPlaces`는 여행 내내 쉬는 곳을 뺀다. 추천 API(`POST /api/v1/recommendations`)의 결과는 바뀌지 않는다.
 
 ## 일정 공유
 
