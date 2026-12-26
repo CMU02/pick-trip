@@ -1,5 +1,8 @@
 package travel_agency.pick_trip.domain.content.service;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -16,7 +19,9 @@ import travel_agency.pick_trip.domain.content.dto.response.NearbyContentResponse
 import travel_agency.pick_trip.domain.content.dto.response.NearbyContentResponse.NearbySource;
 import travel_agency.pick_trip.domain.content.dto.response.VisitorStatsResponse;
 import travel_agency.pick_trip.domain.content.entity.ContentCategory;
+import travel_agency.pick_trip.domain.content.entity.ContentDetail;
 import travel_agency.pick_trip.domain.content.entity.TravelContent;
+import travel_agency.pick_trip.domain.content.repository.ContentDetailRepository;
 import travel_agency.pick_trip.domain.content.repository.TravelContentRepository;
 import travel_agency.pick_trip.domain.content.repository.projection.NearbyContentProjection;
 import travel_agency.pick_trip.domain.region.Region;
@@ -35,6 +40,7 @@ public class ContentService {
 
     private final TourApiContentAdapter adapter;
     private final TravelContentRepository travelContentRepository;
+    private final ContentDetailRepository contentDetailRepository;
     private final RoadDistanceResolver roadDistanceResolver;
     private final VisitorStatsService visitorStatsService;
 
@@ -60,7 +66,39 @@ public class ContentService {
     public ContentDetailResponse getContentDetail(String contentId) {
         ContentDetailResponse detail = adapter.fetchDetail(contentId);
         Region region = detail.region() == null ? null : Region.fromCode(detail.region());
-        return detail.withVisitorStats(findVisitorStats(region, List.of(contentId)).get(contentId));
+        return withEventPeriod(detail.withVisitorStats(findVisitorStats(region, List.of(contentId)).get(contentId)));
+    }
+
+    /**
+     * 축제 기간은 TourAPI 상세가 아니라 수집한 DB 행에 있다. 관광객수처럼 보조 정보라 조회가 실패해도
+     * 상세 응답을 막지 않는다.
+     */
+    private ContentDetailResponse withEventPeriod(ContentDetailResponse response) {
+        try {
+            return contentDetailRepository.findById(response.contentId())
+                    .map(row -> withEventPeriod(response, row))
+                    .orElse(response);
+        } catch (RuntimeException e) {
+            // DB 예외 메시지에는 SQL 원문이 들어 있어 종류만 남긴다.
+            log.warn("[축제 기간] 조회 실패 - 필드를 비웁니다: {}", e.getClass().getName());
+            return response;
+        }
+    }
+
+    private static ContentDetailResponse withEventPeriod(ContentDetailResponse response, ContentDetail row) {
+        return response.withEventPeriod(parseEventDate(row.getEventStartDate()), parseEventDate(row.getEventEndDate()));
+    }
+
+    /** 저장된 yyyyMMdd 를 날짜로 바꾼다. 비었거나 해석할 수 없으면 null. */
+    private static LocalDate parseEventDate(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(value.strip(), DateTimeFormatter.BASIC_ISO_DATE);
+        } catch (DateTimeParseException e) {
+            return null;
+        }
     }
 
     /**
@@ -71,7 +109,8 @@ public class ContentService {
         try {
             return visitorStatsService.findByContentIds(region, contentIds);
         } catch (RuntimeException e) {
-            log.warn("[관광객수] 지표 조회 실패 - 필드를 비웁니다: {}", e.getMessage());
+            // DB 예외 메시지에는 SQL 원문이 들어 있어 종류만 남긴다.
+            log.warn("[관광객수] 지표 조회 실패 - 필드를 비웁니다: {}", e.getClass().getName());
             return Map.of();
         }
     }

@@ -21,6 +21,7 @@ import travel_agency.pick_trip.domain.content.entity.ContentCategory;
 import travel_agency.pick_trip.domain.content.service.ContentService;
 import travel_agency.pick_trip.gloal.error.GlobalExceptionHandler;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -115,6 +116,22 @@ class ContentControllerTest {
             assertThat(result.getStatusCode()).isEqualTo(HttpStatus.OK);
             assertThat(result.getBody()).isNotNull();
             assertThat(result.getBody().contentId()).isEqualTo("2741429");
+        }
+
+        @Test
+        @DisplayName("축제 기간은 yyyy-MM-dd 문자열로 나가고, 없으면 null이다")
+        void eventPeriod_writtenAsIsoDate() throws Exception {
+            // given
+            ContentDetailResponse detail = new ContentDetailResponse("1", "축제", 15, null, null, null, 35.0, 127.0, null,
+                    null, null, null, null, null, null, null, null, "TourAPI", List.of(), ContentCategory.FESTIVAL, false,
+                    "HADONG", null).withEventPeriod(LocalDate.of(2027, 5, 1), null);
+            given(contentService.getContentDetail("1")).willReturn(detail);
+
+            // when & then
+            MockMvcBuilders.standaloneSetup(contentController).build().perform(get("/api/v1/contents/1"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.eventStartDate").value("2027-05-01"))
+                    .andExpect(jsonPath("$.eventEndDate").value(org.hamcrest.Matchers.nullValue()));
         }
     }
 
