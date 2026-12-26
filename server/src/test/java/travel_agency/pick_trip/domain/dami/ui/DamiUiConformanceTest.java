@@ -28,7 +28,9 @@ import travel_agency.pick_trip.domain.content.service.ContentTraits;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiTrip;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiTripDate;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiPlace;
+import travel_agency.pick_trip.domain.dami.dto.response.DamiStep;
 import travel_agency.pick_trip.domain.dami.service.DamiReadiness;
+import travel_agency.pick_trip.domain.dami.service.DamiTripState;
 import travel_agency.pick_trip.domain.itinerary.scheduling.TravelMode;
 import travel_agency.pick_trip.domain.region.Region;
 import travel_agency.pick_trip.infra.ai.dami.DamiModelReply.ModelUiBlock;
@@ -75,8 +77,11 @@ class DamiUiConformanceTest {
 
         // when
         // 한 surface에는 5개까지만 들어가므로 7종을 두 번에 나눠 조립한다.
-        List<Map<String, Object>> first = assembler.assemble(blocks, places, withoutDate, List.of(), ready);
-        List<Map<String, Object>> second = assembler.assemble(restBlocks, places, withDate, List.of(), ready);
+        // 동행선택은 어느 단계에도 없지만 예전 앱을 위해 카탈로그에 남아 있어, 단계 없이 조립해 확인한다.
+        List<Map<String, Object>> first = assembler.assemble(blocks, places,
+                DamiTripState.of(withoutDate, List.of(), null), ready, null);
+        List<Map<String, Object>> second = assembler.assemble(restBlocks, places,
+                DamiTripState.of(withDate, List.of(), null), ready, null);
         List<String> firstErrors = A2uiSchemas.validateMessages(MAPPER.writeValueAsString(first));
         List<String> secondErrors = A2uiSchemas.validateMessages(MAPPER.writeValueAsString(second));
 
@@ -105,14 +110,37 @@ class DamiUiConformanceTest {
         DamiTrip trip = new DamiTrip("HADONG", null, null, null, List.of(TravelMode.CAR), null, null);
 
         // when
-        List<Map<String, Object>> messages = assembler.assemble(blocks, List.of(), trip, List.of(),
-                new DamiReadiness.Result(List.of(), true));
+        List<Map<String, Object>> messages = assembler.assemble(blocks, List.of(),
+                DamiTripState.of(trip, List.of(), null), new DamiReadiness.Result(List.of(), true),
+                new DamiUiAssembler.StepUi(DamiStep.PLACES, null, false, false));
         List<String> errors = A2uiSchemas.validateMessages(MAPPER.writeValueAsString(messages));
 
         // then
         Map<String, Object> placeCompare = DamiUiAssemblerTest.components(messages).get(1);
         assertThat(placeCompare.get("component")).isEqualTo("PlaceCompare");
         assertThat(placeCompare).doesNotContainKeys("recommendId", "reason");
+        assertThat(errors).isEmpty();
+    }
+
+    @Test
+    @DisplayName("시작일 없이 숙박 수만 있는 날짜선택 데이터 모델도 A2UI v1.0 메시지 스키마를 통과한다.")
+    void assembled_datePickerWithNightsOnly_conformsToV1Schema() {
+        // given
+        DamiUiAssembler assembler = new DamiUiAssembler(mock(TravelContentRepository.class),
+                mock(ContentDetailRepository.class), mock(ContentTraitService.class));
+        DamiTrip trip = new DamiTrip("HADONG", null, null, null, List.of(TravelMode.CAR), null, null);
+        List<ModelUiBlock> blocks = List.of(new ModelUiBlock("DatePicker", null, null, null, null));
+
+        // when
+        List<Map<String, Object>> messages = assembler.assemble(blocks, List.of(),
+                DamiTripState.of(trip, List.of(), null), new DamiReadiness.Result(List.of(), false),
+                new DamiUiAssembler.StepUi(DamiStep.DATE, 1, false, false));
+        List<String> errors = A2uiSchemas.validateMessages(MAPPER.writeValueAsString(messages));
+
+        // then
+        Map<?, ?> tripModel = (Map<?, ?>) DamiUiAssemblerTest.dataModel(messages).get("trip");
+        assertThat(tripModel.get("startDate")).isNull();
+        assertThat(tripModel.get("nights")).isEqualTo(1);
         assertThat(errors).isEmpty();
     }
 
