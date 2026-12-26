@@ -52,6 +52,7 @@ class DamiStructuredOutputTest {
               "properties": {
                 "type": {"type": "string", "enum": ["SET_REGION", "SET_TRIP_DATE", "SET_COMPANION", "SET_STYLES",
                   "SET_TRAVEL_MODES", "SET_DEPART_TIME", "ADD_PLACES", "REMOVE_PLACE", "SET_PRIORITY", "SET_STAY_MINUTES"]},
+                "reason": {"type": "string", "description": "바꾼 이유(60자 이내 한 줄). 없으면 빈 문자열"},
                 "region": {"type": ["string", "null"]},
                 "startDate": {"type": ["string", "null"],
                   "description": "SET_TRIP_DATE일 때 시작일 yyyy-MM-dd. 다른 action은 null"},
@@ -69,7 +70,7 @@ class DamiStructuredOutputTest {
                   "description": "SET_STAY_MINUTES일 때 머무는 시간(분, 10~480 정수). 다른 action은 null"},
                 "departTime": {"type": ["string", "null"],
                   "description": "SET_DEPART_TIME일 때 첫째 날 출발 시각 HH:mm(05:00~18:00). 다른 action은 null"}},
-              "required": ["type", "region", "startDate", "nights", "companion", "styles", "travelModes", "contentIds",
+              "required": ["type", "reason", "region", "startDate", "nights", "companion", "styles", "travelModes", "contentIds",
                 "priority", "stayMinutes", "departTime"],
               "additionalProperties": false}}
             """;
@@ -97,6 +98,11 @@ class DamiStructuredOutputTest {
                 {"type": "object",
                  "properties": {
                    "actions": %s,
+                   "companionNote": {"type": "string",
+                     "description": "이번 메시지로 알게 된, 고를 말에 없는 동행(20자 이내 한 줄, 예: 친구들과). 없으면 빈 문자열"},
+                   "conditions": {"type": "array", "items": {"type": "string",
+                     "enum": ["TRIP_DATE", "COMPANION", "TRAVEL_MODES", "STYLES"]},
+                     "description": "이번 답의 장소를 고를 때 실제로 쓴 여행 조건. 가정으로만 쓴 조건은 뺀다. 없으면 빈 배열"},
                    "mood": {"type": "string", "enum": ["neutral", "happy", "thinking", "surprised", "sad", "cheer"]},
                    "places": {"type": "array", "items": {
                      "type": "object",
@@ -105,7 +111,7 @@ class DamiStructuredOutputTest {
                      "additionalProperties": false}},
                    "suggestions": {"type": "array", "items": {"type": "string"}},
                    "text": {"type": "string"}%s},
-                 "required": ["actions", "mood", "places", "suggestions", "text"%s],
+                 "required": ["actions", "companionNote", "conditions", "mood", "places", "suggestions", "text"%s],
                  "additionalProperties": false}
                 """.formatted(ACTIONS_SCHEMA, withUi ? ", \"ui\": " + UI_SCHEMA : "", withUi ? ", \"ui\"" : "");
     }
@@ -113,9 +119,9 @@ class DamiStructuredOutputTest {
     /** 스키마가 시키는 대로 쓰지 않는 필드를 모두 null 로 채운 동행 해제 답. */
     private static String clearCompanionReply(boolean withUi) {
         return """
-                {"actions":[{"type":"SET_COMPANION","companion":null,"contentIds":null,"departTime":null,"nights":null,\
+                {"actions":[{"type":"SET_COMPANION","reason":"","companion":null,"contentIds":null,"departTime":null,"nights":null,\
                 "priority":null,"region":null,"startDate":null,"stayMinutes":null,"styles":null,"travelModes":null}],\
-                "mood":"happy","places":[],"suggestions":[],"text":"동행을 지웠어요."%s}"""
+                "companionNote":"","conditions":[],"mood":"happy","places":[],"suggestions":[],"text":"동행을 지웠어요."%s}"""
                 .formatted(withUi ? ",\"ui\":[{\"component\":\"CompanionPicker\",\"contentIds\":null,\"question\":null,"
                         + "\"reason\":null,\"recommendId\":null}]" : "");
     }
@@ -198,7 +204,8 @@ class DamiStructuredOutputTest {
         // 항목의 마지막 필드가 긴 문장이면 배열이 첫 항목에서 끝날 수 있다.
         JsonNode properties = schema(true).get("properties");
 
-        assertThat(properties.at("/actions/items/properties").propertyNames().iterator().next()).isEqualTo("type");
+        assertThat(List.copyOf(properties.at("/actions/items/properties").propertyNames()))
+                .startsWith("type", "reason").endsWith("departTime");
         assertThat(List.copyOf(properties.at("/places/items/properties").propertyNames())).containsExactly("reason", "contentId");
         assertThat(properties.at("/ui/items/properties").propertyNames().iterator().next()).isEqualTo("component");
     }

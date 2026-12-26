@@ -21,6 +21,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import travel_agency.pick_trip.domain.content.adapter.TourApiContentAdapter;
 import travel_agency.pick_trip.domain.content.dto.request.ContentListRequest;
 import travel_agency.pick_trip.domain.content.dto.response.ContentDetailResponse;
@@ -29,20 +31,23 @@ import travel_agency.pick_trip.domain.content.dto.response.ContentSummaryRespons
 import travel_agency.pick_trip.domain.content.dto.response.NearbyContentResponse;
 import travel_agency.pick_trip.domain.content.dto.response.VisitorStatsResponse;
 import travel_agency.pick_trip.domain.content.entity.ContentCategory;
+import travel_agency.pick_trip.domain.content.entity.ContentDetail;
 import travel_agency.pick_trip.domain.content.entity.DataStatus;
 import travel_agency.pick_trip.domain.content.entity.TravelContent;
+import travel_agency.pick_trip.domain.content.repository.ContentDetailRepository;
 import travel_agency.pick_trip.domain.content.repository.TravelContentRepository;
 import travel_agency.pick_trip.domain.content.repository.projection.NearbyContentProjection;
 import travel_agency.pick_trip.domain.region.Region;
 import travel_agency.pick_trip.gloal.error.ErrorCode;
 import travel_agency.pick_trip.gloal.error.exception.ContentException;
 
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
 @DisplayName("ContentService")
 class ContentServiceTest {
 
     @Mock private TourApiContentAdapter adapter;
     @Mock private TravelContentRepository travelContentRepository;
+    @Mock private ContentDetailRepository contentDetailRepository;
     @Mock private RoadDistanceResolver roadDistanceResolver;
     @Mock private VisitorStatsService visitorStatsService;
     @InjectMocks private ContentService contentService;
@@ -107,6 +112,71 @@ class ContentServiceTest {
             // then
             assertThat(result.contentId()).isEqualTo("2741429");
             assertThat(result.title()).isEqualTo("쌍계사");
+            assertThat(result.eventStartDate()).isNull();
+            assertThat(result.eventEndDate()).isNull();
+        }
+
+        private ContentDetailResponse detail() {
+            return new ContentDetailResponse("1", "축제", 15, null, null, null, 35.0, 127.0, null, null, null, null, null,
+                    null, null, null, null, "TourAPI", List.of(), ContentCategory.FESTIVAL, false, "HADONG", null);
+        }
+
+        private ContentDetail eventRow(String start, String end) {
+            ContentDetail row = ContentDetail.builder().build();
+            row.updateEventPeriod(start, end);
+            return row;
+        }
+
+        @Test
+        @DisplayName("수집한 축제 기간(yyyyMMdd)을 날짜로 바꿔 붙이고, 해석할 수 없는 값은 비운다")
+        void eventPeriod_convertedFromStoredText() {
+            // given
+            given(adapter.fetchDetail("1")).willReturn(detail());
+
+            // when & then
+            given(contentDetailRepository.findById("1")).willReturn(Optional.of(eventRow("20270501", "20270505")));
+            ContentDetailResponse result = contentService.getContentDetail("1");
+            assertThat(result.eventStartDate()).isEqualTo(LocalDate.of(2027, 5, 1));
+            assertThat(result.eventEndDate()).isEqualTo(LocalDate.of(2027, 5, 5));
+
+            for (String bad : java.util.Arrays.asList(null, "", " ", "20270230", "2027-05-01", "5월")) {
+                given(contentDetailRepository.findById("1")).willReturn(Optional.of(eventRow(bad, "20270505")));
+                ContentDetailResponse partial = contentService.getContentDetail("1");
+                assertThat(partial.eventStartDate()).as("stored=%s", bad).isNull();
+                assertThat(partial.eventEndDate()).isEqualTo(LocalDate.of(2027, 5, 5));
+            }
+        }
+
+        @Test
+        @DisplayName("축제 기간 조회가 실패해도 상세는 그대로 돌려준다")
+        void eventPeriodLookupFails_detailStillReturned() {
+            // given
+            given(adapter.fetchDetail("1")).willReturn(detail());
+            given(contentDetailRepository.findById("1")).willThrow(new IllegalStateException("db down"));
+
+            // when
+            ContentDetailResponse result = contentService.getContentDetail("1");
+
+            // then
+            assertThat(result.title()).isEqualTo("축제");
+            assertThat(result.eventStartDate()).isNull();
+        }
+
+        @Test
+        @DisplayName("보조 정보 조회가 실패해도 예외 메시지의 SQL 원문을 로그에 남기지 않는다")
+        void auxiliaryLookupFails_logsNoSql(CapturedOutput output) {
+            // given
+            String message = "JDBC exception executing SQL [select secret_column from content_detail]";
+            given(adapter.fetchDetail("1")).willReturn(detail());
+            given(visitorStatsService.findByContentIds(any(), any())).willThrow(new IllegalStateException(message));
+            given(contentDetailRepository.findById("1")).willThrow(new IllegalStateException(message));
+
+            // when
+            contentService.getContentDetail("1");
+
+            // then
+            assertThat(output).contains("[축제 기간] 조회 실패", "[관광객수] 지표 조회 실패", "IllegalStateException")
+                    .doesNotContain("secret_column", "executing SQL");
         }
     }
 

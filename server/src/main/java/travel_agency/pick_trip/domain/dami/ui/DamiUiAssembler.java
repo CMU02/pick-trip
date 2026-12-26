@@ -1,6 +1,5 @@
 package travel_agency.pick_trip.domain.dami.ui;
 
-import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -32,9 +31,10 @@ import travel_agency.pick_trip.domain.dami.dto.request.DamiTrip;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiAction;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiPlace;
 import travel_agency.pick_trip.domain.dami.service.DamiReadiness;
+import travel_agency.pick_trip.domain.dami.service.DamiText;
+import travel_agency.pick_trip.domain.dami.service.DamiTripState;
 import travel_agency.pick_trip.domain.itinerary.scheduling.TravelMode;
 import travel_agency.pick_trip.domain.region.Region;
-import travel_agency.pick_trip.gloal.error.exception.ContentException;
 import travel_agency.pick_trip.infra.ai.dami.DamiModelReply.ModelUiBlock;
 
 /**
@@ -76,6 +76,7 @@ public class DamiUiAssembler {
     private static final String DROP_INVALID = "invalid";
     private static final String DROP_NOT_READY = "notReady";
     private static final String DROP_COMPANION_SET = "companionSet";
+    private static final String DROP_DATE_SET = "dateSet";
     private static final String DROP_NO_PLACES = "noPlaces";
 
     private final TravelContentRepository contentRepository;
@@ -117,10 +118,15 @@ public class DamiUiAssembler {
      */
     public List<Map<String, Object>> assemble(List<ModelUiBlock> blocks, List<DamiPlace> places, DamiTrip trip,
                                               List<DamiAction> actions, DamiReadiness.Result readiness) {
+        return assemble(blocks, places, DamiTripState.of(trip, actions, null), readiness);
+    }
+
+    /** 이번 턴 action과 동행 말을 이미 적용한 상태로 조립한다. */
+    public List<Map<String, Object>> assemble(List<ModelUiBlock> blocks, List<DamiPlace> places, DamiTripState state,
+                                              DamiReadiness.Result readiness) {
         if (blocks == null || blocks.isEmpty()) {
             return List.of();
         }
-        TripState state = TripState.of(trip, actions);
         boolean ready = readiness != null && readiness.readyToPlan();
         // contentId가 없는 장소는 카드로 가리킬 수 없고, 불변 Set·List가 null을 받지 않으므로 미리 뺀다.
         List<DamiPlace> cardPlaces = places == null ? List.of()
@@ -152,7 +158,7 @@ public class DamiUiAssembler {
 
     /** 입력 순서대로 부품을 검사한다. compare가 null이면 두곳비교는 모두 버리고 장소카드에서 빼는 장소도 없다. */
     private static Selection select(List<ModelUiBlock> blocks, Compare compare, List<DamiPlace> cardPlaces,
-                                    TripState state, boolean ready) {
+                                    DamiTripState state, boolean ready) {
         Set<String> comparedIds = compare == null ? Set.of() : Set.copyOf(compare.ids());
         Map<String, Integer> drops = new TreeMap<>();
         Map<String, Integer> passedByName = new LinkedHashMap<>();
@@ -178,10 +184,11 @@ public class DamiUiAssembler {
                 case PLACE_COMPARE -> compare != null && compare.block() == block ? null : DROP_INVALID;
                 case PLACE_CARD -> cardPlaces.stream().map(p -> p.content().contentId())
                         .anyMatch(id -> !comparedIds.contains(id)) ? null : DROP_NO_PLACES;
-                case COMPANION_PICKER -> state.companion() == null ? null : DROP_COMPANION_SET;
+                case COMPANION_PICKER -> state.hasCompanion() ? DROP_COMPANION_SET : null;
+                case DATE_PICKER -> state.hasTripDate() ? DROP_DATE_SET : null;
                 case PLAN_PREVIEW -> ready ? null : DROP_NOT_READY;
                 case ASK_DAMI -> {
-                    question = validQuestion(block.question());
+                    question = DamiText.oneLineOrNull(block.question(), MAX_QUESTION_LENGTH);
                     if (question == null) {
                         yield DROP_INVALID;
                     }
@@ -268,7 +275,7 @@ public class DamiUiAssembler {
         }
         String reason = block.reason() == null ? null : block.reason().strip();
         if (reason != null && (reason.codePointCount(0, reason.length()) > MAX_REASON_LENGTH
-                || hasLineBreak(reason))) {
+                || DamiText.hasLineBreak(reason))) {
             return null;
         }
         if (reason != null && reason.isEmpty()) {
@@ -281,27 +288,8 @@ public class DamiUiAssembler {
         return new Compare(block, List.copyOf(summaries), recommendId, reason);
     }
 
-    /** strip한 질문이 1~30자이고 줄바꿈이 없으면 그 질문, 아니면 null. */
-    private static String validQuestion(String question) {
-        if (question == null) {
-            return null;
-        }
-        String text = question.strip();
-        int length = text.codePointCount(0, text.length());
-        if (length < 1 || length > MAX_QUESTION_LENGTH || hasLineBreak(text)) {
-            return null;
-        }
-        return text;
-    }
-
-    /** 한 줄 문장 규칙에 쓴다. LF·CR 말고도 화면에서 줄을 나누는 유니코드 줄 구분자를 모두 줄바꿈으로 본다. */
-    private static boolean hasLineBreak(String text) {
-        return text.chars().anyMatch(c -> c == '\n' || c == '\r' || c == '\u000B' || c == '\f'
-                || c == '\u0085' || c == '\u2028' || c == '\u2029');
-    }
-
     private Map<String, Object> message(List<Accepted> accepted, List<DamiPlace> cardPlaces, Compare compare,
-                                        TripState state) {
+                                        DamiTripState state) {
         Set<String> comparedIds = compare == null ? Set.of() : Set.copyOf(compare.ids());
         List<Map<String, Object>> components = new ArrayList<>();
         List<String> children = new ArrayList<>();
@@ -316,7 +304,7 @@ public class DamiUiAssembler {
         components.set(0, ordered("id", "root", "component", "Stack", "children", List.copyOf(children)));
 
         Map<String, Object> dataModel = new LinkedHashMap<>();
-        dataModel.put("trip", state.toDataModel());
+        dataModel.put("trip", tripModel(state));
         Map<String, Object> placeData = new LinkedHashMap<>();
         if (hasPlaceCard) {
             List<String> placeList = new ArrayList<>();
@@ -431,58 +419,15 @@ public class DamiUiAssembler {
         return map;
     }
 
-    /** 이번 턴 검증된 action을 순서대로 적용한 뒤의 여행 상태. */
-    private record TripState(String region, LocalDate startDate, Integer nights, TravelCondition companion,
-                             List<TravelMode> travelModes) {
-
-        static TripState of(DamiTrip trip, List<DamiAction> actions) {
-            String region = trip == null ? null : regionName(trip.region());
-            LocalDate startDate = trip == null || trip.tripDate() == null ? null : trip.tripDate().startDate();
-            Integer nights = trip == null || trip.tripDate() == null ? null : trip.tripDate().nights();
-            TravelCondition companion = trip == null ? null : trip.companion();
-            List<TravelMode> travelModes = trip == null ? null : trip.travelModes();
-            if (actions != null) {
-                for (DamiAction action : actions) {
-                    if (action == null || action.type() == null) {
-                        continue;
-                    }
-                    switch (action.type()) {
-                        case SET_REGION -> region = regionName(action.region());
-                        case SET_TRIP_DATE -> {
-                            startDate = action.startDate();
-                            nights = action.nights();
-                        }
-                        case SET_COMPANION -> companion = action.companion();
-                        case SET_TRAVEL_MODES -> travelModes = action.travelModes();
-                        default -> { }
-                    }
-                }
-            }
-            return new TripState(region, startDate, nights, companion, travelModes);
-        }
-
-        /** 지원하지 않거나 빈 지역 코드는 지역이 없는 것으로 본다. */
-        private static String regionName(String code) {
-            if (code == null || code.isBlank()) {
-                return null;
-            }
-            try {
-                return Region.fromCode(code.strip()).name();
-            } catch (ContentException e) {
-                return null;
-            }
-        }
-
-        Map<String, Object> toDataModel() {
-            Map<String, Object> trip = new LinkedHashMap<>();
-            trip.put("region", region);
-            boolean hasDate = startDate != null && nights != null;
-            trip.put("startDate", hasDate ? startDate.format(DateTimeFormatter.ISO_LOCAL_DATE) : null);
-            trip.put("nights", hasDate ? nights : null);
-            trip.put("companion", companion == null ? null : companion.name());
-            trip.put("travelModes", travelModes == null ? null
-                    : travelModes.stream().filter(Objects::nonNull).map(TravelMode::name).toList());
-            return trip;
-        }
+    private static Map<String, Object> tripModel(DamiTripState state) {
+        Map<String, Object> trip = new LinkedHashMap<>();
+        trip.put("region", state.region());
+        boolean hasDate = state.hasTripDate();
+        trip.put("startDate", hasDate ? state.startDate().format(DateTimeFormatter.ISO_LOCAL_DATE) : null);
+        trip.put("nights", hasDate ? state.nights() : null);
+        trip.put("companion", state.companion() == null ? null : state.companion().name());
+        trip.put("travelModes", state.travelModes() == null ? null
+                : state.travelModes().stream().filter(Objects::nonNull).map(TravelMode::name).toList());
+        return trip;
     }
 }

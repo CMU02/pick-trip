@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
@@ -18,6 +19,7 @@ import travel_agency.pick_trip.domain.content.repository.ContentDetailRepository
 import travel_agency.pick_trip.domain.content.repository.TravelContentRepository;
 import travel_agency.pick_trip.domain.content.service.ContentTraitService;
 import travel_agency.pick_trip.domain.content.service.ContentTraits;
+import travel_agency.pick_trip.domain.recommendation.service.MapBounds;
 import travel_agency.pick_trip.domain.recommendation.service.RecommendationCriteria;
 import travel_agency.pick_trip.domain.recommendation.service.RecommendationService;
 import travel_agency.pick_trip.domain.region.Region;
@@ -35,6 +37,13 @@ public class DamiTools {
             "이 contentId의 장소를 찾지 못했어요. findPlaces로 다시 찾아 그 결과의 contentId를 쓰세요.");
     private static final ToolNotice NO_DETAIL = new ToolNotice(
             "이 장소는 운영시간·주차 같은 상세 정보가 아직 없어요. 모른다고 말하고 상세 화면을 안내하세요.");
+
+    private static final ToolNotice NO_MAP = new ToolNotice(
+            "지금 보는 지도 범위를 알 수 없어요. 여행 지역이 정해졌으면 nearMap 없이 그 지역 전체에서 다시 찾고, 지역 전체에서 골랐다고 말하세요. "
+                    + "지역이 없으면 지금 보는 곳을 알 수 없다고 말하고 지역별 대표 장소를 찾아 보여 주세요.");
+    private static final ToolNotice EMPTY_MAP = new ToolNotice(
+            "지금 보는 지도 안에는 맞는 장소가 없어요. 여행 지역이 정해졌으면 nearMap 없이 그 지역 전체에서 다시 찾고, 지역 전체로 넓혀 찾았다고 말하세요. "
+                    + "지역이 없으면 이 근처에는 안내할 장소가 없다고 말하고 지역별 대표 장소를 찾아 보여 주세요.");
 
     public record RegionInfo(String id, String name, String provinceName, String intro) {}
 
@@ -54,7 +63,10 @@ public class DamiTools {
     private final int maxCalls;
     private final Clock clock;
     private final Instant deadline;
+    /** 앱이 지금 보는 지도 범위. 모르면 null 이다. */
+    private final MapBounds mapBounds;
     private final AtomicInteger calls = new AtomicInteger();
+    private final Set<String> nearMapIds = ConcurrentHashMap.newKeySet();
 
     /** 턴 시간 상한 없이 만든다. */
     public DamiTools(RecommendationService recommendationService, ContentDetailRepository detailRepository,
@@ -66,6 +78,12 @@ public class DamiTools {
     public DamiTools(RecommendationService recommendationService, ContentDetailRepository detailRepository,
                      TravelContentRepository contentRepository, ContentTraitService traitService, int maxCalls,
                      Clock clock, Instant deadline) {
+        this(recommendationService, detailRepository, contentRepository, traitService, maxCalls, clock, deadline, null);
+    }
+
+    public DamiTools(RecommendationService recommendationService, ContentDetailRepository detailRepository,
+                     TravelContentRepository contentRepository, ContentTraitService traitService, int maxCalls,
+                     Clock clock, Instant deadline, MapBounds mapBounds) {
         this.recommendationService = recommendationService;
         this.detailRepository = detailRepository;
         this.contentRepository = contentRepository;
@@ -73,6 +91,12 @@ public class DamiTools {
         this.maxCalls = maxCalls;
         this.clock = clock;
         this.deadline = deadline;
+        this.mapBounds = mapBounds;
+    }
+
+    /** 이번 턴에 지도 범위 안에서 찾은 장소 id. */
+    Set<String> nearMapIds() {
+        return Set.copyOf(nearMapIds);
     }
 
     /** 턴 시간 상한이 지났으면 루프를 끊는다. 한도를 넘으면 안내를 돌려주고, 안내를 두 번 받고도 또 부르면 루프를 끊는다. */
@@ -97,21 +121,28 @@ public class DamiTools {
                 .toList();
     }
 
-    @Tool(description = "지역 안에서 장소를 찾는다. 키워드는 장소 이름에 포함된 것만 남긴다. 장소 id는 이 결과의 contentId만 쓴다. "
+    @Tool(description = "지역이나 지금 보는 지도 안에서 장소를 찾는다. 키워드는 장소 이름에 포함된 것만 남긴다. 장소 id는 이 결과의 contentId만 쓴다. "
             + "walkingLevel은 걷는 부담이다(EASY 적음, MODERATE 보통, HARD 오래 걷거나 험함, 없으면 모름). "
             + "HARD인 곳을 가볍게 걷기 좋다고 소개하지 않는다.")
     public Object findPlaces(
-            @ToolParam(description = "지역 id 또는 이름 (listRegions 결과)") String region,
+            @ToolParam(description = "지역 id 또는 이름 (listRegions 결과). nearMap이 true가 아니면 꼭 넣는다", required = false) String region,
             @ToolParam(description = "장소 이름에 포함될 키워드", required = false) String keyword,
             @ToolParam(description = "FOOD, FESTIVAL, ATTRACTION, CULTURE, NATURE, EXPERIENCE 중 하나", required = false) String category,
             @ToolParam(description = "여행 조건 (WITH_CHILD, WITH_PARENTS, WHOLE_FAMILY, LESS_WALKING, NATURE_FOCUSED, EXPERIENCE_FOCUSED, FOOD_FOCUSED, INDOOR_ALTERNATIVE)", required = false) List<String> conditions,
             @ToolParam(description = "결과에서 뺄 장소 id", required = false) List<String> excludeIds,
-            @ToolParam(description = "결과 개수 (기본 5, 최대 12)", required = false) Integer size) {
+            @ToolParam(description = "결과 개수 (기본 5, 최대 12)", required = false) Integer size,
+            @ToolParam(description = "true면 region과 상관없이 사용자가 지금 보는 지도 안에서만 찾는다. "
+                    + "\"이 근처\", \"여기\", \"지금 보이는\"처럼 지도를 가리키는 말이거나, "
+                    + "지도 근처를 찾던 대화에서 조건만 바꿔 다시 고를 때 쓴다", required = false) Boolean nearMap) {
         if (overLimit()) {
             return LIMIT;
         }
+        boolean inMap = Boolean.TRUE.equals(nearMap);
+        if (inMap && mapBounds == null) {
+            return NO_MAP;
+        }
         Region r = parseRegion(region);
-        if (r == null) {
+        if (!inMap && r == null) {
             return new ToolNotice("지원하지 않는 지역이에요. listRegions로 지원 지역을 확인하세요.");
         }
         ContentCategory parsedCategory = parseCategory(category);
@@ -122,7 +153,14 @@ public class DamiTools {
         int n = size == null ? DEFAULT_SIZE : Math.max(1, Math.min(size, MAX_SIZE));
         var criteria = new RecommendationCriteria(1, parseConditions(conditions),
                 cleanIds(excludeIds), n, parsedCategory);
-        var items = recommendationService.recommend(r, criteria, keyword);
+        var items = inMap ? recommendationService.recommend(mapBounds, criteria, keyword)
+                : recommendationService.recommend(r, criteria, keyword);
+        if (inMap) {
+            if (items.isEmpty()) {
+                return EMPTY_MAP;
+            }
+            items.forEach(i -> nearMapIds.add(i.content().contentId()));
+        }
         // 추천 점수와 같은 저장 값을 읽는다. RecommendedItem에 넣으면 추천 API 응답이 바뀐다.
         var traits = traitService.findTraits(items.stream().map(i -> i.content().contentId()).toList());
         return items.stream()

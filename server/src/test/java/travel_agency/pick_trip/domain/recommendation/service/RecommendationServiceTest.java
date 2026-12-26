@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 
+import org.junit.jupiter.api.DisplayName;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -87,6 +88,26 @@ class RecommendationServiceTest {
 
         ArgumentCaptor<List<ContentSummaryResponse>> cands = ArgumentCaptor.forClass(List.class);
         verify(planner).plan(cands.capture(), anyMap(), any());
+        assertThat(cands.getValue()).extracting(ContentSummaryResponse::contentId).containsExactly("2");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    @DisplayName("지도 범위로 고르면 지역을 가리지 않고 범위 안 활성 장소만 후보로 쓰며, 키워드와 조건은 그대로 적용한다.")
+    void recommend_bounds_usesPlacesInsideMap() {
+        // given
+        given(travelContentRepository.findByDataStatusAndLatitudeBetweenAndLongitudeBetween(
+                DataStatus.ACTIVE, 35.0, 35.3, 127.5, 127.7)).willReturn(List.of(row("1", 35.1), row("2", 35.2)));
+        given(contentTraitService.findTraits(anyCollection())).willReturn(Map.of());
+        given(planner.plan(any(), anyMap(), any())).willReturn(List.of());
+        var criteria = new RecommendationCriteria(1, null, Set.of("9"), 5, ContentCategory.NATURE);
+
+        // when
+        service.recommend(new MapBounds(35.0, 127.5, 35.3, 127.7), criteria, "T2");
+
+        // then
+        ArgumentCaptor<List<ContentSummaryResponse>> cands = ArgumentCaptor.forClass(List.class);
+        verify(planner).plan(cands.capture(), anyMap(), eq(criteria));
         assertThat(cands.getValue()).extracting(ContentSummaryResponse::contentId).containsExactly("2");
     }
 }

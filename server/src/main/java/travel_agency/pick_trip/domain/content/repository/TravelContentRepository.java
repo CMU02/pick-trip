@@ -20,6 +20,10 @@ public interface TravelContentRepository extends JpaRepository<TravelContent, St
 
     List<TravelContent> findByRegionAndDataStatus(Region region, DataStatus dataStatus);
 
+    /** 지도 범위(경계 포함) 안의 장소. 지역은 가리지 않고, 좌표가 없는 장소는 빠진다. */
+    List<TravelContent> findByDataStatusAndLatitudeBetweenAndLongitudeBetween(
+            DataStatus dataStatus, double south, double north, double west, double east);
+
     long countByDataStatus(DataStatus dataStatus);
 
     /**

@@ -6,11 +6,13 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -24,18 +26,22 @@ import travel_agency.pick_trip.domain.content.repository.ContentDetailRepository
 import travel_agency.pick_trip.domain.content.repository.TravelContentRepository;
 import travel_agency.pick_trip.domain.content.service.ContentSummaries;
 import travel_agency.pick_trip.domain.content.service.ContentTraitService;
+import travel_agency.pick_trip.domain.dami.dto.request.DamiMapView;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiMessageRequest;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiAction;
+import travel_agency.pick_trip.domain.dami.dto.response.DamiCondition;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiMessageResponse;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiMood;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiPlace;
 import travel_agency.pick_trip.domain.dami.ui.DamiUiAssembler;
+import travel_agency.pick_trip.domain.recommendation.service.MapBounds;
 import travel_agency.pick_trip.domain.recommendation.service.RecommendationService;
 import travel_agency.pick_trip.gloal.error.ErrorCode;
 import travel_agency.pick_trip.gloal.error.exception.DamiException;
 import travel_agency.pick_trip.infra.ai.dami.DamiAiClient;
 import travel_agency.pick_trip.infra.ai.dami.DamiModelReply;
 import travel_agency.pick_trip.infra.ai.dami.DamiModelReply.ModelAction;
+import travel_agency.pick_trip.infra.ai.dami.DamiModelReply.ModelCondition;
 import travel_agency.pick_trip.infra.ai.dami.DamiModelReply.ModelPlace;
 import travel_agency.pick_trip.infra.ai.dami.DamiProperties;
 
@@ -52,6 +58,7 @@ public class DamiService {
     private static final int MAX_PLACES = 12;
     private static final int MAX_SUGGESTIONS = 3;
     private static final int MAX_DEVICE_ID_LENGTH = 64;
+    private static final int MAX_COMPANION_NOTE_LENGTH = 20;
 
     private final DamiAiClient aiClient;
     private final DamiActionValidator validator;
@@ -93,11 +100,12 @@ public class DamiService {
 
     public DamiMessageResponse reply(DamiMessageRequest request, UUID userId, String deviceId) {
         limiter.acquire(limitKey(userId, deviceId));
-        DamiMessageRequest req = withServerToday(request);
+        MapBounds mapBounds = Optional.ofNullable(request.mapView()).flatMap(DamiMapView::toBounds).orElse(null);
+        DamiMessageRequest req = normalized(request, mapBounds != null);
 
         Instant deadline = turnTimeout == null ? Instant.MAX : clock.instant().plus(turnTimeout);
         DamiTools tools = new DamiTools(recommendationService, detailRepository, contentRepository, traitService,
-                MAX_TOOL_CALLS, clock, deadline);
+                MAX_TOOL_CALLS, clock, deadline, mapBounds);
         // 설정이 켜져 있고 앱이 이 카탈로그를 그릴 수 있다고 알린 요청에만 부품을 고르게 한다.
         boolean withUi = uiEnabled && req.supportsCatalog(DamiUiAssembler.CATALOG_ID);
         DamiModelReply reply = aiClient.reply(req, tools, withUi);
@@ -112,27 +120,66 @@ public class DamiService {
                         .filter(Objects::nonNull).toList();
         List<DamiAction> actions = validator.validate(proposed, req.trip(), req.today());
         DamiReadiness.Result readiness = DamiReadiness.compute(req.trip(), actions);
+        String replyNote = DamiText.oneLineOrNull(reply.companionNote(), MAX_COMPANION_NOTE_LENGTH);
+        DamiTripState state = DamiTripState.of(req.trip(), actions, replyNote);
         List<String> suggestions = reply.suggestions() == null ? List.of()
                 : reply.suggestions().stream().filter(StringUtils::hasText).map(String::strip).distinct()
                         .limit(MAX_SUGGESTIONS).toList();
-        List<Map<String, Object>> a2ui = withUi ? assembleUi(reply, places, req, actions, readiness) : List.of();
+        List<Map<String, Object>> a2ui = withUi ? assembleUi(reply, places, state, readiness) : List.of();
         // 묻기 부품과 제안 칩은 둘 다 문장을 보내는 같은 동작이라, 묻기 부품이 남으면 칩을 비운다.
         if (hasAskDami(a2ui)) {
             suggestions = List.of();
         }
         DamiMood mood = reply.mood() == null ? DamiMood.neutral : reply.mood();
         return new DamiMessageResponse(reply.text(), mood, places, actions, suggestions,
-                readiness.missing(), readiness.readyToPlan(), a2ui);
+                readiness.missing(), readiness.readyToPlan(), a2ui,
+                conditions(reply.conditions(), places, tools.nearMapIds(), state),
+                state.companion() == null ? replyNote : null);
+    }
+
+    /**
+     * 조건은 장소를 고를 때 쓴 것이라 장소가 없는 답에는 없다.
+     * 지도 범위·지역은 실제로 찾은 장소로 서버가 정하고, 나머지는 모델이 고른 것 중 지금 상태에 값이 있는 것만 남긴다.
+     */
+    private static List<DamiCondition> conditions(List<ModelCondition> chosen, List<DamiPlace> places,
+                                                  Set<String> nearMapIds, DamiTripState state) {
+        if (places.isEmpty()) {
+            return List.of();
+        }
+        // EnumSet 은 선언 순서(=화면 순서)로 돈다.
+        Set<DamiCondition> used = EnumSet.noneOf(DamiCondition.class);
+        // 지도 밖 장소가 섞였는데 "근처에서 골랐다"고 하지 않는다.
+        if (places.stream().allMatch(p -> nearMapIds.contains(p.content().contentId()))) {
+            used.add(DamiCondition.MAP_AREA);
+        } else if (places.stream().allMatch(p -> p.content().region().equals(state.region()))) {
+            // 다른 지역 장소를 답했으면 "하동 전체에서 골랐다"는 말이 틀리므로 넣지 않는다.
+            used.add(DamiCondition.REGION);
+        }
+        if (chosen != null) {
+            chosen.stream().filter(Objects::nonNull).map(ModelCondition::toCondition)
+                    .filter(c -> hasValue(c, state)).forEach(used::add);
+        }
+        return List.copyOf(used);
+    }
+
+    private static boolean hasValue(DamiCondition condition, DamiTripState state) {
+        return switch (condition) {
+            case TRIP_DATE -> state.hasTripDate();
+            case COMPANION -> state.hasCompanion();
+            case TRAVEL_MODES -> state.travelModes() != null && !state.travelModes().isEmpty();
+            case STYLES -> state.styles() != null && !state.styles().isEmpty();
+            case MAP_AREA, REGION -> false;
+        };
     }
 
     /**
      * 부품은 덧붙이는 화면이라, 조립 중 DB 조회 등이 실패해도 이미 쓴 하루 횟수와 모델 답을 버리지 않고 부품 없이 답한다.
      * 로그에는 모델이 쓴 문장이 섞이지 않도록 예외 종류만 남긴다.
      */
-    private List<Map<String, Object>> assembleUi(DamiModelReply reply, List<DamiPlace> places, DamiMessageRequest req,
-                                                 List<DamiAction> actions, DamiReadiness.Result readiness) {
+    private List<Map<String, Object>> assembleUi(DamiModelReply reply, List<DamiPlace> places, DamiTripState state,
+                                                 DamiReadiness.Result readiness) {
         try {
-            List<Map<String, Object>> a2ui = uiAssembler.assemble(reply.ui(), places, req.trip(), actions, readiness);
+            List<Map<String, Object>> a2ui = uiAssembler.assemble(reply.ui(), places, state, readiness);
             return a2ui == null ? List.of() : a2ui;
         } catch (RuntimeException e) {
             log.warn("담이 부품 조립 실패, 부품 없이 응답: {}", e.getClass().getName());
@@ -168,14 +215,17 @@ public class DamiService {
         return "d:" + deviceId;
     }
 
-    /** 클라이언트 날짜로 과거 시작일 검증을 피하지 못하게, 하루 넘게 어긋나면 서버(서울) 날짜를 쓴다. */
-    private DamiMessageRequest withServerToday(DamiMessageRequest request) {
+    /**
+     * 클라이언트 날짜로 과거 시작일 검증을 피하지 못하게, 하루 넘게 어긋나면 서버(서울) 날짜를 쓴다.
+     * 쓸 수 없는 지도 범위는 지워서 모델에게 지도를 보고 있다고 알리지 않는다.
+     */
+    private DamiMessageRequest normalized(DamiMessageRequest request, boolean mapUsable) {
         LocalDate serverToday = LocalDate.now(clock.withZone(SEOUL));
-        if (request.today() != null && Math.abs(ChronoUnit.DAYS.between(serverToday, request.today())) <= 1) {
-            return request;
-        }
-        return new DamiMessageRequest(request.message(), request.history(), request.trip(), serverToday,
-                request.supportedCatalogIds());
+        boolean todayUsable = request.today() != null
+                && Math.abs(ChronoUnit.DAYS.between(serverToday, request.today())) <= 1;
+        return new DamiMessageRequest(request.message(), request.history(), request.trip(),
+                todayUsable ? request.today() : serverToday, request.supportedCatalogIds(),
+                mapUsable ? request.mapView() : null);
     }
 
     /** 모델이 고른 순서·이유를 지키되, DB에 있고 활성이며 카드로 만들 수 있는 장소만 남긴다. */

@@ -4,16 +4,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import travel_agency.pick_trip.domain.dami.dto.request.DamiMapView;
+import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -23,6 +29,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiMessageRequest;
+import travel_agency.pick_trip.domain.dami.dto.response.DamiAction;
+import travel_agency.pick_trip.domain.dami.dto.response.DamiActionType;
+import travel_agency.pick_trip.domain.dami.dto.response.DamiCondition;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiMessageResponse;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiMood;
 import travel_agency.pick_trip.gloal.error.exception.DamiException;
@@ -170,5 +179,60 @@ class DamiControllerTest {
                 .willThrow(new DamiException(ErrorCode.DAMI_TIMEOUT));
         call(body("hi", 0, 0), "d").andExpect(status().isGatewayTimeout())
                 .andExpect(jsonPath("$.code").value("DAMI_TIMEOUT"));
+    }
+
+    private DamiMessageRequest sentFor(String extraTrip, String extraRoot) throws Exception {
+        given(damiService.reply(any(), eq(null), eq("d"))).willReturn(
+                new DamiMessageResponse("hi", DamiMood.happy, List.of(), List.of(), List.of(), List.of(), false));
+        call("{\"message\":\"hi\",\"history\":[],\"trip\":{\"basket\":[]" + extraTrip + "},"
+                + "\"today\":\"2026-12-12\"" + extraRoot + "}", "d").andExpect(status().isOk());
+        ArgumentCaptor<DamiMessageRequest> sent = ArgumentCaptor.forClass(DamiMessageRequest.class);
+        verify(damiService, atLeastOnce()).reply(sent.capture(), eq(null), eq("d"));
+        return sent.getValue();
+    }
+
+    @Test
+    @DisplayName("구버전 요청은 새 필드가 null이고, 새 요청은 동행 말과 지도 범위를 받는다.")
+    void newOptionalFields_absentOrRead() throws Exception {
+        // when
+        DamiMessageRequest old = sentFor("", "");
+        DamiMessageRequest fresh = sentFor(",\"companionNote\":\"친구들과\"",
+                ",\"mapView\":{\"south\":35.0,\"west\":127.6,\"north\":35.2,\"east\":127.8}");
+
+        // then
+        assertThat(old.trip().companionNote()).isNull();
+        assertThat(old.mapView()).isNull();
+        assertThat(fresh.trip().companionNote()).isEqualTo("친구들과");
+        assertThat(fresh.mapView()).isEqualTo(new DamiMapView(35.0, 127.6, 35.2, 127.8));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"null", "{}", "{\"south\":null,\"west\":1,\"north\":2,\"east\":3}",
+            "\"bad\"", "[]", "[1,2]", "3", "{\"south\":\"abc\",\"west\":1,\"north\":2,\"east\":3}",
+            "{\"south\":{},\"west\":[1],\"north\":2,\"east\":3}", "{\"south\":\"0\",\"west\":1,\"north\":2,\"east\":3}",
+            "{\"south\":\"NaN\",\"west\":1,\"north\":2,\"east\":3}", "{\"south\":9,\"west\":1,\"north\":2,\"east\":999}"})
+    @DisplayName("지도 범위 값이 이상해도 400으로 막지 않는다.")
+    void oddMapView_accepted(String mapView) throws Exception {
+        DamiMessageRequest sent = sentFor("", ",\"mapView\":" + mapView);
+
+        assertThat(sent.mapView() == null || sent.mapView().toBounds().isEmpty()).isTrue();
+    }
+
+    @Test
+    @DisplayName("응답에 action 이유, 쓴 조건, 동행 말이 정해진 이름으로 나간다.")
+    void response_writesNewFields() throws Exception {
+        // given
+        var action = new DamiAction(DamiActionType.SET_TRIP_DATE, null, LocalDate.of(2027, 1, 8), 2, null, null, null, null,
+                null, null, null, "떠나는 날은 그대로 뒀어요.");
+        given(damiService.reply(any(), eq(null), eq("d"))).willReturn(new DamiMessageResponse("hi", DamiMood.happy,
+                List.of(), List.of(action), List.of(), List.of(), false, List.of(),
+                List.of(DamiCondition.MAP_AREA, DamiCondition.COMPANION), "친구들과"));
+
+        // when & then
+        call(body("hi", 0, 0), "d").andExpect(status().isOk())
+                .andExpect(jsonPath("$.actions[0].reason").value("떠나는 날은 그대로 뒀어요."))
+                .andExpect(jsonPath("$.conditions[0]").value("MAP_AREA"))
+                .andExpect(jsonPath("$.conditions[1]").value("COMPANION"))
+                .andExpect(jsonPath("$.companionNote").value("친구들과"));
     }
 }

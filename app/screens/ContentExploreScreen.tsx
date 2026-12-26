@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
   FlatList,
   ScrollView,
   Text,
@@ -182,6 +184,19 @@ export function ContentExploreScreen({
     setSearchQuery(initialQuery);
     setSearchOpen(true);
   }, [initialQuery]);
+
+  // 안드로이드 뒤로 가기는 펼친 검색을 먼저 접는다. 검색어가 남으면 제목 아래 목록이 까닭 없이 걸러져 보여서 X처럼 비운다.
+  useFocusEffect(
+    useCallback(() => {
+      if (!searchOpen) return;
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        setSearchQuery('');
+        setSearchOpen(false);
+        return true;
+      });
+      return () => subscription.remove();
+    }, [searchOpen]),
+  );
 
   const keyword = searchQuery.trim().toLowerCase();
   const isSearching = keyword !== '';
