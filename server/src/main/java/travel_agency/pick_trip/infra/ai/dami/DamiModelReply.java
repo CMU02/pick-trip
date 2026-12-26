@@ -129,7 +129,7 @@ public record DamiModelReply(
     public record ModelAction(
             DamiActionType type,
             @Nullable String region,
-            @JsonPropertyDescription("SET_TRIP_DATE일 때 시작일 yyyy-MM-dd. 다른 action은 null")
+            @JsonPropertyDescription("SET_TRIP_DATE일 때 시작일 yyyy-MM-dd(오늘 이후). 다른 action은 null")
             @Nullable String startDate,
             @JsonPropertyDescription("SET_TRIP_DATE일 때 박 수(0~30 정수). 다른 action은 null")
             @Nullable String nights,

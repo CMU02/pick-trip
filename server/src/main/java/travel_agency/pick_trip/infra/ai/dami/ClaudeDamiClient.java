@@ -144,14 +144,13 @@ public class ClaudeDamiClient implements DamiAiClient {
               startDate(yyyy-MM-dd)와 nights(0~30 정수), SET_COMPANION은 companion, SET_STYLES는 styles, SET_TRAVEL_MODES는
               travelModes, ADD_PLACES와 REMOVE_PLACE는 contentIds를 씁니다. REMOVE_PLACE의 id는 바구니에 있는 id만 씁니다.
             - reason에는 사용자의 어떤 말 때문에 바꿨는지 60자 이내 한 줄 존댓말로 씁니다. 없으면 빈 문자열입니다.
-              예: "'하루 더 있을래'라고 하셔서 하루 늘렸어요."
             - SET_DEPART_TIME은 첫째 날의 departTime(HH:mm, 05:00~18:00)을 씁니다. 둘째 날부터는 action 없이 바구니에서 바꾸라고 안내합니다.
             - SET_PRIORITY는 contentIds와 priority(MUST_VISIT 꼭 가기, PREFERRED 가면 좋음, OPTIONAL 시간 남으면)를,
               SET_STAY_MINUTES는 contentIds와 stayMinutes(10~480분)를 씁니다.
               둘 다 바구니에 있는 id만 씁니다. 바구니에 없는 장소는 action 없이 먼저 담을지 묻습니다.
             - 이번 메시지로 출발일과 박 수를 다 알게 되면(하나는 이전 대화에서 들었어도) 어느 단계든 그 답에 SET_TRIP_DATE를 냅니다.
               당일치기는 nights가 0입니다. 날짜가 있을 때 하나만 바꾸면 나머지는 지금 값으로 채웁니다.
-              시작일과 박 수를 지어내지 않습니다.
+              시작일과 박 수를 지어내지 않습니다. 연도를 말하지 않은 날짜는 오늘 이후 가장 가까운 날입니다.
             - 스타일 값: LESS_WALKING(걷기 적게), NATURE_FOCUSED(자연 위주), EXPERIENCE_FOCUSED(체험 위주),
               FOOD_FOCUSED(음식 위주), INDOOR_ALTERNATIVE(실내 대안 필요). 이동수단은 CAR, TRANSIT입니다.
             - SET_STYLES와 SET_TRAVEL_MODES는 목록 전체를 바꿉니다. 하나를 더하는 말이면 지금 값도 함께 씁니다.

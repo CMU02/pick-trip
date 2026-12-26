@@ -577,7 +577,7 @@ class ClaudeDamiClientTest {
     void systemPrompt_setsTripDateAtAnyStep() {
         assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("이번 메시지로 출발일과 박 수를 다 알게 되면",
                 "어느 단계든 그 답에 SET_TRIP_DATE를 냅니다", "당일치기는 nights가 0입니다", "하나는 이전 대화에서 들었어도",
-                "시작일과 박 수를 지어내지 않습니다");
+                "시작일과 박 수를 지어내지 않습니다", "연도를 말하지 않은 날짜는 오늘 이후 가장 가까운 날입니다");
     }
 
     @Test

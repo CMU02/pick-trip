@@ -56,7 +56,7 @@ class DamiStructuredOutputTest {
                 "reason": {"type": "string", "description": "바꾼 이유(60자 이내 한 줄). 없으면 빈 문자열"},
                 "region": {"type": ["string", "null"]},
                 "startDate": {"type": ["string", "null"],
-                  "description": "SET_TRIP_DATE일 때 시작일 yyyy-MM-dd. 다른 action은 null"},
+                  "description": "SET_TRIP_DATE일 때 시작일 yyyy-MM-dd(오늘 이후). 다른 action은 null"},
                 "nights": {"type": ["string", "null"],
                   "description": "SET_TRIP_DATE일 때 박 수(0~30 정수). 다른 action은 null"},
                 "companion": {"type": ["string", "null"],
