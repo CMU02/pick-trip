@@ -1,7 +1,8 @@
 import { REGIONS } from '../../constants/regions';
-import type { DamiChange } from '../../hooks/useDamiChat';
+import type { DamiChange, DamiChatMessage, DamiLocalAction } from '../../hooks/useDamiChat';
 import type { Content } from '../../types/content';
-import type { DamiMissing } from '../../types/dami';
+import type { DamiMissing, DamiMood } from '../../types/dami';
+import { isChangeRow, undoneText } from '../../utils/damiChanges';
 
 export interface CardContext {
   selectedIds: string[];
@@ -49,4 +50,96 @@ export function changeCardUndoArea(
   if (!isLatest) return 'none';
   if (change.undo === 'available') return pending ? 'button-disabled' : 'button';
   return change.undo;
+}
+
+// 담이 말풍선의 말. 되돌린 답은 "바꿨어요"라는 말이 더는 맞지 않아 돌려놓았다고 바꿔 말한다.
+export function replyHeadline(message: Extract<DamiChatMessage, { role: 'dami' }>): {
+  text: string;
+  mood: DamiMood;
+} {
+  const { reply, change } = message;
+  return change?.undo === 'undone' && change.rows.some(isChangeRow)
+    ? { text: undoneText(change), mood: 'neutral' }
+    : { text: reply.text, mood: reply.mood };
+}
+
+// 서버가 담이 요청·일정 생성에서 받는 바구니 상한(DamiTrip.basket)
+export const BASKET_LIMIT = 30;
+
+export interface AddPlan {
+  toAdd: Content[];
+  // 다른 지역이면 바꿀 지역 id. 바꾸면 바구니가 비워진다.
+  changeRegion: string | null;
+  // 새로 담아야 하는 곳 수. toAdd보다 많으면 상한에 걸린 것이다.
+  wanted: number;
+}
+
+// 여러 곳을 한 번에 담을 때 무엇을 담을지. 첫 장소의 지역 한 곳만 담는다.
+export function planAdd(contents: Content[], ctx: CardContext): AddPlan {
+  const addable = contents.filter((content) => cardActionState(content, ctx).showAdd);
+  const regionId = addable[0]?.regionId ?? null;
+  const sameRegion = addable.filter((content) => content.regionId === regionId);
+  // 지역을 바꾸면 바구니가 비워지므로 이미 담긴(✓) 카드도 다시 담는다.
+  const changeRegion = regionId !== ctx.regionId ? regionId : null;
+  const fresh = changeRegion
+    ? sameRegion
+    : sameRegion.filter((content) => !ctx.selectedIds.includes(content.id));
+  const room = Math.max(0, BASKET_LIMIT - (changeRegion ? 0 : ctx.selectedIds.length));
+  return { toAdd: fresh.slice(0, room), changeRegion, wanted: fresh.length };
+}
+
+export function addNotice(added: number, wanted: number): string {
+  if (wanted === 0) return '이미 모두 담았어요';
+  if (added === 0) return '바구니가 가득 차서 담지 못했어요';
+  return added < wanted
+    ? `바구니가 가득 차서 ${added}곳만 담았어요`
+    : `${added}곳을 바구니에 담았어요`;
+}
+
+// "모두 담기"로 담을 수 있고 아직 안 담은 카드 수. 지역이 섞인 묶음은 담지 않으므로 0이다.
+export function addableCount(
+  places: { content: Pick<Content, 'id' | 'regionId'> }[],
+  ctx: CardContext,
+): number {
+  if (isMixedRegionGroup(places)) return 0;
+  return places.filter(({ content }) => {
+    const { showAdd, added } = cardActionState(content, ctx);
+    return showAdd && !added;
+  }).length;
+}
+
+// 앱이 한 말에 붙는 버튼. onMap은 지도 위 대화, quickActions는 거기서 지금 누를 수 있는 말풍선이다.
+// blocked: 답을 기다리는 동안 막는 버튼
+export function localButton(
+  action: DamiLocalAction,
+  view: { canRetry: boolean; quickActions: boolean; onMap: boolean; ctx: CardContext },
+): { label: string; primary: boolean; blocked: boolean } | null {
+  switch (action.kind) {
+    case 'retry':
+      return view.canRetry ? { label: '다시 보내기', primary: true, blocked: true } : null;
+    case 'explore':
+      return {
+        label: view.onMap ? '직접 찾아보기' : '직접 담기(탐색)',
+        primary: false,
+        blocked: false,
+      };
+    case 'login':
+      return { label: '로그인하기', primary: true, blocked: false };
+  }
+  if (!view.quickActions) return null;
+  switch (action.kind) {
+    case 'basket':
+      return { label: '바구니에서 보기', primary: false, blocked: false };
+    case 'say':
+      return { label: action.label, primary: false, blocked: true };
+    case 'pickDate':
+      return { label: '날짜 정하기', primary: true, blocked: true };
+    case 'addPlaces': {
+      const count = addableCount(
+        action.contents.map((content) => ({ content })),
+        view.ctx,
+      );
+      return count ? { label: `추천한 ${count}곳 담기`, primary: false, blocked: true } : null;
+    }
+  }
 }

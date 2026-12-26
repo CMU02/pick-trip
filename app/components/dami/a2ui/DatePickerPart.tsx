@@ -1,20 +1,24 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../../constants/colors';
 import { FONT } from '../../../constants/typography';
+import { useIosAnnouncement } from '../../../hooks/useIosAnnouncement';
 import type { DamiSurfaceValues } from '../../../types/damiSurface';
+import { useDamiFloating } from '../damiFloating';
 import {
   calendarWeeks,
+  DAY_SIZE,
   type DayMark,
   dayAccessibilityLabel,
   dayMark,
+  daySideSlop,
   formatMonthTitle,
   monthStart,
   shiftMonth,
 } from './calendarMonth';
-import { PartCaption, PartCard, PartHint } from './partStyles';
+import { PartCaption, PartCard, PartHint, usePartSubColor } from './partStyles';
 import { formatDamiTripRange, nextDateSelection } from './surfaceRules';
 
 interface DatePickerPartProps {
@@ -24,10 +28,11 @@ interface DatePickerPartProps {
   // 지난 답이라 바깥이 이미 흐리면 달 넘김 버튼의 막힘 흐림을 끈다
   dimmedByParent?: boolean;
   onApply: (startDate: string, nights: number) => void;
+  // 떠나는 날만 고른 동안 그 날짜, 아니면 null. 지도 입력창 위 칩('1박 2일' 등)이 쓴다.
+  onDraftChange?: (startDate: string | null) => void;
 }
 
 const WEEKDAY_HEADS = ['일', '월', '화', '수', '목', '금', '토'];
-const DAY_SIZE = 34;
 
 const RangeTitle = styled(Text)`
   font-family: ${FONT.bold};
@@ -100,8 +105,14 @@ const WeekdayHead = styled(Text)`
   font-family: ${FONT.regular};
   font-size: 11px;
   line-height: 16px;
-  color: ${COLORS.ink500};
 `;
+
+function dateHint(pendingStart: string | null, tooLong: boolean): string {
+  if (!pendingStart) return '떠나는 날을 눌러 주세요';
+  return tooLong
+    ? '30박까지만 고를 수 있어요. 끝나는 날을 다시 눌러 주세요'
+    : '끝나는 날을 눌러 주세요. 당일치기면 같은 날을 한 번 더 눌러요';
+}
 
 // 첫 탭은 시작일만 임시로 잡고, 두 번째 탭에서 범위를 한 번 적용한다(nextDateSelection).
 export function DatePickerPart({
@@ -110,10 +121,28 @@ export function DatePickerPart({
   disabled,
   dimmedByParent = false,
   onApply,
+  onDraftChange,
 }: DatePickerPartProps) {
+  const floating = useDamiFloating();
+  const subColor = usePartSubColor();
   const { tripDate } = values;
   const [month, setMonth] = useState(() => monthStart(tripDate?.startDate ?? today));
   const [pendingStart, setPendingStart] = useState<string | null>(null);
+  const [tooLong, setTooLong] = useState(false);
+  const [gridWidth, setGridWidth] = useState(0);
+  const sideSlop = daySideSlop(gridWidth / WEEKDAY_HEADS.length);
+  const hint = dateHint(pendingStart, tooLong);
+  useIosAnnouncement(hint);
+
+  // 새 답이 와서 달력이 내려가도 고르던 날짜가 바깥에 남지 않게 비운다.
+  const draftRef = useRef(onDraftChange);
+  useEffect(() => {
+    draftRef.current = onDraftChange;
+  });
+  useEffect(() => {
+    draftRef.current?.(pendingStart);
+    return () => draftRef.current?.(null);
+  }, [pendingStart]);
 
   // 막히거나(대기·지난 답), 여행 날짜가 바뀌거나(적용·되돌리기·바구니 탭 수정), 날이 넘어가면
   // 임시 시작일을 버린다. values는 렌더마다 새로 만들어질 수 있어 객체가 아니라 값으로 비교한다.
@@ -130,6 +159,7 @@ export function DatePickerPart({
     const dateChanged = seen.startDate !== startDate || seen.nights !== nights;
     setSeen({ disabled, startDate, nights, today });
     setPendingStart(null);
+    setTooLong(false);
     if (dateChanged && startDate !== null) setMonth(monthStart(startDate));
   }
 
@@ -137,6 +167,7 @@ export function DatePickerPart({
     if (disabled) return;
     const next = nextDateSelection(pendingStart, date, today);
     setPendingStart(next.pendingStart);
+    setTooLong(next.tooLong);
     if (next.apply) onApply(next.apply.startDate, next.apply.nights);
   };
 
@@ -149,13 +180,16 @@ export function DatePickerPart({
 
   return (
     <PartCard>
-      <View>
-        <PartCaption>여행 날짜</PartCaption>
-        {tripDate ? (
-          <RangeTitle>{formatDamiTripRange(tripDate.startDate, tripDate.nights)}</RangeTitle>
-        ) : null}
-      </View>
-      <View>
+      {/* 지도 위에서는 담이 말풍선이 날짜를 묻고 조건 칩이 고른 날짜를 보여 준다. */}
+      {floating ? null : (
+        <View>
+          <PartCaption>여행 날짜</PartCaption>
+          {tripDate ? (
+            <RangeTitle>{formatDamiTripRange(tripDate.startDate, tripDate.nights)}</RangeTitle>
+          ) : null}
+        </View>
+      )}
+      <View onLayout={(event) => setGridWidth(event.nativeEvent.layout.width)}>
         <MonthRow>
           <MonthButton
             disabled={prevDisabled}
@@ -163,6 +197,7 @@ export function DatePickerPart({
             onPress={() => setMonth(shiftMonth(month, -1))}
             accessibilityRole="button"
             accessibilityLabel="이전 달"
+            hitSlop={6}
             accessibilityState={{ disabled: prevDisabled }}
           >
             <Ionicons name="chevron-back" size={18} color={COLORS.ink700} />
@@ -174,6 +209,7 @@ export function DatePickerPart({
             onPress={() => setMonth(shiftMonth(month, 1))}
             accessibilityRole="button"
             accessibilityLabel="다음 달"
+            hitSlop={6}
             accessibilityState={{ disabled }}
           >
             <Ionicons name="chevron-forward" size={18} color={COLORS.ink700} />
@@ -181,7 +217,9 @@ export function DatePickerPart({
         </MonthRow>
         <Week>
           {WEEKDAY_HEADS.map((head) => (
-            <WeekdayHead key={head}>{head}</WeekdayHead>
+            <WeekdayHead key={head} style={{ color: subColor }}>
+              {head}
+            </WeekdayHead>
           ))}
         </Week>
         {calendarWeeks(month).map((week) => (
@@ -201,6 +239,7 @@ export function DatePickerPart({
                     $filled={filled}
                     disabled={blocked}
                     onPress={() => handleTapDay(date)}
+                    hitSlop={{ top: 2, bottom: 2, left: sideSlop, right: sideSlop }}
                     accessibilityRole="button"
                     accessibilityLabel={dayAccessibilityLabel(date)}
                     accessibilityState={{ selected: mark !== null, disabled: blocked }}
@@ -215,7 +254,9 @@ export function DatePickerPart({
           </Week>
         ))}
       </View>
-      <PartHint>{pendingStart ? '끝나는 날을 눌러 주세요' : '시작일을 눌러 주세요'}</PartHint>
+      <PartHint accessibilityLiveRegion="polite" style={floating && { textAlign: 'center' }}>
+        {hint}
+      </PartHint>
     </PartCard>
   );
 }

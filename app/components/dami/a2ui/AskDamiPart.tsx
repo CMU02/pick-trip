@@ -1,8 +1,9 @@
-import { Text } from 'react-native';
+import { Text, TouchableOpacity } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../../constants/colors';
 import { FONT } from '../../../constants/typography';
 import { SuggestionButton } from '../damiButtons';
+import { FLOATING_BUTTON_SHADOW, useDamiFloating } from '../damiFloating';
 
 interface AskDamiPartProps {
   question: string;
@@ -40,22 +41,49 @@ const AskQuestion = styled(Text)`
   color: ${COLORS.coral500};
 `;
 
+// 지도 위에서는 흰 알약으로 띄운다.
+const FloatingAsk = styled(TouchableOpacity)`
+  align-self: flex-start;
+  min-height: 40px;
+  padding: 8px 15px;
+  border-radius: 20px;
+  border-width: 1px;
+  border-color: ${COLORS.coral100};
+  justify-content: center;
+  background-color: ${COLORS.white};
+`;
+
+const FloatingQuestion = styled(Text)<{ $dimmed: boolean }>`
+  font-family: ${FONT.medium};
+  font-size: 13.5px;
+  line-height: 19px;
+  color: ${({ $dimmed }) => ($dimmed ? COLORS.coral300 : COLORS.coral700)};
+`;
+
 export function AskDamiPart({
   question,
   disabled,
   dimmedByParent = false,
   onAsk,
 }: AskDamiPartProps) {
+  const floating = useDamiFloating();
+  const pressProps = {
+    disabled,
+    onPress: onAsk,
+    activeOpacity: 0.8,
+    accessibilityRole: 'button' as const,
+    accessibilityLabel: `담이에게 ${question}`,
+    accessibilityState: { disabled },
+  };
+  if (floating) {
+    return (
+      <FloatingAsk {...pressProps} hitSlop={2} style={FLOATING_BUTTON_SHADOW}>
+        <FloatingQuestion $dimmed={disabled && !dimmedByParent}>{question}</FloatingQuestion>
+      </FloatingAsk>
+    );
+  }
   return (
-    <AskButton
-      disabled={disabled}
-      $dimmedByParent={dimmedByParent}
-      onPress={onAsk}
-      activeOpacity={0.8}
-      accessibilityRole="button"
-      accessibilityLabel={`담이에게 ${question}`}
-      accessibilityState={{ disabled }}
-    >
+    <AskButton {...pressProps} $dimmedByParent={dimmedByParent}>
       <AskHead>담이에게</AskHead>
       <AskQuestion>{question}</AskQuestion>
     </AskButton>

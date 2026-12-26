@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { Content } from '../../types/content';
+import type { DamiReply } from '../../types/dami';
+import { createDamiChange, type DamiChange, type DamiSnapshot } from '../../utils/damiChanges';
 import {
+  addNotice,
+  BASKET_LIMIT,
   cardActionState,
   changeCardUndoArea,
   isMixedRegionGroup,
+  localButton,
   missingForPlan,
+  planAdd,
+  replyHeadline,
 } from './damiCardRules';
 
 const card = (id: string, regionId: string) => ({ id, regionId }) as Content;
@@ -59,6 +66,109 @@ describe('cardActionState', () => {
     });
 
     expect(state.showAdd).toBe(false);
+  });
+});
+
+describe('replyHeadline', () => {
+  const trip = (companion: DamiSnapshot['companion']): DamiSnapshot => ({
+    selectedRegions: ['hadong'],
+    tripDate: null,
+    dayStartTimesByDay: {},
+    companion,
+    stylePrefs: [],
+    travelModes: [],
+    startContentId: null,
+    basketItems: [],
+  });
+  const message = (undo: DamiChange['undo'], before: DamiSnapshot['companion']) => {
+    const change = createDamiChange({
+      before: trip(before),
+      after: trip('whole_family'),
+      noteBefore: null,
+      noteAfter: null,
+      actions: [],
+    });
+    return {
+      role: 'dami' as const,
+      reply: { text: '바꿨어요.', mood: 'happy' } as DamiReply,
+      change: change && { ...change, undo },
+    };
+  };
+
+  it('says it was put back only after undo', () => {
+    expect(replyHeadline(message('available', 'with_kids'))).toEqual({
+      text: '바꿨어요.',
+      mood: 'happy',
+    });
+    expect(replyHeadline(message('undone', 'with_kids'))).toEqual({
+      text: '원래대로 돌려놨어요.',
+      mood: 'neutral',
+    });
+  });
+});
+
+describe('localButton', () => {
+  const ctx = { selectedIds: [], regionId: 'hadong', hasBasketItems: false };
+  const view = { canRetry: true, quickActions: false, onMap: false, ctx };
+
+  it('the dashboard chat keeps its own wording', () => {
+    expect(localButton({ kind: 'explore' }, view)?.label).toBe('직접 담기(탐색)');
+    // 지도에서는 지난 말풍선에서도 같은 말을 쓴다.
+    expect(localButton({ kind: 'explore' }, { ...view, onMap: true })?.label).toBe('직접 찾아보기');
+  });
+
+  it('buttons that continue the talk are only for the map', () => {
+    expect(localButton({ kind: 'pickDate' }, view)).toBeNull();
+    expect(
+      localButton({ kind: 'pickDate' }, { ...view, onMap: true, quickActions: true })?.label,
+    ).toBe('날짜 정하기');
+  });
+});
+
+describe('planAdd', () => {
+  const ids = (n: number, prefix = 'x') => Array.from({ length: n }, (_, i) => `${prefix}${i}`);
+  const cards = (n: number, regionId = 'hadong') => ids(n, 'c').map((id) => card(id, regionId));
+  const ctx = (selectedIds: string[], regionId: string | null = 'hadong') => ({
+    selectedIds,
+    regionId,
+    hasBasketItems: selectedIds.length > 0,
+  });
+
+  it('adds only what is not in the basket yet', () => {
+    const plan = planAdd(cards(4), ctx(['c0', 'c2']));
+    expect(plan.toAdd.map((c) => c.id)).toEqual(['c1', 'c3']);
+    expect(plan).toMatchObject({ changeRegion: null, wanted: 2 });
+    expect(addNotice(plan.toAdd.length, plan.wanted)).toBe('2곳을 바구니에 담았어요');
+  });
+
+  it('stops at the basket limit', () => {
+    const plan = planAdd(cards(4), ctx(ids(BASKET_LIMIT - 3)));
+    expect(plan.toAdd).toHaveLength(3);
+    expect(addNotice(plan.toAdd.length, plan.wanted)).toBe('바구니가 가득 차서 3곳만 담았어요');
+
+    const full = planAdd(cards(1), ctx(ids(BASKET_LIMIT)));
+    expect(addNotice(full.toAdd.length, full.wanted)).toBe('바구니가 가득 차서 담지 못했어요');
+  });
+
+  it('another region empties the basket first, so the limit starts over', () => {
+    const plan = planAdd(cards(4, 'yeongju'), ctx([...ids(BASKET_LIMIT - 1), 'c0']));
+    expect(plan.changeRegion).toBe('yeongju');
+    expect(plan.toAdd).toHaveLength(4);
+  });
+
+  it('nothing left to add', () => {
+    const plan = planAdd(cards(2), ctx(['c0', 'c1']));
+    expect(addNotice(plan.toAdd.length, plan.wanted)).toBe('이미 모두 담았어요');
+  });
+
+  it('never mixes regions and skips unsupported ones', () => {
+    const plan = planAdd(
+      [card('s', 'seoul'), card('a', 'hadong'), card('b', 'yeongju')],
+      ctx([], null),
+    );
+    expect(plan.toAdd.map((c) => c.id)).toEqual(['a']);
+    expect(plan.changeRegion).toBe('hadong');
+    expect(planAdd([card('s', 'seoul')], ctx(['x'])).changeRegion).toBeNull();
   });
 });
 

@@ -1,13 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
   BackHandler,
   Keyboard,
   KeyboardAvoidingView,
+  type LayoutChangeEvent,
   Text,
-  TouchableOpacity,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -15,53 +15,92 @@ import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import styled from 'styled-components';
-import { GlassPressable } from '../components/atoms/GlassPressable';
 import { GlassSurface } from '../components/atoms/GlassSurface';
 import { RoundIconButton } from '../components/atoms/RoundIconButton';
-import { DamiChat } from '../components/dami/DamiChat';
+import { surfaceDateAction } from '../components/dami/a2ui/surfaceRules';
+import { replyHeadline } from '../components/dami/damiCardRules';
+import {
+  cardsDrawn,
+  foldedBar,
+  movingRegionName,
+  spokenAloud,
+} from '../components/map/conversationRules';
+import { MapRoundButton } from '../components/map/MapBubbles';
+import { MapChatLog } from '../components/map/MapChatLog';
+import { MapChatSheet } from '../components/map/MapChatSheet';
+import { MapConditionEditor } from '../components/map/MapConditionEditor';
+import { MapConversation } from '../components/map/MapConversation';
+import { MAP_ERROR_TITLE, MapErrorCard } from '../components/map/MapErrorCard';
+import { MapFoldedBar } from '../components/map/MapFoldedBar';
+import { MapPlacePeek } from '../components/map/MapPlacePeek';
+import { PassThroughScroll } from '../components/map/PassThroughScroll';
 import { HeaderSearch } from '../components/molecules/HeaderSearch';
-import { MapAskDock, type MapQuestion } from '../components/molecules/MapAskDock';
+import { MapAskDock, type MapChip } from '../components/molecules/MapAskDock';
 import { MapSummaryCard } from '../components/molecules/MapSummaryCard';
 import { CircularReveal, type RevealPhase } from '../components/organisms/CircularReveal';
 import { COLORS } from '../constants/colors';
 import { HOME_THEME } from '../constants/homeTheme';
-import { KAKAO_MAP_JS_KEY } from '../constants/kakao';
 import { APP_BAR_HEIGHT, SCREEN_SIDE_PADDING, TAB_BAR_TOTAL } from '../constants/layout';
 import { REGIONS } from '../constants/regions';
 import { FONT } from '../constants/typography';
 import { useAppState } from '../contexts/AppStateContext';
-import type { useDamiChat } from '../hooks/useDamiChat';
+import {
+  activeSurfaceReply,
+  type DamiChatMessage,
+  lastRetryBubble,
+  type useDamiChat,
+  withCurrentMissing,
+} from '../hooks/useDamiChat';
+import { useDamiPlaceActions } from '../hooks/useDamiPlaceActions';
 import { useHideWhileSearching } from '../hooks/useHideWhileSearching';
+import { announceOnIos, useIosAnnouncement } from '../hooks/useIosAnnouncement';
 import { useKeyboardVisible } from '../hooks/useKeyboardVisible';
 import { useMapContents } from '../hooks/useMapContents';
+import { useMapHomeWebView } from '../hooks/useMapHomeWebView';
 import { useToast } from '../hooks/useToast';
 import { LIQUID_GLASS } from '../services/liquidGlass';
-import type { IoniconName } from '../types/icon';
+import type { Content } from '../types/content';
 import { toggleButtonCenter } from '../utils/circularReveal';
+import { pickedDateText } from '../utils/damiConditions';
+import type { MapHomePlace } from '../utils/kakaoMapHomeHtml';
 import {
-  buildKakaoMapHomeHtml,
-  type MapHomePlace,
-  parseMapHomeMessage,
-} from '../utils/kakaoMapHomeHtml';
+  latestExchange,
+  latestMapAnswer,
+  mapRegionOf,
+  mentionedPlaces,
+  onMap,
+} from '../utils/mapAnswer';
+import { type ConditionChange, dateChange } from '../utils/mapConditionEdit';
+import { type MapDockChip, mapDockChips } from '../utils/mapDockChips';
+import { bottomAvoidsKeyboard, dDayLabel, summarizePlaces, tripSpanLabel } from '../utils/mapHome';
+import { mapHomeBottomInset } from '../utils/mapHomeMode';
 import {
-  bottomAvoidsKeyboard,
-  dDayLabel,
-  type MapBounds,
-  summarizePlaces,
-  tripSpanLabel,
-} from '../utils/mapHome';
-import { mapChatHeight, mapHomeBottomInset } from '../utils/mapHomeMode';
+  INITIAL_MAP_HOME,
+  mapHomeReducer,
+  nothingToClose,
+  peekOrigin,
+} from '../utils/mapHomeState';
+import { findPeekPlace, peekBackLabel, peekLeftBehind } from '../utils/placePeek';
 
 const WORDMARK = require('../assets/brand/wordmark.png');
 
 // 지도에 올릴 장소 수 상한. 목록 API는 20곳씩 주므로 최대 세 페이지까지 이어 받는다.
 const MAX_PLACES = 60;
-// 장소를 처음 맞출 때 위·아래에 둘 여백. 위는 앱 바(64)와 여행 일정 알약 줄, 아래는 요약 카드와
-// 추천 질문·입력창이 덮는 높이에 맞춘 대략값이다.
+// 핀을 맞출 때 앱 바와 여행 일정 알약 줄에 가리지 않게 둘 위쪽 여백.
 const FIT_PADDING_TOP = APP_BAR_HEIGHT + 72;
+// 대화가 높이 올라와 자리가 모자라면 앱 바 바로 아래까지 쓴다. 그때는 지도 버튼도 숨는다.
+const FIT_PADDING_TOP_MIN = APP_BAR_HEIGHT + 16;
+// 아래쪽은 떠 있는 내용의 높이를 재서 준다. 재기 전에는 요약 카드·추천 질문·입력창의 대략값을 쓴다.
 const FIT_PADDING_BOTTOM = 330;
-// 앱 바 아래 알약 줄(위 여백 12 + 높이 36)과 대화 패널 사이까지. 패널은 이 위로 올라가지 않는다.
-const PILL_ROW_SPACE = 56;
+// 핀 아래 이름표까지 보이게 더 띄우는 만큼
+const PIN_ROOM = 24;
+// 앱 바와 그 아래까지 올라온 대화 사이
+const BOTTOM_AREA_GAP = 8;
+// 앱 바 아래 여행 일정 알약과 지도 버튼의 자리. 대화가 여기까지 올라오면 겹치지 않게 숨긴다.
+const PILL_TOP = 12;
+const PILL_HEIGHT = 36;
+const CONTROLS_TOP = 70;
+const CONTROLS_HEIGHT = 132;
 // 지도 위 상단 흐림 띠 높이(앱 바 아래로 조금 더). 시안 140px 중 상태바를 뺀 높이다.
 const TOP_FADE_BELOW_STATUS = 86;
 
@@ -183,24 +222,7 @@ const MapControls = styled(View)`
   gap: 12px;
 `;
 
-const MapControlButton = styled(TouchableOpacity)`
-  width: 36px;
-  height: 36px;
-  border-radius: 18px;
-  align-items: center;
-  justify-content: center;
-  border-width: 1px;
-  border-color: ${HOME_THEME.glassLine};
-  background-color: ${HOME_THEME.mapControlBg};
-  shadow-color: #000;
-  shadow-opacity: 0.08;
-  shadow-radius: 6px;
-  shadow-offset: 0px 2px;
-  elevation: 2;
-`;
-
-// 대화 중에는 위쪽을 앱 바와 알약 줄 아래에서 멈춘다(화면에서 top을 준다). 키보드가 올라오면
-// 대화 패널이 그 안에서 줄어든다.
+// 위쪽은 앱 바 아래에서 멈춘다(화면에서 top을 준다). 키보드가 올라오면 대화가 그 안에서 줄어든다.
 const BottomArea = styled(KeyboardAvoidingView)`
   position: absolute;
   left: 0;
@@ -209,50 +231,38 @@ const BottomArea = styled(KeyboardAvoidingView)`
   justify-content: flex-end;
 `;
 
-const ChatPanel = styled(View)<{ $shrink: boolean }>`
-  flex-shrink: ${({ $shrink }) => ($shrink ? 1 : 0)};
-  padding: 0 ${SCREEN_SIDE_PADDING}px 8px;
+const BottomStack = styled(View)`
+  flex-shrink: 1;
 `;
 
-// 지도 위 대화 카드. 답에는 사진 카드·달력까지 들어가 지도가 비치면 읽기 어려워 흰 바탕을 깐다.
-// 그림자가 잘리지 않게 모서리 자르기는 안쪽(ChatClip)에서 한다.
-const ChatCard = styled(View)<{ $height: number }>`
-  height: ${({ $height }) => $height}px;
+const SummaryToggle = styled(View)`
+  align-self: center;
+`;
+
+const Panel = styled(View)`
   flex-shrink: 1;
-  border-radius: 22px;
+  padding: 0 ${SCREEN_SIDE_PADDING}px;
+  gap: 10px;
+`;
+
+// 크게 볼 때의 흰 바탕. 입력창·탭 바 뒤와 키보드 뒤까지 이어지도록 하단 영역 전체에 깐다.
+const SheetBackdrop = styled(View)`
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-top-left-radius: 26px;
+  border-top-right-radius: 26px;
   background-color: ${COLORS.white};
   shadow-color: #000;
-  shadow-opacity: 0.12;
+  shadow-opacity: 0.14;
   shadow-radius: 24px;
-  shadow-offset: 0px 8px;
+  shadow-offset: 0px -6px;
   elevation: 6;
 `;
 
-const ChatClip = styled(View)`
-  flex: 1;
-  border-radius: 22px;
-  overflow: hidden;
-`;
-
-const PanelToggle = styled(TouchableOpacity)`
-  align-self: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 18px;
-  margin-bottom: 8px;
-  align-items: center;
-  justify-content: center;
-  border-width: 1px;
-  border-color: ${HOME_THEME.glassLine};
-  background-color: ${HOME_THEME.glassFill};
-  shadow-color: #000;
-  shadow-opacity: 0.1;
-  shadow-radius: 14px;
-  shadow-offset: 0px 4px;
-  elevation: 2;
-`;
-
-// 유리(iOS 26 이상): 지도 위 알약·컨트롤·패널 토글을 유리로 그린다. 크기·여백은 지금 값과 같다.
+// 유리(iOS 26 이상): 여행 일정 알약을 유리로 그린다. 크기·여백은 지금 값과 같다.
 const GLASS_TRIP = {
   flexDirection: 'row',
   alignItems: 'center',
@@ -261,55 +271,6 @@ const GLASS_TRIP = {
   paddingLeft: 14,
   paddingRight: 6,
 } as const;
-const GLASS_ROUND_36 = {
-  width: 36,
-  height: 36,
-  alignItems: 'center',
-  justifyContent: 'center',
-} as const;
-const GLASS_PANEL_TOGGLE_OUTER = { alignSelf: 'center', marginBottom: 8 } as const;
-// 유리 위 아이콘은 최소 ink700이다(지금 #777777은 지도가 비치면 흐려진다).
-const MAP_CONTROL_ICON = LIQUID_GLASS ? COLORS.ink700 : HOME_THEME.mapControlIcon;
-
-interface MapControlProps {
-  icon: IoniconName;
-  iconSize: number;
-  accessibilityLabel: string;
-  onPress: () => void;
-}
-
-// 지도 확대·축소·전체 보기 버튼 하나. 유리가 아니면 지금 버튼 그대로다.
-function MapControl({ icon, iconSize, accessibilityLabel, onPress }: MapControlProps) {
-  const iconNode = <Ionicons name={icon} size={iconSize} color={MAP_CONTROL_ICON} />;
-  if (LIQUID_GLASS) {
-    return (
-      <GlassPressable
-        radius={18}
-        style={GLASS_ROUND_36}
-        fallbackStyle={null}
-        fallbackActiveOpacity={0.7}
-        onPress={onPress}
-        hitSlop={4}
-        accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel}
-      >
-        {iconNode}
-      </GlassPressable>
-    );
-  }
-  return (
-    <MapControlButton
-      onPress={onPress}
-      activeOpacity={0.7}
-      hitSlop={4}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-    >
-      {iconNode}
-    </MapControlButton>
-  );
-}
-
 interface MapHomeScreenProps {
   // 원형 전환 단계. 홈 탭(MainTabNavigator)이 mapModeReducer로 정한다.
   phase: RevealPhase;
@@ -323,10 +284,23 @@ interface MapHomeScreenProps {
   onPlan: () => void;
   onBrowse: () => void;
   onOpenBasket: () => void;
+  onLogin: () => void;
 }
 
+const HIDDEN = { display: 'none' } as const;
+const SHRINK = { flexShrink: 1 } as const;
+
+const toHomePlace = ({ id, name, category, latitude, longitude }: Content): MapHomePlace => ({
+  id,
+  name,
+  category,
+  latitude,
+  longitude,
+});
+
 // 홈 탭 안에서 대시보드 위에 펼치는 "지도 홈". 여행 지역의 장소를 지도에 올리고, 지도 기준으로 담이에게 묻는다.
-// 질문을 보내면 지도는 그대로 두고 요약 카드 자리에서 대화를 이어 간다.
+// 질문을 보내면 지도는 그대로 두고 요약 카드 자리에서 대화를 이어 간다. 무엇이 펼쳐져 있는지는
+// mapHomeReducer가 정하고, 지도(WebView)는 그동안 한 번도 다시 뜨지 않는다.
 // 대시보드와는 같은 자리의 토글 버튼에서 원으로 펼쳐지고 접히며 바뀌고, 하단 탭은 그대로 남는다.
 export function MapHomeScreen({
   phase,
@@ -334,16 +308,19 @@ export function MapHomeScreen({
   onRevealEnd,
   onSearch,
   onPressDetail,
-  chat,
+  chat: sharedChat,
   onPlan,
   onBrowse,
   onOpenBasket,
+  onLogin,
 }: MapHomeScreenProps) {
   const insets = useSafeAreaInsets();
-  const { selectedRegions, tripDate } = useAppState();
+  const { selectedRegions, tripDate, damiEpoch } = useAppState();
   const { showToast, toast } = useToast(insets.top + APP_BAR_HEIGHT + 8);
   const { width, height } = useWindowDimensions();
-  const [searchOpen, setSearchOpen] = useState(false);
+  const [home, dispatch] = useReducer(mapHomeReducer, INITIAL_MAP_HOME);
+  const { searchOpen } = home;
+  const setSearchOpen = useCallback((open: boolean) => dispatch({ type: 'search', open }), []);
   const [searchQuery, setSearchQuery] = useState('');
   const { style: wordmarkStyle, a11yProps: wordmarkA11y } = useHideWhileSearching(searchOpen);
   // 닫기를 시작하면 그 뒤의 입력(질문·검색·핀)은 받지 않는다. phase는 다음 렌더에야 바뀌므로
@@ -361,19 +338,20 @@ export function MapHomeScreen({
     closingRef.current = true;
     setSearchOpen(false);
     Keyboard.dismiss();
-  }, [phase]);
+  }, [phase, setSearchOpen]);
+  // 열린 것부터 하나씩 닫고, 마지막에 대시보드로 돌아간다.
+  const goBack = useCallback(() => {
+    if (nothingToClose(home)) close();
+    else dispatch({ type: 'back' });
+  }, [home, close]);
   useFocusEffect(
     useCallback(() => {
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-        if (searchOpen) {
-          setSearchOpen(false);
-          return true;
-        }
-        close();
+        goBack();
         return true;
       });
       return () => sub.remove();
-    }, [searchOpen, close]),
+    }, [goBack]),
   );
 
   // 홈 검색과 같이 그 검색어로 탐색 탭을 연다. 홈 탭의 지도는 그대로 남는다.
@@ -383,13 +361,6 @@ export function MapHomeScreen({
     setSearchQuery('');
     onSearch(query);
   };
-  const webViewRef = useRef<ComponentRef<typeof WebView>>(null);
-  const [bounds, setBounds] = useState<MapBounds | null>(null);
-  const [panelOpen, setPanelOpen] = useState(true);
-  // 하단 패널에 요약 카드 대신 대화를 보여 준다. 대화가 리셋되면(로그아웃·새 일정) 요약으로 돌아온다.
-  const [chatOpen, setChatOpen] = useState(false);
-  const hasChat = chat.messages.length > 0 || chat.pending;
-  const showChat = chatOpen && hasChat;
   // 요약 카드·입력창은 하단 탭 위에 놓는다. 키보드가 뜨면 탭 바를 덮으므로 그 높이만큼은 덜 올린다
   // (홈 대시보드와 같은 계산 — 키보드가 탭 바보다 낮은 하드웨어 키보드 막대도 탭 바 위에 남는다).
   const bottomInset = mapHomeBottomInset({
@@ -413,95 +384,306 @@ export function MapHomeScreen({
     searchOpen,
     searchKeyboardLingering,
   });
+  // 질문을 쓰는 동안에는 답을 한 줄로 줄이고 카드를 감춰 지도와 핀이 보이게 한다.
+  const typing = avoidKeyboard && keyboardVisible;
 
-  // 지원 지역끼리는 200km 넘게 떨어져 있어 한 지역만 본다. 여행 지역이 없으면 첫 지역을 보여 준다.
+  // 새 일정·로그아웃으로 대화가 비면 첫 화면으로 돌아간다.
+  const seenEpoch = useRef(damiEpoch);
+  useEffect(() => {
+    if (seenEpoch.current === damiEpoch) return;
+    seenEpoch.current = damiEpoch;
+    dispatch({ type: 'reset' });
+    // 입력창도 새로 그리므로 포커스가 풀렸다는 신호가 오지 않는다.
+    setAskFocused(false);
+  }, [damiEpoch]);
+
   const tripRegion = REGIONS.find((r) => r.id === selectedRegions[0]);
-  const region = tripRegion ?? REGIONS[0];
+  const region = mapRegionOf(selectedRegions[0]);
 
   const { contents, isLoading, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
     useMapContents(region.id);
-  // 지도 핀은 한 번에 그린다 — 페이지를 받을 때마다 HTML을 바꾸면 지도가 다시 뜬다.
+  // 지도 핀은 한 번에 그린다 — 페이지를 받을 때마다 그리면 지도가 여러 번 움직인다.
   const enoughPlaces = !hasNextPage || contents.length >= MAX_PLACES;
   useEffect(() => {
     if (!isLoading && !isError && !isFetchingNextPage && !enoughPlaces) fetchNextPage();
   }, [isLoading, isError, isFetchingNextPage, enoughPlaces, fetchNextPage]);
-  const placesReady = !isLoading && !isFetchingNextPage && enoughPlaces;
+  // 다음 페이지를 못 받아도 받은 만큼은 보여 줄 준비가 된 것이다.
+  const placesReady = !isLoading && !isFetchingNextPage && (enoughPlaces || isError);
+  const places: MapHomePlace[] = placesReady ? contents.slice(0, MAX_PLACES).map(toHomePlace) : [];
 
-  const places: MapHomePlace[] = contents.slice(0, MAX_PLACES).map((c) => ({
-    id: c.id,
-    name: c.name,
-    category: c.category,
-    latitude: c.latitude,
-    longitude: c.longitude,
-  }));
-  const placesKey = places.map((p) => p.id).join(',');
-  // 처음 맞출 때 앱 바·알약(위)과 요약 카드·입력창(아래)에 가리지 않게 여백을 둔다.
-  const fitTop = insets.top + FIT_PADDING_TOP;
-  // 지도는 탭 화면 아래 끝까지 깔린다(유리는 탭 바 뒤까지, 캡슐 탭 바는 시스템 버튼 위 탭 화면 끝까지).
-  // 탭 바·입력창 아래에 핀이 가리지 않게 그 높이를 더한다.
-  const fitBottom = FIT_PADDING_BOTTOM + bottomInset;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: places는 매 렌더 새 배열이라 id 목록이 바뀔 때만 HTML을 다시 만든다
-  const html = useMemo(
-    () =>
-      KAKAO_MAP_JS_KEY
-        ? buildKakaoMapHomeHtml({
-            appKey: KAKAO_MAP_JS_KEY,
-            places,
-            fitPadding: { top: fitTop, bottom: fitBottom },
-          })
-        : null,
-    [placesKey, fitTop, fitBottom],
+  const placeActions = useDamiPlaceActions(sharedChat, showToast);
+  // 모자란 것을 묻는 말풍선은 지금 상태로 다시 그린다. 대시보드의 대화는 처음 물은 그대로 둔다.
+  const missingKey = placeActions.missing.join();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: missing은 매 렌더 새 배열이라 내용이 바뀔 때만 다시 만든다
+  const messages = useMemo(
+    () => withCurrentMissing(sharedChat.messages, placeActions.missing, sharedChat.lastReply),
+    [sharedChat.messages, missingKey, sharedChat.lastReply],
   );
-  const showMap = html !== null && placesReady && !isError;
-  // 지역·장소 목록이 바뀌면 지도를 새로 띄우므로, 새 지도가 범위를 알려 줄 때까지 이전 범위로 세지 않는다.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 지역·장소 목록이 바뀔 때만 범위를 비운다
+  const missingFilled = !missingKey && messages !== sharedChat.messages;
+  const { forgetMissing } = sharedChat;
   useEffect(() => {
-    setBounds(null);
-  }, [region.id, placesKey]);
-  const summary = summarizePlaces(places, showMap ? bounds : null);
+    if (missingFilled) forgetMissing();
+  });
+  const chat = { ...sharedChat, messages };
+  const { awaitingReply } = chat;
+  const hasChat = messages.length > 0 || chat.pending;
+  const view = hasChat ? home.view : 'summary';
+  const exchange = useMemo(() => latestExchange(messages), [messages]);
+  // 지역을 옮겨도 되는지 묻는 동안에는 지도도 옮기지 않는다.
+  const moving = movingRegionName(messages.at(-1), chat, placeActions.ctx) !== null;
+  // 담이가 추천한 곳. 뒤이은 답에 장소가 없으면(날짜를 묻는 등) 지도 핀은 그대로 둔다.
+  const answer = useMemo(
+    () => latestMapAnswer(messages, { mapRegionId: region.id, moving }),
+    [messages, region.id, moving],
+  );
+  const mentioned = useMemo(() => mentionedPlaces(messages), [messages]);
+  const lastMessage = messages.at(-1);
+  // 최근 질문의 답이 추천한 곳. 지난 질문의 추천은 핀만 남고 카드는 전체 대화에 있다.
+  const shownAnswer = exchange.replies.some(
+    (message) => message.role === 'dami' && message.reply === answer?.reply,
+  )
+    ? answer
+    : null;
+
+  const drawnCards = cardsDrawn(exchange.replies, shownAnswer);
+
+  const seenReply = useRef(answer?.reply);
+  useEffect(() => {
+    if (seenReply.current === answer?.reply) return;
+    seenReply.current = answer?.reply;
+    dispatch({ type: 'answerChanged' });
+  }, [answer?.reply]);
+  const wasAwaiting = useRef(awaitingReply);
+  useEffect(() => {
+    if (wasAwaiting.current && !awaitingReply) dispatch({ type: 'replied' });
+    wasAwaiting.current = awaitingReply;
+  }, [awaitingReply]);
+
+  const place = home.peek
+    ? findPeekPlace(home.peek, answer, [...contents, ...mentioned.values()])
+    : null;
+  const seenRegion = useRef(region.id);
+  // 매 렌더 돌지만 지역이 바뀐 렌더에서만 닫는다. 두면 지도가 앞 지역으로 돌아간다.
+  useEffect(() => {
+    const leftBehind = peekLeftBehind(place, seenRegion.current, region.id);
+    seenRegion.current = region.id;
+    if (leftBehind) dispatch({ type: 'closePeek' });
+  });
+  // 더는 모르는 장소여도 닫는다.
+  const lostPeek = home.peek !== null && place === null;
+  useEffect(() => {
+    if (lostPeek) dispatch({ type: 'closePeek' });
+  }, [lostPeek]);
+
+  const chatOpen = view === 'chat' && !place;
+  const fullOpen = chatOpen && home.chatSize === 'full';
+  const foldedOpen = chatOpen && !fullOpen && (home.chatSize === 'folded' || typing);
+  const conversationOpen = chatOpen && !fullOpen && !foldedOpen;
+  // 간단 정보를 보는 동안에도 기다리는 답이나 도착한 답은 위 줄로 알린다.
+  const replyBarShown =
+    view === 'chat' && place !== null && (awaitingReply || home.replyArrivedWhilePeek);
+
+  // 아래쪽에 떠 있는 내용(카드·칩·입력창)의 자리. 핀 여백과 위쪽 버튼을 겹치지 않게 두는 데 쓴다.
+  const bottomAreaTop = insets.top + APP_BAR_HEIGHT + BOTTOM_AREA_GAP;
+  const [bottomStack, setBottomStack] = useState<{ top: number; height: number } | null>(null);
+  const measureBottomStack = ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
+    // 키보드에 밀려 올라간 자리나 지도를 덮은 전체 대화에는 핀을 맞출 일이 없다.
+    if (typing || fullOpen) return;
+    setBottomStack({ top: Math.round(layout.y), height: Math.round(layout.height) });
+  };
+  const contentTop = fullOpen
+    ? bottomAreaTop
+    : bottomStack
+      ? bottomAreaTop + bottomStack.top
+      : height;
+
+  const mapHeld = fullOpen || typing;
+  const map = useMapHomeWebView({
+    regionId: region.id,
+    places,
+    padding: {
+      top: insets.top + FIT_PADDING_TOP,
+      minTop: insets.top + FIT_PADDING_TOP_MIN,
+      bottom: bottomStack ? bottomStack.height + PIN_ROOM : FIT_PADDING_BOTTOM + bottomInset,
+    },
+    answer,
+    // 모자란 것을 묻는 동안에는 카드가 가려진다. 짝이 되는 카드 없이 핀만 고른 모양으로 남기지 않는다.
+    selectedId: home.peek || drawnCards.length ? home.selectedAnswerId : null,
+    focus:
+      place && !home.peek?.fromAnswer && onMap(place.content) ? toHomePlace(place.content) : null,
+    // 답을 못 받았을 때도 다시 보내기 전까지는 기다리던 모양을 지킨다.
+    dimmed: view === 'chat' && (awaitingReply || lastRetryBubble(messages) !== undefined),
+    canFit: !place && !mapHeld,
+    held: mapHeld,
+  });
+  const { bounds } = map;
+  const mapFailed = map.status === 'failed';
+  const boundsRef = useRef(bounds);
+  useEffect(() => {
+    boundsRef.current = bounds;
+  });
+  const placesShown = placesReady && !isError;
+  const controlsShown =
+    map.status === 'ready' &&
+    (placesShown || answer !== null) &&
+    !searchOpen &&
+    !typing &&
+    contentTop > insets.top + APP_BAR_HEIGHT + CONTROLS_TOP + CONTROLS_HEIGHT;
 
   const tripDday = tripDate ? dDayLabel(tripDate.startDate, new Date()) : null;
   const tripLabel = tripDate
     ? [tripRegion?.name, tripSpanLabel(tripDate.nights)].filter(Boolean).join(' ')
     : null;
 
-  // 추천 질문은 지금 보는 지역 이름을 넣어 담이가 지도 기준으로 답하게 한다.
-  const questions: MapQuestion[] = [
-    { label: '이 근처 맛집', prompt: `${region.name} 맛집 추천해 줘` },
-    { label: '이번 달 축제', prompt: `${region.name} 이번 달 축제 알려 줘` },
-    { label: '아이랑 갈 만한 곳', prompt: `${region.name}에서 아이랑 갈 만한 곳 알려 줘` },
-  ];
-
-  const runOnMap = (call: 'zoomIn' | 'zoomOut' | 'fitAll') => {
-    webViewRef.current?.injectJavaScript(`window.mapHome && window.mapHome.${call}();true;`);
-  };
-
-  const openChat = () => {
-    setPanelOpen(true);
-    setChatOpen(true);
-  };
-  const showSummary = () => {
-    setPanelOpen(true);
-    setChatOpen(false);
-  };
-  const summaryChip = { label: '지도 요약 보기', onPress: showSummary };
-  const resumeChip = { label: '담이 대화 이어보기', onPress: openChat };
-  const resumableChip = hasChat ? resumeChip : undefined;
-
-  const handleSend = (text: string) => {
+  // 지도에서 보내는 말에는 지금 보이는 범위를 실어, 담이가 "이 근처"를 그 안에서 찾게 한다.
+  const send = (text: string, withMapView = true) => {
     if (closingRef.current) return;
     Keyboard.dismiss();
-    openChat();
-    chat.send(text).catch((error) => console.warn('[dami] 전송 실패', error));
+    dispatch({ type: 'send' });
+    chat
+      .send(text, { mapView: withMapView ? boundsRef.current : null })
+      .catch((error) => console.warn('[dami] 전송 실패', error));
   };
 
-  const handleMessage = (data: string) => {
+  // '이대로 일정 만들기'. 미리보기는 앱이 그리므로 보낼 말이 없다.
+  const previewPlan = () => {
     if (closingRef.current) return;
-    const message = parseMapHomeMessage(data);
-    if (!message) return;
-    if (message.type === 'bounds') setBounds(message);
-    else onPressDetail(message.id);
+    Keyboard.dismiss();
+    dispatch({ type: 'send' });
+    chat.previewPlan();
   };
+
+  // 바뀐 조건을 적용한 뒤 담이에게 다시 골라 달라고 한다. 지역 변경을 그만두면 묻지 않는다.
+  const applyCondition = ({ actions, prompt, withMapView }: ConditionChange) => {
+    dispatch({ type: 'closeEdit' });
+    chat
+      .applyConditions(actions)
+      .then((applied) => {
+        if (applied) send(prompt, withMapView);
+      })
+      .catch((error) => console.warn('[dami] 조건 바꾸기 실패', error));
+  };
+
+  // 달력에서 떠나는 날만 고른 동안의 날짜. 대화의 달력과 조건 고치기의 달력은 따로 고른다.
+  const [askedDate, setAskedDate] = useState<string | null>(null);
+  const [editedDate, setEditedDate] = useState<string | null>(null);
+  const editingDate = home.editing === 'TRIP_DATE';
+  const hasPlaces = Boolean(shownAnswer?.cards.length);
+  const pickNights = (startDate: string, nights: number) => {
+    if (editingDate) {
+      const change = dateChange(startDate, nights, tripDate, hasPlaces);
+      if (change) applyCondition(change);
+      else dispatch({ type: 'closeEdit' });
+      return;
+    }
+    const reply = activeSurfaceReply(messages);
+    if (!reply) return;
+    chat
+      .applyParts(reply, [surfaceDateAction(startDate, nights)])
+      .then((applied) => {
+        if (applied) send(pickedDateText(startDate, nights));
+      })
+      .catch((error) => console.warn('[dami] 날짜 적용 실패', error));
+  };
+
+  const toDockChip = (chip: MapDockChip): MapChip => {
+    const { label } = chip;
+    switch (chip.kind) {
+      case 'fill':
+        return { label, prompt: chip.text };
+      case 'say':
+        return {
+          label,
+          onPress: () => send(chip.text),
+          hint: '담이에게 바로 보내요',
+          disabled: chat.pending,
+        };
+      case 'openChat':
+        return { label, onPress: () => dispatch({ type: 'openChat' }) };
+      case 'showSummary':
+        return { label, onPress: () => dispatch({ type: 'showSummary' }) };
+      case 'nights':
+        return {
+          label,
+          onPress: () => pickNights(chip.startDate, chip.nights),
+          disabled: chat.pending,
+        };
+      case 'condition':
+        return { label, onPress: () => applyCondition(chip.change), disabled: chat.pending };
+    }
+  };
+  const chips = mapDockChips({
+    view,
+    full: fullOpen,
+    typing,
+    awaiting: awaitingReply,
+    hasChat,
+    regionName: region.name,
+    hasTripRegion: tripRegion !== undefined,
+    peek: place && {
+      name: place.content.name,
+      fromAnswer: home.peek?.fromAnswer ?? false,
+    },
+    replyBarShown,
+    editing: home.editing,
+    dateDraft: editingDate ? editedDate : askedDate,
+    tripDate,
+    replies: exchange.replies,
+    hasPlaces,
+  }).map(toDockChip);
+
+  const pressPlace = (id: string) =>
+    dispatch({
+      type: 'pressPlace',
+      id,
+      fromAnswer: [...(answer?.cards ?? []), ...(answer?.compared ?? [])].some(
+        ({ content }) => content.id === id,
+      ),
+      hasCard: drawnCards.some(({ content }) => content.id === id),
+      origin: peekOrigin(id, shownAnswer, lastMessage),
+    });
+
+  const handleMapMessage = (data: string) => {
+    if (closingRef.current) return;
+    const message = map.receive(data);
+    if (!message) return;
+    // 질문이나 검색어를 쓰던 중이면 키보드만 내린다. 쓰던 글은 입력창에 남는다.
+    Keyboard.dismiss();
+    if (message.type === 'tap') dispatch({ type: 'tapMap' });
+    else pressPlace(message.id);
+  };
+
+  // 전체 대화를 열 때 맨 위에 둘 말풍선. 긴 답의 '더 보기'로 열 때만 있다.
+  const [logStart, setLogStart] = useState<DamiChatMessage | null>(null);
+  const openLog = (start: DamiChatMessage | null) => {
+    setLogStart(start);
+    dispatch({ type: 'expand' });
+  };
+  const shrink = useCallback(() => dispatch({ type: 'shrink' }), []);
+  const pickDate = () => dispatch({ type: 'edit', condition: 'TRIP_DATE' });
+
+  const replyBarOf = (arrived: boolean) =>
+    foldedBar({
+      replies: exchange.replies,
+      answer: shownAnswer,
+      awaiting: awaitingReply,
+      typing,
+      arrived,
+    });
+  useIosAnnouncement(mapFailed && view === 'summary' && !place ? MAP_ERROR_TITLE : null);
+  const heard = awaitingReply || moving || view !== 'chat' ? undefined : exchange.replies.at(-1);
+  const headline = heard && (heard.role === 'dami' ? replyHeadline(heard) : heard).text;
+  const spoken = { count: messages.length, text: headline ?? null };
+  const spokenRef = useRef(spoken);
+  // 매 렌더 새 객체지만 같은 말이면 아무것도 하지 않는다.
+  useEffect(() => {
+    const isNew = spokenAloud(spokenRef.current, spoken) !== null;
+    spokenRef.current = spoken;
+    // 한 줄로 줄여 보여 주는 동안에는 그 줄에 적힌 말을 읽는다. 간단 정보를 보는 중에 온 답의 줄은 다음 렌더에 뜬다.
+    if (isNew && spoken.text !== null && screenFocused) {
+      announceOnIos(place || foldedOpen ? replyBarOf(place !== null).text : spoken.text);
+    }
+  });
 
   const barTop = insets.top;
   const overlayTop = insets.top + APP_BAR_HEIGHT;
@@ -517,16 +699,42 @@ export function MapHomeScreen({
       )}
     </>
   );
-  const togglePanel = () => setPanelOpen((open) => !open);
-  const panelToggleLabel = `담이 ${showChat ? '대화' : '요약'} ${panelOpen ? '접기' : '펼치기'}`;
-  const panelToggleIcon = (
-    <Ionicons name={panelOpen ? 'chevron-down' : 'chevron-up'} size={18} color={COLORS.ink900} />
-  );
+
+  const renderSummary = () => {
+    if (mapFailed) return <MapErrorCard onRetry={map.reload} onBrowse={onBrowse} />;
+    const card = (
+      <MapSummaryCard
+        summary={summarizePlaces(places, bounds)}
+        hasBounds={bounds !== null}
+        regionName={region.name}
+        placeCount={places.length}
+        isLoading={!placesReady && !isError}
+        isError={isError}
+        onRetry={() => refetch()}
+        onShowAll={() => map.call('fitAll')}
+      />
+    );
+    // 불러오는 중이거나 실패했을 때는 접을 요약이 없다.
+    if (!placesShown) return card;
+    return (
+      <>
+        <SummaryToggle>
+          <MapRoundButton
+            icon={home.summaryOpen ? 'chevron-down' : 'chevron-up'}
+            accessibilityLabel={`담이 요약 ${home.summaryOpen ? '접기' : '펼치기'}`}
+            expanded={home.summaryOpen}
+            onPress={() => dispatch({ type: 'toggleSummary' })}
+          />
+        </SummaryToggle>
+        {home.summaryOpen && card}
+      </>
+    );
+  };
 
   return (
     // accessibilityViewIsModal은 쓰지 않는다 — 형제인 하단 탭 바까지 VoiceOver에서 가린다.
     // 아래 대시보드는 홈 탭이 보조 기술에서 숨긴다.
-    <Screen onAccessibilityEscape={close}>
+    <Screen onAccessibilityEscape={goBack}>
       <CircularReveal
         phase={phase}
         centerX={revealX}
@@ -534,18 +742,24 @@ export function MapHomeScreen({
         backgroundColor={HOME_THEME.mapBg}
         onTransitionEnd={onRevealEnd}
       >
-        <MapLayer>
-          {showMap ? (
+        <MapLayer
+          accessibilityElementsHidden={fullOpen}
+          importantForAccessibility={fullOpen ? 'no-hide-descendants' : 'auto'}
+        >
+          {map.source ? (
+            // 무엇이 펼쳐지든 지우지 않는다. 못 불러왔을 때도 뒤늦게 준비될 수 있어 남겨 둔다.
             <WebView
-              ref={webViewRef}
+              key={map.webViewKey}
+              ref={map.webViewRef}
               originWhitelist={['*']}
               // baseUrl은 일부러 안 준다 — utils/kakaoMapHtml.ts 상단 주석 참고.
-              source={{ html }}
-              onMessage={(event) => handleMessage(event.nativeEvent.data)}
+              source={map.source}
+              onMessage={(event) => handleMapMessage(event.nativeEvent.data)}
+              {...map.failureProps}
               style={{ backgroundColor: HOME_THEME.mapBg }}
               accessibilityLabel={`${region.name} 지도`}
             />
-          ) : !KAKAO_MAP_JS_KEY ? (
+          ) : (
             <MapPlaceholder>
               <Ionicons name="map-outline" size={22} color={COLORS.gray400} />
               <MapPlaceholderText>
@@ -553,7 +767,7 @@ export function MapHomeScreen({
                 EXPO_PUBLIC_KAKAO_MAP_JS_KEY를 .env에 추가해주세요.
               </MapPlaceholderText>
             </MapPlaceholder>
-          ) : null}
+          )}
         </MapLayer>
         <TopFade
           colors={[HOME_THEME.mapTopFade, 'rgba(255, 255, 255, 0)']}
@@ -599,8 +813,9 @@ export function MapHomeScreen({
         </AppBar>
         {toast}
 
-        <PillRow style={{ top: overlayTop + 12 }} pointerEvents="none">
+        <PillRow style={{ top: overlayTop + PILL_TOP }} pointerEvents="none">
           {tripLabel &&
+            contentTop > overlayTop + PILL_TOP + PILL_HEIGHT &&
             (LIQUID_GLASS ? (
               <View accessible accessibilityLabel={tripA11yLabel}>
                 <GlassSurface radius={18} style={GLASS_TRIP} fallbackStyle={null}>
@@ -614,25 +829,22 @@ export function MapHomeScreen({
             ))}
         </PillRow>
 
-        {showMap && (
-          <MapControls style={{ top: overlayTop + 70 }}>
-            <MapControl
+        {controlsShown && (
+          <MapControls style={{ top: overlayTop + CONTROLS_TOP }}>
+            <MapRoundButton
               icon="scan-outline"
-              iconSize={17}
               accessibilityLabel="모든 장소 보기"
-              onPress={() => runOnMap('fitAll')}
+              onPress={() => map.call('fitAll')}
             />
-            <MapControl
+            <MapRoundButton
               icon="add"
-              iconSize={19}
               accessibilityLabel="지도 확대"
-              onPress={() => runOnMap('zoomIn')}
+              onPress={() => map.call('zoomIn')}
             />
-            <MapControl
+            <MapRoundButton
               icon="remove"
-              iconSize={19}
               accessibilityLabel="지도 축소"
-              onPress={() => runOnMap('zoomOut')}
+              onPress={() => map.call('zoomOut')}
             />
           </MapControls>
         )}
@@ -642,69 +854,127 @@ export function MapHomeScreen({
           keyboardVerticalOffset={-bottomInset}
           enabled={avoidKeyboard}
           pointerEvents="box-none"
-          style={showChat ? { top: overlayTop + PILL_ROW_SPACE } : undefined}
+          style={{ top: bottomAreaTop }}
         >
-          <ChatPanel $shrink={showChat && panelOpen} pointerEvents="box-none">
-            {LIQUID_GLASS ? (
-              <GlassPressable
-                radius={18}
-                style={GLASS_ROUND_36}
-                outerStyle={GLASS_PANEL_TOGGLE_OUTER}
-                fallbackStyle={null}
-                fallbackActiveOpacity={0.7}
-                onPress={togglePanel}
-                hitSlop={4}
-                accessibilityRole="button"
-                accessibilityLabel={panelToggleLabel}
-                accessibilityState={{ expanded: panelOpen }}
-              >
-                {panelToggleIcon}
-              </GlassPressable>
-            ) : (
-              <PanelToggle
-                onPress={togglePanel}
-                activeOpacity={0.7}
-                hitSlop={4}
-                accessibilityRole="button"
-                accessibilityLabel={panelToggleLabel}
-                accessibilityState={{ expanded: panelOpen }}
-              >
-                {panelToggleIcon}
-              </PanelToggle>
-            )}
-            {panelOpen && showChat && (
-              <ChatCard $height={mapChatHeight(height)}>
-                <ChatClip>
-                  <DamiChat
+          {fullOpen && <SheetBackdrop />}
+          <BottomStack
+            style={fullOpen && { flex: 1 }}
+            pointerEvents="box-none"
+            onLayout={measureBottomStack}
+          >
+            {/* 장소를 봤다 돌아와도 읽던 자리가 남도록 지우지 않고 감춘다. */}
+            {view === 'chat' && home.chatSize === 'full' && (
+              <View style={fullOpen ? { flex: 1 } : HIDDEN}>
+                <MapChatSheet onShrink={shrink}>
+                  <MapChatLog
                     chat={chat}
+                    placeActions={placeActions}
+                    startAt={logStart}
+                    onPeek={pressPlace}
+                    onSend={send}
                     onPlan={onPlan}
-                    onExplore={onBrowse}
-                    onPressDetail={onPressDetail}
+                    onPreviewPlan={previewPlan}
+                    onBrowse={onBrowse}
                     onOpenBasket={onOpenBasket}
-                    compact
+                    onPicked={send}
+                    onPickDate={pickDate}
+                    onLogin={onLogin}
                   />
-                </ChatClip>
-              </ChatCard>
+                </MapChatSheet>
+              </View>
             )}
-            {panelOpen && !showChat && (
-              <MapSummaryCard
-                summary={summary}
-                hasBounds={showMap && bounds !== null}
-                regionName={region.name}
-                isLoading={!placesReady && !isError}
-                isError={isError}
-                onRetry={() => refetch()}
-              />
-            )}
-          </ChatPanel>
-          <MapAskDock
-            questions={questions}
-            onSend={handleSend}
-            pending={chat.pending}
-            leadChip={showChat ? summaryChip : resumableChip}
-            bottomInset={bottomInset}
-            onFocusChange={setAskFocused}
-          />
+            {/* 칩 줄은 위쪽 여백을 6px 갖고 있다. 어느 쪽이든 입력창 묶음과 10px 띄운다. */}
+            <Panel
+              style={fullOpen ? HIDDEN : { paddingBottom: chips.length > 0 ? 4 : 10 }}
+              pointerEvents="box-none"
+            >
+              {(replyBarShown || foldedOpen) && (
+                <MapFoldedBar
+                  {...replyBarOf(home.replyArrivedWhilePeek)}
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    dispatch({ type: 'openChat' });
+                  }}
+                />
+              )}
+              {/* 접거나 장소를 보는 동안에도 지우지 않는다 — 달력에서 고르던 날짜 같은 부품 상태가 사라진다. */}
+              {hasChat && (
+                <View style={conversationOpen ? SHRINK : HIDDEN} pointerEvents="box-none">
+                  <MapConversation
+                    chat={chat}
+                    exchange={exchange}
+                    answer={shownAnswer}
+                    placeActions={placeActions}
+                    visible={conversationOpen}
+                    selectedId={home.selectedAnswerId}
+                    editingCondition={home.editing}
+                    editor={
+                      home.editing && (
+                        <MapConditionEditor
+                          condition={home.editing}
+                          companionNote={chat.companionNote}
+                          mapAvailable={bounds !== null}
+                          hasPlaces={hasPlaces}
+                          disabled={chat.pending}
+                          onApply={applyCondition}
+                          onClose={() => dispatch({ type: 'closeEdit' })}
+                          onDateDraft={setEditedDate}
+                        />
+                      )
+                    }
+                    onPressCondition={(condition) => dispatch({ type: 'edit', condition })}
+                    onSelect={(id) => dispatch({ type: 'selectCard', id })}
+                    onPeek={pressPlace}
+                    onExpand={() => openLog(null)}
+                    onMore={openLog}
+                    onFold={() => dispatch({ type: 'fold' })}
+                    onSend={send}
+                    onPlan={onPlan}
+                    onPreviewPlan={previewPlan}
+                    onBrowse={onBrowse}
+                    onOpenBasket={onOpenBasket}
+                    onPicked={send}
+                    onDateDraft={setAskedDate}
+                    onPickDate={pickDate}
+                    onLogin={onLogin}
+                  />
+                </View>
+              )}
+              {home.peek && place && (
+                <View style={typing ? HIDDEN : SHRINK} pointerEvents="box-none">
+                  <PassThroughScroll accessibilityLabel={`${place.content.name} 간단 정보`}>
+                    <MapPlacePeek
+                      place={place}
+                      backLabel={peekBackLabel({
+                        returnTo: home.peek.returnTo,
+                        // 지난 질문의 추천이면 돌아갈 카드가 없다.
+                        place: shownAnswer ? place : { number: place.number, steps: null },
+                        recommendedCount: shownAnswer?.cards.length ?? 0,
+                        replyBarShown,
+                      })}
+                      ctx={placeActions.ctx}
+                      disabled={chat.pending && !awaitingReply}
+                      onToggle={placeActions.toggleCard}
+                      onPressDetail={onPressDetail}
+                      onStep={(id) => dispatch({ type: 'stepPlace', id })}
+                      onClose={() => dispatch({ type: 'closePeek' })}
+                    />
+                  </PassThroughScroll>
+                </View>
+              )}
+              {view === 'summary' && !place && !typing && renderSummary()}
+            </Panel>
+            <MapAskDock
+              // 로그아웃하면 쓰던 글도 비운다.
+              key={damiEpoch}
+              chips={chips}
+              onSend={send}
+              pending={chat.pending}
+              awaiting={awaitingReply}
+              bottomInset={bottomInset}
+              onFocusChange={setAskFocused}
+            />
+          </BottomStack>
         </BottomArea>
       </CircularReveal>
     </Screen>

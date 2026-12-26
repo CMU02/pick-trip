@@ -41,6 +41,8 @@ function makeContent(id: string, latitude: number, longitude: number): Content {
     stayDuration: null,
     reservationRequired: null,
     visitorStats: null,
+    eventStartDate: null,
+    eventEndDate: null,
   };
 }
 

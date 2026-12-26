@@ -1,5 +1,6 @@
 import { COMPANIONS } from '../../../constants/companions';
 import { COMPANION_TO_API } from '../../../services/basketService';
+import { damiAction } from '../../../services/damiActions';
 import type { CompanionType } from '../../../types/companion';
 import type { DamiAction, DamiReply } from '../../../types/dami';
 import type {
@@ -75,19 +76,25 @@ function daysBetween(from: string, to: string): number {
 }
 
 // 달력 탭 한 번의 결과. 첫 탭은 시작일만 잡고, 두 번째 탭에서 범위를 한 번 적용한다.
-// 지난 날은 무시하고, 시작일보다 앞 날이나 30박을 넘는 날은 새 시작일로 본다.
+// 지난 날은 무시하고, 시작일보다 앞 날은 새 시작일로 본다. 30박을 넘는 날은 시작일을 지키고
+// tooLong으로 알려 끝나는 날만 다시 고르게 한다.
 // 날이 바뀌어 지난 날이 된 시작일은 없는 것으로 보고 탭한 날을 새 시작일로 잡는다.
 export function nextDateSelection(
   pendingStart: string | null,
   tapped: string,
   today: string,
-): { pendingStart: string | null; apply: { startDate: string; nights: number } | null } {
+): {
+  pendingStart: string | null;
+  apply: { startDate: string; nights: number } | null;
+  tooLong: boolean;
+} {
   const start = pendingStart !== null && pendingStart >= today ? pendingStart : null;
-  if (tapped < today) return { pendingStart: start, apply: null };
-  if (start === null) return { pendingStart: tapped, apply: null };
+  if (tapped < today) return { pendingStart: start, apply: null, tooLong: false };
+  if (start === null) return { pendingStart: tapped, apply: null, tooLong: false };
   const nights = daysBetween(start, tapped);
-  if (nights < 0 || nights > MAX_NIGHTS) return { pendingStart: tapped, apply: null };
-  return { pendingStart: null, apply: { startDate: start, nights } };
+  if (nights < 0) return { pendingStart: tapped, apply: null, tooLong: false };
+  if (nights > MAX_NIGHTS) return { pendingStart: start, apply: null, tooLong: true };
+  return { pendingStart: null, apply: { startDate: start, nights }, tooLong: false };
 }
 
 // 부품이 그릴 여행 값. 활성이면 앱 상태, 지난 답이면 동결 스냅숏,
@@ -109,25 +116,9 @@ export function surfaceValues(input: {
   };
 }
 
-function emptyAction(type: DamiAction['type']): DamiAction {
-  return {
-    type,
-    region: null,
-    startDate: null,
-    nights: null,
-    companion: null,
-    styles: null,
-    travelModes: null,
-    contentIds: null,
-    priority: null,
-    stayMinutes: null,
-    departTime: null,
-  };
-}
-
 // 달력 부품의 범위 선택을 담이 답과 같은 적용 경로로 보낼 액션으로 바꾼다.
 export function surfaceDateAction(startDate: string, nights: number): DamiAction {
-  return { ...emptyAction('SET_TRIP_DATE'), startDate, nights };
+  return damiAction('SET_TRIP_DATE', { startDate, nights });
 }
 
 // 동행 칩 탭을 액션으로 바꾼다. 이미 고른 칩을 다시 누르면 해제하지 않고 아무것도 하지 않는다.
@@ -136,18 +127,22 @@ export function companionTapAction(
   tapped: CompanionType,
 ): DamiAction | null {
   if (current === tapped) return null;
-  return { ...emptyAction('SET_COMPANION'), companion: COMPANION_TO_API[tapped] };
+  return damiAction('SET_COMPANION', { companion: COMPANION_TO_API[tapped] });
 }
 
-function formatDay(date: Date): string {
-  return `${date.getMonth() + 1}월 ${date.getDate()}일(${WEEKDAYS[date.getDay()]})`;
+function formatDay(date: Date, withMonth = true): string {
+  const month = withMonth ? `${date.getMonth() + 1}월 ` : '';
+  return `${month}${date.getDate()}일(${WEEKDAYS[date.getDay()]})`;
 }
 
-// "5월 1일(토) → 5월 2일(일) · 1박 2일", 당일치기는 "5월 1일(토) · 당일치기".
+// "5월 1일(토) → 2일(일) · 1박 2일", 당일치기는 "5월 1일(토) · 당일치기".
 export function formatDamiTripRange(startDate: string, nights: number): string {
   const start = fromDateString(startDate);
   if (nights <= 0) return `${formatDay(start)} · 당일치기`;
-  return `${formatDay(start)} → ${formatDay(addDays(start, nights))} · ${nights}박 ${nights + 1}일`;
+  const end = addDays(start, nights);
+  const sameMonth =
+    start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear();
+  return `${formatDay(start)} → ${formatDay(end, !sameMonth)} · ${nights}박 ${nights + 1}일`;
 }
 
 function travelModeLabel(mode: TravelMode): string {
@@ -159,14 +154,14 @@ function travelModeLabel(mode: TravelMode): string {
   }
 }
 
-// 일정미리보기 한 줄 요약: 날짜(없으면 "날짜 미정") · 동행 · 이동수단. 정하지 않은 값은 뺀다.
-export function planPreviewSummary(values: DamiSurfaceValues): string {
+// 일정미리보기 요약: 날짜(없으면 "날짜 미정")와 동행 · 이동수단. 정하지 않은 값은 뺀다.
+export function planPreviewLines(values: DamiSurfaceValues): { date: string; conditions: string } {
   const date = values.tripDate
     ? formatDamiTripRange(values.tripDate.startDate, values.tripDate.nights)
     : '날짜 미정';
   const companion = COMPANIONS.find((option) => option.id === values.companion)?.label;
   const modes = values.travelModes.map(travelModeLabel).join('·');
-  return [date, companion, modes].filter((part): part is string => Boolean(part)).join(' · ');
+  return { date, conditions: [companion, modes].filter(Boolean).join(' · ') };
 }
 
 // 일정미리보기의 머무는 시간 문구. 정하지 않았으면 null.

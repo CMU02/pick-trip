@@ -31,12 +31,33 @@ export interface DamiAction {
   priority: string | null;
   stayMinutes: number | null;
   departTime: string | null;
+  // 바꾼 이유 한 줄. 예전 서버와 앱이 만드는 action에는 없다.
+  reason?: string | null;
+}
+
+// 이번 답을 고를 때 쓴 조건. 화면에는 이 순서로 보여 준다.
+export type DamiCondition =
+  | 'MAP_AREA'
+  | 'REGION'
+  | 'TRIP_DATE'
+  | 'COMPANION'
+  | 'TRAVEL_MODES'
+  | 'STYLES';
+
+// 지금 지도에 보이는 범위
+export interface DamiMapView {
+  south: number;
+  west: number;
+  north: number;
+  east: number;
 }
 
 export interface DamiTripPayload {
   region: string | null;
   tripDate: { startDate: string; nights: number } | null;
   companion: string | null;
+  // 고를 말에 없는 동행("친구들과"). companion이 있으면 null로 보낸다.
+  companionNote: string | null;
   styles: string[];
   travelModes: TravelMode[];
   departTime: string | null;
@@ -57,6 +78,9 @@ export interface DamiReply {
   suggestions: string[];
   missing: DamiMissing[];
   readyToPlan: boolean;
+  // null은 이 필드를 보내지 않는 예전 서버다. []는 보여 줄 조건이 없다는 뜻이다.
+  conditions: DamiCondition[] | null;
+  companionNote: string | null;
   // 담이가 고른 A2UI 부품. 없거나 해석에 실패하면 null이고, 그때는 고정 화면을 그린다.
   surface: DamiSurface | null;
 }

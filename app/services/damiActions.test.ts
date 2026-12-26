@@ -94,6 +94,19 @@ describe('planDamiActions', () => {
     expect(plan.steps).toEqual([{ kind: 'region', regionId: 'yeongju' }]);
   });
 
+  it('sources_followSteps_withoutRefusedActions', () => {
+    const refused = act({ type: 'SET_DEPART_TIME', departTime: '03:00' });
+    const region = act({ type: 'SET_REGION', region: 'YEONGJU' });
+    const remove = act({ type: 'REMOVE_PLACE', contentIds: ['a'] });
+    const plan = planDamiActions([region, refused, remove], {
+      regionId: null,
+      hasBasketItems: false,
+      tripDate: null,
+    });
+    expect(plan.steps.map((s) => s.kind)).toEqual(['region', 'removePlaces']);
+    expect(plan.sources).toEqual([region, remove]);
+  });
+
   it('plan_departTime', () => {
     const plan = (t: string) =>
       planDamiActions([act({ type: 'SET_DEPART_TIME', departTime: t })], none).steps;

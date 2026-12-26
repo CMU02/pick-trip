@@ -76,6 +76,8 @@ export function toContent(item: ContentSummaryResponse): Content {
     stayDuration: item.defaultStayMinutes == null ? null : `${item.defaultStayMinutes}분`,
     reservationRequired: null,
     visitorStats: toVisitorStats(item.visitorStats),
+    eventStartDate: null,
+    eventEndDate: null,
   });
 }
 
@@ -129,6 +131,9 @@ interface ContentDetailResponse {
   stayDuration: string | null;
   reservationRequired: string | null;
   visitorStats: VisitorStatsResponse | null;
+  // 예전 서버 응답에는 없다.
+  eventStartDate?: string | null;
+  eventEndDate?: string | null;
 }
 
 function toContentFromDetail(item: ContentDetailResponse): Content {
@@ -150,6 +155,8 @@ function toContentFromDetail(item: ContentDetailResponse): Content {
     stayDuration: item.stayDuration,
     reservationRequired: item.reservationRequired,
     visitorStats: toVisitorStats(item.visitorStats),
+    eventStartDate: item.eventStartDate ?? null,
+    eventEndDate: item.eventEndDate ?? null,
   });
 }
 

@@ -21,3 +21,8 @@ export function withEulReul(word: string): string {
   if (Number.isNaN(code) || code < HANGUL_FIRST || code > HANGUL_LAST) return `${word}를`;
   return (code - HANGUL_FIRST) % JONGSEONG_COUNT === 0 ? `${word}를` : `${word}을`;
 }
+
+// 앞 글자에 받침이 있으면 '은', 없으면 '는'을 붙인다.
+export function withEunNeun(word: string): string {
+  return withEulReul(word).endsWith('을') ? `${word}은` : `${word}는`;
+}

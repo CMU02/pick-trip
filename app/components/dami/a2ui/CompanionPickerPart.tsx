@@ -1,6 +1,8 @@
 import { COMPANIONS } from '../../../constants/companions';
 import type { CompanionType } from '../../../types/companion';
-import { ActionButton, ActionLabel, ActionRow } from '../damiButtons';
+import { DamiButton } from '../DamiButton';
+import { ActionRow } from '../damiButtons';
+import { useDamiFloating } from '../damiFloating';
 import { PartCard, PartTitle } from './partStyles';
 
 interface CompanionPickerPartProps {
@@ -21,30 +23,33 @@ export function CompanionPickerPart({
   dimmedByParent = false,
   onTap,
 }: CompanionPickerPartProps) {
+  const floating = useDamiFloating();
+  const choices = (
+    <ActionRow accessibilityLabel="누구와 가세요?">
+      {options.map((option) => {
+        const label = COMPANIONS.find((companion) => companion.id === option)?.label;
+        if (!label) return null;
+        const selected = value === option;
+        return (
+          <DamiButton
+            key={option}
+            label={label}
+            primary={selected}
+            selected={selected}
+            disabled={disabled}
+            dimmedByParent={dimmedByParent}
+            onPress={() => onTap(option)}
+          />
+        );
+      })}
+    </ActionRow>
+  );
+  // 지도 위에서는 담이 말풍선이 이미 물었으므로 고를 말만 띄운다.
+  if (floating) return choices;
   return (
     <PartCard>
       <PartTitle>누구와 가세요?</PartTitle>
-      <ActionRow>
-        {options.map((option) => {
-          const label = COMPANIONS.find((companion) => companion.id === option)?.label;
-          if (!label) return null;
-          const selected = value === option;
-          return (
-            <ActionButton
-              key={option}
-              $primary={selected}
-              disabled={disabled}
-              $dimmedByParent={dimmedByParent}
-              onPress={() => onTap(option)}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-              accessibilityState={{ selected, disabled }}
-            >
-              <ActionLabel $primary={selected}>{label}</ActionLabel>
-            </ActionButton>
-          );
-        })}
-      </ActionRow>
+      {choices}
     </PartCard>
   );
 }
