@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useSidebar } from "@/components/ui/sidebar";
 import { MEMBER_HOME } from "@/lib/memberHint";
 
-// 768px 미만에서 사이드바를 대신하는 줄. 높이는 globals.css의 --header-h와 같다.
+// 768px 미만에서 서랍 메뉴를 여는 줄. 높이는 globals.css의 --header-h와 같다.
 export function MemberTopBar() {
   const { isMobileOpen, setIsMobileOpen, mobileTriggerRef } = useSidebar();
 

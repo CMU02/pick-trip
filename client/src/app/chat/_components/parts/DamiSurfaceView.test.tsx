@@ -54,7 +54,9 @@ function setup(parts: DamiPart[], overrides: Partial<Props> = {}) {
     active: true,
     pending: false,
     animate: false,
+    isReopened: false,
     snapshot: emptySnapshot,
+    basketIds: new Set(),
     numbers: new Map([["1", 1]]),
     showPlanButton: false,
     today: TODAY,
@@ -245,6 +247,17 @@ describe("DamiSurfaceView 부품", () => {
     expect(screen.getByText("가탄마을, 악양면")).toBeInTheDocument();
   });
 
+  it("미리보기는 고른 동행이 없으면 말한 동행을 보여 준다", () => {
+    setup([{ kind: "PlanPreview", id: "v" }], {
+      snapshot: {
+        ...emptySnapshot,
+        trip: { ...emptySnapshot.trip, companionNote: "친구들과" },
+      },
+    });
+    expect(screen.getByText("친구들과")).toBeInTheDocument();
+    expect(screen.getAllByText("아직 안 정함")).toHaveLength(3);
+  });
+
   it("묻기 문장과 일정 만들기 버튼을 알리고, 머리말은 한 번만 보인다", async () => {
     const ask = (id: string, question: string): DamiPart => ({
       kind: "AskDami",
@@ -274,5 +287,28 @@ describe("DamiSurfaceView 부품", () => {
     expect(
       screen.getByRole("button", { name: "이 일정으로 만들기" }),
     ).toBeDisabled();
+  });
+
+  it("다시 연 대화에서는 조건은 못 고치고 담고 묻는 것은 된다", async () => {
+    const { props, user } = setup(
+      [
+        { kind: "CompanionPicker", id: "c", options: ["WITH_KIDS"] },
+        { kind: "PlaceCard", id: "a", placeIds: ["1", "2"] },
+        { kind: "AskDami", id: "q", question: "주차는?", userMessage: "주차" },
+        { kind: "PrimaryButton", id: "b" },
+      ],
+      { isReopened: true, showPlanButton: true, basketIds: new Set(["2"]) },
+    );
+    expect(screen.getByRole("radio", { name: "아이와 함께" })).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: /일정/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "악양면 담았어요" }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "가탄마을 담기" }));
+    expect(props.onToggle).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "주차는?" }));
+    expect(props.onAsk).toHaveBeenCalledWith("주차");
   });
 });

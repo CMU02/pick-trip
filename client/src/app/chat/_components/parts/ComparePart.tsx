@@ -9,7 +9,13 @@ import { cn } from "@/lib/utils";
 import type { Content } from "@/types/content";
 import type { DamiPartOf, DamiSurface } from "@/types/dami";
 
-import { AddButton, canAddToBasket, contentHref, NumberBadge } from "./shared";
+import {
+  AddButton,
+  canAddToBasket,
+  contentHref,
+  NumberBadge,
+  usePinLink,
+} from "./shared";
 
 interface ComparePartProps {
   surface: DamiSurface;
@@ -28,6 +34,7 @@ export function ComparePart({
   disabled,
   onToggle,
 }: ComparePartProps) {
+  const linkPin = usePinLink(numbers);
   const places = part.placeIds.flatMap((id) => surface.places[id] ?? []);
   if (places.length !== part.placeIds.length) return null;
 
@@ -37,12 +44,15 @@ export function ComparePart({
         {places.map(({ content }) => {
           const recommended = part.recommendId === content.id;
           const number = numbers.get(content.id);
+          const { className, ...pinLink } = linkPin(content.id);
           const facts = surface.compareFacts[content.id] ?? [];
           return (
             <Card
               key={content.id}
+              {...pinLink}
               className={cn(
                 "min-w-0 gap-2 rounded-[10px] bg-background p-3 shadow-none",
+                className,
                 recommended && "border-foreground/50",
               )}
             >
