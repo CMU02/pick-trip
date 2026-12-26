@@ -454,7 +454,7 @@ class DamiServiceTest {
                 .map(id -> new RecommendedItem(ContentSummaries.fromEntity(content(id, DataStatus.ACTIVE)).orElseThrow(),
                         Priority.PREFERRED, "이유")).toList());
         willAnswer(inv -> {
-            inv.<DamiTools>getArgument(1).findPlaces(null, null, null, null, null, null, true);
+            inv.<DamiTools>getArgument(1).findPlaces(null, null, null, null, null, null, true, null, null);
             return reply(places, List.of(), List.of());
         }).given(aiClient).reply(any(), any(), anyBoolean());
     }
@@ -600,7 +600,7 @@ class DamiServiceTest {
         verify(aiClient).reply(sent.capture(), tools.capture(), anyBoolean());
         assertThat(res.text()).isEqualTo("안녕하세요!");
         assertThat(sent.getValue().mapView()).isNull();
-        assertThat(tools.getValue().findPlaces(null, null, null, null, null, null, true))
+        assertThat(tools.getValue().findPlaces(null, null, null, null, null, null, true, null, null))
                 .isInstanceOf(DamiTools.ToolNotice.class);
         verifyNoInteractions(recommendation);
     }

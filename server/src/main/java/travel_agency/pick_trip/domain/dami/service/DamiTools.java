@@ -2,6 +2,9 @@ package travel_agency.pick_trip.domain.dami.service;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -9,16 +12,20 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import travel_agency.pick_trip.domain.basket.entity.TravelCondition;
 import travel_agency.pick_trip.domain.content.entity.ContentCategory;
 import travel_agency.pick_trip.domain.content.entity.DataStatus;
 import travel_agency.pick_trip.domain.content.entity.FamilyTag;
+import travel_agency.pick_trip.domain.content.entity.TravelContent;
 import travel_agency.pick_trip.domain.content.repository.ContentDetailRepository;
 import travel_agency.pick_trip.domain.content.repository.TravelContentRepository;
 import travel_agency.pick_trip.domain.content.service.ContentTraitService;
 import travel_agency.pick_trip.domain.content.service.ContentTraits;
+import travel_agency.pick_trip.domain.dami.closed.DamiClosedDays;
+import travel_agency.pick_trip.domain.dami.closed.TripPeriod;
 import travel_agency.pick_trip.domain.recommendation.service.MapBounds;
 import travel_agency.pick_trip.domain.recommendation.service.RecommendationCriteria;
 import travel_agency.pick_trip.domain.recommendation.service.RecommendationService;
@@ -28,10 +35,13 @@ import travel_agency.pick_trip.domain.region.Region;
  * 담이(Haiku)가 tool calling 으로 부르는 콘텐츠 DB 조회 도구. DB만 읽고, 호출 한도·턴 시간 초과 말고는 예외를 던지지 않는다.
  * 호출 카운터가 턴 단위라 Spring 빈이 아니라 턴마다 새로 만든다.
  */
+@Slf4j
 public class DamiTools {
 
     private static final int DEFAULT_SIZE = 5;
     private static final int MAX_SIZE = 12;
+    private static final int MAX_NIGHTS = 30;
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final ToolNotice LIMIT = new ToolNotice("도구 호출 한도에 닿았어요. 지금까지의 정보로 답하세요.");
     private static final ToolNotice UNKNOWN_PLACE = new ToolNotice(
             "이 contentId의 장소를 찾지 못했어요. findPlaces로 다시 찾아 그 결과의 contentId를 쓰세요.");
@@ -65,6 +75,10 @@ public class DamiTools {
     private final Instant deadline;
     /** 앱이 지금 보는 지도 범위. 모르면 null 이다. */
     private final MapBounds mapBounds;
+    /** null 이면 휴무를 거르지 않는다. */
+    private final DamiClosedDays closedDays;
+    /** 요청이 알려 준 여행 기간. 모르면 null 이다. */
+    private final TripPeriod period;
     private final AtomicInteger calls = new AtomicInteger();
     private final Set<String> nearMapIds = ConcurrentHashMap.newKeySet();
 
@@ -84,6 +98,14 @@ public class DamiTools {
     public DamiTools(RecommendationService recommendationService, ContentDetailRepository detailRepository,
                      TravelContentRepository contentRepository, ContentTraitService traitService, int maxCalls,
                      Clock clock, Instant deadline, MapBounds mapBounds) {
+        this(recommendationService, detailRepository, contentRepository, traitService, maxCalls, clock, deadline,
+                mapBounds, null, null);
+    }
+
+    public DamiTools(RecommendationService recommendationService, ContentDetailRepository detailRepository,
+                     TravelContentRepository contentRepository, ContentTraitService traitService, int maxCalls,
+                     Clock clock, Instant deadline, MapBounds mapBounds, DamiClosedDays closedDays,
+                     TripPeriod period) {
         this.recommendationService = recommendationService;
         this.detailRepository = detailRepository;
         this.contentRepository = contentRepository;
@@ -92,11 +114,18 @@ public class DamiTools {
         this.clock = clock;
         this.deadline = deadline;
         this.mapBounds = mapBounds;
+        this.closedDays = closedDays;
+        this.period = period;
     }
 
     /** 이번 턴에 지도 범위 안에서 찾은 장소 id. */
     Set<String> nearMapIds() {
         return Set.copyOf(nearMapIds);
+    }
+
+    /** 이번 턴에 부른 도구 수. */
+    int callCount() {
+        return calls.get();
     }
 
     /** 턴 시간 상한이 지났으면 루프를 끊는다. 한도를 넘으면 안내를 돌려주고, 안내를 두 번 받고도 또 부르면 루프를 끊는다. */
@@ -133,7 +162,10 @@ public class DamiTools {
             @ToolParam(description = "결과 개수 (기본 5, 최대 12)", required = false) Integer size,
             @ToolParam(description = "true면 region과 상관없이 사용자가 지금 보는 지도 안에서만 찾는다. "
                     + "\"이 근처\", \"여기\", \"지금 보이는\"처럼 지도를 가리키는 말이거나, "
-                    + "지도 근처를 찾던 대화에서 조건만 바꿔 다시 고를 때 쓴다", required = false) Boolean nearMap) {
+                    + "지도 근처를 찾던 대화에서 조건만 바꿔 다시 고를 때 쓴다", required = false) Boolean nearMap,
+            @ToolParam(description = "이번 메시지에서 새로 말한 여행 시작일 yyyy-MM-dd. [지금 여행 상태]의 날짜를 쓰면 비운다",
+                    required = false) String startDate,
+            @ToolParam(description = "이번 메시지에서 새로 말한 박 수", required = false) Integer nights) {
         if (overLimit()) {
             return LIMIT;
         }
@@ -151,8 +183,8 @@ public class DamiTools {
                     + " 중 하나로 다시 부르거나 category를 빼세요.");
         }
         int n = size == null ? DEFAULT_SIZE : Math.max(1, Math.min(size, MAX_SIZE));
-        var criteria = new RecommendationCriteria(1, parseConditions(conditions),
-                cleanIds(excludeIds), n, parsedCategory);
+        Set<String> excluded = withClosed(cleanIds(excludeIds), inMap ? null : r, searchPeriod(startDate, nights));
+        var criteria = new RecommendationCriteria(1, parseConditions(conditions), excluded, n, parsedCategory);
         var items = inMap ? recommendationService.recommend(mapBounds, criteria, keyword)
                 : recommendationService.recommend(r, criteria, keyword);
         if (inMap) {
@@ -195,6 +227,62 @@ public class DamiTools {
                 traits == null || traits.indoorOutdoor() == null ? null : traits.indoorOutdoor().name(),
                 walkingLevel(traits),
                 traits == null ? List.of() : traits.familyTags().stream().map(FamilyTag::name).sorted().toList());
+    }
+
+    /** 이번 메시지의 날짜가 쓸 만하면 여행 기간보다 먼저 쓴다. 시작일을 끝내 모르면 null. */
+    private TripPeriod searchPeriod(String startDate, Integer nights) {
+        LocalDate start = upcomingDate(startDate);
+        Integer newNights = nights != null && nights >= 0 && nights <= MAX_NIGHTS ? nights : null;
+        if (start == null && newNights == null) {
+            return period;
+        }
+        if (start == null) {
+            return period == null ? null : new TripPeriod(period.startDate(), newNights);
+        }
+        if (newNights == null) {
+            newNights = period == null ? 0 : period.nights();
+        }
+        return new TripPeriod(start, newNights);
+    }
+
+    /** 형식이 틀렸거나 지난 날짜면 null. 서버 시간대와 상관없이 서울의 오늘과 견준다. */
+    private LocalDate upcomingDate(String value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            LocalDate date = LocalDate.parse(value.strip());
+            return date.isBefore(LocalDate.now(clock.withZone(SEOUL))) ? null : date;
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    /**
+     * 여행 내내 쉬는 곳을 뺄 목록에 더한다. 결과 개수를 자르기 전에 빠져야 해서 추천에 넘기기 전에 구한다.
+     *
+     * @param region null 이면 지금 보는 지도 범위에서 찾는다
+     */
+    private Set<String> withClosed(Set<String> excluded, Region region, TripPeriod trip) {
+        if (closedDays == null || trip == null) {
+            return excluded;
+        }
+        try {
+            var places = region != null
+                    ? contentRepository.findByRegionAndDataStatus(region, DataStatus.ACTIVE)
+                    : contentRepository.findByDataStatusAndLatitudeBetweenAndLongitudeBetween(DataStatus.ACTIVE,
+                            mapBounds.south(), mapBounds.north(), mapBounds.west(), mapBounds.east());
+            Set<String> out = new HashSet<>(closedDays.closedThroughout(
+                    places.stream().map(TravelContent::getSourceContentId).toList(), trip));
+            if (excluded != null) {
+                out.addAll(excluded);
+            }
+            return out;
+        } catch (RuntimeException e) {
+            // 휴무를 못 읽어도 추천은 해야 한다.
+            log.warn("담이 휴무 확인 실패, 거르지 않고 추천: {}", e.getClass().getSimpleName());
+            return excluded;
+        }
     }
 
     private static String walkingLevel(ContentTraits traits) {
