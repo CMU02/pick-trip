@@ -185,6 +185,15 @@ public class DamiActionValidator {
         }
         if (hasAdd) {
             addPlaces(addIds, basketIds, removeIds.keySet(), currentRegion, kept);
+            // 빼기와 담기가 함께 오면 바꾸기라, 새 곳을 못 담았는데 빼면 일정만 줄어든다.
+            // 담으려던 곳이 이미 모두 바구니에 있으면 바꾼 결과가 되므로 뺀다.
+            boolean alreadyInBasket = !addIds.isEmpty() && basketIds.containsAll(addIds.keySet());
+            if (!removeIds.isEmpty() && !kept.containsKey(DamiActionType.ADD_PLACES) && !alreadyInBasket) {
+                kept.remove(DamiActionType.REMOVE_PLACE);
+                // 항목 편집을 거르기 전에 비워야 남는 장소의 편집이 살아 있다.
+                removeIds.clear();
+                drop(DamiActionType.REMOVE_PLACE, "바꿀 장소를 담지 못함");
+            }
         }
         // 같은 턴 SET_REGION이 장소 지역으로 바뀌어 지금 지역과 같아졌으면 변경이 아니다.
         DamiAction setRegion = kept.get(DamiActionType.SET_REGION);
