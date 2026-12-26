@@ -12,6 +12,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
@@ -26,6 +27,7 @@ import travel_agency.pick_trip.domain.content.service.ContentTraitService;
 import travel_agency.pick_trip.domain.content.service.ContentTraits;
 import travel_agency.pick_trip.domain.dami.closed.DamiClosedDays;
 import travel_agency.pick_trip.domain.dami.closed.TripPeriod;
+import travel_agency.pick_trip.domain.recommendation.dto.response.RecommendedItem;
 import travel_agency.pick_trip.domain.recommendation.service.MapBounds;
 import travel_agency.pick_trip.domain.recommendation.service.RecommendationCriteria;
 import travel_agency.pick_trip.domain.recommendation.service.RecommendationService;
@@ -41,6 +43,7 @@ public class DamiTools {
     private static final int DEFAULT_SIZE = 5;
     private static final int MAX_SIZE = 12;
     private static final int MAX_NIGHTS = 30;
+    private static final int MAX_CLOSED_NAMES = 3;
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final ToolNotice LIMIT = new ToolNotice("도구 호출 한도에 닿았어요. 지금까지의 정보로 답하세요.");
     private static final ToolNotice UNKNOWN_PLACE = new ToolNotice(
@@ -183,10 +186,26 @@ public class DamiTools {
                     + " 중 하나로 다시 부르거나 category를 빼세요.");
         }
         int n = size == null ? DEFAULT_SIZE : Math.max(1, Math.min(size, MAX_SIZE));
-        Set<String> excluded = withClosed(cleanIds(excludeIds), inMap ? null : r, searchPeriod(startDate, nights));
-        var criteria = new RecommendationCriteria(1, parseConditions(conditions), excluded, n, parsedCategory);
-        var items = inMap ? recommendationService.recommend(mapBounds, criteria, keyword)
-                : recommendationService.recommend(r, criteria, keyword);
+        Set<String> modelExcluded = cleanIds(excludeIds);
+        Set<String> closed = closedIds(inMap ? null : r, searchPeriod(startDate, nights));
+        Set<String> excluded = modelExcluded;
+        if (!closed.isEmpty()) {
+            excluded = new HashSet<>(closed);
+            if (modelExcluded != null) {
+                excluded.addAll(modelExcluded);
+            }
+        }
+        var travelConditions = parseConditions(conditions);
+        var items = search(inMap ? null : r,
+                new RecommendationCriteria(1, travelConditions, excluded, n, parsedCategory), keyword);
+        // 이름으로 물은 곳이 쉬어서 빠졌는데 빈 결과만 주면 모델이 없는 곳이라고 말한다.
+        if (items.isEmpty() && !closed.isEmpty() && keyword != null && !keyword.isBlank()) {
+            var hidden = search(inMap ? null : r,
+                    new RecommendationCriteria(1, travelConditions, modelExcluded, n, parsedCategory), keyword);
+            if (!hidden.isEmpty()) {
+                return closedNotice(hidden);
+            }
+        }
         if (inMap) {
             if (items.isEmpty()) {
                 return EMPTY_MAP;
@@ -258,31 +277,41 @@ public class DamiTools {
         }
     }
 
+    /** @param region null 이면 지금 보는 지도 범위에서 찾는다 */
+    private List<RecommendedItem> search(Region region, RecommendationCriteria criteria, String keyword) {
+        return region == null ? recommendationService.recommend(mapBounds, criteria, keyword)
+                : recommendationService.recommend(region, criteria, keyword);
+    }
+
     /**
-     * 여행 내내 쉬는 곳을 뺄 목록에 더한다. 결과 개수를 자르기 전에 빠져야 해서 추천에 넘기기 전에 구한다.
+     * 여행 내내 쉬는 곳. 결과 개수를 자르기 전에 빠져야 해서 추천에 넘기기 전에 구한다.
      *
      * @param region null 이면 지금 보는 지도 범위에서 찾는다
      */
-    private Set<String> withClosed(Set<String> excluded, Region region, TripPeriod trip) {
+    private Set<String> closedIds(Region region, TripPeriod trip) {
         if (closedDays == null || trip == null) {
-            return excluded;
+            return Set.of();
         }
         try {
             var places = region != null
                     ? contentRepository.findByRegionAndDataStatus(region, DataStatus.ACTIVE)
                     : contentRepository.findByDataStatusAndLatitudeBetweenAndLongitudeBetween(DataStatus.ACTIVE,
                             mapBounds.south(), mapBounds.north(), mapBounds.west(), mapBounds.east());
-            Set<String> out = new HashSet<>(closedDays.closedThroughout(
-                    places.stream().map(TravelContent::getSourceContentId).toList(), trip));
-            if (excluded != null) {
-                out.addAll(excluded);
-            }
-            return out;
+            return closedDays.closedThroughout(places.stream().map(TravelContent::getSourceContentId).toList(), trip);
         } catch (RuntimeException e) {
             // 휴무를 못 읽어도 추천은 해야 한다.
             log.warn("담이 휴무 확인 실패, 거르지 않고 추천: {}", e.getClass().getSimpleName());
-            return excluded;
+            return Set.of();
         }
+    }
+
+    private static ToolNotice closedNotice(List<RecommendedItem> items) {
+        String names = items.stream()
+                .limit(MAX_CLOSED_NAMES)
+                .map(i -> "\"" + i.content().title() + "\"")
+                .collect(Collectors.joining(", "));
+        return new ToolNotice(names + " 장소는 여행 날짜에 모두 쉬어요. 없다고 하지 말고 그 날짜에 쉰다고 말하세요. "
+                + "다른 곳을 권하려면 keyword 없이 다시 찾으세요.");
     }
 
     private static String walkingLevel(ContentTraits traits) {

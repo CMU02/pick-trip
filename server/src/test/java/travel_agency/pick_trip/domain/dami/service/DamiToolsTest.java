@@ -88,7 +88,8 @@ class DamiToolsTest {
     void findPlaces_keywordFilters() {
         given(recommendation.recommend(any(Region.class), any(), any())).willReturn(List.of(item("1")));
 
-        Object res = tools.findPlaces("HADONG", "녹차", "nature", List.of("WITH_CHILD", "bogus"), List.of("9"), 3, null, null, null);
+        Object res = tools.findPlaces("HADONG", "녹차", "nature", List.of("WITH_CHILD", "bogus"), List.of("9"), 3,
+                null, null, null);
 
         assertThat((List<PlaceHit>) res).singleElement().satisfies(h -> {
             assertThat(h.contentId()).isEqualTo("1");
@@ -211,7 +212,8 @@ class DamiToolsTest {
     void findPlaces_sanitizesInputs() {
         given(recommendation.recommend(any(Region.class), any(), any())).willReturn(List.of());
 
-        Object res = tools.findPlaces("HADONG", null, " ", null, java.util.Arrays.asList("9", null, " ", " 8 "), -3, null, null, null);
+        Object res = tools.findPlaces("HADONG", null, " ", null, java.util.Arrays.asList("9", null, " ", " 8 "), -3,
+                null, null, null);
 
         assertThat(res).isEqualTo(List.of());
         var crit = ArgumentCaptor.forClass(RecommendationCriteria.class);
@@ -289,7 +291,8 @@ class DamiToolsTest {
         given(recommendation.recommend(any(MapBounds.class), any(), any())).willReturn(List.of(item("1"), item("2")));
 
         // when
-        Object res = mapTools.findPlaces(null, "녹차", "nature", List.of("WITH_CHILD"), List.of("9"), 3, true, null, null);
+        Object res = mapTools.findPlaces(null, "녹차", "nature", List.of("WITH_CHILD"), List.of("9"), 3, true,
+                null, null);
         Object unknownRegion = mapTools.findPlaces("서울", null, null, null, null, null, true, null, null);
 
         // then
@@ -484,5 +487,85 @@ class DamiToolsTest {
 
         // then
         assertThat(tools.callCount()).isEqualTo(2);
+    }
+
+    /** 휴무를 뺀 검색은 비고, 빼지 않은 검색은 found 를 준다. */
+    private static List<RecommendedItem> unlessClosed(RecommendationCriteria criteria, List<RecommendedItem> found) {
+        return criteria.excludeContentIds().contains("9") ? List.of() : found;
+    }
+
+    private void closeNinth() {
+        given(closedDays.closedThroughout(any(), any())).willReturn(Set.of("9"));
+    }
+
+    @Test
+    @DisplayName("이름으로 찾은 곳이 여행 내내 쉬면 없다고 하지 않고 세 곳까지 쉰다고 알린다.")
+    void findPlaces_keywordAllClosed_noticeNamesClosed() {
+        // given
+        closeNinth();
+        given(recommendation.recommend(any(Region.class), any(), any())).willAnswer(inv ->
+                unlessClosed(inv.getArgument(1), List.of(item("9"), item("8"), item("7"), item("6"))));
+        var closedTools = closedTools(TRIP, null);
+
+        // when
+        Object res = closedTools.findPlaces("HADONG", "녹차", null, null, List.of("3"), null, null, null, null);
+
+        // then
+        assertThat(res).isEqualTo(new ToolNotice("\"녹차9\", \"녹차8\", \"녹차7\" 장소는 여행 날짜에 모두 쉬어요. "
+                + "없다고 하지 말고 그 날짜에 쉰다고 말하세요. 다른 곳을 권하려면 keyword 없이 다시 찾으세요."));
+        var crit = ArgumentCaptor.forClass(RecommendationCriteria.class);
+        verify(recommendation, times(2)).recommend(eq(Region.HADONG), crit.capture(), eq("녹차"));
+        assertThat(crit.getValue().excludeContentIds()).containsExactly("3");
+        assertThat(closedTools.callCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("지도에서 이름으로 찾은 곳이 모두 쉬어도 쉰다고 알리고, 지도에서 찾은 id로 세지 않는다.")
+    void findPlaces_nearMapKeywordAllClosed_notice() {
+        // given
+        closeNinth();
+        given(recommendation.recommend(any(MapBounds.class), any(), any())).willAnswer(inv ->
+                unlessClosed(inv.getArgument(1), List.of(item("9"))));
+        var closedTools = closedTools(TRIP, BOUNDS);
+
+        // when
+        Object res = closedTools.findPlaces(null, "녹차", null, null, null, null, true, null, null);
+
+        // then
+        assertThat(res).isEqualTo(new ToolNotice("\"녹차9\" 장소는 여행 날짜에 모두 쉬어요. "
+                + "없다고 하지 말고 그 날짜에 쉰다고 말하세요. 다른 곳을 권하려면 keyword 없이 다시 찾으세요."));
+        assertThat(closedTools.nearMapIds()).isEmpty();
+        assertThat(closedTools.callCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("이름에 맞는 곳이 아예 없으면 빈 결과를 그대로 돌려준다.")
+    void findPlaces_keywordMatchesNothing_emptyList() {
+        // given
+        closeNinth();
+        given(recommendation.recommend(any(Region.class), any(), any())).willReturn(List.of());
+
+        // when
+        Object res = closedTools(TRIP, null)
+                .findPlaces("HADONG", "없는곳", null, null, null, null, null, null, null);
+
+        // then
+        assertThat(res).isEqualTo(List.of());
+    }
+
+    @Test
+    @DisplayName("키워드 없이 찾아 비면 다시 찾지 않는다.")
+    void findPlaces_withoutKeyword_doesNotSearchAgain() {
+        // given
+        closeNinth();
+        given(recommendation.recommend(any(Region.class), any(), any())).willReturn(List.of());
+
+        // when
+        Object res = closedTools(TRIP, null)
+                .findPlaces("HADONG", " ", null, null, null, null, null, null, null);
+
+        // then
+        assertThat(res).isEqualTo(List.of());
+        verify(recommendation).recommend(any(Region.class), any(), any());
     }
 }
