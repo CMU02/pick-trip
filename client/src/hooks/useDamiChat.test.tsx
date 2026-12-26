@@ -1,8 +1,9 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
+import { clearTrip } from "@/lib/dami/tripStorage";
 import { ApiError } from "@/lib/errors";
+import { MEMBER_HINT_KEY } from "@/lib/memberHint";
 import { useBasketStore } from "@/stores/basketStore";
 import { useDamiStore } from "@/stores/damiStore";
 import type { DamiReply } from "@/types/dami";
@@ -23,9 +24,9 @@ const reply: DamiReply = {
   suggestions: [],
   missing: [],
   readyToPlan: false,
-  surface: null,
   conditions: null,
   companionNote: null,
+  surface: null,
 };
 const companion = {
   type: "SET_COMPANION" as const,
@@ -46,8 +47,12 @@ const open = () => renderHook(() => useDamiChat(), { wrapper: StrictMode });
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
+  clearTrip();
   useDamiStore.setState(useDamiStore.getInitialState(), true);
   useBasketStore.setState(useBasketStore.getInitialState(), true);
+  sendDamiMessage.mockClear();
+  // 실제로는 세션을 확인한 useAuth가 부른다.
+  useDamiStore.getState().claim("uid-1");
   auth.status = "authenticated";
   auth.runAuthed.mockImplementation((fn: (token?: string) => unknown) =>
     fn("access-1"),
@@ -57,12 +62,14 @@ beforeEach(() => {
 
 describe("useDamiChat", () => {
   it("로그인 확인이 끝나야 준비되고, 그 전에 보낸 말은 회원 토큰으로 한 번만 보낸다", async () => {
+    useDamiStore.setState(useDamiStore.getInitialState(), true);
     auth.status = "loading";
     const { result, rerender } = open();
     expect(result.current.ready).toBe(false);
     act(() => result.current.send("하동"));
     expect(sendDamiMessage).not.toHaveBeenCalled();
 
+    act(() => useDamiStore.getState().claim("uid-1"));
     auth.status = "authenticated";
     rerender();
 
@@ -90,6 +97,31 @@ describe("useDamiChat", () => {
     expect(result.current.messages).toEqual([]);
     expect(result.current.isRestoring).toBe(false);
   });
+
+  it.each([
+    ["지난번에 확인된 회원의 대화면", "uid-1", true],
+    ["다른 회원이 쓰던 브라우저면", "uid-2", false],
+  ])(
+    "확인하는 동안 %s 이어 갈 대화가 있는지 알린다",
+    async (_, hint, expected) => {
+      const first = open();
+      await act(async () => first.result.current.send("하나"));
+      first.unmount();
+      // 새로고침하면 저장소만 남는다.
+      useDamiStore.setState(useDamiStore.getInitialState(), true);
+      localStorage.setItem(MEMBER_HINT_KEY, hint);
+      auth.status = "loading";
+
+      const { result } = open();
+
+      expect(result.current).toMatchObject({
+        isRestoring: expected,
+        messages: [],
+        talks: [],
+        talkId: null,
+      });
+    },
+  );
 
   it("랜딩에서 넘긴 첫 문장은 StrictMode에서도 한 번만 보낸다", async () => {
     useDamiStore.getState().queueDraft("하동 당일치기");
@@ -175,5 +207,83 @@ describe("useDamiChat", () => {
     act(() => result.current.undo(id));
 
     expect(result.current.snapshot.trip.companion).toBeNull();
+  });
+
+  describe("지도 범위와 조건", () => {
+    const mapView = { south: 35, west: 127, north: 36, east: 128 };
+    const sent = () => {
+      const [input] = sendDamiMessage.mock.lastCall ?? [];
+      return { message: input.message, mapView: input.mapView ?? null };
+    };
+
+    it("화면이 넘긴 범위만 싣는다", async () => {
+      const { result } = open();
+
+      await act(async () => result.current.send("이 근처", { mapView }));
+      expect(sent()).toEqual({ message: "이 근처", mapView });
+      await act(async () => result.current.send("또"));
+      expect(sent()).toEqual({ message: "또", mapView: null });
+    });
+
+    it.each([
+      ["지금 범위로", true, mapView],
+      ["범위 없이", false, null],
+    ])("조건을 바꾸고 %s 다시 묻는다", async (_, withMapView, expected) => {
+      const { result } = open();
+
+      await act(() =>
+        result.current.applyCondition(
+          {
+            steps: [{ kind: "region", region: "YEONGJU" }],
+            prompt: "영주에서 다시 골라 줘",
+            withMapView,
+          },
+          mapView,
+        ),
+      );
+
+      expect(sent()).toEqual({
+        message: "영주에서 다시 골라 줘",
+        mapView: expected,
+      });
+      expect(result.current.tripRegion).toBe("YEONGJU");
+    });
+
+    it("지역 변경을 그만두면 담이에게도 보내지 않는다", async () => {
+      useBasketStore.getState().save([
+        {
+          content: {
+            id: "a",
+            name: "쌍계사",
+            region: "HADONG",
+            imageUrl: null,
+            address: "경남 하동군",
+          },
+          addedAt: 1,
+          priority: null,
+          desiredStayMinutes: null,
+        },
+      ]);
+      const { result } = open();
+
+      await act(async () => {
+        const applying = result.current.applyCondition(
+          {
+            steps: [{ kind: "region", region: "YEONGJU" }],
+            prompt: "영주에서 다시 골라 줘",
+            withMapView: false,
+          },
+          mapView,
+        );
+        await vi.waitFor(() =>
+          expect(useDamiStore.getState().regionConfirm).not.toBeNull(),
+        );
+        useDamiStore.getState().answerRegionConfirm(false);
+        await applying;
+      });
+
+      expect(sendDamiMessage).not.toHaveBeenCalled();
+      expect(result.current.messages).toEqual([]);
+    });
   });
 });
