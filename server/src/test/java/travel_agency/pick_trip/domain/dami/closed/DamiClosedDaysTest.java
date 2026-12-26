@@ -1,11 +1,13 @@
 package travel_agency.pick_trip.domain.dami.closed;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -485,6 +487,20 @@ class DamiClosedDaysTest {
 
         // then
         assertThat(result.status()).isEqualTo(Status.UNKNOWN);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {", 화요일", " 및 화", "·설날", ", 설날", "/공휴일이면 다음 ", "(단, 공휴일인 경우 ", " "})
+    @DisplayName("휴무일을 읽는 정규식은 원문이 아주 길어도 스택이 넘치거나 오래 걸리지 않는다.")
+    void restDatePatterns_veryLongText_finish(String part) {
+        // given: 파서를 거치면 파서의 한계에 먼저 걸리므로 정규식만 본다.
+        String text = "매주 월요일" + part.repeat(50_000) + ", 설날" + part.repeat(50_000) + "끝";
+
+        // when & then
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+            assertThat(DamiClosedDays.HOLIDAY_CLAUSE.matcher(text).replaceAll("")).endsWith("끝");
+            assertThat(DamiClosedDays.CLOSING_DAYS.matcher(text).replaceAll("")).endsWith("끝");
+        });
     }
 
     private PlaceDays checkOne(TripPeriod period) {

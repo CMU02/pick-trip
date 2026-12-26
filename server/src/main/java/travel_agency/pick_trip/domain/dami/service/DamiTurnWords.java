@@ -29,16 +29,13 @@ final class DamiTurnWords {
             + "(?:(?:모두|다|전부|골라서?|[한두세네몇] 곳만?) )?(?:정할|담을|할)(?:게|래)"
             + "|(?:다른 (?:곳|데|장소)[도을를]? )?(?:더 )?(?:(?:보여|찾아|추천해) ?(?:줘|주세요)|(?:알아|찾아)?볼(?:래|게))"
             + ")요?[.!?]*");
-    /**
-     * 문장 부호 뒤가 비었을 때만 끊어 "1.5km" 같은 말을 자르지 않는다. 닫는 괄호와 이모지는 앞 문장에, "1. " 같은 번호는
-     * 뒤 문장에 붙인다.
-     */
-    private static final Pattern SENTENCE = Pattern.compile(
-            "(?:(?:[-*•]\\s+)?[^\\p{L}\\p{N}\\s]*\\d{1,2}\\.[^\\p{L}\\p{N}\\s]*\\s+)*"
-                    + "[^\\n]+?(?:[.!?]+[^\\p{L}\\p{N}\\s]*(?=\\s)|(?=\\n)|\\z)\\s*");
+    /** 문장 앞에 붙는 "1. ", "- 2. ", "**1.** " 같은 번호. 글 전체를 훑지 않게 보는 자리에 고정한다(^). */
+    private static final Pattern NUMBERING = Pattern.compile(
+            "^(?:[-*•]\\s++)?[^\\p{L}\\p{N}\\s]*+\\d{1,2}\\.[^\\p{L}\\p{N}\\s]*+\\s++");
+    /** 문장이 끝날 수 있는 자리. 문장 부호에 붙은 닫는 괄호와 이모지까지 잡는다. */
+    private static final Pattern BREAK = Pattern.compile("\\n|[.!?][^\\p{L}\\p{N}\\s]*+");
+    private static final Pattern NOT_BLANK = Pattern.compile("\\S");
     private static final Pattern LETTER_OR_DIGIT = Pattern.compile("[\\p{L}\\p{N}]");
-    /** 물음표 뒤에 붙은 느낌표, 괄호, 이모지, 굵은 글씨 표시. */
-    private static final Pattern QUESTION_END = Pattern.compile("\\?[^\\p{L}\\p{N}]*\\z");
 
     private DamiTurnWords() {}
 
@@ -109,15 +106,52 @@ final class DamiTurnWords {
         }
         StringBuilder answer = new StringBuilder();
         String question = "";
-        Matcher sentence = SENTENCE.matcher(masked);
-        while (sentence.find()) {
-            if (QUESTION_END.matcher(sentence.group()).find()) {
-                question = text.substring(sentence.start(), sentence.end()).strip();
-            } else if (LETTER_OR_DIGIT.matcher(sentence.group()).find()) {
-                answer.append(text, sentence.start(), sentence.end());
+        int start = 0;
+        while (start < masked.length() && masked.charAt(start) == '\n') {
+            start++;
+        }
+        while (start < masked.length()) {
+            int end = sentenceEnd(masked, start);
+            String sentence = masked.substring(start, end);
+            if (isQuestion(sentence)) {
+                question = text.substring(start, end).strip();
+            } else if (LETTER_OR_DIGIT.matcher(sentence).find()) {
+                answer.append(text, start, end);
             }
+            start = end;
         }
         return new Split(answer.toString().strip(), question);
+    }
+
+    /**
+     * start 에서 시작하는 문장과 그 뒤 공백이 끝나는 자리. 문장 부호 뒤가 비었을 때만 끊어 "1.5km" 같은 말을 자르지 않고,
+     * 앞에 붙은 번호는 이 문장에 넣는다.
+     */
+    private static int sentenceEnd(String text, int start) {
+        int length = text.length();
+        int from = start;
+        Matcher numbering = NUMBERING.matcher(text);
+        // 뒤에 아무 말도 없는 번호는 그 자체를 문장으로 본다.
+        while (numbering.region(from, length).lookingAt() && numbering.end() < length) {
+            from = numbering.end();
+        }
+        Matcher mark = BREAK.matcher(text);
+        boolean found = mark.find(from + 1);
+        while (found && mark.group().charAt(0) != '\n' && !blankAt(text, mark.end())) {
+            found = mark.find();
+        }
+        Matcher next = NOT_BLANK.matcher(text);
+        return found && next.find(mark.end()) ? next.start() : length;
+    }
+
+    private static boolean blankAt(String text, int index) {
+        return index == text.length() || Character.isWhitespace(text.charAt(index));
+    }
+
+    /** 물음표 뒤에는 느낌표, 괄호, 이모지, 굵은 글씨 표시만 있을 수 있다. */
+    private static boolean isQuestion(String sentence) {
+        int mark = sentence.lastIndexOf('?');
+        return mark >= 0 && !LETTER_OR_DIGIT.matcher(sentence).find(mark);
     }
 
     /** 다음 턴은 이 문장이 있는지로 그대로 두기로 했는지 알기 때문에, 그렇게 정한 답에만 남긴다. */

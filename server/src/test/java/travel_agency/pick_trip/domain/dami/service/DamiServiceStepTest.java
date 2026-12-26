@@ -2,6 +2,7 @@ package travel_agency.pick_trip.domain.dami.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -397,6 +398,25 @@ class DamiServiceStepTest {
             assertThat(res.text()).isEqualTo(text);
             assertThat(res.mood()).isEqualTo(text.equals(notice) ? DamiMood.sad : DamiMood.happy);
         });
+    }
+
+    @Test
+    @DisplayName("모델 말이 아주 길어도 스택이 넘치거나 오래 걸리지 않고 안내를 덧붙인다.")
+    void reply_appendedNotice_veryLongText() {
+        // given
+        closedDuring(PERIOD, "1");
+        String notice = DamiClosedNotice.text(List.of("장소1"), PERIOD);
+
+        for (String part : List.of("1. ", "- 1. ", "주차 돼요. ", "만들까요? ", "가", "?", ".", "*", "\n", " ")) {
+            modelSays("네. " + part.repeat(50_000) + "끝");
+
+            // when
+            DamiMessageResponse res = assertTimeoutPreemptively(Duration.ofSeconds(5),
+                    () -> send("주차 돼?", tripOf(START, "1", "2")));
+
+            // then
+            assertThat(res.text()).as(part).startsWith("네.").endsWith("끝\n" + notice);
+        }
     }
 
     @Test
