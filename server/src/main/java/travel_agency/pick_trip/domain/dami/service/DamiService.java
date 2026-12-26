@@ -137,7 +137,7 @@ public class DamiService {
                 : reply.actions().stream().filter(Objects::nonNull).toList();
         Set<String> chosenParts = chosenParts(reply.ui());
         // 모델 전용 action 을 공개 타입으로 바꾼다. 알 수 없는 동행 값처럼 바꿀 수 없는 것은 여기서 빠진다.
-        // 틀리거나 빠뜨린 날짜와 지역은 사용자가 말한 값으로 채워, 뒤의 단계와 휴무가 바르게 낸 경우와 같게 한다.
+        // 틀린 날짜와 지역은 사용자가 말한 값으로 채워, 뒤의 단계와 휴무가 바르게 낸 경우와 같게 한다.
         List<DamiAction> proposed = DamiSpokenTrip.complete(req, reply.text(), chosenParts,
                 modelActions.stream().map(ModelAction::toAction).filter(Objects::nonNull).toList(), cards);
         List<DamiAction> actions = validator.validate(proposed, req.trip(), req.today());

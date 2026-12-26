@@ -566,35 +566,6 @@ class DamiServiceStepTest {
         assertThat(next.step()).isEqualTo(DamiStep.CLOSED);
     }
 
-    @Test
-    @DisplayName("모델이 말만 하고 날짜 action을 빠뜨리면 서버가 보태고, 답은 모델이 낸 경우와 같다.")
-    void reply_missedTripDate_sameAsModelAction() {
-        // given
-        useRealValidator();
-        closedDuring(PERIOD, "1");
-        DamiModelReply missed = new DamiModelReply("1월 11일 출발 1박 2일로 정했어요. 여기는 어때요?", DamiMood.happy,
-                List.of(new ModelPlace("9", "이유")), List.of(), List.of(), List.of(), null,
-                List.of(DamiModelReply.ModelCondition.TRIP_DATE));
-        DamiModelReply given = new DamiModelReply(missed.text(), missed.mood(), missed.places(),
-                List.of(modelDate("2027-01-11", "1")), missed.suggestions(), missed.ui(), null, missed.conditions());
-
-        for (String[] basket : List.of(new String[] {"1", "2"}, new String[] {"2"})) {
-            // when
-            modelSays("");
-            given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(missed);
-            DamiMessageResponse added = send("1월 11일 출발 1박 2일이에요", tripOf(null, basket));
-            given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(given);
-            DamiMessageResponse expected = send("1월 11일 출발 1박 2일이에요", tripOf(null, basket));
-
-            // then
-            assertThat(added).isEqualTo(expected);
-            assertThat(added.actions()).extracting(DamiAction::type, DamiAction::startDate, DamiAction::nights)
-                    .containsExactly(tuple(DamiActionType.SET_TRIP_DATE, START, 1));
-            assertThat(added.step()).isEqualTo(basket.length == 2 ? DamiStep.CLOSED : DamiStep.PLACES);
-            assertThat(added.conditions()).contains(DamiCondition.TRIP_DATE);
-        }
-    }
-
     /** 모델이 이 action 들을 냈을 때의 답. 추천과 조건은 같게 둔다. */
     private DamiMessageResponse sendWith(List<ModelAction> actions, String text, List<String> placeIds, String message,
                                          DamiTrip trip, DamiHistoryTurn... history) {

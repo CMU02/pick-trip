@@ -5,10 +5,12 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiHistoryTurn;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiMessageRequest;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiAction;
@@ -18,7 +20,7 @@ import travel_agency.pick_trip.domain.dami.ui.DamiUiAssembler;
 import travel_agency.pick_trip.domain.region.Region;
 
 /**
- * 모델은 "1월 11일로 정했어요"라고 말하면서 지난해 날짜나 모르는 지역을 내거나 action 을 빠뜨리기도 한다.
+ * 모델은 "1월 11일로 정했어요"라고 말하면서 이미 지난 날짜나 모르는 지역을 내기도 한다.
  * 그대로 버리면 사용자가 같은 질문을 또 받으므로, 사용자가 분명히 말한 값으로 채운다.
  * 잘못 정하는 것보다 한 번 더 묻는 편이 나아, 조금이라도 애매하면 채우지 않는다.
  */
@@ -27,21 +29,26 @@ final class DamiSpokenTrip {
     private static final Pattern DATE = Pattern.compile("(?<!\\d)(\\d{1,2})\\s*월\\s*(\\d{1,2})\\s*일");
     /** 출발일로 말한 꼴. "11일까지", "11일은", "11일 이후"처럼 다른 말이 붙으면 출발일인지 모른다. */
     private static final Pattern START = Pattern.compile(DATE.pattern()
-            + "(?:(?:에|부터|로|이요|이야|이에요)(?![가-힣])|\\s*(?:출발|[,.!]|\\d{1,2}\\s*박|당일치기|\\z))");
-    private static final Pattern NIGHTS = Pattern.compile("(?<!\\d)(\\d{1,2})\\s*박(?:\\s*\\d{1,2}\\s*일)?|당일치기");
+            + "(?:\\s*\\([월화수목금토일](?:요일)?\\))?"
+            + "(?:(?:에|부터|로|이요|이야|이에요)(?![가-힣])|\\s*(?:출발|[,.!]|\\d{1,2}\\s*박(?![스물자])|당일치기|\\z|"
+            + Arrays.stream(Region.values()).map(Region::getName).collect(Collectors.joining("|")) + "))");
+    /** "2박스", "제1박물관"은 박 수가 아니다. */
+    private static final Pattern NIGHTS = Pattern.compile(
+            "(?<!\\d)(\\d{1,2})\\s*박(?![스물자])(?:\\s*\\d{1,2}\\s*일)?|당일치기");
     /** 날짜와 박 수를 빼고도 남은 날짜. "11일이나 12일"처럼 어느 날인지 모른다. */
     private static final Pattern OTHER_DAY = Pattern.compile("\\d\\s*[월일]");
     private static final Pattern YEAR = Pattern.compile("(\\d{2,4})\\s*년");
     private static final Pattern NEGATED = Pattern.compile(
-            "말고|빼고|취소|아니|아닌|(?<!동)안 ?(?:돼|되|가)|못 ?(?:가|갈)|어려[워우]");
-    /** 가정, 지난 이야기, 돌아오는 날, 남의 여행. */
+            "말고|빼고|빼 ?줘|제외|싫|취소|아니|아닌|(?<!동)안 ?(?:돼|되|가)|못 ?(?:가|갈)|어려[워우]");
+    /** 가정, 고민, 지난 이야기, 돌아오는 날, 남의 여행, 음력. */
     private static final Pattern NOT_A_PLAN = Pattern.compile(
-            "만약|(?:가|다|이|라)면(?![가-힣])|작년|내후년|다녀왔|갔|돌아오|도착|끝나|[간온]대");
+            "만약|고민|다른 날|음력|(?:가|다|이|라)면(?![가-힣])|작년|내후년|다녀왔|갔|돌아오|도착|끝나|[간온]대");
 
     private DamiSpokenTrip() {}
 
     /**
-     * 모델이 낸 action 에서 검증기가 받을 수 없는 날짜와 지역을 사용자가 말한 값으로 바꾸고, 빠뜨린 것은 더한다.
+     * 모델이 낸 action 에서 검증기가 받을 수 없는 날짜와 지역을 사용자가 말한 값으로 바꾼다. 빠뜨린 지역은 더하지만,
+     * 날짜는 더하지 않는다. "1월 11일에 축제 있어?"처럼 묻기만 한 말과 가릴 수 없다.
      * 유효한 값은 건드리지 않으며, 채운 것도 모델이 낸 것과 똑같이 검증기를 거쳐야 한다.
      *
      * @param chosenParts 모델이 고른 부품 이름
@@ -105,10 +112,17 @@ final class DamiSpokenTrip {
         }
         List<Region> spoken = Arrays.stream(Region.values())
                 .filter(region -> request.message().contains(region.getName())).toList();
-        if (spoken.size() != 1 || regions.isEmpty() && !recommendedOnly(spoken.getFirst(), request, places)) {
+        if (spoken.size() != 1 || !(regions.isEmpty() ? recommendedOnly(spoken.getFirst(), request, places)
+                : mayMean(regions.getLast().region(), spoken.getFirst()))) {
             return null;
         }
         return action(DamiActionType.SET_REGION, spoken.getFirst().name(), null, null, regions);
+    }
+
+    /** 모델이 낸 모르는 값이 이 지역을 가리킬 수 있는지. "안동"처럼 다른 지역 이름이면 아니다. */
+    private static boolean mayMean(String value, Region region) {
+        return value == null || value.chars().noneMatch(Character::isLetter)
+                || value.contains(region.getName()) || value.toUpperCase(Locale.ROOT).contains(region.name());
     }
 
     /** 모델이 지역을 정하려 했는지 모를 때는, 지역 없이 그 지역만 추천했고 담아 둔 곳이 없어야 한다(지역을 정하면 바구니가 빈다). */
@@ -119,15 +133,14 @@ final class DamiSpokenTrip {
                 && places.stream().allMatch(place -> region.name().equals(place.content().region()));
     }
 
-    /** 채울 날짜 action. 모델이 유효한 값을 냈거나 시작일이나 박 수를 모르면 null. */
+    /** 채울 날짜 action. 모델이 날짜를 내지 않았거나 유효한 값을 냈거나, 시작일이나 박 수를 모르면 null. */
     private static DamiAction tripDate(DamiMessageRequest request, String modelText, List<DamiAction> dates) {
         LocalDate today = request.today();
-        if (dates.stream().anyMatch(date -> usable(date.startDate(), today) && usable(date.nights()))
-                // 이미 정한 날짜는 모델이 바꾸려 했을 때만 바꾼다.
-                || dates.isEmpty() && request.trip().tripDate() != null) {
+        if (dates.isEmpty()
+                || dates.stream().anyMatch(date -> usable(date.startDate(), today) && usable(date.nights()))) {
             return null;
         }
-        LocalDate start = !dates.isEmpty() && usable(dates.getLast().startDate(), today) ? dates.getLast().startDate()
+        LocalDate start = usable(dates.getLast().startDate(), today) ? dates.getLast().startDate()
                 : spokenStart(request.message(), modelText, today);
         Integer nights = nights(request, dates);
         return start == null || nights == null ? null : action(DamiActionType.SET_TRIP_DATE, null, start, nights, dates);

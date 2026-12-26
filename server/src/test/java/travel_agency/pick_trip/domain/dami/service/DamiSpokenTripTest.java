@@ -26,6 +26,8 @@ import travel_agency.pick_trip.domain.dami.dto.response.DamiPlace;
 class DamiSpokenTripTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 12);
+    /** 모델이 "1월 11일"을 이미 지난 올해 날짜로 냈다. */
+    private static final LocalDate PAST = LocalDate.of(2026, 1, 11);
 
     /** 모델이 사용자의 말을 그대로 되받아 말했을 때, 서버가 새로 채운 action 만 본다. */
     private static List<DamiAction> filled(String message, DamiTrip trip, List<DamiAction> proposed,
@@ -67,15 +69,19 @@ class DamiSpokenTripTest {
             "1월 11일에 영주 1박 2일                             | 2027-01-11 | 1",
             "2월 3일에 하동 당일치기로 부모님이랑 가요           | 2027-02-03 | 0",
             "영주 1박 2일, 1월 11일 출발                         | 2027-01-11 | 1",
+            "1월 11일 영주 1박 2일                               | 2027-01-11 | 1",
+            "1월 11일(월) 1박 2일                                | 2027-01-11 | 1",
+            "1월 11일 (월요일)에 영주 1박 2일                    | 2027-01-11 | 1",
+            "제1박물관 들르게 1월 11일부터 2박                   | 2027-01-11 | 2",
             "1월11일에 당일치기로 다녀올게                      | 2027-01-11 | 0",
             "12월 12일부터 2박                                   | 2026-12-12 | 2",
             "1월 11일부터 1박 2일 동안 가요                       | 2027-01-11 | 1",
             "12월 11일부터 2박                                   | 2027-12-11 | 2",
             "내년 1월 11일, 1박 2일                              | 2027-01-11 | 1",
             "2027년 1월 11일부터 1박 2일 부모님이랑 가요          | 2027-01-11 | 1"})
-    @DisplayName("날짜와 박 수를 하나씩 말했으면 오늘 이후 가장 가까운 날로 날짜를 보탠다.")
+    @DisplayName("모델이 지난 날짜를 냈으면 말한 날짜를 오늘 이후 가장 가까운 날로 바꾼다.")
     void complete_dateAndNights_added(String message, LocalDate start, int nights) {
-        assertThat(filled(message, trip("YEONGJU", null), List.of())).singleElement()
+        assertThat(filled(message, trip("YEONGJU", null), List.of(date(PAST, null)))).singleElement()
                 .satisfies(action -> {
                     assertThat(action.type()).isEqualTo(DamiActionType.SET_TRIP_DATE);
                     assertThat(action.startDate()).isEqualTo(start);
@@ -88,14 +94,15 @@ class DamiSpokenTripTest {
             "1월 11일에 1박이나 2박", "2월 30일부터 1박", "2월 29일부터 1박", "13월 1일부터 1박",
             "1월 11일 말고 1박 2일로 다른 날 가자", "1월 11일은 빼고 1박 2일로", "1월 11일은 1박 2일 안 돼",
             "1월 11일 1박 2일은 취소할래", "1월 11일 1박 2일 아니야", "만약 1월 11일에 1박 2일로 가면 추워?",
-            "1월 11일까지 1박 2일로 갈래", "1월 11일에 돌아오는 1박 2일", "1월 11일 이후로 1박 2일", "1월 11일 전에 1박 2일",
+            "1월 11일 말고 다른 날 1박", "1월 11일에 1박 2일 고민 중이야", "음력 1월 11일에 1박 2일", "1월 11일에 1박 2일은 싫어",
+            "1월 11일에 사과 2박스 사러 가", "1월 11일까지 1박 2일로 갈래", "1월 11일에 돌아오는 1박 2일", "1월 11일 이후로 1박 2일", "1월 11일 전에 1박 2일",
             "1월 11일은 싫고 1박 2일로", "1월 11일은 바빠서 다음 주에 1박 2일", "1월 11일쯤 1박 2일",
             "1월 11일이 생일인데 1박 2일로 가자", "친구가 1월 11일에 1박 2일로 간대", "28년 1월 11일부터 1박",
             "1월 11일에 도착하는 1박 2일", "1월 11일에는 못 가고 1박 2일로", "1월 11일, 12일 중에 1박",
             "작년 1월 11일에 1박 2일로 다녀왔어", "내년 12월 20일부터 1박", "2028년 1월 11일부터 1박"})
-    @DisplayName("출발일로 말한 것이 아니거나, 날짜나 박 수가 하나가 아니거나, 없는 날짜이거나, 부정·가정·지난 이야기면 보태지 않는다.")
+    @DisplayName("출발일로 말한 것이 아니거나, 날짜나 박 수가 하나가 아니거나, 없는 날짜이거나, 부정·가정·지난 이야기면 채우지 않는다.")
     void complete_ambiguousDate_notAdded(String message) {
-        assertThat(filled(message, trip("YEONGJU", null), List.of())).isEmpty();
+        assertThat(filled(message, trip("YEONGJU", null), List.of(date(PAST, null)))).isEmpty();
     }
 
     @Test
@@ -103,14 +110,21 @@ class DamiSpokenTripTest {
     void complete_modelDidNotConfirmDate_notFilled() {
         String message = "1월 11일에 영주 1박 2일";
         DamiTrip trip = trip("YEONGJU", null);
-        List<DamiAction> past = List.of(date(LocalDate.of(2026, 1, 11), 1));
+        List<DamiAction> past = List.of(date(PAST, 1));
 
-        for (List<DamiAction> proposed : List.of(List.<DamiAction>of(), past)) {
-            assertThat(filled(message, "1월 11일 출발로 정했어요.", Set.of("PlaceCard"), trip, List.of(), proposed)).hasSize(1);
-            assertThat(filled(message, "언제 출발하세요?", Set.of(), trip, List.of(), proposed)).isEmpty();
-            assertThat(filled(message, "11월 11일 출발로 정했어요.", Set.of(), trip, List.of(), proposed)).isEmpty();
-            assertThat(filled(message, "1월 11일 출발이 맞나요?", Set.of("DatePicker"), trip, List.of(), proposed)).isEmpty();
-        }
+        assertThat(filled(message, "1월 11일 출발로 정했어요.", Set.of("PlaceCard"), trip, List.of(), past)).hasSize(1);
+        assertThat(filled(message, "언제 출발하세요?", Set.of(), trip, List.of(), past)).isEmpty();
+        assertThat(filled(message, "11월 11일 출발로 정했어요.", Set.of(), trip, List.of(), past)).isEmpty();
+        assertThat(filled(message, "1월 11일 출발이 맞나요?", Set.of("DatePicker"), trip, List.of(), past)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1월 11일에 소수서원 열어?", "1월 11일에 축제 있어?", "1월 11일에 회사 행사가 있어", "1월 11일에 가기 싫어",
+            "1월 11일 출발 1박 2일"})
+    @DisplayName("모델이 날짜 action을 내지 않았으면 날짜를 말한 메시지라도 정하지 않는다.")
+    void complete_noDateAction_notFilled(String message) {
+        assertThat(filled(message, "1월 11일은 월요일이에요.", Set.of(), trip("YEONGJU", null), List.of("영주 1박 2일"),
+                List.of())).isEmpty();
     }
 
     @ParameterizedTest
@@ -119,15 +133,14 @@ class DamiSpokenTripTest {
     void complete_dateOnly_nightsFromModelThenHistory(String message) {
         DamiTrip trip = trip("YEONGJU", null);
         List<String> history = List.of("3박 4일로 갈래", "영주 1박 2일로 갈래", "부모님이랑 가요");
-        LocalDate past = LocalDate.of(2026, 1, 11);
         LocalDate start = LocalDate.of(2027, 1, 11);
 
-        assertThat(filled(message, message, Set.of(), trip, history, List.of(date(past, 2)))).containsExactly(date(start, 2));
-        assertThat(filled(message, message, Set.of(), trip, history, List.of(date(past, null)))).containsExactly(date(start, 1));
-        assertThat(filled(message, message, Set.of(), trip, history, List.of())).containsExactly(date(start, 1));
-        assertThat(filled(message, message, Set.of(), trip, List.of("영주로 갈래"), List.of(date(past, null)))).isEmpty();
-        assertThat(filled(message, message, Set.of(), trip, List.of("1박이나 2박"), List.of(date(past, null)))).isEmpty();
-        assertThat(filled(message, message, Set.of(), trip, List.of("2박", "1박은 말고"), List.of())).isEmpty();
+        assertThat(filled(message, message, Set.of(), trip, history, List.of(date(PAST, 2)))).containsExactly(date(start, 2));
+        assertThat(filled(message, message, Set.of(), trip, history, List.of(date(PAST, null)))).containsExactly(date(start, 1));
+        assertThat(filled("1월 11일 2박스", "1월 11일", Set.of(), trip, history, List.of(date(PAST, null)))).isEmpty();
+        assertThat(filled(message, message, Set.of(), trip, List.of("영주로 갈래"), List.of(date(PAST, null)))).isEmpty();
+        assertThat(filled(message, message, Set.of(), trip, List.of("1박이나 2박"), List.of(date(PAST, null)))).isEmpty();
+        assertThat(filled(message, message, Set.of(), trip, List.of("2박", "1박은 말고"), List.of(date(PAST, null)))).isEmpty();
     }
 
     @Test
@@ -140,18 +153,17 @@ class DamiSpokenTripTest {
         assertThat(filled("1월 11일 1박 2일", trip, List.of(date(start, null)))).containsExactly(date(start, 1));
         assertThat(filled("1월 11일 45박", trip, List.of(date(start, 45)))).isEmpty();
         assertThat(filled("1박 2일로 갈래", trip, List.of(date(null, 1)))).isEmpty();
-        assertThat(filled("2026년 1월 11일 1박 2일", trip, List.of(date(LocalDate.of(2026, 1, 11), 1)))).isEmpty();
-        assertThat(filled("올해 1월 11일 1박 2일", trip, List.of(date(LocalDate.of(2026, 1, 11), 1)))).isEmpty();
+        assertThat(filled("2026년 1월 11일 1박 2일", trip, List.of(date(PAST, 1)))).isEmpty();
+        assertThat(filled("올해 1월 11일 1박 2일", trip, List.of(date(PAST, 1)))).isEmpty();
     }
 
     @Test
-    @DisplayName("이미 날짜가 있으면 모델이 바꾸려다 틀린 때만 채우고, 말하지 않은 박 수는 지금 값을 쓴다.")
-    void complete_dateKnown_onlyWhenModelTriedToChange() {
+    @DisplayName("날짜를 바꾸면서 박 수를 말하지 않았으면 이력보다 지금 값을 쓴다.")
+    void complete_dateKnown_keepsNights() {
         DamiTrip trip = trip("YEONGJU", new DamiTripDate(LocalDate.of(2027, 1, 20), 2));
 
-        assertThat(filled("1월 11일 출발 1박 2일", trip, List.of())).isEmpty();
         assertThat(filled("1월 11일로 옮길래", "1월 11일로 옮겼어요.", Set.of(), trip, List.of("1박 2일"),
-                List.of(date(LocalDate.of(2026, 1, 11), null)))).containsExactly(date(LocalDate.of(2027, 1, 11), 2));
+                List.of(date(PAST, null)))).containsExactly(date(LocalDate.of(2027, 1, 11), 2));
     }
 
     @Test
@@ -167,6 +179,14 @@ class DamiSpokenTripTest {
         assertThat(filled("영주는 빼고 볼래", none, unknown)).isEmpty();
         assertThat(filled("영주나 하동", none, unknown)).isEmpty();
         assertThat(filled("거기로 볼래", none, unknown)).isEmpty();
+        assertThat(filled("영주 제외하고 추천해 줘", none, unknown)).isEmpty();
+        assertThat(filled("영주는 싫어", none, unknown)).isEmpty();
+        assertThat(filled("영주는 빼 줘", none, unknown)).isEmpty();
+        // 지원하지 않는 다른 지역으로 가려는 말이다.
+        assertThat(filled("영주 옆 안동으로 갈래", none, List.of(region("안동")))).isEmpty();
+        assertThat(filled("영주 옆 안동으로 갈래", none, List.of(region("ANDONG")))).isEmpty();
+        assertThat(filled("영주로 볼래", none, List.of(region("경북 영주시")))).containsExactly(region("YEONGJU"));
+        assertThat(filled("영주로 볼래", none, List.of(region("yeongju-si")))).containsExactly(region("YEONGJU"));
     }
 
     @Test
