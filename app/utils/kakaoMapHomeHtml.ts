@@ -524,6 +524,8 @@ export function buildKakaoMapHomeHtml(params: {
         revealsFocus = false;
         if (place) {
           var el = document.createElement('button');
+          // 카카오맵은 지도에 올릴 때만 크기를 재서 가운데를 맞춘다. setMap 전에 클래스를 붙여야 좌표에서 밀리지 않는다.
+          el.className = 'focus';
           el.setAttribute('aria-label', place.name);
           el.setAttribute('aria-pressed', 'true');
           el.appendChild(iconCircle(place.category));
