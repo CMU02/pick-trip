@@ -261,6 +261,10 @@ describe("formatDistanceKm", () => {
     expect(formatDistanceKm(12)).toBe("12km");
   });
 
+  it("아주 가까워도 0km로 적지 않는다", () => {
+    expect(formatDistanceKm(0.02)).toBe("0.1km");
+  });
+
   it("null이나 0은 null", () => {
     expect(formatDistanceKm(0)).toBeNull();
     expect(formatDistanceKm(null)).toBeNull();

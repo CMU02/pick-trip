@@ -12,6 +12,7 @@ import type {
   SavedItinerarySummary,
 } from "@/types/itinerary";
 import type { ItineraryMapSnapshot } from "@/types/map";
+import { SavedItinerariesHeading } from "./SavedItinerariesHeading";
 import { SavedItinerariesList } from "./SavedItinerariesList";
 
 vi.mock("@/services/itineraryService");
@@ -106,12 +107,30 @@ describe("SavedItinerariesList", () => {
     expect(screen.getByText("아직 저장한 일정이 없어요")).toBeInTheDocument();
   });
 
+  it("저장한 곳 설명은 회원에게만, 세션을 확인하는 동안에는 회원으로 짐작될 때만 보인다", () => {
+    const note =
+      "이 브라우저에서 저장한 일정이에요. 다른 기기에서는 보이지 않아요.";
+    const { rerender } = render(<SavedItinerariesHeading />);
+    expect(screen.getByText(note)).not.toHaveClass("member-only");
+
+    auth.status = "loading";
+    rerender(<SavedItinerariesHeading />);
+    expect(screen.getByText(note)).toHaveClass("member-only");
+
+    auth.status = "unauthenticated";
+    rerender(<SavedItinerariesHeading />);
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "저장한 일정" }),
+    ).toBeInTheDocument();
+  });
+
   it("비로그인이면 로그인하면 보인다는 안내와 로그인 링크를 보여준다", () => {
     auth.status = "unauthenticated";
     render(<SavedItinerariesList />);
 
     expect(
-      screen.getByText("로그인하면 저장한 일정이 보여요"),
+      screen.getByText("로그인하면 이 브라우저에서 저장한 일정이 보여요"),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "로그인하기" })).toHaveAttribute(
       "href",

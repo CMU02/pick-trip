@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 interface PageHeadingProps {
   title: string;
-  description?: string;
+  description?: ReactNode;
   /** 제목 오른쪽(좁은 화면에서는 아래)에 두는 버튼이나 지역 선택. */
   children?: ReactNode;
 }

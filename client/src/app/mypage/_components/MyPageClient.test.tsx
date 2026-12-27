@@ -56,21 +56,26 @@ describe("MyPageClient", () => {
     useSavedItinerariesStore.setState({ items: [], hydrated: true });
   });
 
-  it("unauthenticated면 아무것도 렌더하지 않고 '/'로 리다이렉트한다", () => {
+  it("비로그인이면 옮기지 않고 로그인 안내를 보여 준다", () => {
     mockUseAuth.mockReturnValue({ status: "unauthenticated", user: null });
 
     render(<MyPageClient />);
 
     expect(screen.queryByText("김여행")).not.toBeInTheDocument();
-    expect(mockReplace).toHaveBeenCalledWith("/");
+    expect(screen.getByText("로그인하면 내 정보가 보여요")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "로그인하기" })).toHaveAttribute(
+      "href",
+      "/login?next=/mypage",
+    );
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 
   it("loading이면 아무것도 렌더하지 않고 리다이렉트하지 않는다", () => {
     mockUseAuth.mockReturnValue({ status: "loading", user: null });
 
-    render(<MyPageClient />);
+    const { container } = render(<MyPageClient />);
 
-    expect(screen.queryByText("김여행")).not.toBeInTheDocument();
+    expect(container).toBeEmptyDOMElement();
     expect(mockReplace).not.toHaveBeenCalled();
   });
 

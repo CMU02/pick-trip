@@ -36,13 +36,20 @@ function formatDistance(km: number): string {
   return km < 1 ? `${Math.round(km * 1000)}m` : `${km.toFixed(1)}km`;
 }
 
+// 같은 자리에 있는 곳은 서버가 0km와 0분을 준다.
+const isRightHere = (km: number) => Math.round(km * 1000) === 0;
+
 // 도로 거리(ROAD)면 자동차 소요 시간과 도로 거리를 함께, 길찾기가 실패해
-// 직선거리로 폴백한 경우(STRAIGHT)면 그 사실을 밝히며 거리를 보여준다.
+// 직선거리로 폴백한 경우(STRAIGHT)면 그 사실을 밝히며 거리를 보여준다. 0분이나 0m가
+// 될 만큼 가까우면 그 값은 적지 않는다.
 function formatNearbyMeta(content: NearbyContent): string {
+  if (isRightHere(content.distanceKm)) return "바로 옆";
   if (
     content.distanceBasis === "ROAD" &&
     content.durationMinutes !== undefined
   ) {
+    if (content.durationMinutes === 0)
+      return formatDistance(content.distanceKm);
     return `차로 약 ${content.durationMinutes}분 · ${formatDistance(content.distanceKm)}`;
   }
   return `직선거리 약 ${formatDistance(content.distanceKm)}`;

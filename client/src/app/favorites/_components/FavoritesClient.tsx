@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { type ReactNode, useEffect } from "react";
+import type { ReactNode } from "react";
 
 import { BasketLayout } from "@/components/BasketLayout";
 import {
@@ -10,6 +9,7 @@ import {
   PLACE_GRID_CLASS,
   PlaceSkeletons,
 } from "@/components/BrowseSkeleton";
+import { LoginPrompt } from "@/components/LoginPrompt";
 import { PageHeading } from "@/components/PageHeading";
 import { RecommendedCard } from "@/components/RecommendedCard";
 import { Button } from "@/components/ui/button";
@@ -17,19 +17,18 @@ import { useAuth } from "@/hooks/useAuth";
 import { useFavorites } from "@/hooks/useFavorites";
 import { sortByRecentlyFavorited } from "@/lib/favorites";
 
-// 비로그인 직접 접근 가드. DashboardClient/ForYouClient와 동일한 리다이렉트 패턴이다.
 export function FavoritesClient() {
   const { status } = useAuth();
-  const router = useRouter();
   const { items, isLoading, isError, refetch } = useFavorites();
 
-  useEffect(() => {
-    if (status === "unauthenticated") {
-      router.replace("/");
-    }
-  }, [status, router]);
-
-  if (status === "unauthenticated") return null;
+  if (status === "unauthenticated") {
+    return (
+      <div className="flex flex-col gap-7 md:gap-9">
+        <PageHeading title="찜한 콘텐츠" />
+        <LoginPrompt text="로그인하면 찜한 콘텐츠가 보여요" next="/favorites" />
+      </div>
+    );
+  }
   // 세션을 확인하는 동안의 자리표시. 비회원에게는 CSS(.member-only)가 감춘다.
   if (status === "loading") {
     return (

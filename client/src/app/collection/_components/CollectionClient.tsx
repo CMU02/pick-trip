@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { type ReactNode, useEffect } from "react";
+import type { ReactNode } from "react";
 
 import { DamiFace } from "@/components/DamiFace";
+import { LoginPrompt } from "@/components/LoginPrompt";
 import { useAuth } from "@/hooks/useAuth";
 import { useBasket } from "@/hooks/useBasket";
 import { useFavorites } from "@/hooks/useFavorites";
@@ -116,17 +116,24 @@ function Section({
 
 export function CollectionClient() {
   const { status } = useAuth();
-  const router = useRouter();
   const basket = useBasket();
   const favorites = useFavorites();
   const recent = useRecentViews();
   const saved = useSavedItineraries();
 
-  useEffect(() => {
-    if (status === "unauthenticated") router.replace("/");
-  }, [status, router]);
-
-  if (status === "unauthenticated") return null;
+  if (status === "unauthenticated") {
+    return (
+      <>
+        <Heading />
+        <div className="mt-8">
+          <LoginPrompt
+            text="로그인하면 모아보기를 쓸 수 있어요"
+            next="/collection"
+          />
+        </div>
+      </>
+    );
+  }
   // 저장소를 읽기 전에 그리면 빈 안내가 잠깐 비친다. 저장한 일정은 로그인이 확인될
   // 때 이미 읽혀 있다.
   if (status === "loading" || !basket.hydrated || !recent.hydrated) {

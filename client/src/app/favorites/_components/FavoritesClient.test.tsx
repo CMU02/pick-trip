@@ -67,12 +67,19 @@ describe("FavoritesClient", () => {
     mockFavorites();
   });
 
-  it("unauthenticated면 아무것도 렌더하지 않고 '/'로 리다이렉트한다", () => {
+  it("비로그인이면 옮기지 않고 로그인 안내를 보여 준다", () => {
     mockUseAuth.mockReturnValue({ status: "unauthenticated", user: null });
 
     render(<FavoritesClient />);
 
-    expect(mockReplace).toHaveBeenCalledWith("/");
+    expect(
+      screen.getByText("로그인하면 찜한 콘텐츠가 보여요"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "로그인하기" })).toHaveAttribute(
+      "href",
+      "/login?next=/favorites",
+    );
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 
   it("세션을 확인하는 동안에는 회원에게만 보이는 자리표시를 둔다", () => {
@@ -81,6 +88,7 @@ describe("FavoritesClient", () => {
     const { container } = render(<FavoritesClient />);
 
     expect(container.firstChild).toHaveClass("member-only");
+    expect(screen.queryByText(/로그인하면/)).not.toBeInTheDocument();
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
