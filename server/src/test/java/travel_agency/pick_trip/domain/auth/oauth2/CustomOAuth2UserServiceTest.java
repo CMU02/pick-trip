@@ -8,6 +8,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserService;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
@@ -15,6 +16,8 @@ import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import travel_agency.pick_trip.domain.user.entity.OAuthProvider;
 import travel_agency.pick_trip.domain.user.entity.User;
 import travel_agency.pick_trip.domain.user.repository.UserRepository;
@@ -43,6 +46,9 @@ class CustomOAuth2UserServiceTest {
 
     @Mock
     private UserRepository userRepository;
+
+    @Spy private TransactionTemplate transactionTemplate =
+            new TransactionTemplate(mock(PlatformTransactionManager.class));
 
     private DefaultOAuth2UserService mockDelegate;
     private OAuth2UserRequest mockRequest;

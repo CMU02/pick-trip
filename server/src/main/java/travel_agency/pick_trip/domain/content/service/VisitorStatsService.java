@@ -14,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import travel_agency.pick_trip.domain.basket.repository.BasketRepository;
 import travel_agency.pick_trip.domain.basket.repository.projection.BasketContentCountProjection;
 import travel_agency.pick_trip.domain.content.client.VisitorStatsClient;
@@ -56,14 +57,15 @@ public class VisitorStatsService {
     private final VisitorStatsClient visitorStatsClient;
     private final RegionVisitorStatsRepository regionVisitorStatsRepository;
     private final BasketRepository basketRepository;
+    private final TransactionTemplate transactionTemplate;
 
     /**
      * 한 달치 전국 방문자수를 페이지 순회로 받아 우리 지역(signguCode 일치)만 골라 (지역, 연월) 로 upsert 한다.
      * 반환값은 지역별 저장한 방문자수(저장하지 않은 지역은 키 없음).
      * 어떤 실패(예외·오류 코드·페이지 중간 실패)든 예외를 던지지 않고 아무것도 저장하지 않은 채 빈 맵을 반환한다.
      * 부분 페이지만 합산하면 과소 집계가 저장되므로 중간 실패 시 통째로 버린다.
+     * 수십 페이지를 받는 동안 DB 연결을 쥐지 않도록 저장만 트랜잭션으로 묶는다.
      */
-    @Transactional
     public Map<Region, Long> collectMonth(YearMonth month) {
         Map<String, Region> regionBySignguCode = new HashMap<>();
         for (Region region : Region.values()) {
@@ -109,6 +111,10 @@ public class VisitorStatsService {
             }
         }
 
+        return transactionTemplate.execute(status -> saveTotals(month, totals));
+    }
+
+    private Map<Region, Long> saveTotals(YearMonth month, Map<Region, Long> totals) {
         String statMonth = month.format(STAT_MONTH);
         LocalDateTime now = LocalDateTime.now();
         Map<Region, Long> saved = new EnumMap<>(Region.class);
