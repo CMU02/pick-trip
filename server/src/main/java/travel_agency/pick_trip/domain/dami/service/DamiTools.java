@@ -141,7 +141,7 @@ public class DamiTools {
             @ToolParam(description = "지원 지역의 id 또는 이름. nearMap이 true가 아니면 꼭 넣는다", required = false) String region,
             @ToolParam(description = "장소 이름에 포함될 키워드", required = false) String keyword,
             @ToolParam(description = "FOOD, FESTIVAL, ATTRACTION, CULTURE, NATURE, EXPERIENCE 중 하나. "
-                    + "STORE는 대형마트·화장품·가전 매장과 쇼핑몰이고, 사용자가 이런 매장에 들르고 싶다고 말했을 때만 쓴다", required = false) String category,
+                    + "STORE는 대형마트·화장품·가전 매장이고, 사용자가 이런 매장에 들르고 싶다고 말했을 때만 쓴다", required = false) String category,
             @ToolParam(description = "여행 조건 (WITH_CHILD, WITH_PARENTS, WHOLE_FAMILY, LESS_WALKING, NATURE_FOCUSED, EXPERIENCE_FOCUSED, FOOD_FOCUSED, INDOOR_ALTERNATIVE)", required = false) List<String> conditions,
             @ToolParam(description = "결과에서 뺄 장소 id", required = false) List<String> excludeIds,
             @ToolParam(description = "결과 개수 (기본 5, 최대 12)", required = false) Integer size,
