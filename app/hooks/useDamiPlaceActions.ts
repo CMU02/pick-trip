@@ -175,9 +175,11 @@ export function useDamiPlaceActions(
     }
     if (count > 0) return;
     decidingRef.current = true;
-    addThenDecide(contents).finally(() => {
-      decidingRef.current = false;
-    });
+    addThenDecide(contents)
+      .catch((error) => console.warn('[dami] 장소 정하기 실패', error))
+      .finally(() => {
+        decidingRef.current = false;
+      });
   };
 
   const swap = ({ name }: Content) => {
@@ -201,7 +203,7 @@ export function useDamiPlaceActions(
   return {
     ctx,
     toggleCard: (content: Content) => {
-      runAdd(() => toggleCard(content));
+      runAdd(() => toggleCard(content)).catch(reportAddFailure);
     },
     addAll: (contents: Content[]) => runAdd(() => addAll(contents)),
     decide,
