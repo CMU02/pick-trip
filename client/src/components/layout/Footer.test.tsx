@@ -26,6 +26,14 @@ describe("Footer", () => {
     expect(footer.lastElementChild?.firstElementChild).toHaveClass(width);
   });
 
+  it("화면이 아니라 자기가 놓인 열의 너비에 맞춰 접힌다", () => {
+    render(<Footer />);
+
+    const footer = screen.getByRole("contentinfo");
+    expect(footer).toHaveClass("@container");
+    expect(footer.innerHTML).not.toMatch(/\b(max-)?sm:/);
+  });
+
   it("서비스 메뉴 링크를 올바른 href로 보여준다", () => {
     render(<Footer />);
 
@@ -39,7 +47,7 @@ describe("Footer", () => {
     );
     expect(
       screen.getByRole("link", { name: "AI 일정 만들기" }),
-    ).toHaveAttribute("href", "/select/conditions");
+    ).toHaveAttribute("href", "/basket");
     expect(screen.getByRole("link", { name: "내 일정" })).toHaveAttribute(
       "href",
       "/itineraries",

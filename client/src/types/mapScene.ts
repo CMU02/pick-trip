@@ -7,12 +7,23 @@ export interface ScenePin extends LatLng {
   number: number | null;
   isInBasket: boolean;
   reason?: string;
+  // 같은 장소가 두 번 나올 때의 구분. 없으면 content.id다.
+  key?: string;
+  // 낭독 문구("일정 3번째"). 없으면 담았는지를 읽는다.
+  status?: string;
+  // 간단 정보에 담기와 빼기를 두지 않는다.
+  isViewOnly?: true;
 }
+
+// mapStageStore의 selectedId와 hotId도 이 값이다.
+export const pinKey = ({ key, content }: ScenePin): string => key ?? content.id;
 
 // 화면이 이어지는 지도에 그려 달라고 놓는 것.
 export interface MapScene {
-  owner: "chat" | "history";
+  owner: "chat" | "history" | "basket" | "itinerary";
   pins: ScenePin[];
   // key가 달라질 때만 지도를 새로 맞춘다. null이면 보던 곳을 지킨다.
   fit: { key: string; points: LatLng[] } | null;
+  // 길. isRoad가 false면 직선 점선이다.
+  line?: { path: LatLng[]; isRoad: boolean } | null;
 }

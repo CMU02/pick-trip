@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,6 +9,7 @@ vi.mock("@/services/contentService", () => ({
 
 import { getNearbyContents } from "@/services/contentService";
 import { useBasketStore } from "@/stores/basketStore";
+import { useDamiStore } from "@/stores/damiStore";
 import type { NearbyContent } from "@/types/content";
 
 import { NearbyContents } from "./NearbyContents";
@@ -47,6 +48,8 @@ describe("NearbyContents", () => {
     vi.resetAllMocks();
     localStorage.clear();
     useBasketStore.setState({ items: [], hydrated: false });
+    useDamiStore.getState().reset();
+    useDamiStore.setState({ hydrated: true });
   });
 
   it("ROAD 항목은 자동차 소요 시간과 도로 거리를 함께 표시한다", async () => {
@@ -152,6 +155,36 @@ describe("NearbyContents", () => {
       screen.getByRole("button", { name: "화개장터 담았어요" }),
     );
     expect(useBasketStore.getState().items).toHaveLength(0);
+  });
+
+  it("다른 지역의 장소를 담으려 하면 묻고, 거절하면 바구니가 그대로다", async () => {
+    await useDamiStore.getState().toggleBasket({
+      id: "y",
+      name: "부석사",
+      region: "YEONGJU",
+      imageUrl: null,
+      address: "",
+    });
+    mockGetNearbyContents.mockResolvedValueOnce({
+      originContentId: "1",
+      radiusKm: 5,
+      source: "LOCAL",
+      contents: [makeNearby()],
+    });
+    renderNearby();
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "화개장터 담기" }),
+    );
+    expect(useDamiStore.getState().regionConfirm).toMatchObject({
+      region: "HADONG",
+      dropCount: 1,
+    });
+    await act(async () => useDamiStore.getState().answerRegionConfirm(false));
+
+    expect(useBasketStore.getState().items.map((i) => i.content.id)).toEqual([
+      "y",
+    ]);
   });
 
   it("모두 직선거리면 직선으로 잰 거리라고 알린다", async () => {

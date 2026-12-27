@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { useBasketStore } from "@/stores/basketStore";
+import { useDamiStore } from "@/stores/damiStore";
 import type { Content } from "@/types/content";
 
 import { ExploreCard } from "./ExploreCard";
@@ -22,6 +23,7 @@ describe("ExploreCard", () => {
   beforeEach(() => {
     localStorage.clear();
     useBasketStore.setState({ items: [], hydrated: true });
+    useDamiStore.setState({ hydrated: true });
   });
 
   it("이름과 종류, 읍·면을 보여 준다", () => {

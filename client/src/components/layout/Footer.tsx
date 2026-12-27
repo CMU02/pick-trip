@@ -14,7 +14,7 @@ import { REGION_LABELS, REGIONS } from "@/types/region";
 const SITE_NAV = [
   { href: "/", label: "홈" },
   { href: "/explore", label: "콘텐츠 탐색" },
-  { href: "/select/conditions", label: "AI 일정 만들기" },
+  { href: "/basket", label: "AI 일정 만들기" },
   // 로그인이 필요한 페이지지만, 비로그인 상태에서 눌리면 기존 가드가
   // 로그인으로 보내주므로 푸터에서 따로 감추지 않는다.
   { href: "/itineraries", label: "내 일정" },
@@ -54,15 +54,17 @@ export function Footer() {
   const widthClass =
     useRoutePathname() === "/" ? "max-w-[1264px]" : "max-w-[1104px]";
 
+  // 지도 옆의 좁은 열에도 놓이므로 배치는 화면이 아니라 놓인 너비로 정한다. 누르는 크기는
+  // 화면을 따른다.
   return (
-    <footer className="border-t border-border bg-sidebar">
+    <footer className="@container border-t border-border bg-sidebar">
       <div
         className={cn(
-          "mx-auto grid grid-cols-2 gap-8 px-4 pt-12 pb-8 md:px-8 sm:grid-cols-[1.55fr_0.9fr_0.9fr_1.05fr]",
+          "mx-auto grid grid-cols-2 gap-8 px-4 pt-12 pb-8 @min-[768px]:px-8 @min-[640px]:grid-cols-[1.55fr_0.9fr_0.9fr_1.05fr]",
           widthClass,
         )}
       >
-        <div className="max-sm:col-span-2">
+        <div className="@max-[640px]:col-span-2">
           <Image
             src="/wordmark.png"
             alt="PickTrip"
@@ -111,7 +113,7 @@ export function Footer() {
         </div>
 
         {/* 연락처 블록 때문에 다른 세 열보다 세로로 길다. 의도된 것. */}
-        <div className="max-sm:col-span-2">
+        <div className="@max-[640px]:col-span-2">
           <p className={COLUMN_TITLE_CLASS}>문의 · 지원</p>
           <ul className="mt-3 flex flex-col md:gap-3">
             {SUPPORT_NAV.map((item) =>
@@ -160,7 +162,7 @@ export function Footer() {
       <div className="border-t border-border py-4">
         <div
           className={cn(
-            "mx-auto flex flex-col gap-3 px-4 md:px-8 sm:flex-row sm:items-center sm:justify-between",
+            "mx-auto flex flex-col gap-3 px-4 @min-[768px]:px-8 @min-[640px]:flex-row @min-[640px]:items-center @min-[640px]:justify-between",
             widthClass,
           )}
         >

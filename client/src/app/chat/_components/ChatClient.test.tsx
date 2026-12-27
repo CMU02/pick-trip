@@ -1,4 +1,11 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -22,7 +29,10 @@ vi.mock("@/hooks/useContentCoordinates", () => ({
 }));
 
 import { tripRegionOf } from "@/lib/dami/snapshot";
-import { PENDING_GENERATE_OPTIONS_KEY } from "@/lib/pendingGenerate";
+import { hasPendingGenerate, takePendingGenerate } from "@/lib/pendingGenerate";
+import { useDamiStore } from "@/stores/damiStore";
+import { tripKeyOf, useDayStartStore } from "@/stores/dayStartStore";
+import { useItineraryDraftStore } from "@/stores/itineraryDraftStore";
 import { useMapStageStore } from "@/stores/mapStageStore";
 import { useNoticeStore } from "@/stores/noticeStore";
 import type { BasketItem } from "@/types/basket";
@@ -172,6 +182,8 @@ describe("ChatClient", () => {
   beforeEach(() => {
     mockPush.mockClear();
     sessionStorage.clear();
+    useItineraryDraftStore.getState().reset();
+    useDayStartStore.getState().reset();
     useMapStageStore.setState(useMapStageStore.getInitialState(), true);
     useNoticeStore.setState({ notice: null });
     mockUseRegionPlaces.mockReturnValue({
@@ -252,9 +264,151 @@ describe("ChatClient", () => {
     expect(mockPush).toHaveBeenCalledExactlyOnceWith(
       "/itinerary?regions=HADONG&startDate=2027-01-09&nights=0&companions=WITH_KIDS&resume=1",
     );
-    expect(sessionStorage.getItem(PENDING_GENERATE_OPTIONS_KEY)).toBe(
-      '{"travelModes":["CAR"]}',
+    expect(takePendingGenerate()).toEqual({
+      mode: "STRICT",
+      travelModes: ["CAR"],
+    });
+  });
+
+  // 일정 화면은 남은 일정보다 새로 만들어 달라는 것을 먼저 본다.
+  it("옮기기 직전에 앞서 만든 일정을 비운다", async () => {
+    useItineraryDraftStore.setState({
+      phase: { status: "error", error: { message: "앞 일정" } },
+    });
+    setup(
+      { messages: [user("1"), dami("2")], snapshot: READY },
+      "authenticated",
     );
+    await click("이대로 일정 만들기");
+    expect(useItineraryDraftStore.getState().phase.status).toBe("idle");
+  });
+
+  it("일정을 저장하는 중이면 비우지 않고 기다려 달라고 한다", async () => {
+    useItineraryDraftStore.setState({ isSavingChanges: true });
+    setup(
+      { messages: [user("1"), dami("2")], snapshot: READY },
+      "authenticated",
+    );
+    await click("이대로 일정 만들기");
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(hasPendingGenerate()).toBe(false);
+    expect(useItineraryDraftStore.getState().isSavingChanges).toBe(true);
+    expect(useNoticeStore.getState().notice?.text).toBe(
+      "일정을 저장하는 중이에요. 저장이 끝나면 만들 수 있어요.",
+    );
+  });
+
+  describe("저장하지 않은 일정이 있으면", () => {
+    const DRAFT = {
+      title: "",
+      region: "HADONG" as const,
+      travelDate: "2027-01-09",
+      duration: 0,
+      days: [],
+      adjustments: [],
+      variants: [],
+      suggestions: [],
+    };
+    const phase = () => useItineraryDraftStore.getState().phase.status;
+    const open = () =>
+      setup(
+        { messages: [user("1"), dami("2")], snapshot: READY },
+        "authenticated",
+      );
+
+    beforeEach(() => {
+      useItineraryDraftStore.setState({
+        phase: { status: "preview", data: DRAFT },
+      });
+    });
+
+    it("새로 만들어도 되는지 묻고, 취소하면 그대로 둔다", async () => {
+      const chat = open();
+      await click("이대로 일정 만들기");
+
+      expect(
+        screen.getByRole("alertdialog", { name: "일정을 새로 만들까요?" }),
+      ).toBeInTheDocument();
+      expect(mockPush).not.toHaveBeenCalled();
+      await click("취소");
+
+      expect(phase()).toBe("preview");
+      expect(hasPendingGenerate()).toBe(false);
+      expect(chat.prepareRegion).not.toHaveBeenCalled();
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: "이대로 일정 만들기" }),
+        ).toHaveFocus(),
+      );
+    });
+
+    it("그러겠다고 하면 비우고 만들러 간다", async () => {
+      open();
+      await click("이대로 일정 만들기");
+      await click("새로 만들기");
+
+      await waitFor(() => expect(mockPush).toHaveBeenCalledOnce());
+      expect(phase()).toBe("idle");
+      expect(hasPendingGenerate()).toBe(true);
+    });
+
+    it("저장한 뒤 고친 것도 묻고, 모두 저장했으면 묻지 않는다", async () => {
+      const saved = { ...DRAFT, itineraryId: "i1", lastModifiedAt: "" };
+      useItineraryDraftStore.setState({
+        phase: { status: "saved", data: saved },
+        savedEdit: [],
+      });
+      open();
+      await click("이대로 일정 만들기");
+      await click("취소");
+      expect(mockPush).not.toHaveBeenCalled();
+
+      act(() => useItineraryDraftStore.setState({ savedEdit: null }));
+      await click("이대로 일정 만들기");
+      expect(mockPush).toHaveBeenCalledOnce();
+    });
+  });
+
+  it("둘째 날부터의 출발 시각은 지금 여행의 것일 때만 넘긴다", async () => {
+    const trip = {
+      ...READY_TRIP,
+      tripDate: { startDate: "2027-01-09", nights: 1 },
+    };
+    setup(
+      { messages: [user("1"), dami("2")], snapshot: { ...READY, trip } },
+      "authenticated",
+    );
+    useDamiStore.setState({ basketTrip: trip });
+    useDayStartStore.getState().set(tripKeyOf(trip), ["11:00"]);
+    await click("이대로 일정 만들기");
+    expect(takePendingGenerate()).toMatchObject({
+      dayStartTimes: [null, "11:00"],
+    });
+
+    useDayStartStore.getState().set(tripKeyOf(READY_TRIP), ["11:00"]);
+    await click("이대로 일정 만들기");
+    expect(takePendingGenerate()).not.toHaveProperty("dayStartTimes");
+  });
+
+  it("담이와 지역을 말하지 않았어도 바구니에서 정한 출발 시각을 넘긴다", async () => {
+    const basketTrip = {
+      ...READY_TRIP,
+      tripDate: { startDate: "2027-01-09", nights: 1 },
+    };
+    setup(
+      {
+        messages: [user("1"), dami("2")],
+        snapshot: { ...READY, trip: { ...basketTrip, region: null } },
+      },
+      "authenticated",
+    );
+    useDamiStore.setState({ basketTrip });
+    useDayStartStore.getState().set(tripKeyOf(basketTrip), ["11:00"]);
+    await click("이대로 일정 만들기");
+
+    expect(takePendingGenerate()).toMatchObject({
+      dayStartTimes: [null, "11:00"],
+    });
   });
 
   it("다른 지역에서 담은 곳을 빼지 않겠다고 하면 만들지 않는다", async () => {
@@ -273,7 +427,13 @@ describe("ChatClient", () => {
 
   it("비회원이면 로그인이 필요하다고 말하고 이어 갈 곳을 알려 준다", async () => {
     const chat = setup({ messages: [user("1"), dami("2")], snapshot: READY });
+    useItineraryDraftStore.setState({
+      phase: { status: "error", error: { message: "앞 일정" } },
+    });
     await click("이대로 일정 만들기");
+    // 말만 했을 뿐이다. 남기면 일정 화면을 열기만 해도 만들고, 비우면 앞 일정을 잃는다.
+    expect(hasPendingGenerate()).toBe(false);
+    expect(useItineraryDraftStore.getState().phase.status).toBe("error");
     expect(mockPush).not.toHaveBeenCalled();
     expect(chat.say).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -306,9 +466,8 @@ describe("ChatClient", () => {
     expect(url.pathname).toBe("/login");
     expect(url.searchParams.get("next")).toContain("startDate=2027-01-09");
     expect(url.searchParams.get("next")).toContain("resume=1");
-    expect(sessionStorage.getItem(PENDING_GENERATE_OPTIONS_KEY)).toContain(
-      '"dayStartTimes":["10:00"]',
-    );
+    expect(takePendingGenerate()).toMatchObject({ dayStartTimes: ["10:00"] });
+    expect(useItineraryDraftStore.getState().phase.status).toBe("idle");
   });
 
   it("안내를 본 뒤 장소를 빼서 모자라면 로그인으로 보내지 않는다", async () => {

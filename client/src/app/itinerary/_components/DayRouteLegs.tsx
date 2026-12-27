@@ -11,23 +11,26 @@ interface DayRouteLegsProps {
   travelMode?: TravelMode;
 }
 
-// 시간표 아래 구간 목록. "1→2  최참판댁 → 고하버거  9분 · 4.8km" 한 줄씩.
-// 실도로 길찾기(route) 결과가 없으면 아무것도 그리지 않는다 — 직선 근사로
-// 채우지 않는다.
+// 시간표 아래 구간 목록. "1→3  최참판댁 → 고하버거  9분 · 4.8km" 한 줄씩.
+// 이웃한 두 곳의 이동은 시간표 사이에 있으므로, 좌표를 모르는 곳을 건너뛴 구간만
+// 적는다.
 export function DayRouteLegs({
   points,
   route,
   travelMode = "CAR",
 }: DayRouteLegsProps) {
-  if (travelMode !== "CAR" || !route || route.segments.length === 0)
+  if (travelMode !== "CAR" || !route) return null;
+  const numberAt = (index: number) => points[index]?.number ?? index + 1;
+  if (!route.segments.some((_, i) => numberAt(i + 1) > numberAt(i) + 1)) {
     return null;
+  }
 
   return (
     <ul className="w-full divide-y divide-border border-y border-border">
       {route.segments.map((seg, i) => {
         const from = points[i];
         const to = points[i + 1];
-        if (!from || !to) return null;
+        if (!from || !to || numberAt(i + 1) === numberAt(i) + 1) return null;
         const parts = [
           formatTravelMinutes(Math.round(seg.durationSeconds / 60)),
           formatDistanceKm(seg.distanceMeters / 1000),
@@ -38,7 +41,7 @@ export function DayRouteLegs({
             className="flex items-center gap-3 py-2.5 text-[13px] leading-5 text-muted-foreground"
           >
             <span className="flex-none font-medium text-foreground tabular-nums">
-              {from.number ?? i + 1}→{to.number ?? i + 2}
+              {numberAt(i)}→{numberAt(i + 1)}
             </span>
             <span className="min-w-0 flex-1 truncate">
               {from.title} → {to.title}

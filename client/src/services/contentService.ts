@@ -43,6 +43,7 @@ interface RawContentItem {
   longitude?: number | null;
   // v2: 없으면 null(지표 조회 실패 또는 지역 통계·프록시 모두 없음).
   visitorStats?: VisitorStats | null;
+  defaultStayMinutes?: number | null;
 }
 
 interface RawContentsResponse {
@@ -64,6 +65,7 @@ function toContent(item: RawContentItem, region: Region): Content {
     latitude: item.latitude ?? undefined,
     longitude: item.longitude ?? undefined,
     visitorStats: item.visitorStats,
+    defaultStayMinutes: item.defaultStayMinutes,
   };
 }
 

@@ -1,18 +1,21 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/services/contentService", () => ({
   getContentById: vi.fn(),
 }));
+vi.mock("@/services/directionsService", () => ({ getDirections: vi.fn() }));
 
 import { getContentById } from "@/services/contentService";
+import { getDirections } from "@/services/directionsService";
 import type { ContentDetail } from "@/types/content";
 import type { Day } from "@/types/itinerary";
 import { useItineraryMapData } from "./useItineraryMapData";
 
 const mockGetContentById = vi.mocked(getContentById);
+const mockGetDirections = vi.mocked(getDirections);
 
 function wrapper({ children }: { children: ReactNode }) {
   const client = new QueryClient({
@@ -56,6 +59,7 @@ const day = (dayIndex: number, contentIds: string[]): Day => ({
 describe("useItineraryMapData", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    mockGetDirections.mockResolvedValue(null);
   });
 
   it("contentId를 좌표로 해석해 일차별 points로 만든다", async () => {
@@ -181,5 +185,110 @@ describe("useItineraryMapData", () => {
     expect(result.current.status).toBe("ready");
     expect(result.current.days).toEqual([]);
     expect(mockGetContentById).not.toHaveBeenCalled();
+  });
+
+  describe("길찾기", () => {
+    const EDIT_PAUSE = 600;
+    const orders = () =>
+      mockGetDirections.mock.calls.map(([points]) =>
+        points.map(({ lat }) => Math.round(lat * 100) - 3500),
+      );
+
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      // a1 → 35.01, a2 → 35.02
+      mockGetContentById.mockImplementation(async (id: string) =>
+        detail({
+          id,
+          latitude: 35 + Number(id.slice(-1)) / 100,
+          longitude: 127.7,
+        }),
+      );
+      mockGetDirections.mockImplementation(async (points) => ({
+        totalDistanceMeters: points[0].lat,
+        totalDurationSeconds: 60,
+        segments: [],
+        path: [],
+      }));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    async function open(initial: Day[]) {
+      const client = new QueryClient();
+      const view = renderHook(
+        ({ days }: { days: Day[] }) => useItineraryMapData(days),
+        {
+          initialProps: { days: initial },
+          wrapper: ({ children }: { children: ReactNode }) => (
+            <QueryClientProvider client={client}>
+              {children}
+            </QueryClientProvider>
+          ),
+        },
+      );
+      await waitFor(() =>
+        expect(view.result.current.days.every((d) => d.route)).toBe(true),
+      );
+      return view;
+    }
+    const pass = (ms: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+
+    it("처음 열 때는 기다리지 않는다", async () => {
+      const startedAt = Date.now();
+      await open([day(1, ["a1", "a2"]), day(2, ["a3", "a4"])]);
+
+      expect(orders()).toEqual([
+        [1, 2],
+        [3, 4],
+      ]);
+      expect(Date.now() - startedAt).toBeLessThan(EDIT_PAUSE);
+    });
+
+    it("고치는 동안에는 그날의 길을 비워 두고, 멈춘 뒤 마지막 순서로 한 번만 찾는다", async () => {
+      const second = day(2, ["a7", "a8"]);
+      const { result, rerender } = await open([
+        day(1, ["a1", "a2", "a3"]),
+        second,
+      ]);
+      mockGetDirections.mockClear();
+      const [, other] = result.current.days;
+
+      rerender({ days: [day(1, ["a2", "a1", "a3"]), second] });
+      expect(result.current.days[0].points.map((p) => p.contentId)).toEqual([
+        "a2",
+        "a1",
+        "a3",
+      ]);
+      expect(result.current.days[0].route).toBeNull();
+      expect(result.current.days[1]).toEqual(other);
+
+      await pass(400);
+      rerender({ days: [day(1, ["a2", "a3", "a1"]), second] });
+      await pass(400);
+      expect(mockGetDirections).not.toHaveBeenCalled();
+
+      await pass(300);
+      expect(orders()).toEqual([[2, 3, 1]]);
+      await waitFor(() => expect(result.current.days[0].route).not.toBeNull());
+    });
+
+    it("곧바로 되돌리면 알던 길을 다시 보인다", async () => {
+      const { result, rerender } = await open([day(1, ["a1", "a2"])]);
+      const { route } = result.current.days[0];
+      mockGetDirections.mockClear();
+
+      rerender({ days: [day(1, ["a2", "a1"])] });
+      expect(result.current.days[0].route).toBeNull();
+      rerender({ days: [day(1, ["a1", "a2"])] });
+      expect(result.current.days[0].route).toEqual(route);
+
+      await pass(1000);
+      expect(mockGetDirections).not.toHaveBeenCalled();
+    });
   });
 });

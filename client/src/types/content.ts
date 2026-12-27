@@ -152,6 +152,9 @@ export interface Content {
   // v2: 목록/상세 응답의 각 콘텐츠에 붙는다. 지표 조회가 실패하거나 지역
   // 통계·프록시 모두 없으면 null.
   visitorStats?: VisitorStats | null;
+  // 서버가 정한 기본 머무는 시간(분). 목록과 요약 응답에만 있고, 상세와 주변 응답에는
+  // 없다.
+  defaultStayMinutes?: number | null;
 }
 
 export interface ContentDetail extends Content {

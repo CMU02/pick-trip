@@ -1,10 +1,6 @@
 import { parseDateKey } from "@/lib/dami/actions";
 import { formatDuration, formatTravelMinutes } from "@/lib/itinerary";
-import {
-  type BasketItem,
-  type BasketPriority,
-  PRIORITY_LABELS,
-} from "@/types/basket";
+import { type BasketItem, PRIORITY_LABELS, priorityOf } from "@/types/basket";
 import type { Content } from "@/types/content";
 import type {
   DamiChangeRow,
@@ -142,7 +138,8 @@ export function sameSnapshot(a: DamiSnapshot, b: DamiSnapshot): boolean {
       return (
         item.content.id === other.content.id &&
         item.priority === other.priority &&
-        item.desiredStayMinutes === other.desiredStayMinutes
+        item.desiredStayMinutes === other.desiredStayMinutes &&
+        item.isStart === other.isStart
       );
     })
   );
@@ -162,8 +159,7 @@ function labelsOf<T extends string>(
   return values.length === 0 ? NONE : values.map((v) => names[v]).join(", ");
 }
 
-const priorityLabel = (priority: BasketPriority | null) =>
-  priority ? PRIORITY_LABELS[priority] : NONE;
+const priorityLabel = (item: BasketItem) => PRIORITY_LABELS[priorityOf(item)];
 
 const stayLabel = (minutes: number | null) =>
   formatTravelMinutes(minutes) ?? "기본";
@@ -234,11 +230,7 @@ export function diffSnapshots(
     const old = beforeItems.get(item.content.id);
     if (!old) continue;
     const name = item.content.name.trim() || item.content.id;
-    push(
-      `${name} 우선순위`,
-      priorityLabel(old.priority),
-      priorityLabel(item.priority),
-    );
+    push(`${name} 우선순위`, priorityLabel(old), priorityLabel(item));
     push(
       `${name} 머무는 시간`,
       stayLabel(old.desiredStayMinutes),

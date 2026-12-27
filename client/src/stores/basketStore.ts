@@ -15,7 +15,6 @@ interface BasketState {
   add: (content: Content) => void;
   remove: (contentId: string) => void;
   setPriority: (contentId: string, priority: BasketPriority | null) => void;
-  setStayMinutes: (contentId: string, minutes: number | null) => void;
   isInBasket: (contentId: string) => boolean;
   clear: () => void;
   // 로그인한 회원의 바구니로 삼는다. 비회원이 담은 것은 그대로 이어받고,
@@ -95,14 +94,6 @@ export const useBasketStore = create<BasketState>((set, get) => ({
     set({ items: next });
   },
 
-  setStayMinutes: (contentId, minutes) => {
-    const next = get().items.map((i) =>
-      i.content.id === contentId ? { ...i, desiredStayMinutes: minutes } : i,
-    );
-    persist(next);
-    set({ items: next });
-  },
-
   remove: (contentId) => {
     const next = get().items.filter((i) => i.content.id !== contentId);
     persist(next);
@@ -146,3 +137,23 @@ export const useBasketStore = create<BasketState>((set, get) => ({
     set({ items: next });
   },
 }));
+
+// 다른 탭에서 바꾼 바구니는 이 탭의 스토어에 알려지지 않는다. 옛 값으로 덮지 않게
+// 고치기 전에 저장된 값과 맞춘다.
+export function latestBasketItems(): BasketItem[] {
+  const { hydrated, hydrate, items } = useBasketStore.getState();
+  if (!hydrated) {
+    hydrate();
+    return useBasketStore.getState().items;
+  }
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY) ?? "[]";
+    if (stored !== JSON.stringify(items)) {
+      useBasketStore.setState({ items: [], hydrated: false });
+      hydrate();
+    }
+  } catch {
+    // 저장소를 읽을 수 없으면 이 탭의 값이 유일한 값이다.
+  }
+  return useBasketStore.getState().items;
+}

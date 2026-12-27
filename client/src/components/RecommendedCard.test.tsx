@@ -39,6 +39,7 @@ vi.mock("@/hooks/useFavorites", () => ({
 }));
 
 import { useBasketStore } from "@/stores/basketStore";
+import { useDamiStore } from "@/stores/damiStore";
 
 import { RecommendedCard } from "./RecommendedCard";
 
@@ -57,6 +58,7 @@ describe("RecommendedCard", () => {
   beforeEach(() => {
     localStorage.clear();
     useBasketStore.setState({ items: [], hydrated: true });
+    useDamiStore.setState({ hydrated: true });
     mockFavoriteItems = [];
   });
 

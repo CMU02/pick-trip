@@ -3,9 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockReplace = vi.fn();
-const mockPush = vi.fn();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: mockReplace, push: mockPush }),
+  useRouter: () => ({ replace: mockReplace }),
   usePathname: () => "/favorites",
 }));
 
@@ -62,7 +61,6 @@ function mockFavorites(
 describe("FavoritesClient", () => {
   beforeEach(() => {
     mockReplace.mockClear();
-    mockPush.mockClear();
     mockRefetch.mockClear();
     localStorage.clear();
     useBasketStore.setState({ items: [], hydrated: true });
@@ -160,7 +158,7 @@ describe("FavoritesClient", () => {
     expect(names).toEqual(["화개장터", "쌍계사"]);
   });
 
-  it("담긴 콘텐츠가 2개 이상이면 AI 일정 생성 클릭 시 조건 입력 페이지로 이동한다", async () => {
+  it("담은 곳이 있으면 여행 조건을 정할 바구니 화면으로 보낸다", () => {
     mockUseAuth.mockReturnValue({ status: "authenticated", user: null });
     useBasketStore.setState({
       items: [
@@ -182,12 +180,9 @@ describe("FavoritesClient", () => {
 
     render(<FavoritesClient />);
 
-    await userEvent.click(
-      screen.getAllByRole("button", { name: "AI 일정 생성" })[0],
-    );
-
-    expect(mockPush).toHaveBeenCalledWith(
-      "/select/conditions?regions=HADONG,YEONGJU,YECHEON",
+    expect(screen.getByRole("link", { name: "바구니 보기" })).toHaveAttribute(
+      "href",
+      "/basket",
     );
   });
 });

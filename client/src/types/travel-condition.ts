@@ -1,6 +1,4 @@
-﻿export type TravelDuration = "DAY_TRIP" | "ONE_NIGHT" | "TWO_NIGHTS" | "CUSTOM";
-
-export type CompanionCondition =
+﻿export type CompanionCondition =
   | "WITH_KIDS"
   | "WITH_PARENTS"
   | "WHOLE_FAMILY"
@@ -60,16 +58,3 @@ export const COMPANION_CONDITION_TO_SERVER: Record<
   FOOD_FOCUSED: "FOOD_FOCUSED",
   INDOOR_NEEDED: "INDOOR_ALTERNATIVE",
 };
-
-export interface DurationPreset {
-  value: TravelDuration;
-  label: string;
-  nights: number; // 0 = 당일치기, -1 = CUSTOM
-}
-
-export const DURATION_PRESETS: DurationPreset[] = [
-  { value: "DAY_TRIP", label: "당일치기", nights: 0 },
-  { value: "ONE_NIGHT", label: "1박 2일", nights: 1 },
-  { value: "TWO_NIGHTS", label: "2박 3일", nights: 2 },
-  { value: "CUSTOM", label: "직접 입력", nights: -1 },
-];

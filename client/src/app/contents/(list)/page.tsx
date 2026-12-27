@@ -82,26 +82,12 @@ export default async function ContentsPage({
     );
   }
 
-  // 목록 조회용 기본값은 사용자가 고른 조건이 아니므로 일정 생성으로 넘기지
-  // 않는다. ItineraryClient는 이 쿼리를 그대로 서버 바구니 조건에 덮어써
-  // 고른 적 없는 "하동 당일치기"로 생성해 버린다. 조건이 없을 때는
-  // /dashboard/for-you, /favorites와 같이 조건 선택 화면으로 보낸다.
-  const itineraryHref = hasConditions
-    ? `/itinerary?${new URLSearchParams({
-        regions,
-        startDate,
-        nights,
-        ...(companions ? { companions } : {}),
-      }).toString()}`
-    : `/select/conditions?regions=${ALL_REGIONS_QUERY}`;
-
   return (
     <main className={PAGE_CLASS}>
       <ContentGrid
         initialContents={contents}
         initialTotal={total}
         queryParams={queryParams}
-        itineraryHref={itineraryHref}
         conditionLine={
           hasConditions
             ? formatConditionLine(regions, startDate, nights)

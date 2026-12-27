@@ -5,6 +5,16 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { HomeViewToggle } from "@/components/layout/HomeViewToggle";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useAuth } from "@/hooks/useAuth";
 import { useContentCoordinates } from "@/hooks/useContentCoordinates";
 import { useDamiChat } from "@/hooks/useDamiChat";
@@ -12,19 +22,21 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useRegionPlaces } from "@/hooks/useRegionPlaces";
 import { missingSentence, numberedPlaces } from "@/lib/dami/chat";
 import type { ConditionChange } from "@/lib/dami/conditionEdit";
+import { loginHref, planHref, planOptions } from "@/lib/dami/plan";
 import { missingForPlan, tripRegionOf } from "@/lib/dami/snapshot";
 import { talkRegion } from "@/lib/dami/talks";
 import { contentCoord } from "@/lib/geo";
 import { savePendingGenerateOptions } from "@/lib/pendingGenerate";
 import { cn } from "@/lib/utils";
 import { useDamiStore } from "@/stores/damiStore";
+import { tripKeyOf, useDayStartStore } from "@/stores/dayStartStore";
+import { useItineraryDraftStore } from "@/stores/itineraryDraftStore";
 import { useMapStageStore } from "@/stores/mapStageStore";
 import { showNotice } from "@/stores/noticeStore";
 import type { Content } from "@/types/content";
 import { REGIONS, type Region } from "@/types/region";
 
 import { buildScenePins, countInView } from "../_lib/mapPins";
-import { loginHref, planHref, planOptions } from "../_lib/plan";
 import { ChatHeader, moodOf } from "./ChatHeader";
 import { ChatStart } from "./ChatStart";
 import { Composer, type ComposerHandle } from "./Composer";
@@ -35,8 +47,15 @@ import { ReopenedNote } from "./ReopenedNote";
 
 const NEW_TALK_BUSY =
   "답을 기다리는 중이에요. 답이 오면 새로 시작할 수 있어요.";
+const PLAN_SAVING = "일정을 저장하는 중이에요. 저장이 끝나면 만들 수 있어요.";
 // 열린 대화가 지도를 다 가리는 화면. shell.module.css와 같은 기준이다.
 const MAP_COVERED = "(max-width: 767px) and (max-height: 560px)";
+
+const hasUnsavedPlan = ({
+  phase,
+  savedEdit,
+}: ReturnType<typeof useItineraryDraftStore.getState>) =>
+  phase.status === "preview" || savedEdit !== null;
 
 export function ChatClient() {
   const router = useRouter();
@@ -48,6 +67,12 @@ export function ChatClient() {
   const isCoverable = useMediaQuery(MAP_COVERED);
   // 접은 대화. 다른 대화로 바뀌면 펴진 채 시작한다.
   const [foldedTalkId, setFoldedTalkId] = useState<string | null>(null);
+  // 저장하지 않은 일정을 버려도 되는지 묻는 중.
+  const [discarding, setDiscarding] = useState<{
+    isLoginAccepted: boolean;
+  } | null>(null);
+  // 묻는 창을 연 버튼. radix는 창 밖의 버튼으로 돌아가지 못한다.
+  const openerRef = useRef<Element | null>(null);
   const composerRef = useRef<ComposerHandle>(null);
   const panelRef = useRef<HTMLElement>(null);
   // 접는 버튼과 펴는 버튼 가운데 지금 있는 것.
@@ -167,7 +192,7 @@ export function ChatClient() {
 
   // 모자란 조건은 담이가 묻고, 다 갖춰졌으면 일정 화면에서 바로 만든다. 로그인 안내를
   // 보고 누를 때도 그사이 바뀐 조건을 처음부터 다시 본다.
-  async function handlePlan(isLoginAccepted = false) {
+  async function handlePlan(isLoginAccepted = false, canDiscard = false) {
     const missing = missingForPlan(snapshot);
     const region = tripRegionOf(snapshot);
     const href = planHref(snapshot);
@@ -179,14 +204,29 @@ export function ChatClient() {
       });
       return;
     }
-    if (!(await chat.prepareRegion(region))) return;
-    savePendingGenerateOptions(planOptions(snapshot));
-    if (status === "authenticated") {
-      router.push(href);
+    const draft = useItineraryDraftStore.getState();
+    // 저장하던 일정을 비우면 저장하지 못했을 때 되살릴 수 없다.
+    if (draft.phase.status === "saving" || draft.isSavingChanges) {
+      showNotice(PLAN_SAVING);
       return;
     }
-    if (isLoginAccepted) {
-      router.push(loginHref(href));
+    const isLeaving = status === "authenticated" || isLoginAccepted;
+    if (isLeaving && !canDiscard && hasUnsavedPlan(draft)) {
+      setDiscarding({ isLoginAccepted });
+      return;
+    }
+    if (!(await chat.prepareRegion(region))) return;
+    if (isLeaving) {
+      const dayStart = useDayStartStore.getState();
+      // 둘째 날부터의 시각은 바구니의 여행에 붙어 있다. 담이와는 지역을 말하지 않고
+      // 담은 곳으로만 정했을 수 있다.
+      const { basketTrip } = useDamiStore.getState();
+      const isSameTrip = dayStart.tripKey === tripKeyOf(basketTrip);
+      savePendingGenerateOptions(
+        planOptions(snapshot, isSameTrip ? dayStart.times : []),
+      );
+      draft.reset();
+      router.push(status === "authenticated" ? href : loginHref(href));
       return;
     }
     chat.say({
@@ -286,6 +326,37 @@ export function ChatClient() {
           onSend={handleSend}
         />
       </section>
+      <AlertDialog
+        open={discarding !== null}
+        onOpenChange={(isOpen) => !isOpen && setDiscarding(null)}
+      >
+        <AlertDialogContent
+          onOpenAutoFocus={() => {
+            openerRef.current = document.activeElement;
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const opener = openerRef.current;
+            if (opener instanceof HTMLElement) opener.focus();
+          }}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>일정을 새로 만들까요?</AlertDialogTitle>
+            <AlertDialogDescription>
+              저장하지 않은 일정이 있어요. 새로 만들면 그 일정과 바꾼 순서는
+              사라져요.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>취소</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => void handlePlan(discarding?.isLoginAccepted, true)}
+            >
+              새로 만들기
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </main>
   );
 }

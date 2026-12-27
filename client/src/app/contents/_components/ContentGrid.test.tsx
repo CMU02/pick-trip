@@ -19,6 +19,7 @@ vi.mock("@/services/contentService", () => ({
 
 import { getContents } from "@/services/contentService";
 import { useBasketStore } from "@/stores/basketStore";
+import { useDamiStore } from "@/stores/damiStore";
 import type { Content } from "@/types/content";
 
 import { ContentGrid } from "./ContentGrid";
@@ -37,8 +38,6 @@ const makeContent = (overrides: Partial<Content> = {}): Content => ({
   ...overrides,
 });
 
-const defaultItineraryHref =
-  "/itinerary?regions=HADONG,YEONGJU&startDate=2026-06-20&nights=1";
 const defaultConditionLine = "하동, 영주 · 2026년 6월 20일 (토) · 1박 2일";
 // 지역 탭 전환 테스트를 위해 2개 지역으로 둔다. /contents는 사용자가 여행
 // 조건 단계에서 고른 지역만 받으므로 REGIONS 전체가 아닐 수 있다.
@@ -56,13 +55,11 @@ function renderContentGrid({
   initialContents,
   initialTotal = initialContents.length,
   queryParams = defaultQueryParams,
-  itineraryHref = defaultItineraryHref,
   conditionLine = defaultConditionLine,
 }: {
   initialContents: Content[];
   initialTotal?: number;
   queryParams?: typeof defaultQueryParams;
-  itineraryHref?: string;
   conditionLine?: string;
 }) {
   const client = new QueryClient({
@@ -74,7 +71,6 @@ function renderContentGrid({
         initialContents={initialContents}
         initialTotal={initialTotal}
         queryParams={queryParams}
-        itineraryHref={itineraryHref}
         conditionLine={conditionLine}
       />
     </QueryClientProvider>,
@@ -86,6 +82,7 @@ describe("ContentGrid", () => {
     localStorage.clear();
     // 전역 바구니 스토어는 테스트 간 상태가 누수되므로 초기 상태로 리셋한다.
     useBasketStore.setState({ items: [], hydrated: false });
+    useDamiStore.setState({ hydrated: true });
     vi.resetAllMocks();
     // ContentBrowser는 마운트 시 window.location.search로 초기 필터를 읽고
     // 필터 변경 시 history.replaceState로 되쓴다. jsdom은 이 값을 테스트
@@ -97,14 +94,13 @@ describe("ContentGrid", () => {
     vi.restoreAllMocks();
   });
 
-  it("고른 조건과 조건을 바꾸러 가는 길을 보여 준다", () => {
+  it("고른 조건과 여행 조건을 정하러 가는 길을 보여 준다", () => {
     renderContentGrid({ initialContents: [makeContent()] });
 
     expect(screen.getByText(defaultConditionLine)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "조건 바꾸기" })).toHaveAttribute(
-      "href",
-      "/select/conditions?regions=HADONG,YEONGJU,YECHEON",
-    );
+    expect(
+      screen.getByRole("link", { name: "여행 조건 정하기" }),
+    ).toHaveAttribute("href", "/basket");
   });
 
   it("고른 지역만 지역 선택에 넣고, 모든 지역은 고른 지역 전체다", async () => {

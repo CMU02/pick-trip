@@ -1,5 +1,6 @@
 "use client";
 
+import { DatePart } from "@/components/DatePart";
 import { Button } from "@/components/ui/button";
 import { placeCardPlaces } from "@/lib/dami/surfaceRules";
 import { cn } from "@/lib/utils";
@@ -15,7 +16,6 @@ import type {
 import { AskPart } from "./AskPart";
 import { CompanionPart } from "./CompanionPart";
 import { ComparePart } from "./ComparePart";
-import { DatePart } from "./DatePart";
 import { PlaceList } from "./PlaceList";
 import { PlanPreviewPart } from "./PlanPreviewPart";
 

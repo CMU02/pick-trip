@@ -50,6 +50,28 @@ const dami = {
   declined: true,
 } satisfies DamiMessage;
 
+describe("parseSnapshot의 출발 표시", () => {
+  const item = {
+    content: { id: "a", name: "가", region: "HADONG" },
+    addedAt: 1,
+    priority: null,
+    desiredStayMinutes: null,
+  };
+  const withItem = (over: object) => ({
+    trip: EMPTY_TRIP,
+    basket: [{ ...item, ...over }],
+  });
+
+  it("없거나 true만 받는다", () => {
+    expect(parseSnapshot(withItem({}))).not.toBeNull();
+    expect(parseSnapshot(withItem({ isStart: true }))?.basket[0].isStart).toBe(
+      true,
+    );
+    expect(parseSnapshot(withItem({ isStart: false }))).toBeNull();
+    expect(parseSnapshot(withItem({ isStart: "yes" }))).toBeNull();
+  });
+});
+
 describe("parseMessages", () => {
   it("지금 모양은 그대로 돌려준다", () => {
     const local: DamiMessage = {
@@ -82,6 +104,20 @@ describe("parseMessages", () => {
     ]);
   });
 
+  it("되돌릴 때 쓸 바구니의 여행이 있으면 함께 읽는다", () => {
+    const withTrips = {
+      ...dami,
+      changes: [
+        {
+          ...change,
+          basketTripBefore: { ...EMPTY_TRIP, region: "HADONG" },
+          basketTripAfter: EMPTY_TRIP,
+        },
+      ],
+    };
+    expect(parseMessages([withTrips])).toEqual([withTrips]);
+  });
+
   it.each([
     ["목록이 아닌 것", { ...user }],
     ["모르는 역할", [{ ...user, role: "system" }]],
@@ -91,6 +127,10 @@ describe("parseMessages", () => {
     ],
     ["없는 지역", [{ ...dami, tripRegion: "SEOUL" }]],
     ["모르는 되돌리기", [{ ...dami, changes: [{ ...change, undo: "?" }] }]],
+    [
+      "모양이 다른 바구니의 여행",
+      [{ ...dami, changes: [{ ...change, basketTripBefore: {} }] }],
+    ],
     ["값이 빠진 답", [{ ...dami, reply: { text: "답" } }]],
     ["답이 없는 것", [{ id: "2", role: "dami" }]],
   ])("%s은 받지 않는다", (_, value) => {

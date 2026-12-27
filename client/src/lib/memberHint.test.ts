@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  BASKET_MAP_KEY,
   clearLoginPending,
   LOGIN_PENDING_KEY,
   MEMBER_HINT_KEY,
@@ -168,9 +169,32 @@ describe("PRE_PAINT_SCRIPT", () => {
     expect(run("/chat").dataset).toEqual({ member: "" });
   });
 
+  it("바구니의 지도는 1024px부터 펼치고, 그보다 좁으면 접는다", () => {
+    expect(run("/basket", 1024).dataset.basketMap).toBe("open");
+    expect(run("/basket", 1023).dataset.basketMap).toBe("folded");
+    expect(run("/basket", 390).dataset.basketMap).toBe("folded");
+  });
+
+  it("768px 이상에서만 바구니의 지도를 접거나 편 것을 기억한다", () => {
+    localStorage.setItem(BASKET_MAP_KEY, "folded");
+    expect(run("/basket", 1440).dataset.basketMap).toBe("folded");
+
+    localStorage.setItem(BASKET_MAP_KEY, "open");
+    expect(run("/basket", 768).dataset.basketMap).toBe("open");
+    expect(run("/basket", 767).dataset.basketMap).toBe("folded");
+  });
+
+  it("바구니가 아닌 화면에는 지도 표시를 붙이지 않는다", () => {
+    localStorage.setItem(BASKET_MAP_KEY, "folded");
+
+    expect(run("/itinerary").dataset).toEqual({});
+  });
+
   it("저장소를 쓸 수 없어도 오류를 내지 않는다", () => {
     blockStorage();
 
     expect(run("/").dataset.member).toBeUndefined();
+    expect(run("/basket", 390).dataset.basketMap).toBe("folded");
+    expect(run("/basket", 1440).dataset.basketMap).toBe("open");
   });
 });

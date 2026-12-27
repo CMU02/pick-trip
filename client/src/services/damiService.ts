@@ -7,7 +7,7 @@ import { tripRegionOf } from "@/lib/dami/snapshot";
 import { getDeviceId } from "@/lib/deviceId";
 import { ApiError } from "@/lib/errors";
 import { authHeaders } from "@/lib/http";
-import { BASKET_PRIORITY_TO_SERVER } from "@/types/basket";
+import { BASKET_PRIORITY_TO_SERVER, priorityOf } from "@/types/basket";
 import type {
   DamiAction,
   DamiActionType,
@@ -110,8 +110,7 @@ function toTripPayload(snapshot: DamiSnapshot) {
     basket: basket.slice(0, MAX_BASKET).map((item) => ({
       contentId: item.content.id.slice(0, MAX_CONTENT_ID),
       title: item.content.name.slice(0, MAX_TITLE),
-      // 일정 생성과 같은 기본값
-      priority: BASKET_PRIORITY_TO_SERVER[item.priority ?? "OPTIONAL"],
+      priority: BASKET_PRIORITY_TO_SERVER[priorityOf(item)],
       stayMinutes: item.desiredStayMinutes,
     })),
   };

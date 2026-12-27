@@ -9,17 +9,8 @@ import {
   formatTravelMinutes,
   sumRouteTravel,
 } from "@/lib/itinerary";
+import { lineColor } from "@/lib/mapLine";
 import type { ItineraryMapDay } from "@/types/map";
-
-// 핀은 빨간 원, 경로선은 검정이다. 핀은 HTML이라 CSS 변수를 그대로 쓰지만,
-// 경로선 색은 SDK에 값으로 넘겨야 해서 같은 변수를 읽어 온다.
-function lineColor(): string {
-  return (
-    getComputedStyle(document.documentElement)
-      .getPropertyValue("--foreground")
-      .trim() || "black"
-  );
-}
 
 // 라벨을 앞 마커와 겹치지 않게 숨길 화면 거리(px). 시안과 동일.
 const LABEL_COLLIDE_PX = 96;

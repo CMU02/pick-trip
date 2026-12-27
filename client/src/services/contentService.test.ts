@@ -628,6 +628,22 @@ describe("getContentSummaries", () => {
     });
   });
 
+  it("서버가 준 기본 머무는 시간을 싣는다", async () => {
+    vi.mocked(apiClient.post).mockResolvedValue({
+      data: {
+        items: [
+          { ...item("a"), defaultStayMinutes: 120 },
+          { ...item("b"), defaultStayMinutes: null },
+        ],
+      },
+    });
+    const result = await getContentSummaries(["a", "b"]);
+    expect(result.map((content) => content.defaultStayMinutes)).toEqual([
+      120,
+      null,
+    ]);
+  });
+
   it("id가 없으면 요청하지 않는다", async () => {
     expect(await getContentSummaries([])).toEqual([]);
     expect(apiClient.post).not.toHaveBeenCalled();

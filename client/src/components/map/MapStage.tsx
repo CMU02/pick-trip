@@ -16,16 +16,15 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useKakaoMap } from "@/hooks/useKakaoMap";
 import { useIsMobile } from "@/hooks/useMediaQuery";
-import { useDamiStore } from "@/stores/damiStore";
+import { lineColor } from "@/lib/mapLine";
 import { useMapStageStore } from "@/stores/mapStageStore";
 import type { DamiMapView } from "@/types/dami";
 import type { LatLng } from "@/types/map";
-import type { MapScene, ScenePin } from "@/types/mapScene";
+import { type MapScene, pinKey, type ScenePin } from "@/types/mapScene";
 
 import styles from "./map-stage.module.css";
 import { PlacePeek } from "./PlacePeek";
 import { createPinLayer, type PinLayer } from "./pinLayer";
-import { RegionDialog } from "./RegionDialog";
 
 interface Stage {
   maps: typeof kakao.maps;
@@ -38,6 +37,8 @@ interface View {
   level: number;
 }
 
+type SceneLine = NonNullable<MapScene["line"]>;
+
 interface Memory {
   // 마지막으로 그린 크기. 감췄거나 자리가 없으면 null이다.
   size: { width: number; height: number } | null;
@@ -45,6 +46,8 @@ interface Memory {
   // 지금 구도를 정한 장면.
   applied: { owner: MapScene["owner"]; key: string | null } | null;
   byOwner: Partial<Record<MapScene["owner"], View & { key: string | null }>>;
+  // 지금 그려 둔 길.
+  line: (SceneLine & { polyline: kakao.maps.Polyline }) | null;
   // 장면에 맞췄거나 사용자가 옮겼다. 그 전의 처음 구도는 누가 고른 곳이 아니다.
   isAimed: boolean;
   isSyncing: boolean;
@@ -147,6 +150,38 @@ function applyFit(
   memory.applied = { owner, key };
 }
 
+function isSameLine(a: SceneLine, b: SceneLine): boolean {
+  if (a.isRoad !== b.isRoad || a.path.length !== b.path.length) return false;
+  return a.path.every(
+    ({ lat, lng }, i) => lat === b.path[i].lat && lng === b.path[i].lng,
+  );
+}
+
+// 화면은 장면을 놓을 때마다 새 배열을 준다. 내용이 같은 길을 다시 그리면 깜박인다.
+function drawLine(
+  { maps, map }: Stage,
+  memory: Memory,
+  next: MapScene["line"],
+): void {
+  const line = next && next.path.length > 1 ? next : null;
+  const drawn = memory.line;
+  if (line && drawn && isSameLine(line, drawn)) return;
+  drawn?.polyline.setMap(null);
+  memory.line = null;
+  if (!line) return;
+
+  const { path, isRoad } = line;
+  const polyline = new maps.Polyline({
+    path: path.map(({ lat, lng }) => new maps.LatLng(lat, lng)),
+    strokeWeight: 5,
+    strokeColor: lineColor(),
+    strokeOpacity: 0.9,
+    strokeStyle: isRoad ? "solid" : "shortdash",
+  });
+  polyline.setMap(map);
+  memory.line = { path, isRoad, polyline };
+}
+
 function readBounds({ map }: Stage): DamiMapView | null {
   try {
     const bounds = map.getBounds();
@@ -178,6 +213,9 @@ function reportBounds(stage: Stage, { isAimed }: Memory): void {
   if (!isSame) setBounds(next);
 }
 
+// 이보다 낮은 지도에서는 아래에 붙은 간단 정보가 오른쪽 위의 확대 버튼까지 올라온다.
+const CONTROLS_MIN_HEIGHT = 320;
+
 const CONTROL_CLASS =
   "flex size-11 items-center justify-center text-foreground outline-none hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground disabled:opacity-40";
 
@@ -199,18 +237,21 @@ export function MapStage({ isVisible }: MapStageProps): ReactElement {
 
   const [stage, setStage] = useState<Stage | null>(null);
   const [isRetrying, setIsRetrying] = useState(false);
+  const [isLow, setIsLow] = useState(false);
+  const [isAtBottom, setIsAtBottom] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
   const memoryRef = useRef<Memory>({
     size: null,
     view: null,
     applied: null,
     byOwner: {},
+    line: null,
     isAimed: false,
     isSyncing: false,
   });
 
   const isFloating = scene?.owner === "chat" && panel === "floating";
-  const selectedPin = scene?.pins.find((pin) => pin.content.id === selectedId);
+  const selectedPin = scene?.pins.find((pin) => pinKey(pin) === selectedId);
   const isSelectionGone =
     scene !== null && selectedId !== null && selectedPin === undefined;
 
@@ -256,6 +297,10 @@ export function MapStage({ isVisible }: MapStageProps): ReactElement {
       if (scene) applyFit(stage, memory, scene, size, isFloating);
     });
     remember(stage, memory);
+    setIsLow(size.height < CONTROLS_MIN_HEIGHT);
+    // 하단 탭이 있으면 닿지 않는다. 그때는 탭이 안전 영역을 맡는다.
+    setIsAtBottom(box.getBoundingClientRect().bottom >= window.innerHeight - 1);
+    drawLine(stage, memory, scene?.line);
     pins.update(scene?.pins ?? []);
     pins.layoutNames(size.width);
     reportBounds(stage, memory);
@@ -332,111 +377,94 @@ export function MapStage({ isVisible }: MapStageProps): ReactElement {
 
   const peek = selectedPin && (
     <PlacePeek
-      key={selectedPin.content.id}
+      key={pinKey(selectedPin)}
       pin={selectedPin}
       onClose={closePeek}
     />
   );
+  const isDocked = peek !== undefined && isMobile;
 
+  // 핀과 간단 정보 어디에 포커스가 있어도 Esc로 닫는다.
   return (
-    <>
-      {/* 핀과 간단 정보 어디에 포커스가 있어도 Esc로 닫는다. */}
-      <section
-        aria-label="지도"
-        data-slot="map-stage"
-        data-floating={isFloating || undefined}
-        hidden={!isVisible}
-        className={`${styles.stage} relative isolate h-full w-full overflow-hidden bg-muted`}
-        onKeyDown={(event) => {
-          if (event.key === "Escape" && !event.defaultPrevented) closePeek();
-        }}
-      >
-        <div ref={boxRef} className={`${styles.canvas} h-full w-full`} />
-        {(status === "error" || isReloading) && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center text-sm">
-            <p role="status" className="text-muted-foreground">
-              {isReloading
-                ? "지도를 다시 불러오고 있어요"
-                : "지도를 불러오지 못했어요"}
-            </p>
-            <Button
-              type="button"
-              variant="outline"
-              aria-disabled={isReloading}
-              className="rounded-lg aria-disabled:opacity-50"
-              onClick={handleRetry}
-            >
-              다시 시도
-            </Button>
-          </div>
-        )}
-        {stage && (
-          <div className="absolute top-4 right-4 z-10 flex flex-col overflow-hidden rounded-[10px] border border-border bg-background shadow-sm max-md:top-3 max-md:right-3">
-            <button
-              type="button"
-              aria-label="지도 확대"
-              className={CONTROL_CLASS}
-              onClick={() => zoom(-1)}
-            >
-              <Icon name="plus" />
-            </button>
-            <button
-              type="button"
-              aria-label="지도 축소"
-              className={CONTROL_CLASS}
-              onClick={() => zoom(1)}
-            >
-              <span aria-hidden="true" className="h-0.5 w-3 bg-current" />
-            </button>
-            <button
-              type="button"
-              aria-label="표시한 곳 모두 보기"
-              className={CONTROL_CLASS}
-              disabled={shownPoints.length === 0}
-              onClick={showAll}
-            >
-              <Icon name="expand" />
-            </button>
-          </div>
-        )}
-        {peek && isMobile && (
-          <div data-slot="docked-peek" className={styles.dockedPeek}>
-            {peek}
-          </div>
-        )}
-        {peek && !isMobile && stage && (
-          <FloatingPeek
-            // 크기가 같은 카드로 바뀌면 관찰자가 알리지 않으므로 핀마다 새로 띄운다.
-            key={selectedPin.content.id}
-            stage={stage}
-            boxRef={boxRef}
-            pin={selectedPin}
-            // 대화 화면에는 지도 왼쪽 위에 보기 전환이 떠 있다.
-            topInset={scene?.owner === "chat" ? 88 : EDGE}
-            isFloating={isFloating}
+    <section
+      aria-label="지도"
+      data-slot="map-stage"
+      data-floating={isFloating || undefined}
+      data-at-bottom={isFloating || isAtBottom || undefined}
+      hidden={!isVisible}
+      className={`${styles.stage} relative isolate h-full w-full overflow-hidden bg-muted`}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !event.defaultPrevented) closePeek();
+      }}
+    >
+      <div ref={boxRef} className={`${styles.canvas} h-full w-full`} />
+      {(status === "error" || isReloading) && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center text-sm">
+          <p role="status" className="text-muted-foreground">
+            {isReloading
+              ? "지도를 다시 불러오고 있어요"
+              : "지도를 불러오지 못했어요"}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            aria-disabled={isReloading}
+            className="rounded-lg aria-disabled:opacity-50"
+            onClick={handleRetry}
           >
-            {peek}
-          </FloatingPeek>
-        )}
-      </section>
-      <MapRegionDialog isVisible={isVisible} />
-    </>
-  );
-}
-
-// 담기는 대화에서도 핀에서도 하므로, 지역을 바꿀지 묻는 창은 지도가 맡는다.
-function MapRegionDialog({ isVisible }: MapStageProps) {
-  const request = useDamiStore((s) => s.regionConfirm);
-  const answer = useDamiStore((s) => s.answerRegionConfirm);
-
-  // 지도 화면을 벗어나면 물을 자리가 없다. 답을 기다리는 쪽이 멈춰 있지 않게 거절한다.
-  const isOrphaned = !isVisible && request !== null;
-  useEffect(() => {
-    if (isOrphaned) answer(false);
-  }, [isOrphaned, answer]);
-
-  return (
-    <RegionDialog request={isVisible ? request : null} onAnswer={answer} />
+            다시 시도
+          </Button>
+        </div>
+      )}
+      {stage && !(isDocked && isLow) && (
+        <div className="absolute top-4 right-4 z-10 flex flex-col overflow-hidden rounded-[10px] border border-border bg-background shadow-sm max-md:top-3 max-md:right-3">
+          <button
+            type="button"
+            aria-label="지도 확대"
+            className={CONTROL_CLASS}
+            onClick={() => zoom(-1)}
+          >
+            <Icon name="plus" />
+          </button>
+          <button
+            type="button"
+            aria-label="지도 축소"
+            className={CONTROL_CLASS}
+            onClick={() => zoom(1)}
+          >
+            <span aria-hidden="true" className="h-0.5 w-3 bg-current" />
+          </button>
+          <button
+            type="button"
+            aria-label="표시한 곳 모두 보기"
+            className={CONTROL_CLASS}
+            disabled={shownPoints.length === 0}
+            onClick={showAll}
+          >
+            <Icon name="expand" />
+          </button>
+        </div>
+      )}
+      {isDocked && (
+        <div data-slot="docked-peek" className={styles.dockedPeek}>
+          {peek}
+        </div>
+      )}
+      {peek && !isMobile && stage && (
+        <FloatingPeek
+          // 크기가 같은 카드로 바뀌면 관찰자가 알리지 않으므로 핀마다 새로 띄운다.
+          key={pinKey(selectedPin)}
+          stage={stage}
+          boxRef={boxRef}
+          pin={selectedPin}
+          // 대화 화면에는 지도 왼쪽 위에 보기 전환이 떠 있다.
+          topInset={scene?.owner === "chat" ? 88 : EDGE}
+          isFloating={isFloating}
+        >
+          {peek}
+        </FloatingPeek>
+      )}
+    </section>
   );
 }
 
@@ -532,7 +560,8 @@ function FloatingPeek({
       content: host,
       xAnchor: 0,
       yAnchor: 0,
-      zIndex: 20,
+      // 고른 핀(pinLayer)보다 위에 둔다.
+      zIndex: 200,
       clickable: true,
     });
     overlay.setMap(map);
@@ -544,6 +573,9 @@ function FloatingPeek({
     const card = cardRef.current;
     if (box && card) keepInView(stage, box, card, topInset, isFloating);
   });
+  // 핀은 그대로인데 장소만 바뀌면 자리가 옮겨진다. 카드의 크기가 같으면 관찰자가 알리지
+  // 않으므로 다시 만들어 자리를 재게 한다.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 좌표는 값을 읽지 않고 다시 재는 계기로만 쓴다
   useEffect(() => {
     const box = boxRef.current;
     const card = cardRef.current;
@@ -552,7 +584,7 @@ function FloatingPeek({
     observer.observe(card);
     observer.observe(box);
     return () => observer.disconnect();
-  }, [boxRef]);
+  }, [boxRef, lat, lng]);
 
   return createPortal(
     <div

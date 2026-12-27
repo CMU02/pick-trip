@@ -8,7 +8,7 @@ interface ActionBarProps {
 }
 
 // 시간표가 길어도 주된 버튼이 보이도록 화면 아래(하단 탭 위)에 붙는다. 바깥 여백은 결과
-// 화면 왼쪽 열(ItineraryResultLayout)의 안쪽 여백만큼 넓힌 것이다.
+// 화면 왼쪽 열(ItineraryColumn)의 안쪽 여백만큼 넓힌 것이다.
 export function ActionBar({ notice, children }: ActionBarProps) {
   return (
     <div

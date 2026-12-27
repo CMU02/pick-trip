@@ -20,17 +20,7 @@ const route: RouteResult = {
 };
 
 describe("DayRouteLegs", () => {
-  it("세그먼트마다 한 줄씩 렌더한다", () => {
-    render(<DayRouteLegs points={points} route={route} />);
-
-    const rows = screen.getAllByRole("listitem");
-    expect(rows).toHaveLength(2);
-    expect(rows[0]).toHaveTextContent("1→2");
-    expect(rows[0]).toHaveTextContent("최참판댁 → 고하버거");
-    expect(rows[0]).toHaveTextContent("9분 · 4.8km");
-  });
-
-  it("좌표가 없어 빠진 장소가 있으면 시간표의 번호를 그대로 쓴다", () => {
+  it("좌표가 없어 건너뛴 구간만 시간표의 번호로 적는다", () => {
     const [first, second, third] = points;
     render(
       <DayRouteLegs
@@ -43,9 +33,18 @@ describe("DayRouteLegs", () => {
       />,
     );
 
-    const rows = screen.getAllByRole("listitem");
-    expect(rows[0]).toHaveTextContent("1→3");
-    expect(rows[1]).toHaveTextContent("3→4");
+    const row = screen.getByRole("listitem");
+    expect(row).toHaveTextContent("1→3");
+    expect(row).toHaveTextContent("최참판댁 → 고하버거");
+    expect(row).toHaveTextContent("9분 · 4.8km");
+  });
+
+  it("이웃한 구간뿐이면 시간표와 겹치므로 렌더하지 않는다", () => {
+    const { container } = render(
+      <DayRouteLegs points={points} route={route} />,
+    );
+
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("route가 없으면 아무것도 렌더하지 않는다", () => {

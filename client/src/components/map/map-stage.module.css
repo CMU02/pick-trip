@@ -108,7 +108,8 @@
   transform: translateX(-50%);
 }
 
-/* 지도 아래쪽에 고정한 간단 정보. 지도 위에 입력창이 떠 있으면 그만큼 비킨다. */
+/* 지도 아래쪽에 고정한 간단 정보. 지도가 화면 아래 끝에 닿으면 안전 영역을, 지도 위에
+   입력창이 떠 있으면 그 높이까지 비킨다. */
 .dockedPeek {
   position: absolute;
   inset-inline: 12px;
@@ -116,13 +117,18 @@
   z-index: 20;
 }
 
+.stage[data-at-bottom] .dockedPeek {
+  bottom: calc(12px + var(--bottom-inset, 0px));
+}
+
 .stage[data-floating] .dockedPeek {
   bottom: calc(160px + var(--bottom-inset, 0px));
 }
 
-/* 카카오 로고와 축척은 늘 보여야 한다. 화면 아래의 안전 영역만큼 위로 올린다.
+/* 카카오 로고와 축척은 늘 보여야 한다. 지도가 화면 아래 끝에 닿으면 안전 영역만큼 위로
+   올린다. 위쪽에 붙은 지도에서는 까닭 없이 떠 보이므로 그대로 둔다.
    bottom은 카카오가 인라인으로 정하므로 translate로 옮긴다. 첫 자식은 타일과 핀이다. */
-.stage[data-floating]
+.stage[data-at-bottom]
   .canvas
   > div:not(:first-child):has(a[href*="map.kakao.com"]) {
   translate: 0 calc(-1 * var(--bottom-inset, 0px));

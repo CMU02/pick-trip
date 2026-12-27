@@ -2,13 +2,11 @@ import { LinkSquare02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 
 import { SMALL_BUTTON_CLASS } from "@/components/surfaceStyles";
-import type { Day, TravelMode } from "@/types/itinerary";
-import type { ItineraryMapDay } from "@/types/map";
-import { alignedSegments } from "../_lib/dayLegs";
+import type { TravelMode } from "@/types/itinerary";
+import type { ItineraryMapDay, RoutePoint } from "@/types/map";
 import { DayRouteLegs } from "./DayRouteLegs";
 
 interface DayRouteInfoProps {
-  day: Day;
   mapDay?: ItineraryMapDay;
   travelMode: TravelMode;
   // 실도로 길찾기가 잡힌 날이 하나라도 있는지. 이동값 산출 기준을 안내한다.
@@ -17,33 +15,37 @@ interface DayRouteInfoProps {
   canReorder?: boolean;
 }
 
-// 시간표 아래의 이동 안내: 카카오맵 링크와 이동값 기준. 구간 목록은 좌표를 모르는
-// 장소가 있어 시간표 사이에 이동을 넣지 못한 날에만 따로 보여준다.
+// 그날의 모든 곳을 차례로 지나는 길. 한 곳뿐이면 그곳으로 가는 길이다.
+function kakaoRouteHref(points: RoutePoint[]): string {
+  const stops = points.map(
+    ({ title, lat, lng }) => `${encodeURIComponent(title)},${lat},${lng}`,
+  );
+  return stops.length > 1
+    ? `https://map.kakao.com/link/by/CAR/${stops.join("/")}`
+    : `https://map.kakao.com/link/to/${stops[0]}`;
+}
+
+// 시간표 아래의 이동 안내: 카카오맵 링크와 이동값 기준. 구간 목록은 사이에 좌표를
+// 모르는 장소가 있어 시간표에 넣지 못한 이동만 보여준다.
 export function DayRouteInfo({
-  day,
   mapDay,
   travelMode,
   hasAnyRoute,
   canReorder = false,
 }: DayRouteInfoProps) {
   const points = mapDay?.points ?? [];
-  const last = points.at(-1);
-  if (!last && !hasAnyRoute) return null;
+  if (points.length === 0 && !hasAnyRoute) return null;
 
   return (
     <div className="mt-6 flex flex-col items-start gap-3">
-      {!alignedSegments(day, mapDay, travelMode) && (
-        <DayRouteLegs
-          points={points}
-          route={mapDay?.route ?? null}
-          travelMode={travelMode}
-        />
-      )}
-      {last && (
+      <DayRouteLegs
+        points={points}
+        route={mapDay?.route ?? null}
+        travelMode={travelMode}
+      />
+      {points.length > 0 && (
         <a
-          href={`https://map.kakao.com/link/to/${encodeURIComponent(
-            last.title,
-          )},${last.lat},${last.lng}`}
+          href={kakaoRouteHref(points)}
           target="_blank"
           rel="noopener noreferrer"
           className={SMALL_BUTTON_CLASS}

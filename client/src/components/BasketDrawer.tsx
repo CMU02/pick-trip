@@ -21,9 +21,6 @@ interface BasketDrawerProps {
   onRemove: (contentId: string) => void;
   onSetPriority: (contentId: string, priority: BasketPriority | null) => void;
   onClear: () => void;
-  canGenerate: boolean;
-  /** 없으면 주된 버튼이 "바구니 보기"가 된다. */
-  onGenerate?: () => void;
 }
 
 // 좁은 화면에서 아래에서 올라오는 바구니.
@@ -34,8 +31,6 @@ export function BasketDrawer({
   onRemove,
   onSetPriority,
   onClear,
-  canGenerate,
-  onGenerate,
 }: BasketDrawerProps) {
   return (
     <Dialog.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -78,7 +73,7 @@ export function BasketDrawer({
           )}
 
           <div className="mt-2 flex-none border-t border-border bg-sidebar px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-            <BasketAction canGenerate={canGenerate} onGenerate={onGenerate} />
+            <BasketAction />
           </div>
         </Dialog.Content>
       </Dialog.Portal>

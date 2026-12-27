@@ -3,7 +3,6 @@
 import { ContentBrowser } from "@/components/ContentBrowser";
 import type { ContentQueryParams } from "@/hooks/useLoadMoreContents";
 import type { Content } from "@/types/content";
-import { ALL_REGIONS_QUERY } from "@/types/region";
 
 import { ForYouCard } from "./ForYouCard";
 
@@ -33,7 +32,6 @@ export function ForYouGrid({
       renderCard={(content, hasRegion) => (
         <ForYouCard key={content.id} content={content} hasRegion={hasRegion} />
       )}
-      generateHref={`/select/conditions?regions=${ALL_REGIONS_QUERY}`}
     />
   );
 }

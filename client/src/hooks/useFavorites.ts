@@ -21,7 +21,10 @@ import {
   getFavorites,
   removeFavorite,
 } from "@/services/favoriteService";
+import { showNotice } from "@/stores/noticeStore";
 import type { Content } from "@/types/content";
+
+const FAVORITE_FAILED = "찜을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.";
 
 interface AddContext {
   previous: Content[];
@@ -108,6 +111,7 @@ export function useFavorites() {
       // 이미 찜한 상태라 서버가 중복으로 거절한 경우, 화면에는 이미 찜한
       // 상태로 보이는 게 맞으므로 낙관적 업데이트를 그대로 둔다.
       if (parseApiError(err).code === "FAVORITE_DUPLICATE") return;
+      showNotice(FAVORITE_FAILED);
       if (context?.previous) {
         queryClient.setQueryData(FAVORITES_QUERY_KEY, context.previous);
       }
@@ -135,6 +139,7 @@ export function useFavorites() {
       // 이미 찜이 없는 상태라 서버가 404로 응답한 경우도 마찬가지로 낙관적
       // 업데이트(제거됨)를 유지한다.
       if (parseApiError(err).code === "FAVORITE_NOT_FOUND") return;
+      showNotice(FAVORITE_FAILED);
       if (context?.previous) {
         queryClient.setQueryData(FAVORITES_QUERY_KEY, context.previous);
       }

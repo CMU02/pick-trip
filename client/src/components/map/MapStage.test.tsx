@@ -10,7 +10,6 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useDamiStore } from "@/stores/damiStore";
 import { useMapStageStore } from "@/stores/mapStageStore";
 import {
   installKakaoMock,
@@ -196,6 +195,15 @@ const scene = (
   fit: key === null ? null : { key, points: pins },
 });
 
+const withLine = (
+  next: MapScene,
+  path: [number, number][],
+  isRoad = true,
+): MapScene => ({
+  ...next,
+  line: { path: path.map(([lat, lng]) => ({ lat, lng })), isRoad },
+});
+
 const show = (next: MapScene) => {
   act(() => useMapStageStore.getState().setScene(next));
   flushIdles();
@@ -287,7 +295,6 @@ describe("MapStage", () => {
       hotId: null,
       panel: null,
     });
-    useDamiStore.setState({ regionConfirm: null });
     installKakao();
   });
 
@@ -439,6 +446,9 @@ describe("MapStage", () => {
       (o.options.content as HTMLElement).querySelector("span + span"),
     );
     expect(names.map((n) => n?.hasAttribute("hidden"))).toEqual([false, true]);
+    // 이름표가 남은 앞 번호의 원이 위에 있어야 2번이 1번의 이름을 가진 듯 보이지 않는다.
+    const [first, second] = instances.overlays.map((o) => o.options.zIndex);
+    expect(first).toBeGreaterThan(Number(second));
 
     act(() => useMapStageStore.getState().hover("d"));
     expect(names[1]).not.toHaveAttribute("hidden");
@@ -706,6 +716,262 @@ describe("MapStage", () => {
     expect(screen.queryByText("지도를 불러오지 못했어요")).toBeNull();
   });
 
+  it("같은 장소가 두 번 나와도 핀을 둘 다 그리고, 고르기와 강조와 포커스는 누른 핀에만 간다", async () => {
+    const [first] = two;
+    await setup(
+      scene("itinerary", "k", [
+        { ...first, key: "item-1" },
+        { ...first, key: "item-2", number: 3, lat: first.lat - 0.05 },
+      ]),
+    );
+    const early = screen.getByRole("button", { name: /^1 장소a/ });
+    const late = screen.getByRole("button", { name: /^3 장소a/ });
+
+    fireEvent.pointerEnter(late);
+    expect(useMapStageStore.getState().hotId).toBe("item-2");
+    expect(late).toHaveAttribute("data-raised");
+    expect(early).not.toHaveAttribute("data-raised");
+    fireEvent.pointerLeave(late);
+
+    await userEvent.click(late);
+    expect(useMapStageStore.getState().selectedId).toBe("item-2");
+    expect(late).toHaveAttribute("data-selected");
+    expect(early).not.toHaveAttribute("data-selected");
+    expect(screen.getByRole("dialog", { name: "장소a" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(late).toHaveFocus();
+  });
+
+  it.each([
+    ["순서를 바꾸면", ["b", "c", "a"]],
+    ["가운데에 되돌려 넣으면", ["a", "d", "b", "c"]],
+  ])("%s 키보드도 새 번호 순서로 핀을 지난다", async (_, ids) => {
+    const order = (list: string[]) =>
+      list.map((id, i) => pin(id, i * 0.05, { number: i + 1 }));
+    const { map } = await setup(scene("basket", "k", order(["a", "b", "c"])));
+    const names = () =>
+      screen
+        .getAllByRole("button", { name: /장소/ })
+        .map((button) => button.getAttribute("aria-label")?.slice(0, 5));
+    const last = screen.getByRole("button", { name: /^3 장소c/ });
+    last.focus();
+    forgetMoves(map);
+
+    show(scene("basket", "k", order(ids)));
+    expect(names()).toEqual(ids.map((id, i) => `${i + 1} 장소${id}`));
+    expect(last).toHaveFocus();
+    expectStill(map);
+  });
+
+  it("작은 핀이던 곳이 추천을 받아도 번호 순서로 지난다", async () => {
+    await setup(scene("chat", "k", [pin("a"), pin("b", 0.05), pin("c", 0.1)]));
+    show(
+      scene("chat", "k", [
+        pin("c", 0.1, { number: 1 }),
+        pin("a", 0, { number: 2 }),
+        pin("b", 0.05),
+      ]),
+    );
+    expect(
+      screen
+        .getAllByRole("button", { name: /장소/ })
+        .map((button) => button.textContent),
+    ).toEqual(["1장소c", "2장소a"]);
+  });
+
+  it("차례가 그대로면 핀을 지도에 다시 붙이지 않는다", async () => {
+    await setup();
+    show(scene("chat", "k", [...two, pin("c", 0.1, { number: 3 })]));
+    show(scene("chat", "k", [two[0], { ...two[1], isInBasket: true }]));
+    expect(instances.overlays[0].setMap).toHaveBeenCalledTimes(1);
+    expect(instances.overlays[1].setMap).toHaveBeenCalledTimes(1);
+  });
+
+  it("간단 정보를 연 채 같은 자리의 장소가 바뀌면, 포커스는 두고 새 카드를 지도 안으로 들인다", async () => {
+    const [first, second] = two;
+    await setup(scene("itinerary", "k", [{ ...first, key: "item-1" }, second]));
+    placeCard(200, 200);
+    select("item-1");
+    screen.getByRole("button", { name: /^2 장소b/ }).focus();
+    expect(panTo).not.toHaveBeenCalled();
+
+    placeCard(200, 500);
+    show(
+      scene("itinerary", "k", [
+        { ...pin("z", 0.08, { number: 1 }), key: "item-1" },
+        second,
+      ]),
+    );
+    resize();
+    expect(screen.getByRole("dialog", { name: "장소z" })).toBeVisible();
+    expect(screen.getByRole("button", { name: /^2 장소b/ })).toHaveFocus();
+    expect(pannedDown()).toBeCloseTo(62);
+  });
+
+  it("화면이 준 문구를 핀의 낭독 문구로 쓰고, 문구만 바뀌어도 다시 쓴다", async () => {
+    const [first] = two;
+    await setup(scene("itinerary", "k", [{ ...first, status: "일정 1번째" }]));
+    const button = screen.getByRole("button", {
+      name: "1 장소a, 일정 1번째",
+    });
+    show(scene("itinerary", "k", [{ ...first, status: "일정 1번째, 고정" }]));
+    expect(button).toHaveAccessibleName("1 장소a, 일정 1번째, 고정");
+  });
+
+  it.each([
+    ["찻길이면 실선", true, "solid"],
+    ["직선이면 점선", false, "shortdash"],
+  ])("길이 %s으로 그리고 지도는 움직이지 않는다", async (_, isRoad, style) => {
+    document.documentElement.style.setProperty("--foreground", "#123456");
+    const { map } = await setup(scene("itinerary", "k", two));
+    expect(instances.polylines).toHaveLength(0);
+    forgetMoves(map);
+
+    const path: [number, number][] = [
+      [35.9, 127.02],
+      [35.85, 127.07],
+    ];
+    show(withLine(scene("itinerary", "k", two), path, isRoad));
+    expect(instances.polylines).toHaveLength(1);
+    const [line] = instances.polylines;
+    expect(line.options).toMatchObject({
+      path: path.map(([lat, lng]) => ({ lat, lng })),
+      strokeWeight: 5,
+      strokeOpacity: 0.9,
+      strokeColor: "#123456",
+      strokeStyle: style,
+    });
+    expect(line.setMap).toHaveBeenLastCalledWith(map);
+    expectStill(map);
+    document.documentElement.style.removeProperty("--foreground");
+  });
+
+  it("경로 내용이 같으면 길을 다시 만들지 않고, 달라지면 앞 길을 지우고 새로 그린다", async () => {
+    const base = scene("itinerary", "k", two);
+    const { map } = await setup(
+      withLine(base, [
+        [35.9, 127],
+        [35.8, 127.1],
+      ]),
+    );
+    const [first] = instances.polylines;
+    show(
+      withLine({ ...base, pins: [...two] }, [
+        [35.9, 127],
+        [35.8, 127.1],
+      ]),
+    );
+    expect(instances.polylines).toHaveLength(1);
+    expect(first.setMap).toHaveBeenCalledTimes(1);
+
+    show(
+      withLine(base, [
+        [35.9, 127],
+        [35.7, 127.1],
+      ]),
+    );
+    expect(instances.polylines).toHaveLength(2);
+    expect(first.setMap).toHaveBeenLastCalledWith(null);
+
+    // 점은 그대로인데 길찾기만 실패한 경우다.
+    show(
+      withLine(
+        base,
+        [
+          [35.9, 127],
+          [35.7, 127.1],
+        ],
+        false,
+      ),
+    );
+    expect(instances.polylines).toHaveLength(3);
+    expect(instances.polylines[1].setMap).toHaveBeenLastCalledWith(null);
+    expect(instances.polylines[2].setMap).toHaveBeenLastCalledWith(map);
+  });
+
+  it.each([
+    ["다른 화면의 장면으로 바뀌면", () => show(scene("basket", "b", two))],
+    ["길이 없어지면", () => show(scene("itinerary", "k", two))],
+    [
+      "이을 곳이 하나뿐이면",
+      () => show(withLine(scene("itinerary", "k", two), [[35.9, 127]])),
+    ],
+    [
+      "장면이 치워지면",
+      () => act(() => useMapStageStore.getState().clearScene("itinerary")),
+    ],
+  ])("%s 앞 길을 지운다", async (_, change) => {
+    await setup(
+      withLine(scene("itinerary", "k", two), [
+        [35.9, 127],
+        [35.8, 127.1],
+      ]),
+    );
+    change();
+    expect(instances.polylines).toHaveLength(1);
+    expect(instances.polylines[0].setMap).toHaveBeenLastCalledWith(null);
+  });
+
+  it("낮은 지도에서는 아래에 붙은 간단 정보가 떠 있는 동안 확대 버튼을 감춘다", async () => {
+    mockViewport(390);
+    size = { width: 390, height: 319 };
+    await setup(scene("itinerary", "k", two));
+    const zoomIn = () => screen.queryByRole("button", { name: "지도 확대" });
+    expect(zoomIn()).toBeVisible();
+
+    select("a");
+    expect(zoomIn()).toBeNull();
+    size = { width: 390, height: 320 };
+    resize();
+    expect(zoomIn()).toBeVisible();
+
+    size = { width: 390, height: 280 };
+    resize();
+    expect(zoomIn()).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    expect(zoomIn()).toBeVisible();
+  });
+
+  it("핀 옆에 뜨는 간단 정보는 확대 버튼을 비키므로 낮은 지도에서도 버튼을 남긴다", async () => {
+    size = { width: 800, height: 280 };
+    await setup(scene("itinerary", "k", two));
+    select("a");
+    expect(screen.getByRole("button", { name: "지도 확대" })).toBeVisible();
+  });
+
+  it("지도가 화면 아래 끝에 닿을 때만 그렇다고 표시한다", async () => {
+    vi.stubGlobal("innerHeight", 600);
+    placeCard(200, 200);
+    size = { width: 800, height: 280 };
+    const { container } = await setup(scene("itinerary", "k", two));
+    const stage = container.querySelector("[data-slot=map-stage]");
+    expect(stage).not.toHaveAttribute("data-at-bottom");
+
+    size = { width: 800, height: 600 };
+    resize();
+    expect(stage).toHaveAttribute("data-at-bottom");
+  });
+
+  it("카카오 로고를 올리는 규칙은 화면 아래 끝에 닿은 지도의 로고에만 걸린다", () => {
+    const css = readFileSync(
+      "src/components/map/map-stage.module.css",
+      "utf8",
+    ).replace(/\/\*[\s\S]*?\*\//g, "");
+    const [, selector = ""] =
+      css.match(/([^{}]+)\{\s*translate:[^}]*--bottom-inset/) ?? [];
+    const root = document.createElement("div");
+    root.innerHTML = `<div class="stage"><div class="canvas">
+      <div><a href="https://map.kakao.com/x"></a></div>
+      <div id="logo"><a href="https://map.kakao.com/"></a></div>
+      <div></div>
+    </div></div>`;
+    const lifted = () =>
+      [...root.querySelectorAll(selector.trim())].map(({ id }) => id);
+    expect(lifted()).toEqual([]);
+    root.firstElementChild?.setAttribute("data-at-bottom", "true");
+    expect(lifted()).toEqual(["logo"]);
+  });
+
   it("불러오지 못하면 다시 시도할 수 있다", async () => {
     loadKakaoMaps.mockImplementationOnce(() => Promise.reject(new Error("x")));
     show(scene("chat", "k", two));
@@ -718,36 +984,5 @@ describe("MapStage", () => {
       await screen.findByRole("button", { name: "2 장소b, 담이 추천" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "다시 시도" })).toBeNull();
-  });
-
-  it("지역 확인을 묻고, 지도 화면을 벗어나면 거절로 끝낸다", async () => {
-    const answerRegionConfirm = vi.fn(() =>
-      useDamiStore.setState({ regionConfirm: null }),
-    );
-    useDamiStore.setState({ answerRegionConfirm });
-    const ask = () =>
-      act(() =>
-        useDamiStore.setState({
-          regionConfirm: { region: "YEONGJU", dropCount: 2 },
-        }),
-      );
-    const { setVisible } = await setup();
-    ask();
-    await userEvent.click(
-      screen.getByRole("button", { name: "영주만 남기기" }),
-    );
-    expect(answerRegionConfirm).toHaveBeenNthCalledWith(1, true);
-
-    answerRegionConfirm.mockClear();
-    ask();
-    setVisible(false);
-    expect(answerRegionConfirm).toHaveBeenCalledWith(false);
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-
-    // 벗어난 뒤에 온 답이 물어도 다른 화면 위에 창을 띄우지 않는다.
-    answerRegionConfirm.mockClear();
-    ask();
-    expect(answerRegionConfirm).toHaveBeenCalledWith(false);
-    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 });

@@ -154,7 +154,8 @@ function isBasketItem(value: unknown): value is BasketItem {
     isNumber(value.addedAt) &&
     (value.priority === null ||
       (isString(value.priority) && value.priority in PRIORITY_LABELS)) &&
-    isNullOr(value.desiredStayMinutes, isNumber)
+    isNullOr(value.desiredStayMinutes, isNumber) &&
+    (value.isStart === undefined || value.isStart === true)
   );
 }
 
@@ -180,6 +181,8 @@ function isChange(value: unknown): value is DamiChange {
     ) &&
     isSnapshot(value.before) &&
     isSnapshot(value.after) &&
+    isOptional(value.basketTripBefore, isTrip) &&
+    isOptional(value.basketTripAfter, isTrip) &&
     (value.undo === "available" ||
       value.undo === "undone" ||
       value.undo === "changed" ||

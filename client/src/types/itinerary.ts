@@ -11,10 +11,7 @@ export const TRAVEL_MODE_LABELS: Record<TravelMode, string> = {
   TRANSIT: "대중교통",
 };
 
-// 이동수단은 사용자가 미리 고르지 않고 항상 전체를 요청한다 — 결과 화면의
-// VariantSelector 카드에서 하나를 고르게 하기 위함이다. 새로 generate를
-// 호출하는 곳(PreGenerateView·autoResume)이 늘어나도 같은 기본값을 쓰도록
-// 한 곳에 둔다.
+// 고를 수 있는 이동수단. 이 차례로 보이고, 이 차례로 안을 만든다.
 export const ALL_TRAVEL_MODES: TravelMode[] = ["CAR", "TRANSIT"];
 
 export interface ItineraryGenerateRequest {
@@ -69,7 +66,7 @@ export interface ItemRequest {
   endTime?: string;
   // v3: 미리보기에서 받은 오르막 정보를 그대로 되돌려 저장한다. 순서를 바꿔
   // "이전 스톱"이 달라졌으면 생략(undefined)한다 — 서버는 저장 시 재계산하지
-  // 않으므로 어긋난 값을 그대로 실어 보내면 안 된다(clearDaySchedule 참고).
+  // 않으므로 어긋난 값을 그대로 실어 보내면 안 된다(reflowDay 참고).
   elevationGainMeters?: number;
   inclinePenaltyMinutes?: number;
 }

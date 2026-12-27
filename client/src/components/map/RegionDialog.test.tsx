@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { RegionDialog } from "./RegionDialog";
 
-const request = { region: "YEONGJU", dropCount: 2 } as const;
+const request = { region: "YEONGJU", dropCount: 2, keepCount: 1 } as const;
 
 describe("RegionDialog", () => {
   it("물을 것이 없으면 그리지 않는다", () => {
@@ -14,14 +14,36 @@ describe("RegionDialog", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("몇 곳이 빠지는지 알리고, 승낙을 먼저 전한다", async () => {
+  it("남는 곳이 있으면 그 지역만 남길지 묻고, 승낙을 먼저 전한다", async () => {
     const onAnswer = vi.fn();
     render(<RegionDialog request={request} onAnswer={onAnswer} />);
     expect(
-      screen.getByRole("alertdialog", { name: "영주 여행으로 정할까요?" }),
-    ).toHaveTextContent("2곳은 바구니에서 빠져요");
+      screen.getByRole("alertdialog", { name: "영주만 남길까요?" }),
+    ).toHaveTextContent(
+      "한 여행에는 한 지역만 담을 수 있어요. 다른 지역에서 담은 2곳은 바구니에서 빠져요.",
+    );
     await userEvent.click(
       screen.getByRole("button", { name: "영주만 남기기" }),
+    );
+    expect(onAnswer).toHaveBeenNthCalledWith(1, true);
+  });
+
+  it.each([
+    ["YEONGJU", "바구니를 비우고 영주로 바꿀까요?"],
+    ["HADONG", "바구니를 비우고 하동으로 바꿀까요?"],
+  ] as const)("남는 곳이 없으면 비운다고 알린다(%s)", async (region, name) => {
+    const onAnswer = vi.fn();
+    render(
+      <RegionDialog
+        request={{ region, dropCount: 3, keepCount: 0 }}
+        onAnswer={onAnswer}
+      />,
+    );
+    expect(screen.getByRole("alertdialog", { name })).toHaveTextContent(
+      "다른 지역에서 담은 3곳은 바구니에서 빠져요",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "비우고 바꾸기" }),
     );
     expect(onAnswer).toHaveBeenNthCalledWith(1, true);
   });
