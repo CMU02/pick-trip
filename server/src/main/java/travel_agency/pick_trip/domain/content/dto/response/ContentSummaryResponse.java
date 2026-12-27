@@ -1,5 +1,7 @@
 package travel_agency.pick_trip.domain.content.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import travel_agency.pick_trip.domain.content.EverydayStores;
 import travel_agency.pick_trip.domain.content.PhotoUrls;
 import travel_agency.pick_trip.domain.content.entity.ContentCategory;
 
@@ -30,6 +32,12 @@ public record ContentSummaryResponse(
                                   String summary, boolean indoor, String region, VisitorStatsResponse visitorStats) {
         this(contentId, title, contentTypeId, address, firstImage, latitude, longitude, category, summary, indoor,
                 region, visitorStats, null);
+    }
+
+    /** 여행지로 보기 어려운 매장인지. 화면은 자동 추천에서 빼고 지도에서 흐리게 그린다. */
+    @JsonProperty("everydayStore")
+    public boolean everydayStore() {
+        return EverydayStores.contains(contentId);
     }
 
     public ContentSummaryResponse withFirstImage(String firstImage) {

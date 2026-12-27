@@ -50,6 +50,7 @@ import travel_agency.pick_trip.domain.basket.entity.BasketItem;
 import travel_agency.pick_trip.domain.basket.entity.Priority;
 import travel_agency.pick_trip.domain.basket.entity.TravelCondition;
 import travel_agency.pick_trip.domain.basket.repository.BasketRepository;
+import travel_agency.pick_trip.domain.content.EverydayStores;
 import travel_agency.pick_trip.domain.content.dto.response.ContentDetailResponse;
 import travel_agency.pick_trip.domain.content.dto.response.NearbyContentResponse;
 import travel_agency.pick_trip.domain.content.dto.response.NearbyContentResponse.NearbyContentItem;
@@ -721,6 +722,25 @@ class ItineraryServiceTest {
         }
 
         @Test
+        @DisplayName("AI 가 매장을 스스로 넣으면 버린다")
+        void augment_dropsEverydayStore() {
+            // given
+            Basket basket = basketWith(Region.YEONGJU, 2, "c1", "c2");
+            givenBasketAndDetails(basket);
+            given(aiItineraryClient.generate(any())).willReturn(resultWithExtra("2930638", "장을 보려고 넣었습니다."));
+
+            // when
+            ItineraryGenerateResponse response =
+                    itineraryService.generate(USER_ID, new GenerateItineraryRequest(GenerateMode.AUGMENT));
+
+            // then
+            assertThat(response.days().get(0).items())
+                    .extracting(ItineraryGenerateResponse.Item::contentId)
+                    .containsExactlyInAnyOrder("c1", "c2");
+            verify(travelContentRepository, never()).findIdsByRegion(any(), any(), any());
+        }
+
+        @Test
         @DisplayName("AUGMENT 면 같은 지역 후보를 AI 프롬프트 입력으로 실어 보낸다 (바구니 항목은 제외)")
         void augment_sendsRegionCandidatesToAi() {
             // given
@@ -750,7 +770,9 @@ class ItineraryServiceTest {
             ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
             verify(travelContentRepository).findRegionCandidates(
                     eq(Region.HADONG), eq(DataStatus.ACTIVE), excludedCaptor.capture(), pageableCaptor.capture());
-            assertThat(excludedCaptor.getValue()).containsExactlyInAnyOrder("c1", "c2");
+            // 여행지로 보기 어려운 매장도 스스로 넣지 않는다.
+            assertThat(excludedCaptor.getValue())
+                    .contains("c1", "c2").containsAll(EverydayStores.ids());
             // 프롬프트 토큰 비용 때문에 후보 수는 상한으로 잘라 조회한다.
             assertThat(pageableCaptor.getValue().getPageSize()).isEqualTo(80);
         }

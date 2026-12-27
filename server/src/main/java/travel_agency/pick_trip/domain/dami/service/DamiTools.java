@@ -43,6 +43,8 @@ public class DamiTools {
     private static final int DEFAULT_SIZE = 5;
     private static final int MAX_SIZE = 12;
     private static final int MAX_CLOSED_NAMES = 3;
+    /** 장소 분류에는 없는 값이다. 평소 결과에서 빠지는 매장을 사용자가 직접 찾을 때만 쓴다. */
+    static final String STORE = "STORE";
     /** 찾은 장소마다 붙이는 소개글 길이. 한 번에 최대 12곳이라 짧게 둔다. */
     static final int MAX_ABOUT = 120;
     /** 한 곳만 물었을 때의 소개글 길이. */
@@ -138,7 +140,8 @@ public class DamiTools {
     public Object findPlaces(
             @ToolParam(description = "지원 지역의 id 또는 이름. nearMap이 true가 아니면 꼭 넣는다", required = false) String region,
             @ToolParam(description = "장소 이름에 포함될 키워드", required = false) String keyword,
-            @ToolParam(description = "FOOD, FESTIVAL, ATTRACTION, CULTURE, NATURE, EXPERIENCE 중 하나", required = false) String category,
+            @ToolParam(description = "FOOD, FESTIVAL, ATTRACTION, CULTURE, NATURE, EXPERIENCE 중 하나. "
+                    + "STORE는 대형마트·화장품·가전 매장과 쇼핑몰이고, 사용자가 이런 매장에 들르고 싶다고 말했을 때만 쓴다", required = false) String category,
             @ToolParam(description = "여행 조건 (WITH_CHILD, WITH_PARENTS, WHOLE_FAMILY, LESS_WALKING, NATURE_FOCUSED, EXPERIENCE_FOCUSED, FOOD_FOCUSED, INDOOR_ALTERNATIVE)", required = false) List<String> conditions,
             @ToolParam(description = "결과에서 뺄 장소 id", required = false) List<String> excludeIds,
             @ToolParam(description = "결과 개수 (기본 5, 최대 12)", required = false) Integer size,
@@ -159,12 +162,14 @@ public class DamiTools {
         if (!inMap && r == null) {
             return new ToolNotice("지원하지 않는 지역이에요. [지역과 장소]에 적힌 지원 지역의 id로 다시 찾으세요.");
         }
+        boolean stores = category != null && STORE.equalsIgnoreCase(category.strip());
         ContentCategory parsedCategory = parseCategory(category);
-        if (parsedCategory == null && category != null && !category.isBlank()) {
+        if (!stores && parsedCategory == null && category != null && !category.isBlank()) {
             return new ToolNotice("모르는 category예요. " + Arrays.toString(ContentCategory.values())
                     + " 중 하나로 다시 부르거나 category를 빼세요.");
         }
-        int n = size == null ? DEFAULT_SIZE : Math.max(1, Math.min(size, MAX_SIZE));
+        // 매장은 지역에 몇 곳뿐이라 모두 주고 모델이 이름을 보고 고르게 한다.
+        int n = stores ? MAX_SIZE : size == null ? DEFAULT_SIZE : Math.max(1, Math.min(size, MAX_SIZE));
         Set<String> modelExcluded = cleanIds(excludeIds);
         Set<String> closed = closedIds(inMap ? null : r, searchPeriod(startDate, nights));
         Set<String> excluded = modelExcluded;
@@ -176,11 +181,11 @@ public class DamiTools {
         }
         var travelConditions = parseConditions(conditions);
         var items = search(inMap ? null : r,
-                new RecommendationCriteria(1, travelConditions, excluded, n, parsedCategory), keyword);
+                new RecommendationCriteria(1, travelConditions, excluded, n, parsedCategory), keyword, stores);
         // 이름으로 물은 곳이 쉬어서 빠졌는데 빈 결과만 주면 모델이 없는 곳이라고 말한다.
-        if (items.isEmpty() && !closed.isEmpty() && keyword != null && !keyword.isBlank()) {
+        if (items.isEmpty() && !closed.isEmpty() && (stores || (keyword != null && !keyword.isBlank()))) {
             var hidden = search(inMap ? null : r,
-                    new RecommendationCriteria(1, travelConditions, modelExcluded, n, parsedCategory), keyword);
+                    new RecommendationCriteria(1, travelConditions, modelExcluded, n, parsedCategory), keyword, stores);
             if (!hidden.isEmpty()) {
                 return closedNotice(hidden);
             }
@@ -252,7 +257,12 @@ public class DamiTools {
     }
 
     /** @param region null 이면 지금 보는 지도 범위에서 찾는다 */
-    private List<RecommendedItem> search(Region region, RecommendationCriteria criteria, String keyword) {
+    private List<RecommendedItem> search(Region region, RecommendationCriteria criteria, String keyword,
+                                         boolean stores) {
+        if (stores) {
+            return region == null ? recommendationService.recommendStores(mapBounds, criteria)
+                    : recommendationService.recommendStores(region, criteria);
+        }
         return region == null ? recommendationService.recommend(mapBounds, criteria, keyword)
                 : recommendationService.recommend(region, criteria, keyword);
     }
