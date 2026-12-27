@@ -15,6 +15,7 @@ const answer = vi.fn((_ok: boolean) =>
 const request = (dropCount = 2) => ({
   region: "YEONGJU" as const,
   dropCount,
+  keepCount: 1,
 });
 const ask = (dropCount?: number) =>
   act(() => useDamiStore.setState({ regionConfirm: request(dropCount) }));

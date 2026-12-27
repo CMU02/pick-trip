@@ -6,14 +6,22 @@ describe("mapRouteOf", () => {
   it("이어지는 지도를 쓰는 주소를 알아본다", () => {
     expect(mapRouteOf("/chat")).toBe("chat");
     expect(mapRouteOf("/chat/history")).toBe("history");
+    expect(mapRouteOf("/basket")).toBe("basket");
+    expect(mapRouteOf("/itinerary")).toBe("itinerary");
   });
 
-  it.each(["/", "/chat/x", "/chat/history/x", "/chats", "/dashboard"])(
-    "%s는 지도를 쓰지 않는다",
-    (pathname) => {
-      expect(mapRouteOf(pathname)).toBeNull();
-    },
-  );
+  it.each([
+    "/",
+    "/chat/x",
+    "/chat/history/x",
+    "/chats",
+    "/dashboard",
+    "/basket/x",
+    "/itinerary/x",
+    "/itineraries",
+  ])("%s는 지도를 쓰지 않는다", (pathname) => {
+    expect(mapRouteOf(pathname)).toBeNull();
+  });
 });
 
 describe("isPageScrolled", () => {

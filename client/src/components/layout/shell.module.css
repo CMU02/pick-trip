@@ -20,8 +20,103 @@
   display: none;
 }
 
-/* ---------- 지도 화면: 지도가 전체이고 열은 그 위에 투명하게 겹친다 ---------- */
-.stage[data-map-route] {
+/* ---------- 바구니와 일정(page): 문서 전체가 스크롤되고 지도는 붙어 있다 ----------
+   sticky가 움직이도록 조상 어디에도 overflow를 두지 않는다. --map-h는 globals.css에 있다. */
+.stage[data-map-route="basket"] {
+  --column-w: clamp(400px, 43vw, 620px);
+}
+.stage[data-map-route="itinerary"] {
+  --column-w: clamp(380px, 36vw, 520px);
+}
+/* 좁은 화면: 위에 붙은 지도 밑으로 본문이 지나간다. 읽는 순서는 본문이 먼저라 보이는
+   차례만 올린다. */
+.stage[data-scroll="page"] .map {
+  position: sticky;
+  top: var(--header-h);
+  /* 본문과 아래 버튼 줄(10)보다 위, 상단 바와 하단 탭(30)보다 아래. */
+  z-index: 20;
+  order: -1;
+  display: grid;
+  flex: none;
+  grid-template: minmax(0, 1fr) 14px / minmax(0, 1fr);
+  height: var(--map-h);
+  /* 둥근 모서리 뒤로 비치는 색. */
+  background: var(--muted);
+}
+/* 시트의 윗모서리. 지도와 함께 붙어 있어 본문을 스크롤해도 그대로다. 지도 위에 겹치면
+   카카오 로고를 가리므로 자리를 따로 둔다. */
+.stage[data-scroll="page"] .map::after {
+  grid-row: 2;
+  border: 0 solid var(--border);
+  border-top-width: 1px;
+  border-radius: 14px 14px 0 0;
+  background: var(--background);
+  content: "";
+}
+/* 낮은 화면에서 붙어 있으면 본문 볼 자리가 없다. 함께 흘려보낸다. */
+@media (max-width: 1023px) and (max-height: 560px) {
+  .stage[data-scroll="page"] .map {
+    position: relative;
+    top: auto;
+    height: 240px;
+  }
+}
+/* 옆으로 나란히. */
+@media (min-width: 1024px) {
+  .stage[data-scroll="page"] {
+    flex-direction: row;
+  }
+  .stage[data-scroll="page"] .column {
+    flex: none;
+    width: var(--column-w);
+  }
+  .stage[data-scroll="page"] .map {
+    z-index: auto;
+    order: 0;
+    flex: 1;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    align-self: flex-start;
+    min-width: 0;
+    height: calc(100dvh - var(--header-h));
+    border-left: 1px solid var(--border);
+  }
+  .stage[data-scroll="page"] .map::after {
+    display: none;
+  }
+}
+/* 휴대폰의 바구니: 지도를 열면 목록을 감추고 남은 높이를 다 쓴다. */
+@media (max-width: 767px) {
+  :where(html[data-basket-map="open"]) .stage[data-map-route="basket"] .column {
+    display: none;
+  }
+  :where(html[data-basket-map="open"]) .stage[data-map-route="basket"] .map {
+    position: sticky;
+    top: var(--header-h);
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    height: var(--map-h);
+  }
+  :where(html[data-basket-map="open"])
+    .stage[data-map-route="basket"]
+    .map::after {
+    display: none;
+  }
+}
+/* 바구니의 지도를 접었을 때. */
+:where(html[data-basket-map="folded"]) .stage[data-map-route="basket"] .map {
+  display: none;
+}
+:where(html[data-basket-map="folded"]) .stage[data-map-route="basket"] .column {
+  flex: 1;
+  width: auto;
+}
+:where(html[data-basket-map="folded"]) .stage[data-map-route="basket"] .body {
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+}
+
+/* ---------- 대화 화면(inside): 지도가 전체이고 열은 그 위에 투명하게 겹친다 ---------- */
+.stage[data-scroll="inside"] {
   position: relative;
   isolation: isolate;
   flex: none;
@@ -30,13 +125,13 @@
   /* 시트의 둥근 모서리 뒤로 비치는 색. */
   background: var(--muted);
 }
-.stage[data-map-route] .map {
+.stage[data-scroll="inside"] .map {
   position: absolute;
   inset: 0;
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
-.stage[data-map-route] .column {
+.stage[data-scroll="inside"] .column {
   position: absolute;
   inset: 0;
   z-index: 1;
@@ -44,12 +139,12 @@
   /* 빈 곳을 누르면 지도에 닿는다. 겹쳐 뜨는 요소가 스스로 다시 켠다. */
   pointer-events: none;
 }
-.stage[data-map-route] .body {
+.stage[data-scroll="inside"] .body {
   min-height: 0;
 }
 
-/* ---------- 지도 화면: 패널이 열렸을 때 ---------- */
-.stage[data-map-route]:is(
+/* ---------- 대화 화면(inside): 패널이 열렸을 때 ---------- */
+.stage[data-scroll="inside"]:is(
     [data-panel="open"],
     html[data-talk] :not([data-panel])
   )
@@ -62,14 +157,14 @@
   background: var(--background);
   pointer-events: auto;
 }
-.stage[data-map-route]:is(
+.stage[data-scroll="inside"]:is(
     [data-panel="open"],
     html[data-talk] :not([data-panel])
   )
   .body {
   overflow-y: auto;
 }
-.stage[data-map-route]:is(
+.stage[data-scroll="inside"]:is(
     [data-panel="open"],
     html[data-talk] :not([data-panel])
   )
@@ -126,6 +221,16 @@
 .frame:has([data-slot="action-bar"]) {
   --notice-gap: 88px;
 }
+/* 바구니와 일정의 버튼 줄에는 누를 수 없는 까닭이 한 줄 더 붙는다. */
+.frame:has(> [data-scroll="page"] [data-slot="action-bar"]) {
+  --notice-gap: 112px;
+}
+/* 버튼 줄이 있는 목록을 감췄다. */
+@media (max-width: 767px) {
+  html[data-basket-map="open"] .frame:has(> [data-map-route="basket"]) {
+    --notice-gap: 16px;
+  }
+}
 @media (min-height: 560px) {
   .frame:has([data-slot="home-dock"]) {
     --notice-gap: 164px;
@@ -141,8 +246,12 @@
   --notice-gap: 212px;
 }
 /* 좁은 화면에서는 그 자리에 고른 핀의 간단 정보가 있다. 거기서 담은 결과가 카드를 가리지
-   않게 위로 옮긴다. 위에는 보기 전환이, 오른쪽에는 지도 버튼이 있다. */
-.frame:has(> [data-panel="floating"] [data-slot="docked-peek"]) .notice {
+   않게 위로 옮긴다. 위에는 보기 전환이나 목록 보기가, 오른쪽에는 지도 버튼이 있다. 바구니의
+   지도는 감춰도 고른 핀이 남으므로 열려 있을 때만이다. */
+.frame:has(> [data-panel="floating"] [data-slot="docked-peek"]) .notice,
+html[data-basket-map="open"]
+  .frame:has(> [data-map-route="basket"] [data-slot="docked-peek"])
+  .notice {
   top: calc(var(--header-h) + 72px);
   right: 72px;
   bottom: auto;

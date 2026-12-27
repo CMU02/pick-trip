@@ -97,15 +97,44 @@ html[data-member] {
     --tabbar-h: calc(56px + env(safe-area-inset-bottom));
     --bottom-inset: 0px;
   }
-  /* 지도 화면에는 상단 바를 두지 않는다. */
-  html[data-member]:has([data-map-route]) {
+  /* 화면을 꽉 채우는 대화 화면에는 상단 바를 두지 않는다. */
+  html[data-member]:has([data-scroll="inside"]) {
     --header-h: 0px;
   }
 }
 /* 전역 스타일이 남겨 두는 스크롤바 자리가 지도 옆 빈 띠로 보이지 않게 한다. 감춘
    지도는 DOM에 남으므로 지도가 있는지가 아니라 지금 주소로 켠다. */
-html:has([data-map-route]) {
+html:has([data-scroll="inside"]) {
   scrollbar-gutter: auto;
+}
+
+/* 문서 전체가 스크롤되는 지도 화면. --map-h는 본문 위에 붙어 있는 지도의 높이이고,
+   옆에 있거나 붙어 있지 않으면 0이다. 스크롤하는 쪽은 html이라 여기에 둔다. 주소창이
+   접힐 때마다 지도 크기가 바뀌지 않게 svh로 잰다. */
+html:has([data-scroll="page"]) {
+  --map-h: calc((100svh - var(--header-h) - var(--tabbar-h)) * 0.42);
+  scroll-padding-top: calc(var(--header-h) + var(--map-h));
+  /* 뒤의 값은 안내 한 줄이 있는 아래 버튼 줄(data-slot="action-bar")의 높이다. */
+  scroll-padding-bottom: calc(var(--tabbar-h) + var(--bottom-inset) + 100px);
+}
+@media (max-width: 767px) {
+  html:has([data-map-route="itinerary"]) {
+    --map-h: calc((100svh - var(--header-h) - var(--tabbar-h)) * 0.38);
+  }
+}
+@media (min-width: 1024px), (max-height: 560px) {
+  html:has([data-scroll="page"]) {
+    --map-h: 0px;
+  }
+}
+/* 휴대폰의 바구니는 지도와 목록을 번갈아 본다. 지도를 열면 남은 높이를 다 쓴다. */
+@media (max-width: 767px) {
+  html:has([data-map-route="basket"]) {
+    --map-h: calc(100dvh - var(--header-h) - var(--tabbar-h));
+  }
+}
+html[data-basket-map="folded"]:has([data-map-route="basket"]) {
+  --map-h: 0px;
 }
 
 /* 세션을 확인하는 동안에는 헤더와 사이드바가 모두 있고 하나만 보인다. data-member는

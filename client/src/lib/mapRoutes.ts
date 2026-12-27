@@ -4,6 +4,8 @@ export type MapRoute = "chat" | "history" | "basket" | "itinerary";
 export function mapRouteOf(pathname: string): MapRoute | null {
   if (pathname === "/chat") return "chat";
   if (pathname === "/chat/history") return "history";
+  if (pathname === "/basket") return "basket";
+  if (pathname === "/itinerary") return "itinerary";
   return null;
 }
 

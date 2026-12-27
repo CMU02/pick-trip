@@ -219,6 +219,20 @@ describe("Header", () => {
     container.remove();
   });
 
+  it.each(["/basket", "/itinerary"])(
+    "%s에서는 지도가 있어도 다른 화면처럼 위에 붙고 폭이 같다",
+    (pathname) => {
+      mockUsePathname.mockReturnValue(pathname);
+      mockUseAuth.mockReturnValue({ status: "unauthenticated" });
+
+      render(<Header />);
+
+      const header = screen.getByRole("banner");
+      expect(header).toHaveClass("sticky");
+      expect(header.firstElementChild).toHaveClass("max-w-[1104px]");
+    },
+  );
+
   it.each([
     ["/chat", "/login?next=%2Fchat"],
     ["/chat/history", "/login?next=%2Fchat%2Fhistory"],

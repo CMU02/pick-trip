@@ -5,6 +5,8 @@ export const MEMBER_HOME = "/dashboard";
 export const MEMBER_HINT_KEY = "pick-trip:member";
 export const LOGIN_PENDING_KEY = "pick-trip:login-pending";
 export const SIDEBAR_KEY = "pick-trip:sidebar";
+// 바구니 화면의 지도. 768px 이상에서 고른 "folded"나 "open"만 남긴다(useBasketMapFold).
+export const BASKET_MAP_KEY = "pick-trip:basket-map";
 // 이 탭에서 보던 대화. 값은 { owner, id, isReopened }이고 owner는 회원 uid나 null이다.
 export const TALK_CURRENT_KEY = "pick-trip-talk-current";
 
@@ -48,8 +50,10 @@ const js = JSON.stringify;
 // "/"에서는 바로 홈으로 옮기므로, 로그인하러 떠난 표시는 홈이 쓰도록 남긴다.
 // 보던 대화가 있으면 data-talk을 붙여 대화 패널 자리를 잡아 둔다. 다른 사람의 대화면
 // 열리지 않으므로 주인을 견준다. 기록이 깨졌으면 여기서 멈추므로 맨 뒤에 둔다.
+// 바구니의 지도를 접었는지는 저장소가 막혀 멈춰도 정해지도록 맨 앞에 둔다.
 export const PRE_PAINT_SCRIPT = `(function(){try{
 var d=document.documentElement.dataset,p=location.pathname,m=false;
+if(p==="/basket"){d.basketMap=innerWidth<1024?"folded":"open";var b=innerWidth>=768&&localStorage.getItem(${js(BASKET_MAP_KEY)});if(b==="folded"||b==="open")d.basketMap=b}
 if(p!=="/login"&&sessionStorage.getItem(${js(LOGIN_PENDING_KEY)})){m=true;if(p!=="/")sessionStorage.removeItem(${js(LOGIN_PENDING_KEY)})}
 if(localStorage.getItem(${js(MEMBER_HINT_KEY)}))m=true;
 if(innerWidth<1280||localStorage.getItem(${js(SIDEBAR_KEY)})==="collapsed")d.sidebar="collapsed";

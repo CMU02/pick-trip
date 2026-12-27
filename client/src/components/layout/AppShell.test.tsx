@@ -1,11 +1,17 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect } from "react";
+import { flushSync } from "react-dom";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MEMBER_HOME, SIDEBAR_KEY, saveMemberHint } from "@/lib/memberHint";
+import {
+  BASKET_MAP_KEY,
+  MEMBER_HOME,
+  SIDEBAR_KEY,
+  saveMemberHint,
+} from "@/lib/memberHint";
 import { useDamiStore } from "@/stores/damiStore";
 import { useMapStageStore } from "@/stores/mapStageStore";
 import { mockViewport } from "@/test/viewport";
@@ -26,6 +32,8 @@ vi.mock("@/components/map/MapStage", () => ({
     <section aria-label="지도" data-visible={isVisible} />
   ),
 }));
+
+import { useBasketMapFold } from "@/hooks/useBasketMapFold";
 
 import { AppShell } from "./AppShell";
 
@@ -73,6 +81,7 @@ beforeEach(() => {
   setStatus("loading");
   localStorage.clear();
   delete document.documentElement.dataset.sidebar;
+  delete document.documentElement.dataset.basketMap;
   useMapStageStore.setState(useMapStageStore.getInitialState(), true);
 });
 
@@ -215,6 +224,228 @@ describe("AppShell 이어지는 지도", () => {
   });
 });
 
+function FoldButton() {
+  const { isFolded, toggle } = useBasketMapFold();
+  return (
+    <button type="button" onClick={toggle}>
+      {isFolded ? "지도 보기" : "지도 접기"}
+    </button>
+  );
+}
+
+describe("AppShell 바구니와 일정의 지도", () => {
+  const basket = () => (
+    <AppShell header={null} footer={null}>
+      <FoldButton />
+      <Body />
+    </AppShell>
+  );
+  const button = (name: string) => screen.getByRole("button", { name });
+  const listButton = () => screen.queryByRole("button", { name: "목록 보기" });
+
+  beforeEach(() => {
+    setStatus("authenticated");
+    nav.pathname = "/basket";
+  });
+
+  it("지도 화면을 오가도 본문은 한 번만 마운트되고 지도도 하나다", () => {
+    nav.pathname = "/chat";
+    const { rerender } = render(shell());
+    const section = map();
+
+    for (const pathname of [
+      "/basket",
+      "/itinerary",
+      "/contents/1",
+      "/itinerary",
+    ]) {
+      nav.pathname = pathname;
+      rerender(shell());
+      expect(screen.getAllByRole("region", { name: "지도" })).toEqual([
+        section,
+      ]);
+      expect(section).toHaveAttribute(
+        "data-visible",
+        String(pathname !== "/contents/1"),
+      );
+    }
+
+    expect(onMount).toHaveBeenCalledTimes(1);
+    expect(onUnmount).not.toHaveBeenCalled();
+  });
+
+  it("문서 전체가 스크롤되는 화면인지 틀에 적는다", () => {
+    const { rerender } = render(shell());
+    for (const [pathname, scroll] of [
+      ["/basket", "page"],
+      ["/itinerary", "page"],
+      ["/chat", "inside"],
+      ["/chat/history", "inside"],
+    ]) {
+      nav.pathname = pathname;
+      rerender(shell());
+      expect(stage()).toHaveAttribute("data-scroll", scroll);
+    }
+    nav.pathname = "/explore";
+    rerender(shell());
+    expect(stage()).not.toHaveAttribute("data-scroll");
+  });
+
+  it.each(["/basket", "/itinerary"])(
+    "%s에는 대화 패널의 상태를 적지 않는다",
+    (pathname) => {
+      useMapStageStore.getState().setPanel("floating");
+      nav.pathname = pathname;
+      render(shell());
+
+      expect(stage()).not.toHaveAttribute("data-panel");
+    },
+  );
+
+  it.each(["/basket", "/itinerary"])(
+    "%s에는 푸터가 본문과 같은 열에 있다",
+    (pathname) => {
+      nav.pathname = pathname;
+      const { rerender } = render(shell());
+      const column = document.querySelector("[data-slot='app-column']");
+      expect(column).toContainElement(memberFooter());
+
+      setStatus("unauthenticated");
+      rerender(shell());
+      expect(column).toContainElement(guestFooter());
+    },
+  );
+
+  it("바구니에서 접으면 지도를 감추고, 다시 열면 같은 지도가 나온다", async () => {
+    render(basket());
+    const section = map();
+    expect(section).toHaveAttribute("data-visible", "true");
+
+    await userEvent.click(button("지도 접기"));
+    expect(map()).toBe(section);
+    expect(section).toHaveAttribute("data-visible", "false");
+
+    await userEvent.click(button("지도 보기"));
+    expect(map()).toBe(section);
+    expect(section).toHaveAttribute("data-visible", "true");
+  });
+
+  it("접힌 채로 들어오면 지도를 만들지 않고, 일정으로 가면 만든다", () => {
+    localStorage.setItem(BASKET_MAP_KEY, "folded");
+    const { rerender } = render(basket());
+    expect(map()).not.toBeInTheDocument();
+
+    nav.pathname = "/itinerary";
+    rerender(basket());
+    expect(map()).toHaveAttribute("data-visible", "true");
+  });
+
+  it("서버는 바구니의 지도가 접혔는지 몰라 지도를 그리지 않고, 확정된 뒤에 만든다", async () => {
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(basket());
+    document.body.append(container);
+    expect(container.innerHTML).toContain('data-map-route="basket"');
+    expect(map()).not.toBeInTheDocument();
+    const onRecoverableError = vi.fn();
+
+    const root = await act(async () =>
+      hydrateRoot(container, basket(), { onRecoverableError }),
+    );
+
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(map()).toHaveAttribute("data-visible", "true");
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  it("넓은 화면에는 목록 보기 버튼이 없다", () => {
+    render(basket());
+
+    expect(map()).toBeInTheDocument();
+    expect(listButton()).not.toBeInTheDocument();
+  });
+
+  it("휴대폰에서 지도를 열면 목록 보기로 초점이 가고, 돌아오면 누른 버튼과 스크롤이 그대로다", async () => {
+    setWidth(390);
+    // 목록을 감추면 브라우저가 스크롤을 0으로 자른다.
+    const isListShown = () =>
+      document.documentElement.dataset.basketMap === "folded";
+    let scrollY = 640;
+    vi.spyOn(window, "scrollY", "get").mockImplementation(() => {
+      if (!isListShown()) scrollY = 0;
+      return scrollY;
+    });
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {
+      expect(isListShown()).toBe(true);
+    });
+    render(basket());
+    expect(map()).not.toBeInTheDocument();
+    expect(listButton()).not.toBeInTheDocument();
+    const opener = button("지도 보기");
+
+    await userEvent.click(opener);
+    expect(map()).toHaveAttribute("data-visible", "true");
+    expect(listButton()).toHaveFocus();
+    const column = document.querySelector("[data-slot='app-column']");
+    expect(column).not.toContainElement(listButton());
+    expect(window.scrollY).toBe(0);
+
+    await userEvent.click(button("목록 보기"));
+    expect(map()).toHaveAttribute("data-visible", "false");
+    expect(listButton()).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 640);
+    expect(onMount).toHaveBeenCalledTimes(1);
+  });
+
+  it("넓은 화면에서 보던 지도는 창이 좁아져도 쓰던 곳의 초점을 빼앗지 않는다", () => {
+    // 브라우저는 미디어 쿼리마다 따로 알리고, React는 그 사이에도 그린다.
+    const matchMedia = window.matchMedia;
+    vi.stubGlobal("matchMedia", (query: string) => {
+      const media = matchMedia(query);
+      const wrapped = new Map<unknown, () => void>();
+      return {
+        get matches() {
+          return media.matches;
+        },
+        addEventListener: (type: string, fn: () => void) => {
+          const notify = () => flushSync(fn);
+          wrapped.set(fn, notify);
+          media.addEventListener(type, notify);
+        },
+        removeEventListener: (type: string, fn: () => void) => {
+          const notify = wrapped.get(fn);
+          if (notify) media.removeEventListener(type, notify);
+        },
+      };
+    });
+    render(basket());
+    const focused = button("지도 접기");
+    focused.focus();
+
+    act(() => setWidth(390));
+
+    expect(listButton()).not.toBeInTheDocument();
+    expect(focused).toHaveFocus();
+  });
+
+  it("휴대폰에서 지도를 연 채 떠났다 돌아오면 목록부터 보인다", async () => {
+    setWidth(390);
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    const { rerender } = render(basket());
+    await userEvent.click(button("지도 보기"));
+
+    nav.pathname = "/explore";
+    rerender(basket());
+    nav.pathname = "/basket";
+    rerender(basket());
+
+    expect(map()).toHaveAttribute("data-visible", "false");
+    expect(button("지도 보기")).toBeInTheDocument();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+});
+
 describe("AppShell 지역 확인", () => {
   afterEach(() => useDamiStore.setState({ regionConfirm: null }));
 
@@ -224,18 +455,19 @@ describe("AppShell 지역 확인", () => {
       setStatus("unauthenticated");
       nav.pathname = pathname;
       render(shell());
-      act(() =>
-        useDamiStore.setState({
-          regionConfirm: { region: "YEONGJU", dropCount: 2 },
-        }),
-      );
+      const regionConfirm = {
+        region: "YEONGJU" as const,
+        dropCount: 2,
+        keepCount: 0,
+      };
+      act(() => useDamiStore.setState({ regionConfirm }));
       expect(screen.getAllByRole("alertdialog")).toHaveLength(1);
     },
   );
 });
 
 describe("AppShell 하단 탭과 상단 바", () => {
-  it("로그인했으면 하단 탭이 있고, 상단 바는 지도 화면에서만 없다", () => {
+  it("로그인했으면 하단 탭이 있고, 상단 바는 대화 화면에서만 없다", () => {
     setStatus("authenticated");
     const { rerender } = render(shell());
     expect(tabBar()).toBeInTheDocument();
@@ -246,6 +478,12 @@ describe("AppShell 하단 탭과 상단 바", () => {
       rerender(shell());
       expect(tabBar()).toBeInTheDocument();
       expect(topBar()).not.toBeInTheDocument();
+    }
+    for (const pathname of ["/basket", "/itinerary"]) {
+      nav.pathname = pathname;
+      rerender(shell());
+      expect(tabBar()).toBeInTheDocument();
+      expect(topBar()).toBeInTheDocument();
     }
   });
 
