@@ -26,3 +26,12 @@ export const HOME_THEME = {
   // 지도 요약 막대: 많은 분류부터 진한 색
   summaryShades: [COLORS.coral700, COLORS.coral500, COLORS.coral300, COLORS.coral100],
 } as const;
+
+// 지도 홈에서 대화 전체를 볼 때 까는 흰 바탕의 그림자. elevation은 주지 않는다 — Android는 그리는 순서와
+// 상관없이 elevation이 높은 형제에게 터치를 먼저 줘서, 바탕이 끌기를 가로채 위의 대화가 스크롤되지 않는다.
+export const MAP_SHEET_SHADOW = {
+  shadowColor: '#000000',
+  shadowOpacity: 0.14,
+  shadowRadius: 24,
+  shadowOffset: { width: 0, height: -6 },
+} as const;
