@@ -145,7 +145,7 @@ class ClaudeDamiClientReplyTest {
         server.createContext("/", exchange -> {
             String turn = calls.getAndIncrement() == 0
                     ? """
-                      "stop_reason":"tool_use","content":[{"type":"tool_use","id":"t1","name":"listRegions","input":{}}]"""
+                      "stop_reason":"tool_use","content":[{"type":"tool_use","id":"t1","name":"getPlaceDetail","input":{"contentId":"1"}}]"""
                     : """
                       "stop_reason":"%s","content":[{"type":"text","text":"{\\"text\\":\\"RAW_REPLY\\"}"}]""".formatted(stopReason);
             byte[] body = """

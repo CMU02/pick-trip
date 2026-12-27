@@ -61,8 +61,6 @@ public class DamiTools {
             "지금 보는 지도 안에는 맞는 장소가 없어요. 여행 지역이 정해졌으면 nearMap 없이 그 지역 전체에서 다시 찾고, 지역 전체로 넓혀 찾았다고 말하세요. "
                     + "지역이 없으면 이 근처에는 안내할 장소가 없다고 말하고 지역별 대표 장소를 찾아 보여 주세요.");
 
-    public record RegionInfo(String id, String name, String provinceName, String intro) {}
-
     public record PlaceHit(String contentId, String title, String category, String address, String about,
                            String reason, String walkingLevel) {}
 
@@ -133,22 +131,12 @@ public class DamiTools {
         return n > maxCalls;
     }
 
-    @Tool(description = "지원하는 여행 지역(id, 이름, 광역 자치단체, 한 줄 소개) 목록을 돌려준다.")
-    public Object listRegions() {
-        if (overLimit()) {
-            return LIMIT;
-        }
-        return Arrays.stream(Region.values())
-                .map(r -> new RegionInfo(r.name(), r.getName(), r.getProvinceName(), r.getIntro()))
-                .toList();
-    }
-
     @Tool(description = "지역이나 지금 보는 지도 안에서 장소를 찾는다. 키워드는 장소 이름에 포함된 것만 남긴다. 장소 id는 이 결과의 contentId만 쓴다. "
             + "walkingLevel은 걷는 부담이다(EASY 적음, MODERATE 보통, HARD 오래 걷거나 험함, 없으면 모름). "
             + "HARD인 곳을 가볍게 걷기 좋다고 소개하지 않는다. "
             + "about은 소개글 앞부분이다.")
     public Object findPlaces(
-            @ToolParam(description = "지역 id 또는 이름 (listRegions 결과). nearMap이 true가 아니면 꼭 넣는다", required = false) String region,
+            @ToolParam(description = "지원 지역의 id 또는 이름. nearMap이 true가 아니면 꼭 넣는다", required = false) String region,
             @ToolParam(description = "장소 이름에 포함될 키워드", required = false) String keyword,
             @ToolParam(description = "FOOD, FESTIVAL, ATTRACTION, CULTURE, NATURE, EXPERIENCE 중 하나", required = false) String category,
             @ToolParam(description = "여행 조건 (WITH_CHILD, WITH_PARENTS, WHOLE_FAMILY, LESS_WALKING, NATURE_FOCUSED, EXPERIENCE_FOCUSED, FOOD_FOCUSED, INDOOR_ALTERNATIVE)", required = false) List<String> conditions,
@@ -169,7 +157,7 @@ public class DamiTools {
         }
         Region r = parseRegion(region);
         if (!inMap && r == null) {
-            return new ToolNotice("지원하지 않는 지역이에요. listRegions로 지원 지역을 확인하세요.");
+            return new ToolNotice("지원하지 않는 지역이에요. [지역과 장소]에 적힌 지원 지역의 id로 다시 찾으세요.");
         }
         ContentCategory parsedCategory = parseCategory(category);
         if (parsedCategory == null && category != null && !category.isBlank()) {

@@ -93,7 +93,7 @@ class DamiServiceStepTest {
     @BeforeEach
     void setUp() {
         service = new DamiService(aiClient, validator, limiter, contents, recommendation,
-                mock(ContentDetailRepository.class), mock(ContentTraitService.class), uiAssembler, closedDays, true,
+                mock(ContentDetailRepository.class), mock(ContentTraitService.class), uiAssembler, closedDays, DamiPlaceIntros.fromLines(List.of()), true,
                 Duration.ofSeconds(45), CLOCK);
         given(validator.validate(any(), any(), any())).willReturn(List.of());
     }
@@ -151,7 +151,7 @@ class DamiServiceStepTest {
     private void modelSays(String text, List<String> placeIds, List<ModelAction> actions, List<String> suggestions,
                            String... parts) {
         given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(new DamiModelReply(text, DamiMood.happy,
-                placeIds.stream().map(id -> new ModelPlace(id, "이유")).toList(), actions, suggestions,
+                placeIds.stream().map(id -> new ModelPlace(id)).toList(), actions, suggestions,
                 Arrays.stream(parts).map(part -> new ModelUiBlock(part, null, null, null, null)).toList()));
         // 이름이 Y로 시작하는 곳만 영주에 있다.
         given(contents.findAllById(anyList())).willAnswer(inv -> inv.<List<String>>getArgument(0).stream()
@@ -593,7 +593,7 @@ class DamiServiceStepTest {
                                          DamiTrip trip, DamiHistoryTurn... history) {
         modelSays("");
         given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(new DamiModelReply(text, DamiMood.happy,
-                placeIds.stream().map(id -> new ModelPlace(id, "이유")).toList(), actions, List.of(),
+                placeIds.stream().map(id -> new ModelPlace(id)).toList(), actions, List.of(),
                 List.of(new ModelUiBlock("PlaceCard", null, null, null, null)), null,
                 List.of(DamiModelReply.ModelCondition.TRIP_DATE)));
         return send(message, trip, history);
@@ -1309,7 +1309,7 @@ class DamiServiceStepTest {
     void reply_logsStepAndToolCallsOnly(CapturedOutput output) {
         // given
         willAnswer(inv -> {
-            inv.<DamiTools>getArgument(1).listRegions();
+            inv.<DamiTools>getArgument(1).getPlaceDetail(null);
             return reply(null, null, null);
         }).given(aiClient).reply(any(), any(), anyBoolean(), any());
 
