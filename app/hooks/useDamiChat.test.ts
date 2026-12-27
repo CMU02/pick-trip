@@ -2090,3 +2090,33 @@ describe('toSurfaceValues', () => {
     });
   });
 });
+
+describe('저장한 대화 열기', () => {
+  const talk = {
+    messages: [{ role: 'user' as const, text: '하나' }],
+    turns: [],
+    companionNote: '친구들과',
+    lastReply: null,
+  };
+
+  it('새 세대로 그 대화를 보여 주고, 앞 대화에서 늦게 온 답은 버린다', () => {
+    const waiting = reduceDamiChat(createDamiChatState(), { type: 'send', text: '앞 대화' });
+    const opened = reduceDamiChat(waiting, { type: 'open', epoch: 1, talk });
+    expect(opened).toMatchObject({ ...talk, epoch: 1, pending: false, goneIds: [] });
+    const late = reduceDamiChat(opened, { type: 'reply', epoch: 0, text: '앞', reply: reply() });
+    expect(late).toBe(opened);
+  });
+
+  it('더 새 세대가 시작됐으면 열지 않는다', () => {
+    const reset = reduceDamiChat(createDamiChatState(), { type: 'reset', epoch: 3 });
+    expect(reduceDamiChat(reset, { type: 'open', epoch: 2, talk })).toBe(reset);
+  });
+
+  it('지금은 없는 장소는 그 대화에만 남는다', () => {
+    const opened = reduceDamiChat(createDamiChatState(), { type: 'open', epoch: 1, talk });
+    const marked = reduceDamiChat(opened, { type: 'gone', epoch: 1, ids: ['1'] });
+    expect(marked.goneIds).toEqual(['1']);
+    expect(reduceDamiChat(marked, { type: 'gone', epoch: 0, ids: ['2'] })).toBe(marked);
+    expect(reduceDamiChat(marked, { type: 'reset', epoch: 2 }).goneIds).toEqual([]);
+  });
+});

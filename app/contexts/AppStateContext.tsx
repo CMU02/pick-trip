@@ -22,6 +22,8 @@ import {
   loadRecentlyViewedIds,
   recordRecentlyViewed as recordRecentlyViewedStorage,
 } from '../services/recentlyViewedStorage';
+import { readTalkOwner } from '../services/talkOwner';
+import { deleteAllTalks } from '../services/talkStorage';
 import { loadTripReminderEnabled, saveTripReminderEnabled } from '../services/tripReminderStorage';
 import { withdrawAccount } from '../services/userService';
 import type { BasketItem } from '../types/basket';
@@ -114,7 +116,8 @@ interface AppStateValue {
   // getDamiEpoch는 ref를 읽어서, 멈춘 렌더 값을 들고 있는 비동기 코드도 최신 값을 본다.
   damiEpoch: number;
   getDamiEpoch: () => number;
-  resetDamiChat: () => void;
+  // 새 세대를 돌려준다.
+  resetDamiChat: () => number;
   // 담이 변경 카드의 "이전·이후" 비교와 되돌리기용. 렌더마다 지금 여행 상태로 만든다.
   damiSnapshot: DamiSnapshot;
   restoreDamiSnapshot: (s: DamiSnapshot) => Promise<void>;
@@ -157,6 +160,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const resetDamiChat = () => {
     damiEpochRef.current += 1;
     setDamiEpoch(damiEpochRef.current);
+    return damiEpochRef.current;
   };
 
   // 앱을 다시 켰을 때 저장된 토큰으로 로그인 상태를 복원한다.
@@ -535,9 +539,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const handleWithdraw = async (): Promise<
     { success: true } | { success: false; message: string }
   > => {
+    // 탈퇴하면 토큰이 지워져 누구의 대화인지 알 수 없으므로 먼저 읽어 둔다.
+    const talkOwner = await readTalkOwner().catch(() => null);
     try {
       await withdrawAccount();
       resetSessionState();
+      if (talkOwner) deleteAllTalks(talkOwner).catch(warnOnFailure('탈퇴 대화 지우기'));
       // 탈퇴 뒤 같은 기기의 다음 사용자에게 바구니가 넘어가지 않게 비운다. 실패해도 탈퇴 결과는 유지한다.
       clearItems().catch((error) => console.warn('[auth] 탈퇴 바구니 초기화 실패', error));
       return { success: true };

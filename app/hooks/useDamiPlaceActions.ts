@@ -45,7 +45,12 @@ export function useDamiPlaceActions(
     setTripRegion,
     addPlaces,
   } = useAppState();
-  const ctx: CardContext = { selectedIds, regionId: selectedRegions[0] ?? null, hasBasketItems };
+  const ctx: CardContext = {
+    selectedIds,
+    regionId: selectedRegions[0] ?? null,
+    hasBasketItems,
+    goneIds: chat.goneIds,
+  };
   // 담는 중에 ＋·모두 담기를 또 누르면 지역 확인·담기가 겹친다. 끝날 때까지 다음 탭은 무시한다.
   const addingRef = useRef(false);
 
