@@ -655,12 +655,16 @@ describe("부품 조작", () => {
     const id = lastReply().id;
     const pick = dateAction({ startDate: "2027-01-09", nights: 0 });
 
-    await chat().applyAction(id, pick);
+    expect(await chat().applyAction(id, pick)).toBe(true);
+    // 같은 날짜를 다시 골라도 이어서 말할 수 있다.
+    expect(await chat().applyAction(id, pick)).toBe(true);
     await chat().applyAction(id, companionAction("WITH_PARENTS"));
     expect(lastReply().changes).toHaveLength(2);
 
     await chat().send("둘", answering(reply()));
-    await chat().applyAction(id, companionAction("WITH_KIDS"));
+    expect(await chat().applyAction(id, companionAction("WITH_KIDS"))).toBe(
+      false,
+    );
 
     expect(chat().trip).toMatchObject({
       tripDate: { startDate: "2027-01-09", nights: 0 },

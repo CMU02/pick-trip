@@ -212,7 +212,7 @@ export function conditionOptions(
 }
 
 // "1월 9일부터 1박 2일", 당일치기는 "1월 9일 당일치기로".
-function pickedDateText({ startDate, nights }: TripDate): string {
+export function pickedDateText({ startDate, nights }: TripDate): string {
   const start = parseDateKey(startDate);
   const day = start ? formatMonthDay(start) : startDate;
   return nights <= 0

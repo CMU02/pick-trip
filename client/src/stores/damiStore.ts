@@ -142,7 +142,8 @@ interface DamiState {
   ) => Promise<void>;
   retry: (messageId: string, requester: DamiRequester) => Promise<void>;
   undo: (messageId: string) => void;
-  applyAction: (messageId: string, action: DamiAction) => Promise<void>;
+  // 고른 값이 여행에 들어가 이어서 말해도 되면 true.
+  applyAction: (messageId: string, action: DamiAction) => Promise<boolean>;
   // 바뀐 조건으로 이어서 물어도 되면 true. 변경 카드는 붙이지 않는다.
   changeConditions: (steps: DamiStep[]) => Promise<boolean>;
   toggleBasket: (content: Content) => Promise<string | null>;
@@ -540,17 +541,17 @@ export const useDamiStore = create<DamiState>((set, get) => {
       tripDate: before.trip.tripDate,
     });
 
-  // 담이 답과 부품 조작이 함께 쓴다. 변경 카드는 그 답에 덧붙인다. 지역 확인에서
-  // 그만뒀으면 true. note는 답에서 들은, 고를 말에 없는 동행이다.
+  // 담이 답과 부품 조작이 함께 쓴다. 변경 카드는 그 답에 덧붙인다. declined는
+  // 지역 확인에서 그만둔 것이다. note는 답에서 들은, 고를 말에 없는 동행이다.
   const applyActions = async (
     epoch: number,
     messageId: string,
     actions: DamiAction[],
     note: string | null = null,
-  ): Promise<boolean> => {
+  ): Promise<"applied" | "declined" | "failed"> => {
     try {
       const contents = await loadContents(actions, get().messages);
-      if (!isLive(epoch)) return false;
+      if (!isLive(epoch)) return "failed";
       const result = await changeTrip(epoch, (before) =>
         runSteps(
           before,
@@ -561,10 +562,10 @@ export const useDamiStore = create<DamiState>((set, get) => {
           contents,
         ),
       );
-      if (!isLive(epoch)) return false;
+      if (!isLive(epoch)) return "failed";
       if (result.status !== "saved") {
         appendLocal({ mood: "neutral", text: KEEP_BASKET, actions: [] });
-        return true;
+        return "declined";
       }
       const { before, rows } = result;
       const { after, skipped } = result.plan;
@@ -583,13 +584,14 @@ export const useDamiStore = create<DamiState>((set, get) => {
       if (skipped) {
         appendLocal({ mood: "neutral", text: OTHER_REGION, actions: [] });
       }
+      return "applied";
     } catch (error) {
       console.warn("[dami] 변경 적용 실패", error);
       if (isLive(epoch)) {
         appendLocal({ mood: "sad", text: APPLY_FAILED, actions: [] });
       }
+      return "failed";
     }
-    return false;
   };
 
   // 보낼 말풍선은 이미 messages에 있다. begin으로 잡은 pending을 끝까지 쥔다.
@@ -629,7 +631,7 @@ export const useDamiStore = create<DamiState>((set, get) => {
         ],
         turns: [...s.turns, turn].slice(-MAX_TURNS),
       }));
-      const isDeclined = await applyActions(
+      const outcome = await applyActions(
         epoch,
         id,
         reply.actions,
@@ -639,7 +641,7 @@ export const useDamiStore = create<DamiState>((set, get) => {
       const tripRegion = tripRegionOf(readSnapshot());
       updateReply(id, () => ({
         tripRegion,
-        ...(isDeclined && { declined: true as const }),
+        ...(outcome === "declined" && { declined: true as const }),
       }));
     } catch (error) {
       if (isLive(epoch)) appendLocal(errorMessage(error, text, isGuest));
@@ -934,11 +936,14 @@ export const useDamiStore = create<DamiState>((set, get) => {
 
     applyAction: async (messageId, action) => {
       const { isReopened, messages } = get();
-      if (isReopened || activeReply(messages)?.id !== messageId) return;
+      if (isReopened || activeReply(messages)?.id !== messageId) {
+        return false;
+      }
       const epoch = begin();
-      if (epoch === null) return;
-      await applyActions(epoch, messageId, [action]);
+      if (epoch === null) return false;
+      const outcome = await applyActions(epoch, messageId, [action]);
       settle(epoch);
+      return outcome === "applied" && isLive(epoch);
     },
 
     changeConditions: async (steps) => {
