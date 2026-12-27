@@ -38,7 +38,6 @@ import travel_agency.pick_trip.domain.dami.closed.DamiClosedDays;
 import travel_agency.pick_trip.domain.dami.closed.TripPeriod;
 import travel_agency.pick_trip.domain.dami.service.DamiTools.PlaceDetail;
 import travel_agency.pick_trip.domain.dami.service.DamiTools.PlaceHit;
-import travel_agency.pick_trip.domain.dami.service.DamiTools.RegionInfo;
 import travel_agency.pick_trip.domain.dami.service.DamiTools.ToolNotice;
 import travel_agency.pick_trip.domain.recommendation.dto.response.RecommendedItem;
 import travel_agency.pick_trip.domain.recommendation.service.MapBounds;
@@ -61,6 +60,8 @@ class DamiToolsTest {
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-25T16:00:00Z"), ZoneOffset.UTC);
     private static final TripPeriod TRIP = new TripPeriod(LocalDate.of(2027, 1, 4), 2);
 
+    private static final ToolNotice LIMIT = new ToolNotice("도구 호출 한도에 닿았어요. 지금까지의 정보로 답하세요.");
+
     @BeforeEach
     void setUp() {
         tools = new DamiTools(recommendation, details, contents, traits, 6);
@@ -70,18 +71,6 @@ class DamiToolsTest {
         var c = new ContentSummaryResponse(id, "녹차" + id, 12, "하동군", null, 35.0, 127.0,
                 ContentCategory.NATURE, null, false, "HADONG", null);
         return new RecommendedItem(c, Priority.PREFERRED, "이유" + id);
-    }
-
-    @Test
-    void listRegions_returnsAllWithProvince() {
-        @SuppressWarnings("unchecked") List<RegionInfo> res = (List<RegionInfo>) tools.listRegions();
-
-        assertThat(res).hasSize(Region.values().length);
-        assertThat(res).anySatisfy(r -> {
-            assertThat(r.id()).isEqualTo("HADONG");
-            assertThat(r.name()).isEqualTo("하동");
-            assertThat(r.provinceName()).isEqualTo("경상남도");
-        });
     }
 
     @Test
@@ -126,7 +115,7 @@ class DamiToolsTest {
     @Test
     void findPlaces_unknownRegion_notice() {
         assertThat(tools.findPlaces("서울", null, null, null, null, null, null, null, null))
-                .isEqualTo(new ToolNotice("지원하지 않는 지역이에요. listRegions로 지원 지역을 확인하세요."));
+                .isEqualTo(new ToolNotice("지원하지 않는 지역이에요. [지역과 장소]에 적힌 지원 지역의 id로 다시 찾으세요."));
         verify(recommendation, times(0)).recommend(any(Region.class), any(), any());
     }
 
@@ -243,8 +232,7 @@ class DamiToolsTest {
         verify(details, times(6)).findById("x");
 
         assertThat(tools.getPlaceDetail("x"))
-                .isEqualTo(new ToolNotice("도구 호출 한도에 닿았어요. 지금까지의 정보로 답하세요."));
-        assertThat(tools.listRegions()).isInstanceOf(ToolNotice.class);
+                .isEqualTo(LIMIT);
         verify(details, times(6)).findById("x");
     }
 
@@ -293,10 +281,10 @@ class DamiToolsTest {
     void callsPastLimitPlusTwo_throwToStopToolLoop() {
         // 6회까지는 정상, 7·8회는 한도 안내, 9회째부터는 루프를 끊도록 예외를 던진다.
         for (int i = 0; i < 6; i++) {
-            assertThat(tools.listRegions()).isNotInstanceOf(ToolNotice.class);
+            assertThat(tools.getPlaceDetail("x")).isNotEqualTo(LIMIT);
         }
-        assertThat(tools.listRegions()).isInstanceOf(ToolNotice.class);
-        assertThat(tools.getPlaceDetail("x")).isInstanceOf(ToolNotice.class);
+        assertThat(tools.getPlaceDetail("x")).isEqualTo(LIMIT);
+        assertThat(tools.getPlaceDetail("x")).isEqualTo(LIMIT);
 
         assertThatThrownBy(() -> tools.findPlaces("HADONG", null, null, null, null, null, null, null, null))
                 .isInstanceOf(DamiToolLimitExceededException.class);
@@ -311,8 +299,8 @@ class DamiToolsTest {
         var late = new DamiTools(recommendation, details, contents, traits, 6, clock, now.minusMillis(1), null,
                 null, null);
 
-        assertThat(onTime.listRegions()).isNotInstanceOf(ToolNotice.class);
-        assertThatThrownBy(late::listRegions).isInstanceOf(DamiTurnTimeoutException.class);
+        assertThat(onTime.getPlaceDetail("x")).isNotEqualTo(LIMIT);
+        assertThatThrownBy(() -> late.getPlaceDetail("x")).isInstanceOf(DamiTurnTimeoutException.class);
         assertThatThrownBy(() -> late.findPlaces("HADONG", null, null, null, null, null, null, null, null))
                 .isInstanceOf(DamiTurnTimeoutException.class);
         verify(recommendation, times(0)).recommend(any(Region.class), any(), any());
@@ -526,7 +514,7 @@ class DamiToolsTest {
         assertThat(tools.callCount()).isZero();
 
         // when
-        tools.listRegions();
+        tools.getPlaceDetail("x");
         tools.getPlaceDetail(null);
 
         // then

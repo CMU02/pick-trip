@@ -135,9 +135,9 @@ class DamiAiConfigTest {
         var tools = new DamiTools(null, null, null, null, 0);
         var options = ToolCallingChatOptions.builder().toolCallbacks(ToolCallbacks.from(tools)).build();
         var calls = List.of(
-                new AssistantMessage.ToolCall("1", "function", "listRegions", "{}"),
-                new AssistantMessage.ToolCall("2", "function", "listRegions", "{}"),
-                new AssistantMessage.ToolCall("3", "function", "listRegions", "{}"));
+                new AssistantMessage.ToolCall("1", "function", "getPlaceDetail", "{}"),
+                new AssistantMessage.ToolCall("2", "function", "getPlaceDetail", "{}"),
+                new AssistantMessage.ToolCall("3", "function", "getPlaceDetail", "{}"));
         var modelTurn = new ChatResponse(List.of(new Generation(AssistantMessage.builder().toolCalls(calls).build())));
 
         assertThatThrownBy(() -> DamiAiConfig.toolCallingManager()
@@ -151,7 +151,7 @@ class DamiAiConfigTest {
         ChatModel model = mock(ChatModel.class);
         given(model.getOptions()).willReturn(ToolCallingChatOptions.builder().build());
         var toolTurn = new ChatResponse(List.of(new Generation(AssistantMessage.builder()
-                .toolCalls(List.of(new AssistantMessage.ToolCall("1", "function", "listRegions", "{}"))).build())));
+                .toolCalls(List.of(new AssistantMessage.ToolCall("1", "function", "getPlaceDetail", "{}"))).build())));
         var finalTurn = new ChatResponse(List.of(new Generation(new AssistantMessage("{\"text\":\"끝\"}"))));
         given(model.call(any(Prompt.class))).willReturn(toolTurn, toolTurn, toolTurn, finalTurn);
 

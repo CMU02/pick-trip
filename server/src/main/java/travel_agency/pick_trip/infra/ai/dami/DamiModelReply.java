@@ -69,9 +69,8 @@ public record DamiModelReply(
         this(text, mood, places, actions, suggestions, null);
     }
 
-    // 항목의 마지막 필드가 긴 문장이면 배열이 첫 항목에서 끝날 수 있어, 짧은 contentId 를 뒤에 쓰게 한다.
-    @JsonPropertyOrder({"reason", "contentId"})
-    public record ModelPlace(String contentId, String reason) {}
+    /** 추천 장소. 카드의 한 줄 소개는 서버가 붙인다. */
+    public record ModelPlace(String contentId) {}
 
     /**
      * 모델이 고른 여행 부품 하나. 모델이 형식을 어겨도 답 전체가 실패하지 않게 모든 필드를 문자열 그대로 받는다.
@@ -123,7 +122,7 @@ public record DamiModelReply(
      * companion 을 enum 으로 받으면 모르는 값도 null(=동행 해제)로 읽혀
      * 사용자가 말하지 않은 해제가 일어나기 때문이다. 스키마에서도 enum 으로 좁히지 않는다. 좁히면 모델이 "친구"를
      * 버려질 값으로 쓰지 못하고 null(해제)이나 엉뚱한 동행을 고르게 된다.
-     * 모델은 스키마 순서대로 쓰므로 type 을 먼저 정하게 하고, 긴 문장인 reason 은 마지막에 두지 않는다({@link ModelPlace}).
+     * 모델은 스키마 순서대로 쓰므로 type 을 먼저 정하게 하고, 항목의 마지막 필드가 긴 문장이면 배열이 첫 항목에서 끝날 수 있어 reason 은 마지막에 두지 않는다.
      */
     @JsonPropertyOrder({"type", "reason"})
     public record ModelAction(

@@ -82,7 +82,7 @@ class DamiConnectionTest {
             active.add(activeConnections());
             toolResults.add(tools.getPlaceDetail("2"));
             active.add(activeConnections());
-            return new DamiModelReply("여기는 어때요?", DamiMood.happy, List.of(new ModelPlace("2", "이유")), List.of(),
+            return new DamiModelReply("여기는 어때요?", DamiMood.happy, List.of(new ModelPlace("2")), List.of(),
                     List.of(), List.of(new ModelUiBlock("PlaceCard", null, null, null, null)));
         });
         LocalDate monday = LocalDate.now().plusDays(14).with(DayOfWeek.MONDAY);
