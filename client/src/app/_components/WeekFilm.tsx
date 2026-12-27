@@ -1,3 +1,4 @@
+import { retryDuringBuild } from "@/lib/staticBuild";
 import {
   koreanDate,
   pickWeekContents,
@@ -17,12 +18,14 @@ export async function WeekFilm() {
 
   let picks: Content[] = [];
   try {
-    const { contents } = await getContents({
-      regions: [region],
-      startDate: koreanDate(now),
-      nights: 0,
-      page: weekPage(now),
-    });
+    const { contents } = await retryDuringBuild(() =>
+      getContents({
+        regions: [region],
+        startDate: koreanDate(now),
+        nights: 0,
+        page: weekPage(now),
+      }),
+    );
     picks = pickWeekContents(contents);
   } catch {
     return null;

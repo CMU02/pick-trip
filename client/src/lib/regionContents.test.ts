@@ -89,13 +89,31 @@ describe("getStaticRegionContents", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllEnvs();
   });
 
-  it("빌드 중에 실패하면 배포를 막지 않게 null을 준다", async () => {
+  it("운영이 아닌 빌드에서 끝내 못 받으면 null을 준다", async () => {
+    vi.useFakeTimers();
     vi.stubEnv("NEXT_PHASE", PHASE_PRODUCTION_BUILD);
 
-    expect(await getStaticRegionContents("HADONG")).toBeNull();
+    const result = getStaticRegionContents("HADONG");
+    await vi.advanceTimersByTimeAsync(45_000);
+
+    expect(await result).toBeNull();
+  });
+
+  it("운영 배포 빌드에서 끝내 못 받으면 던져서 앞서 배포한 화면을 남긴다", async () => {
+    vi.useFakeTimers();
+    vi.stubEnv("NEXT_PHASE", PHASE_PRODUCTION_BUILD);
+    vi.stubEnv("VERCEL_ENV", "production");
+
+    const result = expect(getStaticRegionContents("HADONG")).rejects.toThrow(
+      "network down",
+    );
+    await vi.advanceTimersByTimeAsync(45_000);
+
+    await result;
   });
 
   it("실행 중에 실패하면 던져서 앞서 만든 화면을 남긴다", async () => {

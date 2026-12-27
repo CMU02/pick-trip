@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { retryDuringBuild } from "@/lib/staticBuild";
 import {
   koreanDate,
   pickWeekContents,
@@ -24,12 +25,14 @@ export const revalidate = 3600;
 async function getWeekPicks(): Promise<Content[]> {
   const now = new Date();
   try {
-    const { contents } = await getContents({
-      regions: [weekRegion(now)],
-      startDate: koreanDate(now),
-      nights: 0,
-      page: weekPage(now),
-    });
+    const { contents } = await retryDuringBuild(() =>
+      getContents({
+        regions: [weekRegion(now)],
+        startDate: koreanDate(now),
+        nights: 0,
+        page: weekPage(now),
+      }),
+    );
     return pickWeekContents(contents);
   } catch {
     return [];
