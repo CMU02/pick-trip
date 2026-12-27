@@ -25,6 +25,7 @@ vi.mock("@/hooks/useFavorites", () => ({
 }));
 
 import { useBasketStore } from "@/stores/basketStore";
+import { useDamiStore } from "@/stores/damiStore";
 import type { Content } from "@/types/content";
 
 import { ContentCard } from "./ContentCard";
@@ -44,6 +45,7 @@ describe("ContentCard", () => {
   beforeEach(() => {
     localStorage.clear();
     useBasketStore.setState({ items: [], hydrated: true });
+    useDamiStore.setState({ hydrated: true });
   });
 
   it("이름과 종류, 지역과 읍·면을 보여 준다", () => {

@@ -10,7 +10,7 @@ import {
   FOCUS_CLASS,
   SMALL_BUTTON_CLASS,
 } from "@/components/surfaceStyles";
-import { useBasket } from "@/hooks/useBasket";
+import { useBasketToggle } from "@/hooks/useBasketToggle";
 import { cn } from "@/lib/utils";
 import { getNearbyContents } from "@/services/contentService";
 import {
@@ -70,11 +70,63 @@ function toBasketContent({
   return content;
 }
 
+function NearbyRow({ content }: { content: NearbyContent }) {
+  const { inBasket, canAdd, isBlocked, toggle } = useBasketToggle(
+    toBasketContent(content),
+  );
+
+  return (
+    <li className="flex items-center gap-3 px-4 py-3.5 @sm:gap-4 @sm:px-5 @sm:py-4">
+      <Link
+        href={`/contents/${content.id}`}
+        className={cn(
+          "group flex min-w-0 flex-1 items-center gap-3 rounded-md @sm:gap-4",
+          FOCUS_CLASS,
+        )}
+      >
+        <span className="relative size-14 flex-none overflow-hidden rounded-md bg-muted">
+          <ContentImage
+            src={content.imageUrl}
+            alt=""
+            category={content.category}
+            size="sm"
+            sizes="56px"
+          />
+        </span>
+        <span className="min-w-0">
+          <span className="block font-medium text-sm group-hover:underline">
+            {content.name}
+          </span>
+          <span className="mt-0.5 block text-[13px] leading-[18px] text-muted-foreground">
+            {content.category ? `${CATEGORY_LABELS[content.category]} · ` : ""}
+            {formatNearbyMeta(content)}
+          </span>
+        </span>
+      </Link>
+      {(canAdd || inBasket) && (
+        <button
+          type="button"
+          aria-pressed={inBasket}
+          aria-disabled={isBlocked}
+          aria-label={`${content.name} ${inBasket ? "담았어요" : "담기"}`}
+          onClick={toggle}
+          className={cn(
+            SMALL_BUTTON_CLASS,
+            "w-19 px-0 aria-disabled:opacity-50",
+            inBasket && "border-transparent bg-muted shadow-none",
+          )}
+        >
+          {inBasket ? "담았어요" : "담기"}
+        </button>
+      )}
+    </li>
+  );
+}
+
 export function NearbyContents({
   contentId,
   contentName,
 }: NearbyContentsProps) {
-  const { items, add, remove } = useBasket();
   const { data } = useQuery({
     // "contents" 접두어를 피해 목록 캐시(로컬 스토리지 영속화)와 분리한다.
     queryKey: ["nearby-contents", contentId, NEARBY_SIZE],
@@ -97,59 +149,9 @@ export function NearbyContents({
         </div>
       </div>
       <ul className="divide-y divide-border border-t border-border">
-        {contents.map((content) => {
-          const inBasket = items.some((i) => i.content.id === content.id);
-          return (
-            <li
-              key={content.id}
-              className="flex items-center gap-3 px-4 py-3.5 @sm:gap-4 @sm:px-5 @sm:py-4"
-            >
-              <Link
-                href={`/contents/${content.id}`}
-                className={cn(
-                  "group flex min-w-0 flex-1 items-center gap-3 rounded-md @sm:gap-4",
-                  FOCUS_CLASS,
-                )}
-              >
-                <span className="relative size-14 flex-none overflow-hidden rounded-md bg-muted">
-                  <ContentImage
-                    src={content.imageUrl}
-                    alt=""
-                    category={content.category}
-                    size="sm"
-                    sizes="56px"
-                  />
-                </span>
-                <span className="min-w-0">
-                  <span className="block font-medium text-sm group-hover:underline">
-                    {content.name}
-                  </span>
-                  <span className="mt-0.5 block text-[13px] leading-[18px] text-muted-foreground">
-                    {content.category
-                      ? `${CATEGORY_LABELS[content.category]} · `
-                      : ""}
-                    {formatNearbyMeta(content)}
-                  </span>
-                </span>
-              </Link>
-              <button
-                type="button"
-                aria-pressed={inBasket}
-                aria-label={`${content.name} ${inBasket ? "담았어요" : "담기"}`}
-                onClick={() =>
-                  inBasket ? remove(content.id) : add(toBasketContent(content))
-                }
-                className={cn(
-                  SMALL_BUTTON_CLASS,
-                  "w-19 px-0",
-                  inBasket && "border-transparent bg-muted shadow-none",
-                )}
-              >
-                {inBasket ? "담았어요" : "담기"}
-              </button>
-            </li>
-          );
-        })}
+        {contents.map((content) => (
+          <NearbyRow key={content.id} content={content} />
+        ))}
       </ul>
     </section>
   );

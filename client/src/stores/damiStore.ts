@@ -34,14 +34,17 @@ import { INTERRUPTED, restoreMessages, summarizeTalk } from "@/lib/dami/talks";
 import {
   claimTrip,
   clearTrip,
-  loadTrip,
-  saveTrip,
+  loadTrips,
+  saveTrips,
+  type Trips,
 } from "@/lib/dami/tripStorage";
 import { dateToKey } from "@/lib/date";
 import { getContentSummaries } from "@/services/contentService";
 import type { DamiSendInput } from "@/services/damiService";
 import { latestBasketItems, useBasketStore } from "@/stores/basketStore";
+import { tripKeyOf, useDayStartStore } from "@/stores/dayStartStore";
 import { showNotice } from "@/stores/noticeStore";
+import type { BasketItem } from "@/types/basket";
 import type { Content } from "@/types/content";
 import type {
   DamiAction,
@@ -64,6 +67,7 @@ const MAX_TURNS = 20;
 const KEEP_BASKET = "바꾸지 않았어요. 지금 바구니를 그대로 둘게요.";
 const APPLY_FAILED =
   "바꾸는 중에 문제가 생겨 아무것도 바꾸지 않았어요. 잠시 후 다시 말해 주세요.";
+const QUIET_FAILED = "바꾸지 못했어요. 잠시 후 다시 시도해 주세요.";
 const UNDO_FAILED = "되돌리지 못했어요. 잠시 후 다시 시도해 주세요.";
 const OTHER_REGION = "지금 지역과 다른 곳은 담지 않았어요.";
 const BASKET_FAILED = "바구니를 바꾸지 못했어요. 다시 시도해 주세요.";
@@ -85,6 +89,18 @@ export interface DamiSendOptions {
   mapView?: DamiMapView | null;
 }
 
+export interface TripEditOptions {
+  // 대화가 아닌 화면에서 바꾼다. 실패해도 말풍선을 남기지 않고 알림으로만 알린다.
+  isQuiet?: boolean;
+}
+
+export interface RegionConfirm {
+  region: Region;
+  dropCount: number;
+  // 이 지역이라 바구니에 남는 곳 수.
+  keepCount: number;
+}
+
 interface DamiState {
   // 불러오기를 마쳤는지. 누구의 대화를 불러올지는 로그인 상태를 확인해야 안다.
   hydrated: boolean;
@@ -92,8 +108,11 @@ interface DamiState {
   messages: DamiMessage[];
   // 서버에 보낼 이전 턴. 답을 받은 턴만 쌓아, 실패한 말을 다시 보내도 겹치지 않는다.
   turns: DamiHistoryTurn[];
-  // 지금 여행. 대화와 따로 저장하고 모든 탭이 함께 쓴다.
+  // 지금 여행 가운데 담이가 보는 값. 이 대화에서 정한 것이다. 대화와 따로 저장하고
+  // 모든 탭이 함께 쓴다.
   trip: DamiTrip;
+  // 지금 여행의 값 전체. 바구니가 보고 일정을 만드는 값이라 새 대화를 시작해도 남는다.
+  basketTrip: DamiTrip;
   // 이 대화를 저장할 회원. 세션이 끝나도 바뀌지 않는다.
   owner: TalkOwner;
   // 지난 대화를 열어 보기만 하는 중. 새로 물으면 보통 대화로 돌아온다.
@@ -104,7 +123,7 @@ interface DamiState {
   // 답을 기다리거나 바꾸는 중. 이 동안 다른 조작은 받지 않는다.
   pending: boolean;
   awaitingReply: boolean;
-  regionConfirm: { region: Region; dropCount: number } | null;
+  regionConfirm: RegionConfirm | null;
   // 담이의 마지막 답이 여행 지역을 바꾸려 하는데 아직 정해지지 않았는지. 물어보는
   // 동안과 그 앞뒤로 적용하는 동안이다.
   isMoving: boolean;
@@ -122,8 +141,8 @@ interface DamiState {
   // 탈퇴. 저장된 대화까지 지운다.
   forget: () => void;
   reset: () => void;
-  // 답을 기다리는 중이면 아무것도 하지 않고 false.
-  newTalk: () => boolean;
+  // 답을 기다리는 중이면 아무것도 하지 않고 false. isForced면 그 답을 버리고 시작한다.
+  newTalk: (options?: { isForced?: boolean }) => boolean;
   // 기다리는 중이거나 없는 대화면 false.
   openTalk: (id: string) => boolean;
   // 되돌리는 함수를 준다. 답을 기다리는 지금 대화는 지우지 않고 null. 다른 탭에서 이미
@@ -144,10 +163,17 @@ interface DamiState {
   // 고른 값이 여행에 들어가 이어서 말해도 되면 true.
   applyAction: (messageId: string, action: DamiAction) => Promise<boolean>;
   // 바뀐 조건으로 이어서 물어도 되면 true. 변경 카드는 붙이지 않는다.
-  changeConditions: (steps: DamiStep[]) => Promise<boolean>;
+  changeConditions: (
+    steps: DamiStep[],
+    options?: TripEditOptions,
+  ) => Promise<boolean>;
+  // 빼는 것은 답을 기다리는 중에도 바로 한다.
   toggleBasket: (content: Content) => Promise<string | null>;
   addAll: (contents: Content[]) => Promise<string | null>;
-  prepareRegion: (region: Region) => Promise<boolean>;
+  prepareRegion: (
+    region: Region,
+    options?: TripEditOptions,
+  ) => Promise<boolean>;
   answerRegionConfirm: (ok: boolean) => void;
   say: (message: LocalMessageInput) => void;
 }
@@ -185,17 +211,80 @@ const toLocal = (message: LocalMessageInput): DamiLocalMessage => ({
   role: "local",
 });
 
+// 여행의 두 값과 바구니. 여행을 바꾸는 일은 모두 이것을 받아 새로 만든다.
+type TripState = DamiSnapshot & Trips;
+
+const toSnapshot = ({ trip, basket }: TripState): DamiSnapshot => ({
+  trip,
+  basket,
+});
+
+const sameTrips = (a: Trips, b: Trips) =>
+  sameTrip(a.trip, b.trip) && sameTrip(a.basketTrip, b.basketTrip);
+
+// 새 대화의 담이가 이어서 보는 값. 취향과 이동수단은 여행마다 새로 정하지 않는다.
+const tastesOf = ({ styles, travelModes }: DamiTrip): DamiTrip => ({
+  ...EMPTY_TRIP,
+  styles,
+  travelModes,
+});
+
+// 두 값에 똑같이 적용한다. 다만 지역이나 날짜가 바구니에 이미 있던 값이면 그대로인
+// 여행이라 출발 시각을 지킨다.
+function applyToBoth(
+  state: TripState,
+  step: DamiStep,
+  added?: Content[],
+): TripState {
+  const { trip, basket } = applyStep(toSnapshot(state), step, added);
+  // 여행 지역은 그대로고 다른 지역 장소만 빠질 때다.
+  if (step.kind === "region" && tripRegionOf(state) === step.region) {
+    trip.departTime = state.trip.departTime;
+  }
+  const old = state.basketTrip;
+  const next = applyStep({ trip: old, basket: state.basket }, step).trip;
+  const keyOf = (value: DamiTrip) =>
+    tripKeyOf({
+      ...value,
+      region: tripRegionOf({ trip: value, basket: state.basket }),
+    });
+  const hasMoved = keyOf(next) !== keyOf(old);
+  const basketTrip = {
+    ...next,
+    departTime:
+      hasMoved || step.kind === "departTime" ? trip.departTime : old.departTime,
+  };
+  // 앞 대화에서 고른 동행이 남아 있으면 이 대화에서 말한 동행이 묻힌다.
+  if (step.kind === "companionNote" && step.note && !trip.companion) {
+    basketTrip.companion = null;
+    basketTrip.companionNote = step.note;
+  }
+  return { trip, basketTrip, basket };
+}
+
 // 지금 여행 지역의 장소만 담는다. 지역이 없으면 첫 장소의 지역으로 정한다.
-function addInRegion(snapshot: DamiSnapshot, places: Content[]) {
-  const region = tripRegionOf(snapshot) ?? places[0]?.region ?? null;
-  const base =
-    tripRegionOf(snapshot) === region
-      ? snapshot
-      : { ...snapshot, trip: { ...snapshot.trip, region } };
-  const inBasket = new Set(snapshot.basket.map((i) => i.content.id));
+function addInRegion(state: TripState, places: Content[]) {
+  const current = tripRegionOf(state);
+  const region = current ?? places[0]?.region ?? null;
+  let base = state;
+  if (region && !current) {
+    base = applyToBoth(state, { kind: "region", region });
+    // 정하지 않았던 지역이 정해졌을 뿐이면 먼저 정한 출발 시각을 지킨다.
+    const { departTime } = state.trip;
+    const kept = state.basketTrip.region ? base : state;
+    base = {
+      ...base,
+      trip: { ...base.trip, departTime },
+      basketTrip: {
+        ...base.basketTrip,
+        departTime: departTime ?? kept.basketTrip.departTime,
+      },
+    };
+  }
+  const inBasket = new Set(state.basket.map((i) => i.content.id));
   const inRegion = places.filter((c) => c.region === region);
   return {
-    after: applyStep(
+    after: applyToBoth(
       base,
       { kind: "addPlaces", contentIds: inRegion.map((c) => c.id) },
       inRegion,
@@ -205,7 +294,7 @@ function addInRegion(snapshot: DamiSnapshot, places: Content[]) {
 }
 
 interface TripPlan {
-  after: DamiSnapshot;
+  after: TripState;
   // 바뀌는 지역과 그 때문에 바구니에서 빠지는 곳 수. 0보다 크면 먼저 묻는다.
   region: Region | null;
   dropCount: number;
@@ -214,7 +303,7 @@ interface TripPlan {
 }
 
 function runSteps(
-  before: DamiSnapshot,
+  before: TripState,
   steps: DamiStep[],
   contents: Map<string, Content>,
 ): TripPlan {
@@ -236,23 +325,48 @@ function runSteps(
       plan.region = step.region;
       plan.dropCount += droppedByRegion(plan.after, step.region);
     }
-    plan.after = applyStep(plan.after, step);
+    plan.after = applyToBoth(plan.after, step);
   }
   return plan;
 }
 
-// 화면에서 직접 담을 때의 step. 다른 지역 장소면 그 지역으로 바꾼 뒤 담는다.
-function stepsToAdd(snapshot: DamiSnapshot, contents: Content[]): DamiStep[] {
+// 화면에서 직접 담을 때의 step. 다른 지역 장소면 그 지역으로 바꾼 뒤 담는다. 예전에
+// 묻지 않고 담아 다른 지역의 장소가 섞여 있을 때도 이 지역만 남긴다.
+function stepsToAdd(state: TripState, contents: Content[]): DamiStep[] {
   const [first] = contents;
   if (!first) return [];
-  const region = tripRegionOf(snapshot);
+  const { trip, basketTrip, basket } = state;
   const add: DamiStep = {
     kind: "addPlaces",
     contentIds: contents.map((c) => c.id),
   };
-  return region === null || region === first.region
+  const isHere =
+    droppedByRegion(state, first.region) === 0 &&
+    [trip, basketTrip].every(
+      (value) => tripRegionOf({ trip: value, basket }) === first.region,
+    );
+  return isHere || tripRegionOf(state) === null
     ? [add]
     : [{ kind: "region", region: first.region }, add];
+}
+
+// 답을 기다리는 동안 바구니에서 뺀 곳은 그 답이 담으라고 해도 다시 담지 않는다.
+// sentIds는 물을 때 담겨 있던 곳이다.
+function withoutRemoved(
+  actions: DamiAction[],
+  sentIds: Set<string>,
+  basket: BasketItem[],
+): DamiAction[] {
+  const isRemoved = (id: string) =>
+    sentIds.has(id) && !basket.some((item) => item.content.id === id);
+  return actions.map((action) =>
+    action.type === "ADD_PLACES" && action.contentIds
+      ? {
+          ...action,
+          contentIds: action.contentIds.filter((id) => !isRemoved(id)),
+        }
+      : action,
+  );
 }
 
 const byId = (contents: Content[]) => new Map(contents.map((c) => [c.id, c]));
@@ -291,7 +405,7 @@ type TripResult =
   | { status: "declined" }
   | {
       status: "saved";
-      before: DamiSnapshot;
+      before: TripState;
       plan: TripPlan;
       rows: DamiChangeRow[];
     };
@@ -300,16 +414,26 @@ export const useDamiStore = create<DamiState>((set, get) => {
   const isLive = (epoch: number) => get().epoch === epoch;
 
   // 다른 탭이 바꾼 여행을 옛 값으로 덮지 않게 바구니처럼 읽기 전에 저장된 값과 맞춘다.
-  const latestTrip = (): DamiTrip => {
-    const stored = loadTrip(dateToKey(new Date()));
-    if (!sameTrip(stored, get().trip)) set({ trip: stored });
-    return get().trip;
+  const latestTrips = (): Trips => {
+    const stored = loadTrips(dateToKey(new Date()));
+    if (!sameTrips(stored, get())) set(stored);
+    const { trip, basketTrip } = get();
+    return { trip, basketTrip };
   };
 
-  const readSnapshot = (): DamiSnapshot => ({
-    trip: latestTrip(),
+  const readState = (): TripState => ({
+    ...latestTrips(),
     basket: latestBasketItems(),
   });
+
+  // 담이가 보는 여행 상태.
+  const readSnapshot = (): DamiSnapshot => toSnapshot(readState());
+
+  // 대화를 새로 시작할 때 담이가 보는 값만 비운다.
+  const forgetDecided = () => {
+    const { trip, basketTrip } = latestTrips();
+    saveTrips({ trip: tastesOf(trip), basketTrip }, get().owner);
+  };
 
   // hasSpoken은 이 탭에서 묻거나 답을 받았는지다. 담기나 되돌리기로는 목록의 순서를
   // 바꾸지 않고, 다른 탭에서 이어 간 대화를 옛 모습으로 덮거나 지운 대화를 되살리지 않는다.
@@ -382,13 +506,13 @@ export const useDamiStore = create<DamiState>((set, get) => {
       : messages;
     saved = talk;
     isStored = talk !== null;
-    const trip = latestTrip();
+    const trips = latestTrips();
     set((s) => ({
+      ...trips,
       hydrated: true,
       talkId: talk?.id ?? nextId(),
       messages: shown,
       turns: talk?.turns ?? [],
-      trip,
       owner,
       isReopened,
       frozenSnapshot: isReopened && talk ? talk.snapshot : null,
@@ -413,7 +537,9 @@ export const useDamiStore = create<DamiState>((set, get) => {
     if (!legacy) return false;
     const { messages, turns, trip } = legacy;
     const isMine = legacy.owner === null || legacy.owner === owner;
-    if (isMine && !sameTrip(trip, EMPTY_TRIP)) saveTrip(trip, owner);
+    if (isMine && !sameTrip(trip, EMPTY_TRIP)) {
+      saveTrips({ trip, basketTrip: trip }, owner);
+    }
     const summary = summarizeTalk(messages);
     if (!summary) return false;
     const now = Date.now();
@@ -473,44 +599,52 @@ export const useDamiStore = create<DamiState>((set, get) => {
     }));
 
   // 바구니 저장이 실패하면 던지고, 그때는 여행 조건도 바뀌지 않는다.
-  const commit = (before: DamiSnapshot, after: DamiSnapshot) => {
+  const commit = (before: TripState, after: TripState) => {
     const isBasketChanged =
       after.basket.length !== before.basket.length ||
       after.basket.some((item, i) => item !== before.basket[i]);
     if (isBasketChanged) {
       useBasketStore.getState().save(after.basket);
     }
-    if (!sameTrip(before.trip, after.trip)) {
-      saveTrip(after.trip, get().owner);
-      set({ trip: after.trip });
+    if (sameTrips(before, after)) return;
+    const { trip, basketTrip } = after;
+    saveTrips({ trip, basketTrip }, get().owner);
+    set({ trip, basketTrip });
+    if (tripKeyOf(before.basketTrip) !== tripKeyOf(basketTrip)) {
+      useDayStartStore.getState().reset();
     }
   };
 
-  const askRegion = (region: Region, dropCount: number) =>
+  const askRegion = (request: RegionConfirm) =>
     new Promise<boolean>((resolve) => {
       resolveRegionConfirm = resolve;
-      set({ regionConfirm: { region, dropCount } });
+      set({ regionConfirm: request });
     });
 
   // 여행 상태를 바꾸는 한 곳. 빠질 곳이 있으면 먼저 묻고, 답한 순간의 최신 상태에서 끝
   // 상태를 다시 계산해 한 번에 저장한다. 묻는 사이 빠질 곳이 늘었으면 다시 묻는다.
   const changeTrip = async (
     epoch: number,
-    makePlan: (before: DamiSnapshot) => TripPlan,
+    makePlan: (before: TripState) => TripPlan,
   ): Promise<TripResult> => {
     let approved = 0;
     while (true) {
-      const before = readSnapshot();
+      const before = readState();
       const plan = makePlan(before);
-      if (plan.region === null || plan.dropCount <= approved) {
+      const { region, dropCount } = plan;
+      if (region === null || dropCount <= approved) {
         const rows = diffSnapshots(before, plan.after);
         commit(before, plan.after);
         return { status: "saved", before, plan, rows };
       }
-      const ok = await askRegion(plan.region, plan.dropCount);
+      const left = new Set(plan.after.basket.map((item) => item.content.id));
+      const keepCount = before.basket.filter((item) =>
+        left.has(item.content.id),
+      ).length;
+      const ok = await askRegion({ region, dropCount, keepCount });
       // 묻는 사이 대화를 비웠으면 거절로 끝나 있다.
       if (!ok || !isLive(epoch)) return { status: "declined" };
-      approved = plan.dropCount;
+      approved = dropCount;
     }
   };
 
@@ -521,21 +655,28 @@ export const useDamiStore = create<DamiState>((set, get) => {
     });
 
   // 담이 답과 부품 조작이 함께 쓴다. 변경 카드는 그 답에 덧붙인다. declined는
-  // 지역 확인에서 그만둔 것이다. note는 답에서 들은, 고를 말에 없는 동행이다.
+  // 지역 확인에서 그만둔 것이다. note는 답에서 들은, 고를 말에 없는 동행이다. sentIds는
+  // 답을 물을 때 바구니에 있던 곳이다.
   const applyActions = async (
     epoch: number,
     messageId: string,
     actions: DamiAction[],
     note: string | null = null,
+    sentIds = new Set<string>(),
   ): Promise<"applied" | "declined" | "failed"> => {
+    const latestActions = (basket: BasketItem[]) =>
+      withoutRemoved(actions, sentIds, basket);
     try {
-      const contents = await loadContents(actions, get().messages);
+      const contents = await loadContents(
+        latestActions(latestBasketItems()),
+        get().messages,
+      );
       if (!isLive(epoch)) return "failed";
       const result = await changeTrip(epoch, (before) =>
         runSteps(
           before,
           [
-            ...planFrom(before, actions),
+            ...planFrom(before, latestActions(before.basket)),
             ...(note ? [{ kind: "companionNote" as const, note }] : []),
           ],
           contents,
@@ -549,11 +690,15 @@ export const useDamiStore = create<DamiState>((set, get) => {
       const { before, rows } = result;
       const { after, skipped } = result.plan;
       if (rows.length > 0) {
-        const applied = actions.filter((a) => planFrom(before, [a]).length > 0);
+        const applied = latestActions(before.basket).filter(
+          (a) => planFrom(before, [a]).length > 0,
+        );
         const change: DamiChange = {
           rows: addReasons(rows, applied, after.basket),
-          before,
-          after,
+          before: toSnapshot(before),
+          after: toSnapshot(after),
+          basketTripBefore: before.basketTrip,
+          basketTripAfter: after.basketTrip,
           undo: "available",
         };
         updateReply(messageId, ({ changes }) => ({
@@ -582,11 +727,13 @@ export const useDamiStore = create<DamiState>((set, get) => {
   ) => {
     set({ awaitingReply: true });
     persist(true);
+    const snapshot = readSnapshot();
+    const sentIds = new Set(snapshot.basket.map((item) => item.content.id));
     try {
       const reply = await request({
         message: text,
         history: get().turns,
-        snapshot: readSnapshot(),
+        snapshot,
         today: dateToKey(new Date()),
         mapView,
       });
@@ -615,6 +762,7 @@ export const useDamiStore = create<DamiState>((set, get) => {
         id,
         reply.actions,
         reply.companionNote,
+        sentIds,
       );
       if (!isLive(epoch)) return;
       const tripRegion = tripRegionOf(readSnapshot());
@@ -645,12 +793,19 @@ export const useDamiStore = create<DamiState>((set, get) => {
     }
   };
 
+  const tellFailed = (epoch: number, isQuiet = false) => {
+    if (!isLive(epoch)) return;
+    if (isQuiet) showNotice(QUIET_FAILED);
+    else appendLocal({ mood: "sad", text: APPLY_FAILED, actions: [] });
+  };
+
   return {
     hydrated: false,
     talkId: null,
     messages: [],
     turns: [],
     trip: EMPTY_TRIP,
+    basketTrip: EMPTY_TRIP,
     owner: null,
     isReopened: false,
     frozenSnapshot: null,
@@ -688,7 +843,7 @@ export const useDamiStore = create<DamiState>((set, get) => {
         if (talkId !== null && readCurrentTalk()?.id === talkId) {
           writeCurrentTalk({ owner: uid, id: talkId, isReopened });
         }
-        latestTrip();
+        latestTrips();
         persist();
         set({ talks: listTalks(uid) });
         return;
@@ -725,9 +880,14 @@ export const useDamiStore = create<DamiState>((set, get) => {
       set({ hydrated });
     },
 
-    newTalk: () => {
-      if (get().pending) return false;
-      get().reset();
+    newTalk: ({ isForced = false } = {}) => {
+      const { hydrated, pending, owner } = get();
+      if (pending && !isForced) return false;
+      forgetDecided();
+      show(owner);
+      writeCurrentTalk(null);
+      // 아직 누구인지 모르면 불러오기를 마친 것이 아니다.
+      set({ hydrated });
       return true;
     },
 
@@ -750,11 +910,11 @@ export const useDamiStore = create<DamiState>((set, get) => {
       const { owner, talkId, messages, isReopened, pending } = get();
       const isCurrent = id === talkId && messages.length > 0;
       if (isCurrent && pending) return null;
-      const trip = latestTrip();
+      const trips = latestTrips();
       const removed = removeSavedTalk(owner, id);
       if (isCurrent) {
         // 다시 연 대화는 지금 여행과 상관이 없다.
-        if (!isReopened) clearTrip();
+        if (!isReopened) forgetDecided();
         show(owner);
         writeCurrentTalk(null);
       } else {
@@ -780,8 +940,10 @@ export const useDamiStore = create<DamiState>((set, get) => {
           set({ talks: listTalks(owner) });
           return;
         }
-        if (!isReopened && sameTrip(latestTrip(), EMPTY_TRIP)) {
-          saveTrip(trip, owner);
+        // 그사이 고친 조건이 있으면 그것을 지킨다.
+        const cleared = { ...trips, trip: tastesOf(trips.trip) };
+        if (!isReopened && sameTrips(latestTrips(), cleared)) {
+          saveTrips(trips, owner);
         }
         show(owner, removed, isReopened);
         writeCurrentTalk({ owner, id, isReopened });
@@ -793,7 +955,7 @@ export const useDamiStore = create<DamiState>((set, get) => {
       if (pending) return false;
       wipeCount += 1;
       clearTalks(owner);
-      if (messages.length > 0 && !isReopened) clearTrip();
+      if (messages.length > 0 && !isReopened) forgetDecided();
       if (messages.length > 0) show(owner);
       else set({ talks: [] });
       writeCurrentTalk(null);
@@ -891,17 +1053,24 @@ export const useDamiStore = create<DamiState>((set, get) => {
       ) {
         return;
       }
-      const { before, after } = latest.change;
+      const { before, after, basketTripBefore, basketTripAfter } =
+        latest.change;
       const mark = (undo: DamiChange["undo"]) =>
         updateReply(messageId, ({ changes }) => ({
           changes: changes.map((c, i) =>
             i === latest.index ? { ...c, undo } : c,
           ),
         }));
-      const now = readSnapshot();
-      if (sameSnapshot(now, after)) {
+      const now = readState();
+      const isUntouched =
+        sameSnapshot(now, after) &&
+        (!basketTripAfter || sameTrip(now.basketTrip, basketTripAfter));
+      if (isUntouched) {
         try {
-          commit(now, before);
+          commit(now, {
+            ...before,
+            basketTrip: basketTripBefore ?? before.trip,
+          });
           mark("undone");
         } catch (error) {
           console.warn("[dami] 되돌리기 실패", error);
@@ -925,7 +1094,7 @@ export const useDamiStore = create<DamiState>((set, get) => {
       return outcome === "applied" && isLive(epoch);
     },
 
-    changeConditions: async (steps) => {
+    changeConditions: async (steps, { isQuiet } = {}) => {
       const epoch = begin();
       if (epoch === null) return false;
       try {
@@ -935,29 +1104,32 @@ export const useDamiStore = create<DamiState>((set, get) => {
         return result.status === "saved" && isLive(epoch);
       } catch (error) {
         console.warn("[dami] 조건 변경 실패", error);
-        if (isLive(epoch)) {
-          appendLocal({ mood: "sad", text: APPLY_FAILED, actions: [] });
-        }
+        tellFailed(epoch, isQuiet);
         return false;
       } finally {
         settle(epoch);
       }
     },
 
-    toggleBasket: (content) =>
-      editBasket(async (epoch) => {
-        const name = withEulReul(content.name);
-        if (
-          latestBasketItems().some((item) => item.content.id === content.id)
-        ) {
+    toggleBasket: async (content) => {
+      const name = withEulReul(content.name);
+      if (latestBasketItems().some((item) => item.content.id === content.id)) {
+        try {
           useBasketStore.getState().remove(content.id);
-          return `${name} 바구니에서 뺐어요`;
+        } catch (error) {
+          console.warn("[dami] 바구니 변경 실패", error);
+          return BASKET_FAILED;
         }
+        persist();
+        return `${name} 바구니에서 뺐어요`;
+      }
+      return editBasket(async (epoch) => {
         const result = await changeTrip(epoch, (before) =>
           runSteps(before, stepsToAdd(before, [content]), byId([content])),
         );
         return result.status === "saved" ? `${name} 바구니에 담았어요` : null;
-      }),
+      });
+    },
 
     addAll: (contents) =>
       editBasket(async (epoch) => {
@@ -974,32 +1146,28 @@ export const useDamiStore = create<DamiState>((set, get) => {
           : null;
       }),
 
-    prepareRegion: async (region) => {
+    prepareRegion: async (region, { isQuiet } = {}) => {
       const epoch = begin();
       if (epoch === null) return false;
       try {
         const result = await changeTrip(epoch, (before) => {
           const dropCount = droppedByRegion(before, region);
-          if (dropCount === 0) {
+          const isHere = (trip: DamiTrip) =>
+            tripRegionOf({ trip, basket: before.basket }) === region;
+          if (
+            dropCount === 0 &&
+            isHere(before.trip) &&
+            isHere(before.basketTrip)
+          ) {
             return { after: before, region: null, dropCount, skipped: false };
           }
-          const after = applyStep(before, { kind: "region", region });
-          // 여행 지역은 그대로고 다른 지역 장소만 빠지면 정해 둔 출발 시각을 지킨다.
-          const { departTime } =
-            tripRegionOf(before) === region ? before.trip : after.trip;
-          return {
-            after: { ...after, trip: { ...after.trip, departTime } },
-            region,
-            dropCount,
-            skipped: false,
-          };
+          const after = applyToBoth(before, { kind: "region", region });
+          return { after, region, dropCount, skipped: false };
         });
         return result.status === "saved";
       } catch (error) {
         console.warn("[dami] 지역 정리 실패", error);
-        if (isLive(epoch)) {
-          appendLocal({ mood: "sad", text: APPLY_FAILED, actions: [] });
-        }
+        tellFailed(epoch, isQuiet);
         return false;
       } finally {
         settle(epoch);

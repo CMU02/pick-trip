@@ -19,6 +19,7 @@ vi.mock("@/services/contentService", () => ({
 
 import { getContents } from "@/services/contentService";
 import { useBasketStore } from "@/stores/basketStore";
+import { useDamiStore } from "@/stores/damiStore";
 import type { Content } from "@/types/content";
 
 import { ContentGrid } from "./ContentGrid";
@@ -86,6 +87,7 @@ describe("ContentGrid", () => {
     localStorage.clear();
     // 전역 바구니 스토어는 테스트 간 상태가 누수되므로 초기 상태로 리셋한다.
     useBasketStore.setState({ items: [], hydrated: false });
+    useDamiStore.setState({ hydrated: true });
     vi.resetAllMocks();
     // ContentBrowser는 마운트 시 window.location.search로 초기 필터를 읽고
     // 필터 변경 시 history.replaceState로 되쓴다. jsdom은 이 값을 테스트

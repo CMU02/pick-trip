@@ -2,6 +2,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useBasketStore } from "@/stores/basketStore";
 import { useDamiStore } from "@/stores/damiStore";
 import { dismissNotice, useNoticeStore } from "@/stores/noticeStore";
 import type { ScenePin } from "@/types/mapScene";
@@ -25,11 +26,22 @@ const pin: ScenePin = {
 };
 
 const toggleBasket = vi.fn();
+const inBasket = [
+  {
+    content: pin.content,
+    addedAt: 1,
+    priority: null,
+    desiredStayMinutes: null,
+  },
+];
 
 describe("PlacePeek", () => {
   beforeEach(() => {
     toggleBasket.mockReset();
+    localStorage.clear();
+    useBasketStore.setState({ items: [], hydrated: true });
     useDamiStore.setState({
+      hydrated: true,
       toggleBasket,
       pending: false,
       awaitingReply: false,
@@ -62,19 +74,36 @@ describe("PlacePeek", () => {
 
   it("담고 뺀 결과를 알림으로 알린다", async () => {
     toggleBasket.mockResolvedValueOnce("악양면을 바구니에 담았어요");
-    const view = render(<PlacePeek pin={pin} onClose={() => {}} />);
+    render(<PlacePeek pin={pin} onClose={() => {}} />);
     await userEvent.click(screen.getByRole("button", { name: "악양면 담기" }));
     expect(toggleBasket).toHaveBeenCalledWith(pin.content);
     expect(useNoticeStore.getState().notice?.text).toBe(
       "악양면을 바구니에 담았어요",
     );
 
-    view.rerender(
-      <PlacePeek pin={{ ...pin, isInBasket: true }} onClose={() => {}} />,
-    );
+    act(() => useBasketStore.setState({ items: inBasket }));
     expect(
       screen.getByRole("button", { name: "악양면 빼기" }),
     ).toBeInTheDocument();
+  });
+
+  it("답을 기다리는 중에도 빼기는 된다", async () => {
+    toggleBasket.mockResolvedValueOnce("악양면을 바구니에서 뺐어요");
+    useBasketStore.getState().save(inBasket);
+    useDamiStore.setState({ pending: true, awaitingReply: true });
+    render(<PlacePeek pin={pin} onClose={() => {}} />);
+    const button = screen.getByRole("button", { name: "악양면 빼기" });
+    expect(button).toHaveAttribute("aria-disabled", "false");
+    await userEvent.click(button);
+    expect(useNoticeStore.getState().notice?.text).toBe(
+      "악양면을 바구니에서 뺐어요",
+    );
+  });
+
+  it("보기만 하는 핀에는 상세 링크만 둔다", () => {
+    render(<PlacePeek pin={{ ...pin, isViewOnly: true }} onClose={() => {}} />);
+    expect(screen.queryByRole("button", { name: /담기|빼기/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "자세히 보기" })).toBeVisible();
   });
 
   it("지역 확인을 거절하면 알림을 띄우지 않는다", async () => {

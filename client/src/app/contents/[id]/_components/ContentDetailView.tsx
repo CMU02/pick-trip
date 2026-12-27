@@ -18,7 +18,7 @@ import {
   SMALL_BUTTON_CLASS,
 } from "@/components/surfaceStyles";
 import { Button } from "@/components/ui/button";
-import { useBasket } from "@/hooks/useBasket";
+import { useBasketToggle } from "@/hooks/useBasketToggle";
 import { useFavoriteHeart } from "@/hooks/useFavoriteHeart";
 import { useRecentViews } from "@/hooks/useRecentViews";
 import { splitBrLines } from "@/lib/content";
@@ -132,14 +132,13 @@ export function ContentDetailView({
   moreContents,
 }: ContentDetailViewProps) {
   const router = useRouter();
-  const { items, add, remove } = useBasket();
+  const { inBasket, canAdd, isBlocked, toggle } = useBasketToggle(content);
   const {
     active: favorited,
     toggle: toggleFavorite,
     pending: favoritePending,
   } = useFavoriteHeart(content);
   const { addView } = useRecentViews();
-  const inBasket = items.some((i) => i.content.id === content.id);
   const [addressCopied, setAddressCopied] = useState(false);
 
   // "목록으로"는 항상 직전 화면으로 되돌린다(router.back). 목록에서 카테고리·
@@ -281,14 +280,17 @@ export function ContentDetailView({
             <FavoriteIcon active={favorited} />
           </Button>
           <ShareButton title={content.name} />
-          <Button
-            variant={inBasket ? "secondary" : "default"}
-            aria-pressed={inBasket}
-            className="min-w-37 flex-1 md:flex-none"
-            onClick={() => (inBasket ? remove(content.id) : add(content))}
-          >
-            {inBasket ? "담았어요" : "바구니에 담기"}
-          </Button>
+          {(canAdd || inBasket) && (
+            <Button
+              variant={inBasket ? "secondary" : "default"}
+              aria-pressed={inBasket}
+              aria-disabled={isBlocked}
+              className="min-w-37 flex-1 aria-disabled:opacity-50 md:flex-none"
+              onClick={toggle}
+            >
+              {inBasket ? "담았어요" : "바구니에 담기"}
+            </Button>
+          )}
         </div>
       </div>
 

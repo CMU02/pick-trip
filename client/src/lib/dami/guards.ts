@@ -181,6 +181,8 @@ function isChange(value: unknown): value is DamiChange {
     ) &&
     isSnapshot(value.before) &&
     isSnapshot(value.after) &&
+    isOptional(value.basketTripBefore, isTrip) &&
+    isOptional(value.basketTripAfter, isTrip) &&
     (value.undo === "available" ||
       value.undo === "undone" ||
       value.undo === "changed" ||

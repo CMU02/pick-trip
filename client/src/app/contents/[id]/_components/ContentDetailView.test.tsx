@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { renderToString } from "react-dom/server";
@@ -58,6 +58,7 @@ vi.mock("./NearbyContents", () => ({
 }));
 
 import { useBasketStore } from "@/stores/basketStore";
+import { useDamiStore } from "@/stores/damiStore";
 import { useRecentViewsStore } from "@/stores/recentViewsStore";
 
 import { ContentDetailView } from "./ContentDetailView";
@@ -100,6 +101,8 @@ describe("ContentDetailView", () => {
     Object.assign(navigator, { clipboard: { writeText: clipboardWriteText } });
     // 전역 스토어는 테스트 간 상태가 누수되므로 초기 상태로 리셋한다.
     useBasketStore.setState({ items: [], hydrated: false });
+    useDamiStore.getState().reset();
+    useDamiStore.setState({ hydrated: true });
     mockFavoriteItems = [];
     useRecentViewsStore.setState({ items: [], hydrated: false });
   });
@@ -238,6 +241,30 @@ describe("ContentDetailView", () => {
     expect(useBasketStore.getState().items).toHaveLength(0);
   });
 
+  it("다른 지역을 담으려 하면 묻고, 받아들이면 이곳만 남는다", async () => {
+    await useDamiStore.getState().toggleBasket({
+      id: "y",
+      name: "부석사",
+      region: "YEONGJU",
+      imageUrl: null,
+      address: "",
+    });
+    render(<ContentDetailView content={stub} />);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "바구니에 담기" }),
+    );
+    expect(useDamiStore.getState().regionConfirm).toMatchObject({
+      region: "HADONG",
+      dropCount: 1,
+    });
+    await act(async () => useDamiStore.getState().answerRegionConfirm(true));
+
+    expect(useBasketStore.getState().items.map((i) => i.content.id)).toEqual([
+      "1",
+    ]);
+  });
+
   it("경로 표시에 탐색, 지역, 이름을 보여준다", () => {
     render(<ContentDetailView content={stub} />);
 
@@ -265,6 +292,7 @@ describe("ContentDetailView", () => {
 
     const trail = screen.getByRole("navigation", { name: "현재 위치" });
     expect(trail).toHaveTextContent(`탐색${stub.name}`);
+    expect(screen.queryByRole("button", { name: "바구니에 담기" })).toBeNull();
   });
 
   it("서버가 만든 지역 콘텐츠 목록을 위치 뒤에 보여준다", () => {

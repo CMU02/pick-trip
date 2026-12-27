@@ -175,6 +175,9 @@ export interface DamiChange {
   rows: DamiChangeRow[];
   before: DamiSnapshot;
   after: DamiSnapshot;
+  // 바구니가 보는 여행의 앞뒤. 이 값을 남기지 않던 때의 기록에는 없다.
+  basketTripBefore?: DamiTrip;
+  basketTripAfter?: DamiTrip;
   undo: "available" | "undone" | "changed" | "expired";
 }
 

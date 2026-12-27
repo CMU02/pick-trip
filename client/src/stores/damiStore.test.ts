@@ -9,6 +9,7 @@ import {
 } from "vitest";
 
 import { parseDamiPlace, parseDamiSurface } from "@/lib/dami/parseSurface";
+import { EMPTY_TRIP } from "@/lib/dami/snapshot";
 import { companionAction, dateAction } from "@/lib/dami/surfaceRules";
 import damiReply from "@/test/damiReply.json";
 import type { BasketItem } from "@/types/basket";
@@ -18,6 +19,7 @@ import type {
   DamiMessage,
   DamiReply,
   DamiReplyMessage,
+  DamiStep,
 } from "@/types/dami";
 import type { Region } from "@/types/region";
 import type { TalkOwner } from "@/types/talk";
@@ -38,6 +40,7 @@ let summaries: Mock;
 let ApiError: typeof import("@/lib/errors")["ApiError"];
 let notices: typeof import("@/stores/noticeStore")["useNoticeStore"];
 let storage: typeof import("@/lib/dami/talkStorage");
+let dayStart: typeof import("@/stores/dayStartStore");
 
 async function openPage() {
   vi.resetModules();
@@ -47,6 +50,7 @@ async function openPage() {
   ({ ApiError } = await import("@/lib/errors"));
   ({ useNoticeStore: notices } = await import("@/stores/noticeStore"));
   storage = await import("@/lib/dami/talkStorage");
+  dayStart = await import("@/stores/dayStartStore");
   const service = await import("@/services/contentService");
   summaries = vi.mocked(service.getContentSummaries);
   summaries.mockReset();
@@ -401,7 +405,11 @@ describe("지역 변경 확인", () => {
   it("빠질 곳 수를 묻고, 승낙하면 새 지역이 아닌 곳만 뺀다", async () => {
     const sending = chat().send("영주로", toYeongju());
     await asked();
-    expect(chat().regionConfirm).toEqual({ region: "YEONGJU", dropCount: 1 });
+    expect(chat().regionConfirm).toEqual({
+      region: "YEONGJU",
+      dropCount: 1,
+      keepCount: 1,
+    });
     expect(basketIds()).toEqual(["a", "z"]);
     expect(chat().pending).toBe(true);
 
@@ -466,7 +474,11 @@ describe("지역 변경 확인", () => {
 
     expect(other.request).not.toHaveBeenCalled();
     expect(chat().trip.companion).toBeNull();
-    expect(chat().regionConfirm).toEqual({ region: "YEONGJU", dropCount: 1 });
+    expect(chat().regionConfirm).toEqual({
+      region: "YEONGJU",
+      dropCount: 1,
+      keepCount: 1,
+    });
     chat().answerRegionConfirm(true);
     await sending;
     expect(basketIds()).toEqual(["z", "y"]);
@@ -696,6 +708,38 @@ describe("바구니에 담기", () => {
     expect(basketIds()).toEqual(["y"]);
     expect(chat().trip.region).toBe("YEONGJU");
   });
+
+  // 카드에서 묻지 않고 담던 때의 바구니에는 여행과 다른 지역의 장소가 있을 수 있다.
+  it.each([
+    ["다른 지역만", ["y"], 0, ["b"]],
+    ["섞여", ["a", "y"], 1, ["a", "b"]],
+  ])(
+    "여행 지역의 장소를 담아도 바구니에 %s 있으면 묻고, 정해 둔 출발 시각은 지킨다",
+    async (_, had, keepCount, ids) => {
+      await chat().changeConditions([
+        { kind: "region", region: "HADONG" },
+        { kind: "departTime", time: "10:00" },
+      ]);
+      basket
+        .getState()
+        .save(had.map((id) => item(id, id === "y" ? "YEONGJU" : "HADONG")));
+
+      const adding = chat().toggleBasket(content("b"));
+      await asked();
+      expect(basketIds()).toEqual(had);
+      expect(chat().regionConfirm).toEqual({
+        region: "HADONG",
+        dropCount: 1,
+        keepCount,
+      });
+      chat().answerRegionConfirm(true);
+
+      expect(await adding).toMatch(/담았어요$/);
+      expect(basketIds()).toEqual(ids);
+      expect(chat().trip.departTime).toBe("10:00");
+      expect(chat().basketTrip.departTime).toBe("10:00");
+    },
+  );
 
   it("모두 담기는 이미 담은 곳을 빼고 세며, 다 담았으면 그렇게 알린다", async () => {
     basket.getState().save([item("a")]);
@@ -1921,6 +1965,474 @@ describe("지금 여행", () => {
     chat().startGuest();
 
     expect(chat().trip).toMatchObject({ region: "HADONG", tripDate: null });
+  });
+});
+
+describe("담이가 보는 값과 바구니가 보는 값", () => {
+  const JAN_9 = { startDate: "2027-01-09", nights: 1 };
+  const full: DamiStep[] = [
+    { kind: "region", region: "HADONG" },
+    { kind: "tripDate", tripDate: JAN_9 },
+    { kind: "companion", companion: "WITH_KIDS" },
+    { kind: "styles", styles: ["LESS_WALKING"] },
+    { kind: "travelModes", modes: ["TRANSIT"] },
+    { kind: "departTime", time: "10:00" },
+  ];
+  const all = {
+    region: "HADONG",
+    tripDate: JAN_9,
+    companion: "WITH_KIDS",
+    companionNote: null,
+    styles: ["LESS_WALKING"],
+    travelModes: ["TRANSIT"],
+    departTime: "10:00",
+  };
+  const tastes = {
+    ...EMPTY_TRIP,
+    styles: ["LESS_WALKING"],
+    travelModes: ["TRANSIT"],
+  };
+
+  // 조건을 모두 정한 뒤 새 대화를 시작한다.
+  async function startOver() {
+    await chat().changeConditions(full);
+    chat().newTalk();
+  }
+
+  it("새 대화에서 담이는 스타일과 이동수단만 보고, 바구니에는 모두 남는다", async () => {
+    await chat().changeConditions(full);
+    expect(chat()).toMatchObject({ trip: all, basketTrip: all });
+
+    expect(chat().newTalk()).toBe(true);
+
+    expect(chat().trip).toEqual(tastes);
+    expect(chat().basketTrip).toEqual(all);
+    await openPage();
+    chat().startGuest();
+    expect(chat().trip).toEqual(tastes);
+    expect(chat().basketTrip).toEqual(all);
+  });
+
+  it("담이에게는 이 대화에서 정한 값만 보낸다", async () => {
+    await startOver();
+    const requester = answering(reply());
+
+    await chat().send("추천해 줘", requester);
+
+    const { snapshot } = requester.request.mock.calls[0][0];
+    expect(snapshot).toEqual({ trip: tastes, basket: [] });
+  });
+
+  it.each([
+    ["로그아웃", () => chat().release()],
+    ["탈퇴", () => chat().forget()],
+    ["다른 회원 로그인", () => chat().claim("uid-2")],
+  ])("%s하면 둘 다 비운다", async (_, leave) => {
+    chat().claim("uid-1");
+    await startOver();
+
+    leave();
+
+    expect(chat()).toMatchObject({ trip: EMPTY_TRIP, basketTrip: EMPTY_TRIP });
+  });
+
+  it.each<[string, DamiStep, typeof JAN_9 | null]>([
+    ["빼면", { kind: "clearTripDate" }, null],
+    [
+      "바꾸면",
+      { kind: "tripDate", tripDate: { startDate: "2027-02-01", nights: 0 } },
+      { startDate: "2027-02-01", nights: 0 },
+    ],
+  ])(
+    "새 대화에서 날짜를 %s 옛 날짜와 옛 출발 시각이 바구니에 다시 나오지 않는다",
+    async (_, step, tripDate) => {
+      await startOver();
+
+      expect(await chat().changeConditions([step])).toBe(true);
+
+      expect(chat().basketTrip).toEqual({ ...all, tripDate, departTime: null });
+      await openPage();
+      chat().startGuest();
+      expect(chat().basketTrip).toEqual({ ...all, tripDate, departTime: null });
+    },
+  );
+
+  it("새 대화에서 담이가 같은 지역과 날짜를 정하면 바구니의 출발 시각을 지킨다", async () => {
+    await startOver();
+
+    await chat().send(
+      "하동 1월 9일",
+      answering(reply({ actions: [setRegion("HADONG"), dateAction(JAN_9)] })),
+    );
+
+    expect(chat().trip).toMatchObject({
+      region: "HADONG",
+      tripDate: JAN_9,
+      departTime: null,
+    });
+    expect(chat().basketTrip).toEqual(all);
+  });
+
+  it("빈 바구니에 다른 지역을 담으면 바구니의 지역도 따라가고 옛 출발 시각은 버린다", async () => {
+    await startOver();
+
+    await chat().toggleBasket(content("y", "YEONGJU"));
+
+    expect(chat().regionConfirm).toBeNull();
+    expect(chat().trip.region).toBe("YEONGJU");
+    expect(chat().basketTrip).toEqual({
+      ...all,
+      region: "YEONGJU",
+      departTime: null,
+    });
+  });
+
+  it("지역보다 먼저 정한 출발 시각은 장소를 담아도 두 값에 남는다", async () => {
+    await startOver();
+
+    await chat().send(
+      "9시에 나설래. 여기 담아",
+      answering(
+        reply({
+          places: [place("y", "YEONGJU")],
+          actions: [
+            action({ type: "SET_DEPART_TIME", departTime: "09:00" }),
+            addPlaces("y"),
+          ],
+        }),
+      ),
+    );
+
+    expect(chat().trip).toMatchObject({
+      region: "YEONGJU",
+      departTime: "09:00",
+    });
+    expect(chat().basketTrip).toMatchObject({
+      region: "YEONGJU",
+      departTime: "09:00",
+    });
+  });
+
+  it("지역 없이 정해 둔 바구니의 출발 시각은 처음 담아도 남는다", async () => {
+    await chat().changeConditions([{ kind: "departTime", time: "10:00" }]);
+    chat().newTalk();
+
+    await chat().toggleBasket(content("a"));
+
+    expect(chat().trip).toMatchObject({ region: "HADONG", departTime: null });
+    expect(chat().basketTrip).toMatchObject({
+      region: "HADONG",
+      departTime: "10:00",
+    });
+  });
+
+  it("새 대화에서 말로 들은 동행은 바구니에 남은 동행을 대신한다", async () => {
+    await startOver();
+
+    await chat().send(
+      "친구들과 갈래",
+      answering(reply({ companionNote: "친구들과" })),
+    );
+
+    const heard = { companion: null, companionNote: "친구들과" };
+    expect(chat()).toMatchObject({ trip: heard, basketTrip: heard });
+  });
+
+  it("바구니에서 고친 조건은 담이도 정한 것으로 본다", async () => {
+    await startOver();
+
+    await chat().changeConditions(
+      [{ kind: "companion", companion: "WITH_PARENTS" }],
+      { isQuiet: true },
+    );
+
+    expect(chat().trip).toEqual({ ...tastes, companion: "WITH_PARENTS" });
+    expect(chat().basketTrip).toEqual({ ...all, companion: "WITH_PARENTS" });
+  });
+
+  it("되돌리면 바구니의 여행도 그 답 이전으로 돌아간다", async () => {
+    await startOver();
+    await chat().send(
+      "2월로",
+      answering(
+        reply({
+          actions: [dateAction({ startDate: "2027-02-01", nights: 2 })],
+        }),
+      ),
+    );
+    expect(chat().basketTrip).toMatchObject({ departTime: null });
+    await openPage();
+    chat().startGuest();
+
+    chat().undo(lastReply().id);
+
+    expect(lastReply().changes[0].undo).toBe("undone");
+    expect(chat()).toMatchObject({ trip: tastes, basketTrip: all });
+  });
+
+  it("바구니에서만 바뀐 것도 되돌리기로 덮지 않는다", async () => {
+    await startOver();
+    await chat().send(
+      "담아",
+      answering(reply({ places: [place("a")], actions: [addPlaces("a")] })),
+    );
+    await chat().changeConditions([{ kind: "companion", companion: null }]);
+
+    chat().undo(lastReply().id);
+
+    expect(lastReply().changes[0].undo).toBe("changed");
+    expect(basketIds()).toEqual(["a"]);
+    expect(chat().basketTrip.companion).toBeNull();
+  });
+
+  it("바구니의 여행이 없는 옛 기록은 담이의 값과 같게 돌린다", async () => {
+    await chat().changeConditions([{ kind: "region", region: "HADONG" }]);
+    await chat().send(
+      "1월 9일",
+      answering(reply({ actions: [dateAction(JAN_9)] })),
+    );
+    store.setState({
+      messages: chat().messages.map((m) =>
+        m.role === "dami"
+          ? {
+              ...m,
+              changes: m.changes.map(
+                ({ basketTripBefore: _b, basketTripAfter: _a, ...old }) => old,
+              ),
+            }
+          : m,
+      ),
+    });
+
+    chat().undo(lastReply().id);
+
+    const before = { ...EMPTY_TRIP, region: "HADONG" };
+    expect(chat()).toMatchObject({ trip: before, basketTrip: before });
+  });
+
+  it("대화를 지우면 새 대화와 같고, 되돌리면 지우기 직전의 값이다", async () => {
+    await chat().changeConditions(full);
+    await chat().send("하동", answering(reply()));
+
+    const undo = removeUndoable(chat().talkId ?? "");
+    expect(chat()).toMatchObject({ trip: tastes, basketTrip: all });
+
+    undo();
+    expect(chat()).toMatchObject({ trip: all, basketTrip: all });
+  });
+
+  it("지운 뒤 조건을 고쳤으면 되돌려도 고친 것을 지킨다", async () => {
+    await chat().changeConditions(full);
+    await chat().send("하동", answering(reply()));
+    const undo = removeUndoable(chat().talkId ?? "");
+    await chat().changeConditions([
+      { kind: "companion", companion: "WITH_PARENTS" },
+    ]);
+
+    undo();
+
+    expect(texts()).toEqual(["하동", "답"]);
+    expect(chat().trip).toEqual({ ...tastes, companion: "WITH_PARENTS" });
+    expect(chat().basketTrip.companion).toBe("WITH_PARENTS");
+  });
+
+  it("대화를 모두 지워도 바구니의 여행은 남는다", async () => {
+    await chat().changeConditions(full);
+    await chat().send("하동", answering(reply()));
+
+    chat().removeAllTalks();
+
+    expect(chat()).toMatchObject({ trip: tastes, basketTrip: all });
+  });
+
+  it("다른 지역만 뺄 때는 바구니의 지역이면 출발 시각을 지키고, 옮기면 버린다", async () => {
+    await startOver();
+    // 예전에는 여러 지역을 섞어 담을 수 있었다. 첫 장소가 바구니의 지역이 아니다.
+    const mixed = [item("y", "YEONGJU"), item("a")];
+    basket.getState().save(mixed);
+    const keeping = chat().prepareRegion("HADONG");
+    await asked();
+    expect(chat().regionConfirm).toMatchObject({ dropCount: 1, keepCount: 1 });
+    chat().answerRegionConfirm(true);
+    expect(await keeping).toBe(true);
+    expect(basketIds()).toEqual(["a"]);
+    expect(chat().trip.region).toBe("HADONG");
+    expect(chat().basketTrip).toEqual(all);
+
+    basket.getState().save(mixed);
+    const moving = chat().prepareRegion("YEONGJU");
+    await asked();
+    chat().answerRegionConfirm(true);
+    expect(await moving).toBe(true);
+    expect(basketIds()).toEqual(["y"]);
+    expect(chat().basketTrip).toEqual({
+      ...all,
+      region: "YEONGJU",
+      departTime: null,
+    });
+  });
+
+  it("바구니의 지역이 담은 곳과 다르면 뺄 곳이 없어도 지역을 맞춘다", async () => {
+    await chat().changeConditions([{ kind: "region", region: "YEONGJU" }]);
+    basket.getState().save([item("a")]);
+
+    expect(await chat().prepareRegion("HADONG")).toBe(true);
+
+    expect(chat().trip.region).toBe("HADONG");
+    expect(chat().basketTrip.region).toBe("HADONG");
+  });
+
+  describe("둘째 날부터의 출발 시각", () => {
+    const times = () => dayStart.useDayStartStore.getState().times;
+    beforeEach(async () => {
+      await chat().changeConditions(full);
+      await chat().toggleBasket(content("a"));
+      dayStart.useDayStartStore
+        .getState()
+        .set(dayStart.tripKeyOf(chat().basketTrip), ["11:00"]);
+    });
+
+    it("날짜나 지역을 바꾸면 비우고, 그 밖의 조건이나 새 대화에는 남는다", async () => {
+      await chat().changeConditions([{ kind: "companion", companion: null }]);
+      await chat().toggleBasket(content("b"));
+      chat().newTalk();
+      expect(times()).toEqual(["11:00"]);
+
+      await chat().changeConditions([{ kind: "clearTripDate" }]);
+      expect(times()).toEqual([]);
+    });
+
+    it("지역을 바꾸지 않기로 하면 남고, 바꾸면 비운다", async () => {
+      const declined = chat().toggleBasket(content("y", "YEONGJU"));
+      await asked();
+      chat().answerRegionConfirm(false);
+      await declined;
+      expect(times()).toEqual(["11:00"]);
+
+      const accepted = chat().toggleBasket(content("y", "YEONGJU"));
+      await asked();
+      chat().answerRegionConfirm(true);
+      await accepted;
+      expect(times()).toEqual([]);
+    });
+  });
+});
+
+describe("답을 기다리는 동안", () => {
+  function sendWaiting(text = "담아 줘") {
+    const wait = deferred<DamiReply>();
+    const sending = chat().send(text, {
+      request: () => wait.promise,
+      isGuest: true,
+    });
+    const answer = async (over: Partial<DamiReply>) => {
+      wait.resolve(reply(over));
+      await sending;
+    };
+    return { answer };
+  }
+
+  it("강제로 새 대화를 시작하면 늦은 답이 바구니와 여행을 바꾸지 않는다", async () => {
+    basket.getState().save([item("a")]);
+    const { answer } = sendWaiting("하동");
+
+    expect(chat().newTalk({ isForced: true })).toBe(true);
+    expect(chat()).toMatchObject({ messages: [], pending: false });
+    await answer({
+      places: [place("b")],
+      actions: [addPlaces("b"), companionAction("WITH_KIDS")],
+    });
+
+    expect(basketIds()).toEqual(["a"]);
+    expect(chat().trip.companion).toBeNull();
+    expect(chat().basketTrip.companion).toBeNull();
+    expect(chat().messages).toEqual([]);
+    expect(titles(null)).toEqual(["하동"]);
+  });
+
+  it("담기는 막고 빼기는 바로 한다", async () => {
+    basket.getState().save([item("a"), item("b")]);
+    const { answer } = sendWaiting();
+
+    expect(await chat().toggleBasket(content("c"))).toBeNull();
+    expect(await chat().toggleBasket(content("a"))).toMatch(/뺐어요$/);
+
+    expect(storedBasketIds()).toEqual(["b"]);
+    expect(chat()).toMatchObject({ pending: true, awaitingReply: true });
+    await answer({});
+    expect(basketIds()).toEqual(["b"]);
+  });
+
+  it("빼지 못하면 알리고 그대로 둔다", async () => {
+    basket.getState().save([item("a"), item("b")]);
+    void chat().send("말", waiting);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("", "QuotaExceededError");
+    });
+
+    expect(await chat().toggleBasket(content("a"))).toContain(
+      "바꾸지 못했어요",
+    );
+    expect(basketIds()).toEqual(["a", "b"]);
+  });
+
+  it("그사이 뺀 곳은 답이 담으라고 해도 돌아오지 않고, 새로 고른 곳만 담는다", async () => {
+    basket.getState().save([item("a"), item("b")]);
+    const { answer } = sendWaiting();
+    await chat().toggleBasket(content("a"));
+
+    await answer({ places: [place("c")], actions: [addPlaces("a", "b", "c")] });
+
+    expect(summaries).not.toHaveBeenCalled();
+    expect(basketIds()).toEqual(["b", "c"]);
+  });
+
+  it("지역을 묻는 동안 뺀 곳도, 다시 보낸 말의 답도 마찬가지다", async () => {
+    basket.getState().save([item("a"), item("z", "YEONGJU")]);
+    await chat().send("영주로", {
+      request: () => Promise.reject(new Error("끊김")),
+      isGuest: true,
+    });
+    const retrying = chat().retry(
+      chat().messages[1].id,
+      answering(
+        reply({
+          places: [place("y", "YEONGJU")],
+          actions: [setRegion("YEONGJU"), addPlaces("z", "y")],
+        }),
+      ),
+    );
+    await asked();
+    await chat().toggleBasket(content("z", "YEONGJU"));
+    chat().answerRegionConfirm(true);
+    await retrying;
+
+    expect(basketIds()).toEqual(["y"]);
+  });
+});
+
+describe("대화가 아닌 화면에서 바꿀 때", () => {
+  it.each([
+    [
+      "조건",
+      () =>
+        chat().changeConditions([{ kind: "region", region: "YEONGJU" }], {
+          isQuiet: true,
+        }),
+    ],
+    ["지역 정리", () => chat().prepareRegion("YEONGJU", { isQuiet: true })],
+  ])("%s 바꾸기가 실패하면 말풍선 대신 알림으로 알린다", async (_, change) => {
+    basket.getState().save([item("a")]);
+    vi.spyOn(basket.getState(), "save").mockImplementation(() => {
+      throw new DOMException("", "QuotaExceededError");
+    });
+    const changing = change();
+    await asked();
+    chat().answerRegionConfirm(true);
+
+    expect(await changing).toBe(false);
+    expect(chat().messages).toEqual([]);
+    expect(notices.getState().notice?.text).toContain("바꾸지 못했어요");
   });
 });
 
