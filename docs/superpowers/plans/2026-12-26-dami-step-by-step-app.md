@@ -18,7 +18,7 @@
 
 - 취향(`stylePrefs`)과 이동수단은 늘 정한 것으로 본다. "정했는지"는 지역·날짜·동행·출발 시각에만 둔다.
 - 정하지 않은 값을 여행 상태나 저장소에서 지우지 않는다. 내 정보와 바구니 탭은 지금처럼 보인다.
-- `step`이 null이면 버튼과 달력은 지금과 똑같다. 기존 테스트를 고치지 않고 통과해야 한다.
+- `step`이 null이면 버튼과 달력은 지금과 똑같다(Task 7의 고른 날짜 보내기만 예외). 기존 테스트를 고치지 않고 통과해야 한다.
 - 지도 홈·대시보드·대화 탭이 같은 규칙 함수를 쓴다.
 - 문구는 아래 철자 그대로 쓴다.
   - 보내는 말: `담은 곳으로 정할게`, `다른 곳도 볼래`, `<장소>로 바꿔 줘`(조사는 `withRo`)
@@ -33,6 +33,7 @@
 3. **`모두 담고 정하기`를 눌렀는데 담기에 실패하거나 취소함**: 말을 보내지 않고 카드가 그대로 남는다. → Task 5 `decide_whenAddFails_doesNotSend`
 4. **담이로 일정을 만든 뒤 같은 화면에서 다시 만들기**: 정하지 않은 동행이 다시 들어가지 않는다. → Task 4 `itineraryCompanion_fromDami`
 5. **예전에 저장한 대화를 엶**(정한 값 기록이 없음): 오류 없이 열리고 모두 정하지 않은 것으로 본다. → Task 6 `restore_withoutDecided_none`
+6. **홈 대화의 달력에서 날짜를 고름**(#397): 지도 홈·대화 탭처럼 고른 날짜를 담이에게 보내 대화가 이어진다. → Task 7
 
 ## 파일 구조
 
@@ -260,7 +261,7 @@ decide: (contents: Content[]) => void;
 ### Task 7: 박 수가 정해진 달력
 
 **Files:**
-- Modify: `components/dami/a2ui/parseSurface.ts`, `components/dami/a2ui/surfaceRules.ts`, `components/dami/a2ui/DatePickerPart.tsx`, `components/dami/a2ui/DamiSurfaceView.tsx`, `utils/mapDockChips.ts`
+- Modify: `components/dami/a2ui/parseSurface.ts`, `components/dami/a2ui/surfaceRules.ts`, `components/dami/a2ui/DatePickerPart.tsx`, `components/dami/a2ui/DamiSurfaceView.tsx`, `components/dami/DamiChat.tsx`, `components/dami/DamiMessage.tsx`, `components/map/MapConversation.tsx`, `components/map/MapChatLog.tsx`, `utils/mapDockChips.ts`
 - Test: `components/dami/a2ui/parseSurface.test.ts`, `components/dami/a2ui/surfaceRules.test.ts`, `utils/mapDockChips.test.ts`
 
 **Interfaces:**
@@ -275,7 +276,8 @@ decide: (contents: Content[]) => void;
   - `nextDateSelection(null, '2027-01-11', today, 1)` → `apply: { startDate: '2027-01-11', nights: 1 }`. 지난 날을 누르면 적용하지 않는다. `null`이면 지금과 같다.
 - [ ] **Step 2: 실패 확인.** Run: `bun run test:run components/dami/a2ui`
 - [ ] **Step 3: 구현한다.** 달력 안에 박 수 칩(`당일치기`, `1박 2일`, `2박 3일`, 받은 값이 셋에 없으면 그 값도)을 두고 받은 박 수를 골라 둔다. 고른 칩을 다시 누르면 풀리고, 지금처럼 두 번 눌러 고른다. 안내 문구는 `떠나는 날을 눌러 주세요 · 1박 2일`이다. 칩은 `accessibilityState.selected`를 갖는다. 여행 날짜가 이미 있으면(날짜 바꾸기) 지금 박 수를 골라 둔다.
-- [ ] **Step 4: 통과 확인 후 커밋** `feat(app): 박 수를 말했으면 떠나는 날만 고르기`
+- [ ] **Step 4: 홈 대화에서 고른 날짜를 보낸다(#397).** 지금은 `DamiChat`만 `DamiMessage`에 `onPicked`를 넘기지 않아, 날짜가 저장된 뒤 대화가 멈춘다. `DamiChat`이 `onPicked`로 `chat.send`를 넘긴다(실패하면 지금의 `send`처럼 경고만 남긴다). 같은 누락을 타입으로 막도록 `DamiMessage`·`MapConversation`·`MapChatLog`의 `onPicked`를 필수 prop으로 바꾸고 `bunx tsc --noEmit`으로 확인한다. `step`이 없는 예전 서버의 답에도 똑같이 적용한다. 동행 부품도 같은 길을 쓰므로 고른 동행이 함께 보내진다.
+- [ ] **Step 5: 통과 확인 후 커밋** `feat(app): 박 수를 말했으면 떠나는 날만 고르기`, `fix(app): 홈 대화에서 고른 날짜를 담이에게 보내기`
 
 ### Task 8: 휴무 단계의 카드와 모자란 것 묻기
 
@@ -305,13 +307,13 @@ decide: (contents: Content[]) => void;
 - Modify: `.agents/docs/product/key-usage-flow.md`(6절), `.agents/docs/product/key-features.md`(담이 대화)
 
 - [ ] **Step 1: 전체 확인.** `bunx tsc --noEmit`, `bun run lint`, `bun run test:run`을 함께 돌린다 → 모두 통과
-- [ ] **Step 2: 화면에서 따라 한다.** 하동·지난 날짜·아이와 함께가 저장된 상태로 앱을 켜고, 배포한(또는 로컬) 새 서버에서 설계 문서의 대화 예시를 처음부터 끝까지 한다. iOS 시뮬레이터와 Android 에뮬레이터에서 지도 홈·대시보드·대화 탭을 모두 본다. 누를 수 있는 것마다 아래 상황의 결과를 표로 남긴다.
+- [ ] **Step 2: 화면에서 따라 한다.** 하동·지난 날짜·아이와 함께가 저장된 상태로 앱을 켜고, 배포한(또는 로컬) 새 서버에서 설계 문서의 대화 예시를 처음부터 끝까지 한다. 시뮬레이터·에뮬레이터가 아니라 iPhone과 갤럭시 실기기에서 지도 홈·대시보드·대화 탭을 모두 본다. 누를 수 있는 것마다 아래 상황의 결과를 표로 남긴다.
 
 | 누르는 것 | 상황 |
 |---|---|
 | `모두 담고 정하기`, `고른 n곳으로 정하기` | 답 기다리는 중, 담기 실패, 다른 지역 바구니가 있음 |
 | `다른 곳도 볼래` | 더 보여 줄 곳이 없음 |
-| 달력·박 수 칩 | 지난 여행과 같은 날, 날짜 바꾸기, 휴무인 날 |
+| 달력·박 수 칩 | 지난 여행과 같은 날, 날짜 바꾸기, 휴무인 날. 세 화면 모두 고른 뒤 담이가 답하는지 |
 | `이곳으로 바꾸기`, 휴무 칩 | 쉬는 곳이 하나·여럿, 바꾸기 실패 |
 | 되돌리기 | 정한 값을 바꾼 뒤, 바꿀 곳으로 바꾼 뒤 |
 | 새 대화, 지난 대화 열기 | 바구니가 있음·없음, 예전에 저장한 대화 |
