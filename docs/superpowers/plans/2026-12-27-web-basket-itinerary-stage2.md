@@ -401,7 +401,7 @@ export function useGenerateItinerary(): {
 - [x] `bunx tsc --noEmit`, `bun run lint`, `bun run test`, `bun run build` 통과. 쓰는 곳이 없어진 코드(`STAY_MINUTES_OPTIONS`, `RegionSelect`의 바구니 사용 등)를 지운다
 - [x] 시험용 API와 실제 카카오 지도로 1440·1180·820·390px에서 누를 수 있는 모든 요소를 확인한다: 넘침, 가림, 알림 위치, 카드와 핀 번호. 지도를 만드는 호출은 `/chat → /basket → /itinerary` 동안 한 번이다
 - [x] 상황: 비로그인, 만들기 실패·느린 응답, 지도 실패, 여러 지역이 담긴 옛 바구니, 좌표 없는 장소, 저장소가 막힌 브라우저, 큰 글자, 동작 줄이기, 키보드만 쓰기
-- [ ] 갤럭시 실기기의 Chrome에서 바구니 → 만들기 → 고치기 → 저장 → 공유를 확인한다
+- [x] 갤럭시 실기기의 Chrome에서 바구니 → 만들기 → 고치기 → 저장 → 공유를 확인한다
 
 ## 이 단계에서 하지 않는 것
 
