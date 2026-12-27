@@ -4,6 +4,7 @@ import type { Content } from '../types/content';
 import type { ItineraryStop } from '../types/itinerary';
 import type { DayRoute } from '../types/route';
 import { computeDayHops, sumDistanceKm } from '../utils/geoDistance';
+import { buildDayRoad } from '../utils/roadPath';
 
 // 실도로 거리는 웹(pick-trip-web)이 이미 띄운 프록시(POST /api/directions)를 그대로 부른다.
 // pick-trip-server가 아니다 — 이 앱(RN)은 웹의 Next.js 서버와 달리 카카오 REST 키를 숨길
@@ -32,8 +33,8 @@ interface RouteResultResponse {
   totalDurationSeconds: number;
   // points.length - 1개. segments[i] = points[i] → points[i+1] 구간.
   segments: RouteSegmentResponse[];
-  // 폴리라인용 [lng, lat] 정점 — 구간 거리/시간만 쓰는 여기선 안 씀.
-  path: [number, number][];
+  // 하루 전체 도로의 [lng, lat] 정점. 형태는 buildDayRoad가 확인한다.
+  path: unknown;
 }
 
 type DirectionsResponseBody =
@@ -99,6 +100,7 @@ export async function getDayRoute(
         legs,
         totalDistanceKm: route.totalDistanceMeters / 1000,
         totalDurationMinutes: Math.round(route.totalDurationSeconds / 60),
+        road: buildDayRoad(route.path, orderedContents),
       };
     }
   }
@@ -115,5 +117,6 @@ export async function getDayRoute(
     legs: hops.map((hop) => ({ ...hop, durationMinutes: null })),
     totalDistanceKm: sumDistanceKm(hops),
     totalDurationMinutes: null,
+    road: null,
   };
 }

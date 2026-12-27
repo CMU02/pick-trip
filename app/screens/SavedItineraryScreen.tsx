@@ -235,7 +235,7 @@ export function SavedItineraryScreen({
   }, [itineraryId]);
 
   const stopIds = stops.map((s) => s.contentId);
-  const { contents: stopContents } = useContentsByIds(stopIds);
+  const { contents: stopContents, isLoading: isLoadingStopContents } = useContentsByIds(stopIds);
   // 장소 추가 화면(AddPlaceScreen)과 같은 쿼리 키라 그 화면에서 불러온 페이지를 그대로 공유한다 —
   // 방금 추가한 장소의 이름·좌표가 stopContents 재조회를 기다리지 않고 바로 보인다. 그냥 보기만
   // 할 때도 지역 전체 콘텐츠를 매번 불러오지 않도록 편집 모드에서만 활성화한다.
@@ -254,7 +254,7 @@ export function SavedItineraryScreen({
       ? plan.duration + 1
       : Math.max(1, ...stops.map((s) => s.day))
     : 1;
-  const { routeByDay } = useItineraryRoutes(stops, contentById, totalDays);
+  const { routeByDay } = useItineraryRoutes(stops, contentById, totalDays, isLoadingStopContents);
   const activeDay = Math.min(selectedDay, totalDays);
 
   // updateItineraryPlan은 PATCH로 일정 전체(제목 포함)를 다시 보내는 방식이라, 이름만 바꿀 때도

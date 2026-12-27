@@ -9,14 +9,15 @@ import { KAKAO_MAP_JS_KEY } from '../../constants/kakao';
 import { FONT } from '../../constants/typography';
 import type { Content } from '../../types/content';
 import type { ItineraryStop } from '../../types/itinerary';
-import type { DayRoute } from '../../types/route';
+import type { DayRoad, DayRoute } from '../../types/route';
 import { computeDayHops } from '../../utils/geoDistance';
 import { buildKakaoRouteLink } from '../../utils/kakaoDirectionsLink';
 import {
   buildKakaoRouteMapHtml,
+  buildRouteMapUpdateScript,
   type RouteMapDay,
-  type RouteMapUpdatePayload,
 } from '../../utils/kakaoMapHtml';
+import { pickRoadForStops } from '../../utils/roadPath';
 
 // mapDaysStructural의 한 지점 — 어떤 콘텐츠(contentId)인지도 같이 들고 있어서, 나중에
 // distances(구간 거리)를 계산할 때 legs.find(fromContentId)로 짝지을 수 있게 한다.
@@ -132,8 +133,8 @@ export function ItineraryRouteMap({
   const dayList = Array.from({ length: totalDays }, (_, i) => i + 1);
 
   // 지도의 뼈대(좌표·색·순서)만 담는다 — routeByDay나 selectedDay는 의도적으로 의존성에서
-  // 뺐다. 이 값이 바뀔 때만 WebView에 새 HTML을 넘기고, 나머지(선택된 일차·구간 거리)는
-  // injectJavaScript로 이미 그려진 지도를 갱신한다(아래 html/updatePayload 참고) — 안 그러면
+  // 뺐다. 이 값이 바뀔 때만 WebView에 새 HTML을 넘기고, 나머지(선택된 일차·구간 거리·도로)는
+  // injectJavaScript로 이미 그려진 지도를 갱신한다(아래 html/updateScript 참고) — 안 그러면
   // 일차 탭을 누르거나 실도로 거리 조회가 끝날 때마다 WebView가 페이지를 통째로 다시
   // 로드해서(카카오 SDK 재다운로드 + 지도 재초기화) 화면이 깜빡인다.
   const mapDaysStructural = useMemo<StructuralMapDay[]>(() => {
@@ -180,6 +181,15 @@ export function ItineraryRouteMap({
     return result;
   }, [mapDaysStructural, stops, contentById, routeByDay]);
 
+  const roads = useMemo<Record<number, DayRoad>>(() => {
+    const result: Record<number, DayRoad> = {};
+    mapDaysStructural.forEach((day) => {
+      const road = pickRoadForStops(routeByDay[day.dayIndex] ?? null, day.contentIds);
+      if (road) result[day.dayIndex] = road;
+    });
+    return result;
+  }, [mapDaysStructural, routeByDay]);
+
   const initialSelectedDayRef = useRef(selectedDay);
   // card는 옵션 없이 예전 그대로(네 방향 24px 여백·줌 컨트롤) 그린다. hero는 위에 뒤로/공유 버튼이
   // 떠 있고 아래를 시트가 덮어서, 그만큼 여백을 더 주고 버튼과 겹치는 줌 컨트롤은 뺀다.
@@ -212,16 +222,21 @@ export function ItineraryRouteMap({
     isMapReadyRef.current = false;
   }, [html]);
 
-  // 선택된 일차나 구간 거리가 바뀔 때마다 지도를 새로 그리지 않고, 이미 열려있는 WebView에
-  // "이 값으로 갱신해줘"만 보낸다. 지도가 아직 로드 중이면(isMapReadyRef가 false) 여기서
-  // 보내봐야 소용없으므로 건너뛴다 — onLoadEnd에서 그 시점의 최신 값을 다시 보낸다.
+  const updateScript = buildRouteMapUpdateScript({
+    selectedDayIndex: selectedDay,
+    distances,
+    roads,
+  });
+
+  // 선택된 일차나 구간 거리, 도로가 바뀔 때마다 지도를 새로 그리지 않고, 이미 열려있는 WebView에
+  // "이 값으로 갱신해줘"만 보낸다. 위 객체들은 렌더마다 새로 만들어져서 내용(문자열)으로
+  // 비교해야, 바뀐 것이 없는 렌더에서 좌표 묶음을 다시 보내지 않는다. 지도가 아직 로드
+  // 중이면(isMapReadyRef가 false) 여기서 보내봐야 소용없으므로 건너뛴다 — onLoadEnd에서 그
+  // 시점의 최신 값을 다시 보낸다.
   useEffect(() => {
     if (!isMapReadyRef.current) return;
-    const payload: RouteMapUpdatePayload = { selectedDayIndex: selectedDay, distances };
-    webViewRef.current?.injectJavaScript(
-      `window.updateRouteMap(${JSON.stringify(JSON.stringify(payload))});true;`,
-    );
-  }, [selectedDay, distances]);
+    webViewRef.current?.injectJavaScript(updateScript);
+  }, [updateScript]);
 
   const hasRoute = !mapDaysStructural.every((day) => day.points.length < 2);
 
@@ -238,10 +253,7 @@ export function ItineraryRouteMap({
             style={{ backgroundColor: COLORS.bgSoft }}
             onLoadEnd={() => {
               isMapReadyRef.current = true;
-              const payload: RouteMapUpdatePayload = { selectedDayIndex: selectedDay, distances };
-              webViewRef.current?.injectJavaScript(
-                `window.updateRouteMap(${JSON.stringify(JSON.stringify(payload))});true;`,
-              );
+              webViewRef.current?.injectJavaScript(updateScript);
             }}
           />
         ) : null}
@@ -285,12 +297,9 @@ export function ItineraryRouteMap({
             source={{ html }}
             onLoadEnd={() => {
               isMapReadyRef.current = true;
-              // 로드가 이제 막 끝난 시점이라, 렌더 시점의 최신 selectedDay/distances를
+              // 로드가 이제 막 끝난 시점이라, 렌더 시점의 최신 값을
               // 곧바로 한 번 보내 지도를 맞춰준다(로드 도중 값이 바뀌었을 수 있으므로).
-              const payload: RouteMapUpdatePayload = { selectedDayIndex: selectedDay, distances };
-              webViewRef.current?.injectJavaScript(
-                `window.updateRouteMap(${JSON.stringify(JSON.stringify(payload))});true;`,
-              );
+              webViewRef.current?.injectJavaScript(updateScript);
             }}
           />
         ) : (

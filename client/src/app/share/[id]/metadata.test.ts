@@ -61,4 +61,47 @@ describe("공유 페이지 generateMetadata", () => {
     expect(metadata.robots).toEqual({ index: false, follow: false });
     expect(metadata.title).toBe("공유된 일정");
   });
+
+  it("공유 카드에 일정 제목과 그 일정의 그림을 쓴다", async () => {
+    mockGetShared.mockResolvedValueOnce(shared);
+
+    const { openGraph } = await generateMetadata({
+      params: Promise.resolve({ id: "token-1" }),
+    });
+
+    expect(openGraph).toMatchObject({
+      siteName: "PickTrip",
+      title: "하동 1박 2일",
+      images: [
+        {
+          url: "/share/token-1/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "하동 1박 2일, 하동 1박 2일 여행 일정",
+        },
+      ],
+    });
+  });
+
+  it("만료된 링크의 공유 카드는 서비스 기본 그림을 쓴다", async () => {
+    mockGetShared.mockRejectedValueOnce(new Error("expired"));
+
+    const { openGraph } = await generateMetadata({
+      params: Promise.resolve({ id: "token-1" }),
+    });
+
+    expect(openGraph).toMatchObject({ images: [{ url: "/og-image.png" }] });
+  });
+
+  it("그림 주소에 넣는 토큰을 인코딩한다", async () => {
+    mockGetShared.mockResolvedValueOnce(shared);
+
+    const { openGraph } = await generateMetadata({
+      params: Promise.resolve({ id: "a/b?c" }),
+    });
+
+    expect(openGraph).toMatchObject({
+      images: [{ url: "/share/a%2Fb%3Fc/opengraph-image" }],
+    });
+  });
 });

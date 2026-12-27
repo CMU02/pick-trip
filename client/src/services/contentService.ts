@@ -169,9 +169,13 @@ function toContentDetail(raw: RawContentDetail): ContentDetail {
   };
 }
 
-export async function getContentById(id: string): Promise<ContentDetail> {
+export async function getContentById(
+  id: string,
+  signal?: AbortSignal,
+): Promise<ContentDetail> {
   const { data } = await apiClient.get<RawContentDetail>(
     `/api/v1/contents/${id}`,
+    { signal },
   );
   return toContentDetail(data);
 }
