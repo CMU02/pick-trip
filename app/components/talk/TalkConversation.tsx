@@ -83,14 +83,14 @@ export function TalkConversation({
   const app = useAppState();
   const trip = visibleTrip(app, app.decided);
   const focused = useIsFocused();
-  const placeActions = useDamiPlaceActions(sharedChat, notify);
+  const send = (text: string) => {
+    Keyboard.dismiss();
+    sharedChat.send(text).catch((error) => console.warn('[dami] 전송 실패', error));
+  };
+  const placeActions = useDamiPlaceActions(sharedChat, notify, send);
   const chat = useCurrentMissing(sharedChat, placeActions.missing);
   const { messages } = chat;
 
-  const send = (text: string) => {
-    Keyboard.dismiss();
-    chat.send(text).catch((error) => console.warn('[dami] 전송 실패', error));
-  };
   const previewPlan = () => {
     Keyboard.dismiss();
     chat.previewPlan();

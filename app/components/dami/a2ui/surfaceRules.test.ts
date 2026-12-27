@@ -49,6 +49,7 @@ const reply = (places: string[], s: DamiSurface | null): DamiReply => ({
   missing: [],
   readyToPlan: false,
   conditions: null,
+  step: null,
   companionNote: null,
   surface: s,
 });
@@ -122,6 +123,18 @@ describe('replyLayout', () => {
   it('keeps the fixed plan button when the PlaceCard part renders no place', () => {
     const r = reply(['1', '2'], surface([placeCardPart(['9'])], ['1']));
     expect(replyLayout(r).showFixedPlanButton).toBe(true);
+  });
+
+  it('shows plan buttons only at the PLAN step when the reply has a step', () => {
+    const at = (step: DamiReply['step'], s: DamiSurface | null) => {
+      const layout = replyLayout({ ...reply(['1'], s), step });
+      return [layout.showBlockPlanButton, layout.showFixedPlanButton];
+    };
+    for (const s of [null, surface([placeCardPart(['9'])], ['1'])]) {
+      expect(at('PLAN', s)).toEqual([true, true]);
+      expect(at('PLACES', s)).toEqual([false, false]);
+      expect(at('CLOSED', s)).toEqual([false, false]);
+    }
   });
 
   it('keeps the fixed plan button without a surface', () => {

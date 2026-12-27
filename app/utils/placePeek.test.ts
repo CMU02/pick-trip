@@ -155,6 +155,7 @@ const answerOf = (cards: AnswerPlace[], compared: AnswerPlace[] = []): MapAnswer
     missing: [],
     readyToPlan: false,
     conditions: null,
+    step: null,
     companionNote: null,
     surface: null,
   },

@@ -57,6 +57,7 @@ const reply = (over: Partial<DamiReply> = {}): DamiReply => ({
   missing: [],
   readyToPlan: false,
   conditions: null,
+  step: null,
   companionNote: null,
   surface: null,
   ...over,
@@ -617,6 +618,7 @@ describe('showPlanPreview', () => {
     expect(after.messages.at(-2)).toEqual({ role: 'user', text: '이대로 일정 만들어 줘' });
     const last = activeSurfaceReply(after.messages);
     expect(last?.surface?.parts.map((part) => part.kind)).toEqual(['PlanPreview', 'PrimaryButton']);
+    expect(last?.step).toBe('PLAN');
     expect(after).toMatchObject({ pending: false, awaitingReply: false, epoch: before.epoch });
   });
 

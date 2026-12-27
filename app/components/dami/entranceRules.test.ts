@@ -21,6 +21,7 @@ const replyOf = (text: string): DamiReply => ({
   missing: [],
   readyToPlan: false,
   conditions: [],
+  step: null,
   companionNote: null,
   surface: null,
 });

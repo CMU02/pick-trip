@@ -404,6 +404,7 @@ const planPreviewReply = (surfaceId: string): DamiReply => ({
   missing: [],
   readyToPlan: true,
   conditions: [],
+  step: 'PLAN',
   companionNote: null,
   surface: {
     surfaceId,
@@ -1168,6 +1169,7 @@ export function useDamiChat() {
     goneIds: state.goneIds,
     // 렌더를 기다리지 않은 지금 값. 저장한 대화를 읽어 오는 사이에 보낸 말을 덮지 않게 한다.
     isPending: () => stateRef.current.pending,
+    waitForCommit,
     open,
     pending: state.pending,
     awaitingReply: state.awaitingReply,

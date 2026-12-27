@@ -105,7 +105,7 @@ export function MapConversation({
   onPickDate,
   onLogin,
 }: MapConversationProps) {
-  const { ctx, toggleCard, addAll, makePlan } = placeActions;
+  const { ctx, toggleCard, addAll, decide, makePlan } = placeActions;
   const { messages, pending } = chat;
   const displays = replyDisplays(exchange.replies);
   const cards = answer?.cards ?? [];
@@ -133,12 +133,13 @@ export function MapConversation({
     const isReply = message.role === 'dami';
     const { text, mood } = isReply ? replyHeadline(message) : message;
     const replyCards = isReply && message.reply === answer?.reply && display.cards ? cards : [];
-    const buttons = isReply ? replyButtons(message, replyCards, messages, ctx) : [];
+    const buttons =
+      isReply && display.cards ? replyButtons(message, replyCards, messages, ctx) : [];
     const shown = withoutUndoTwice(message, buttons);
     const extras = display.extras && hasExtras(shown, messages, { floating: true });
     const chips = isReply ? chat.conditionChipsOf(message) : [];
     const bubble = display.bubble && !editingDate && (isReply || !editing);
-    if (!bubble && !replyCards.length && !extras) return null;
+    if (!bubble && !replyCards.length && !buttons.length && !extras) return null;
 
     return (
       // 말풍선은 지워지지 않고 뒤에 붙기만 해서 순서가 이름이 된다.
@@ -160,7 +161,7 @@ export function MapConversation({
               </DamiSpeech>
             </Inset>
           )}
-          {(replyCards.length > 0 || extras) && (
+          {(replyCards.length > 0 || buttons.length > 0 || extras) && (
             // 조건을 고치는 동안에도 지우지 않는다 — 달력에서 고르던 날짜 같은 부품 상태가 사라진다.
             <Group style={editing && HIDDEN} pointerEvents="box-none">
               {replyCards.length > 0 && (
@@ -182,6 +183,7 @@ export function MapConversation({
                     disabled={pending}
                     floating
                     onAddAll={() => addAll(replyCards.map((card) => card.content))}
+                    onDecide={() => decide(replyCards.map((card) => card.content))}
                     onPlan={() => makePlan(onPreviewPlan)}
                     onUndo={() => {
                       if (!isReply) return;

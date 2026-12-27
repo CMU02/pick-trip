@@ -17,6 +17,7 @@ import { cardActionState, GONE_TEXT, replyHeadline } from '../dami/damiCardRules
 import { Appear, EntranceScope, useEntranceStage } from '../dami/Entrance';
 import { cardWithNext, messageToken, TYPING_TOKEN } from '../dami/entranceRules';
 import { PlaceNumber } from '../dami/PlaceNumber';
+import { replySuggestions } from '../dami/stepButtons';
 import {
   hasExtras,
   isRegionChoice,
@@ -301,7 +302,7 @@ export function MapChatLog({
   onLogin,
 }: MapChatLogProps) {
   const { messages, pending } = chat;
-  const { ctx, addAll, makePlan } = placeActions;
+  const { ctx, addAll, decide, makePlan } = placeActions;
   const displays = replyDisplays(messages);
   const lastQuestion = messages.findLastIndex((message) => message.role === 'user');
   const stage = useEntranceStage(messages, chat.awaitingReply ? messages.length : -1);
@@ -344,7 +345,9 @@ export function MapChatLog({
     const answer = isReply && display.extras ? mapAnswerOf(message.reply) : null;
     const cards = answer?.cards ?? [];
     const buttons =
-      isReply && !past && !hideAnswerButtons ? replyButtons(message, cards, messages, ctx) : [];
+      isReply && display.extras && !past && !hideAnswerButtons
+        ? replyButtons(message, cards, messages, ctx)
+        : [];
     const shown = withoutUndoTwice(message, buttons);
     const places = { places: cards, placeActions, past, pending, onPeek, peekHint };
     const suggestions =
@@ -352,7 +355,7 @@ export function MapChatLog({
       !past &&
       message.reply === chat.lastReply &&
       replyLayout(message.reply).showSuggestions
-        ? message.reply.suggestions
+        ? replySuggestions(message.reply, ctx)
         : [];
     return (
       <>
@@ -363,6 +366,7 @@ export function MapChatLog({
           disabled={pending}
           floating={false}
           onAddAll={() => addAll(cards.map((card) => card.content))}
+          onDecide={() => decide(cards.map((card) => card.content))}
           onPlan={() => makePlan(onPreviewPlan)}
           onUndo={() => {
             if (!isReply) return;

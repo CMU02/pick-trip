@@ -16,13 +16,14 @@ import {
 } from '../../hooks/useDamiChat';
 import type { DamiPlaceActions } from '../../hooks/useDamiPlaceActions';
 import type { DamiAction, DamiReply } from '../../types/dami';
-import type { DamiSurface } from '../../types/damiSurface';
+import type { DamiPart, DamiSurface } from '../../types/damiSurface';
 import { isChangeRow } from '../../utils/damiChanges';
 import { answersTripDate, latestReplyIndex, pickedDateText } from '../../utils/damiConditions';
 import { toDateString } from '../../utils/tripDate';
 import { visibleTrip } from '../../utils/tripDecided';
 import { DamiSurfaceView } from './a2ui/DamiSurfaceView';
 import {
+  canPlanAt,
   companionTapAction,
   placeCardPlaces,
   replyLayout,
@@ -37,6 +38,8 @@ import { ActionRow, SuggestionButton, SuggestionLabel, SuggestionRow } from './d
 import { localButton, replyHeadline } from './damiCardRules';
 import { DamiFloatingContext } from './damiFloating';
 import { Appear } from './Entrance';
+import { StepButtonRow } from './StepButtonRow';
+import { cardsOfReply, replyStepButtons, replySuggestions, type StepButton } from './stepButtons';
 
 interface DamiMessageProps {
   chat: ReturnType<typeof useDamiChat>;
@@ -140,7 +143,7 @@ function MessageBody({
 }: DamiMessageProps) {
   const app = useAppState();
   const trip = visibleTrip(app, app.decided);
-  const { ctx, toggleCard, addAll, makePlan } = placeActions;
+  const { ctx, toggleCard, addAll, decide, makePlan } = placeActions;
 
   const send =
     onSend ??
@@ -166,7 +169,31 @@ function MessageBody({
     onPressDetail,
   };
 
-  const renderSurface = ({ reply, frozen }: DamiReplyMessage, showBlockPlanButton: boolean) => {
+  // 단계에 맞는 버튼. 지난 답에는 두지 않는다. null이면 단계가 없는 답이라 지금 규칙을 따른다.
+  const stepButtonsOf = (replyMessage: DamiReplyMessage): StepButton[] | null => {
+    const { reply } = replyMessage;
+    if (!reply.step) return null;
+    const isLatest = chat.messages[latestReplyIndex(chat.messages)] === replyMessage;
+    return isLatest ? replyStepButtons(reply, ctx) : [];
+  };
+
+  const pressStepButton = (reply: DamiReply, action: StepButton['action']) => {
+    const contents = cardsOfReply(reply).map((card) => card.content);
+    switch (action.kind) {
+      case 'decide':
+        return decide(contents);
+      case 'addOnly':
+        return addAll(contents);
+      case 'say':
+        return send(action.text);
+    }
+  };
+
+  const renderSurface = (
+    { reply, frozen }: DamiReplyMessage,
+    showBlockPlanButton: boolean,
+    buttonsAt: (part: DamiPart | null) => StepButton[] | null,
+  ) => {
     const surface =
       attachmentsOnly && reply.surface ? withoutPlaceCards(reply.surface) : reply.surface;
     if (!surface?.parts.length) return null;
@@ -195,6 +222,8 @@ function MessageBody({
               disabled={disabled}
               dimmedByParent={!active}
               showPlanButton={showBlockPlanButton}
+              buttons={buttonsAt(part)}
+              onPressButton={(action) => pressStepButton(reply, action)}
             />
           </PlaceCardSlot>
         )}
@@ -223,6 +252,7 @@ function MessageBody({
     if (
       !floating ||
       !reply.readyToPlan ||
+      !canPlanAt(reply) ||
       reply.places.length > 0 ||
       parts.length > 0 ||
       change?.rows.some(isChangeRow) ||
@@ -251,6 +281,18 @@ function MessageBody({
   const renderAttachments = (replyMessage: DamiReplyMessage) => {
     const { reply, change } = replyMessage;
     const layout = replyLayout(reply);
+    const suggestions = replySuggestions(reply, ctx);
+    const buttons = stepButtonsOf(replyMessage);
+    // 답 하나의 카드가 여러 묶음으로 나뉘어도 버튼 줄은 마지막 묶음 아래에 한 번만 둔다.
+    const lastBlock =
+      reply.surface?.parts.findLast(
+        (part) =>
+          part.kind === 'PlaceCard' &&
+          reply.surface &&
+          placeCardPlaces(reply.surface, part).length > 0,
+      ) ?? null;
+    const buttonsAt = (block: DamiPart | null) => buttons && (block === lastBlock ? buttons : []);
+    const pressButton = (action: StepButton['action']) => pressStepButton(reply, action);
     return (
       <>
         {!attachmentsOnly && (
@@ -259,9 +301,14 @@ function MessageBody({
             places={layout.fixedPlaces}
             disabled={chat.pending}
             showPlanButton={layout.showFixedPlanButton}
+            buttons={buttonsAt(null)}
+            onPressButton={pressButton}
           />
         )}
-        {renderSurface(replyMessage, layout.showBlockPlanButton)}
+        {renderSurface(replyMessage, layout.showBlockPlanButton, buttonsAt)}
+        {!attachmentsOnly && buttons && !lastBlock && !layout.fixedPlaces.length && (
+          <StepButtonRow buttons={buttons} disabled={chat.pending} onPress={pressButton} />
+        )}
         {change && (
           <DamiChangeCard
             change={change}
@@ -278,10 +325,10 @@ function MessageBody({
         {!attachmentsOnly &&
           layout.showSuggestions &&
           reply === chat.lastReply &&
-          reply.suggestions.length > 0 && (
+          suggestions.length > 0 && (
             <Appear name="suggestions">
               <SuggestionRow accessibilityLabel="이렇게 말해 보세요">
-                {reply.suggestions.map((suggestion) => (
+                {suggestions.map((suggestion) => (
                   <SuggestionButton
                     key={suggestion}
                     disabled={chat.pending}

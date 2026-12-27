@@ -29,16 +29,20 @@ export interface ReplyLayout {
   showSuggestions: boolean;
 }
 
+// 일정 만들기는 일정 단계에서만 권한다. 단계를 보내지 않는 예전 서버의 답은 막지 않는다.
+export const canPlanAt = ({ step }: Pick<DamiReply, 'step'>) => !step || step === 'PLAN';
+
 // 고정 화면에서 surface 부품과 겹치는 요소만 숨긴다.
 // 장소는 PlaceCard 부품이 실제로 그린 곳과 비교 부품에 나온 두 곳만 고정 목록에서 뺀다
 // (한 장소를 두 번 그리지 않되, 부품이 덮지 못한 장소는 고정 블록에 남긴다).
 export function replyLayout(reply: DamiReply): ReplyLayout {
   const { surface } = reply;
+  const atPlan = canPlanAt(reply);
   if (!surface) {
     return {
       fixedPlaces: reply.places,
-      showBlockPlanButton: true,
-      showFixedPlanButton: true,
+      showBlockPlanButton: atPlan,
+      showFixedPlanButton: atPlan,
       showSuggestions: true,
     };
   }
@@ -57,8 +61,8 @@ export function replyLayout(reply: DamiReply): ReplyLayout {
   );
   return {
     fixedPlaces: reply.places.filter((place) => !shown.has(place.content.id)),
-    showBlockPlanButton: !has('PrimaryButton'),
-    showFixedPlanButton: !has('PrimaryButton') && !cardRendersPlace,
+    showBlockPlanButton: atPlan && !has('PrimaryButton'),
+    showFixedPlanButton: atPlan && !has('PrimaryButton') && !cardRendersPlace,
     showSuggestions: !has('AskDami'),
   };
 }

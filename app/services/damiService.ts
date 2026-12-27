@@ -9,6 +9,7 @@ import type {
   DamiMissing,
   DamiMood,
   DamiReply,
+  DamiStepName,
   DamiTripPayload,
 } from '../types/dami';
 import type { TravelMode } from '../types/itinerary';
@@ -39,6 +40,15 @@ const CONDITIONS: DamiCondition[] = [
   'STYLES',
 ];
 
+const STEPS: DamiStepName[] = ['REGION', 'PLACES', 'DATE', 'CLOSED', 'PLAN'];
+
+// 쉬는 곳을 그대로 두기로 한 답의 첫 문장. 서버가 다음 턴부터 이 말을 보고 다시 묻지 않는다.
+const KEEP_CLOSED_TEXT = '쉬는 곳은 그대로 둘게요.';
+
+// 서버는 지난 답에서 이 첫 문장과, 답 끝에 붙인 휴무 안내를 찾는다. 자를 때 찾을 쪽을 남긴다.
+const clipDamiText = (text: string) =>
+  text.startsWith(KEEP_CLOSED_TEXT) ? text.slice(0, MAX_TURN_TEXT) : text.slice(-MAX_TURN_TEXT);
+
 // 잘린 자리가 이모지 같은 두 칸짜리 글자의 가운데면 그 글자까지 뺀다.
 function clipCompanionNote(note: unknown): string | null {
   if (typeof note !== 'string') return null;
@@ -54,6 +64,9 @@ function toConditions(value: unknown): DamiCondition[] | null {
   return Array.isArray(value) ? CONDITIONS.filter((c) => value.includes(c)) : null;
 }
 
+const toStep = (value: unknown): DamiStepName | null =>
+  STEPS.find((step) => step === value) ?? null;
+
 interface DamiReplyResponse {
   text: string;
   mood: DamiMood;
@@ -62,10 +75,11 @@ interface DamiReplyResponse {
   suggestions: string[];
   missing: DamiMissing[];
   readyToPlan: boolean;
-  // 아래 셋은 구 서버가 보내지 않는다. a2ui는 A2UI v1.0 메시지 배열이다.
+  // 아래 넷은 구 서버가 보내지 않는다. a2ui는 A2UI v1.0 메시지 배열이다.
   a2ui?: unknown;
   conditions?: unknown;
   companionNote?: unknown;
+  step?: unknown;
 }
 
 export interface DamiSendInput {
@@ -89,7 +103,7 @@ export async function sendDamiMessage(input: DamiSendInput): Promise<DamiReply> 
     message: input.message.slice(0, MAX_MESSAGE),
     history: input.history.slice(-MAX_HISTORY).map((turn) => ({
       user: turn.user.slice(0, MAX_TURN_TEXT),
-      dami: turn.dami?.slice(0, MAX_TURN_TEXT) ?? null,
+      dami: turn.dami === null ? null : clipDamiText(turn.dami),
       places: turn.places.slice(0, MAX_HISTORY_PLACES).map((place) => ({
         contentId: place.contentId.slice(0, MAX_CONTENT_ID),
         title: place.title.slice(0, MAX_TITLE),
@@ -103,11 +117,12 @@ export async function sendDamiMessage(input: DamiSendInput): Promise<DamiReply> 
     headers: { 'X-Device-Id': await getDeviceId() },
   });
   // a2ui 원본은 답에 싣지 않는다. 해석에 실패하면 surface 없음으로 고정 화면을 그린다.
-  const { a2ui, conditions, companionNote, ...reply } = data;
+  const { a2ui, conditions, companionNote, step, ...reply } = data;
   return {
     ...reply,
     places: reply.places.map((p) => ({ ...p, content: toContent(p.content) })),
     conditions: toConditions(conditions),
+    step: toStep(step),
     companionNote: clipCompanionNote(companionNote),
     surface: parseDamiSurface(a2ui),
   };

@@ -8,6 +8,8 @@ import { ActionButton, ActionLabel, ActionRow } from './damiButtons';
 import { type CardContext, cardActionState, isMixedRegionGroup } from './damiCardRules';
 import { Appear } from './Entrance';
 import { cardWithNext } from './entranceRules';
+import { StepButtonRow } from './StepButtonRow';
+import type { StepButton } from './stepButtons';
 
 interface DamiPlaceBlockProps {
   places: DamiReply['places'];
@@ -17,6 +19,9 @@ interface DamiPlaceBlockProps {
   dimmedByParent?: boolean;
   // 같은 답에 주버튼 부품이 있으면 "이대로 일정 만들기"를 숨긴다.
   showPlanButton: boolean;
+  // 단계에 맞는 버튼. null이면 모두 담기·일정 만들기를 지금 규칙대로 그린다.
+  buttons: StepButton[] | null;
+  onPressButton: (action: StepButton['action']) => void;
   onToggle: (content: Content) => void;
   onAddAll: (contents: Content[]) => void;
   onPlan: () => void;
@@ -42,13 +47,15 @@ const ListFrame = styled(Appear)`
   background-color: ${COLORS.white};
 `;
 
-// 담이가 보여 준 장소 카드 목록과 그 아래 모두 담기·일정 만들기 버튼.
+// 담이가 보여 준 장소 카드 목록과 그 아래 버튼 줄.
 export function DamiPlaceBlock({
   places,
   ctx,
   disabled,
   dimmedByParent = false,
   showPlanButton,
+  buttons,
+  onPressButton,
   onToggle,
   onAddAll,
   onPlan,
@@ -85,7 +92,8 @@ export function DamiPlaceBlock({
           );
         })}
       </PlaceList>
-      {(showAddAll || showPlanButton) && (
+      {buttons && <StepButtonRow buttons={buttons} disabled={disabled} onPress={onPressButton} />}
+      {!buttons && (showAddAll || showPlanButton) && (
         <Appear name="place-actions">
           <ActionRow>
             {showAddAll && (

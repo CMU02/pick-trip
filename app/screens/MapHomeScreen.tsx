@@ -438,7 +438,7 @@ export function MapHomeScreen({
   const placesReady = !isLoading && !isFetchingNextPage && (enoughPlaces || isError);
   const places: MapHomePlace[] = placesReady ? contents.slice(0, MAX_PLACES).map(toHomePlace) : [];
 
-  const placeActions = useDamiPlaceActions(sharedChat, showToast);
+  const placeActions = useDamiPlaceActions(sharedChat, showToast, (text) => send(text));
   // 대시보드의 대화는 처음 물은 그대로 둔다.
   const chat = useCurrentMissing(sharedChat, placeActions.missing);
   const { messages, awaitingReply } = chat;
@@ -643,6 +643,7 @@ export function MapHomeScreen({
     tripDate,
     replies: exchange.replies,
     hasPlaces,
+    ctx: placeActions.ctx,
   }).map(toDockChip);
 
   const pressPlace = (id: string) =>

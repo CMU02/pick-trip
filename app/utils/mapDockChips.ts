@@ -1,4 +1,6 @@
 import { replyLayout } from '../components/dami/a2ui/surfaceRules';
+import type { CardContext } from '../components/dami/damiCardRules';
+import { replySuggestions } from '../components/dami/stepButtons';
 import { REGIONS } from '../constants/regions';
 import type { DamiChatMessage } from '../hooks/useDamiChat';
 import type { DamiCondition } from '../types/dami';
@@ -43,6 +45,8 @@ interface MapDockChipsInput {
   // 최근 질문에 담이가 한 말
   replies: DamiChatMessage[];
   hasPlaces: boolean;
+  // 답 아래 단계 버튼과 겹치는 말을 가려내는 데 쓴다.
+  ctx: CardContext;
 }
 
 const fill = (label: string, text = label): MapDockChip => ({ label, kind: 'fill', text });
@@ -111,7 +115,7 @@ function replyChips(input: MapDockChipsInput, questions: MapDockChip[]): MapDock
   }
 
   if (!reply) return [...questions, SUMMARY];
-  const suggestions = reply.suggestions.map(say);
+  const suggestions = replySuggestions(reply, input.ctx).map(say);
   if (last?.role === 'dami') {
     // 담이가 묻는 중이면 답할 말만 둔다.
     const asks = (kind: string) => reply.surface?.parts.some((part) => part.kind === kind);
