@@ -1,6 +1,5 @@
-import { PHASE_PRODUCTION_BUILD } from "next/constants";
-
 import { CONTENT_PAGE_SIZE, getContentFetchErrorMessage } from "@/lib/content";
+import { canBuildWithoutContents, retryDuringBuild } from "@/lib/staticBuild";
 import { type GetContentsParams, getContents } from "@/services/contentService";
 import type { Content } from "@/types/content";
 
@@ -30,14 +29,19 @@ export async function getFirstContents(
 /**
  * 미리 만들어 두고 한 시간마다 다시 만드는 화면용. 다시 만들다 실패하면 던져서, 안내
  * 문구가 한 시간 동안 굳지 않고 Next가 앞서 만든 화면을 계속 내주게 한다. 빌드 중에는
- * 던지면 배포가 막히므로 안내 문구로 만들어 두고 다음에 다시 만들 때 채운다.
+ * 다시 시도하고, 그래도 못 받으면 운영 배포가 아닐 때만 안내 문구로 만들어 둔다.
  */
 export async function getStaticFirstContents(
   params: Omit<GetContentsParams, "page" | "size">,
 ): Promise<FirstContents> {
-  const result = await getFirstContents(params);
-  if (result.error && process.env.NEXT_PHASE !== PHASE_PRODUCTION_BUILD) {
-    throw new Error(result.error);
+  try {
+    return await retryDuringBuild(async () => {
+      const result = await getFirstContents(params);
+      if (result.error) throw new Error(result.error);
+      return result;
+    });
+  } catch (err) {
+    if (!canBuildWithoutContents()) throw err;
+    return { contents: [], total: 0, error: (err as Error).message };
   }
-  return result;
 }

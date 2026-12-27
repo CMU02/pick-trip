@@ -37,7 +37,9 @@ describe("getFirstContents", () => {
 
 describe("getStaticFirstContents", () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllEnvs();
+    vi.mocked(getContents).mockReset();
   });
 
   it("받으면 그대로 돌려준다", async () => {
@@ -60,14 +62,32 @@ describe("getStaticFirstContents", () => {
     );
   });
 
-  it("빌드 중에는 던지지 않고 안내 문구를 돌려준다", async () => {
+  it("운영이 아닌 빌드에서는 던지지 않고 안내 문구를 돌려준다", async () => {
+    vi.useFakeTimers();
     vi.stubEnv("NEXT_PHASE", PHASE_PRODUCTION_BUILD);
-    vi.mocked(getContents).mockRejectedValueOnce(
+    vi.mocked(getContents).mockRejectedValue(
       new ApiError(500, "서버 오류입니다."),
     );
 
-    expect((await getStaticFirstContents(params)).error).toBe(
+    const result = getStaticFirstContents(params);
+    await vi.advanceTimersByTimeAsync(45_000);
+
+    expect((await result).error).toBe("서버 오류입니다.");
+  });
+
+  it("운영 배포 빌드에서 끝내 못 받으면 던져서 앞서 배포한 화면을 남긴다", async () => {
+    vi.useFakeTimers();
+    vi.stubEnv("NEXT_PHASE", PHASE_PRODUCTION_BUILD);
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.mocked(getContents).mockRejectedValue(
+      new ApiError(500, "서버 오류입니다."),
+    );
+
+    const result = expect(getStaticFirstContents(params)).rejects.toThrow(
       "서버 오류입니다.",
     );
+    await vi.advanceTimersByTimeAsync(45_000);
+
+    await result;
   });
 });

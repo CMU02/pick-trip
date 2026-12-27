@@ -1,6 +1,6 @@
 import { unstable_cache } from "next/cache";
-import { PHASE_PRODUCTION_BUILD } from "next/constants";
 
+import { canBuildWithoutContents, retryDuringBuild } from "@/lib/staticBuild";
 import { koreanDate } from "@/lib/weekPicks";
 import { getContents } from "@/services/contentService";
 import type { Content } from "@/types/content";
@@ -50,15 +50,15 @@ export const getRegionContents = unstable_cache(
 
 /**
  * 미리 만들어 두는 화면용. 다시 만들다 실패하면 던져서 Next가 앞서 만든 것을 계속
- * 내주게 한다. 빌드 중에는 던지면 배포가 막히므로 null을 준다.
+ * 내주게 한다. 빌드 중에는 다시 시도하고, 그래도 못 받으면 운영 배포가 아닐 때만 null을 준다.
  */
 export async function getStaticRegionContents(
   region: Region,
 ): Promise<Content[] | null> {
   try {
-    return await getRegionContents(region);
+    return await retryDuringBuild(() => getRegionContents(region));
   } catch (err) {
-    if (process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD) return null;
+    if (canBuildWithoutContents()) return null;
     throw err;
   }
 }
