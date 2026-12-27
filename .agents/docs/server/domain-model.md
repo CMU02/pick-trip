@@ -93,6 +93,8 @@ TourAPI 기반 콘텐츠 원천 데이터. `content_details`와 1:1 관계.
 | `copyrightType`        | `cpyrhtDivCd`                                | 저작권 유형       |
 | `photographyMonth`     | `galPhotographyMonth`                        | 촬영월 (관광사진) |
 
+`travel_contents`의 대표 사진(`firstImage`)이 비어 있으면 응답에는 상세 사진 한 장을 대신 쓴다(`TOUR_API` 우선). 저장 행은 바꾸지 않고 읽을 때 채운다. 관광공사(`visitkorea.or.kr`) 사진 주소는 저장할 때와 응답할 때 `https`로 바꾼다(`PhotoUrls`).
+
 ---
 
 ### `login_sessions`

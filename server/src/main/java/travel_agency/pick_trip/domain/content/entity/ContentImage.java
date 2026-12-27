@@ -1,5 +1,6 @@
 package travel_agency.pick_trip.domain.content.entity;
 
+import travel_agency.pick_trip.domain.content.PhotoUrls;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -58,7 +59,7 @@ public class ContentImage {
             String photographyMonth
     ) {
         this.source = source;
-        this.imageUrl = imageUrl;
+        this.imageUrl = PhotoUrls.secure(imageUrl);
         this.title = title;
         this.copyrightType = copyrightType;
         this.photographyMonth = photographyMonth;

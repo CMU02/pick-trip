@@ -1,5 +1,6 @@
 package travel_agency.pick_trip.domain.content.service;
 
+import travel_agency.pick_trip.domain.content.PhotoUrls;
 import feign.FeignException;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -79,8 +80,8 @@ public class PhotoSyncService {
         if (imageUrl == null || imageUrl.isBlank()) {
             return 0;
         }
-        List<ContentImage> matched =
-                contentImageRepository.findBySourceAndImageUrl(ImageSource.PHOTO_GALLERY, imageUrl);
+        List<ContentImage> matched = contentImageRepository.findBySourceAndImageUrlIn(
+                ImageSource.PHOTO_GALLERY, PhotoUrls.storedForms(imageUrl));
         if (matched.isEmpty()) {
             return 0;
         }

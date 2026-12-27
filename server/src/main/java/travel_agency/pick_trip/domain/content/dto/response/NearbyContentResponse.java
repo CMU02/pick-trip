@@ -1,5 +1,6 @@
 package travel_agency.pick_trip.domain.content.dto.response;
 
+import travel_agency.pick_trip.domain.content.PhotoUrls;
 import java.util.List;
 import travel_agency.pick_trip.domain.content.entity.ContentCategory;
 
@@ -55,6 +56,10 @@ public record NearbyContentResponse(
             DistanceBasis distanceBasis
     ) {
 
+        public NearbyContentItem {
+            firstImage = PhotoUrls.secure(firstImage);
+        }
+
         /** 도로 거리 계산 전 초기 상태(직선 거리)로 생성한다. */
         public NearbyContentItem(
                 String contentId, String title, String contentTypeId, String address, String firstImage,
@@ -63,6 +68,11 @@ public record NearbyContentResponse(
         ) {
             this(contentId, title, contentTypeId, address, firstImage, latitude, longitude,
                     category, summary, region, distanceKm, null, DistanceBasis.STRAIGHT);
+        }
+
+        public NearbyContentItem withFirstImage(String firstImage) {
+            return new NearbyContentItem(contentId, title, contentTypeId, address, firstImage,
+                    latitude, longitude, category, summary, region, distanceKm, durationMinutes, distanceBasis);
         }
 
         /** 거리 관련 필드만 교체한 새 인스턴스를 만든다. */

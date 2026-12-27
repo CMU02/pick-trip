@@ -1,5 +1,9 @@
 package travel_agency.pick_trip.domain.content.repository;
 
+import travel_agency.pick_trip.domain.content.entity.ImageSource;
+import travel_agency.pick_trip.domain.content.entity.ContentImage;
+import java.util.Map;
+import java.util.HashMap;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
@@ -183,5 +187,58 @@ class TravelContentRepositoryTest {
                 .firstImage("https://example.com/" + id + ".jpg")
                 .dataStatus(dataStatus)
                 .build());
+    }
+
+    @Test
+    @DisplayName("대표 사진이 비면 TourAPI 상세 사진을 갤러리 사진보다 앞세워 대신 쓴다")
+    void representativeImageFallsBackToDetailImage() {
+        // given
+        persist("origin", ORIGIN_LAT, ORIGIN_LNG, DataStatus.ACTIVE);
+        TravelContent filled = photoless("filled", "");
+        filled.addImage(image(ImageSource.PHOTO_GALLERY, "https://img/gallery.jpg"));
+        filled.addImage(image(ImageSource.TOUR_API, "http://tong.visitkorea.or.kr/detail.jpg"));
+        TravelContent own = photoless("own", "https://img/own.jpg");
+        own.addImage(image(ImageSource.TOUR_API, "https://img/other.jpg"));
+        entityManager.persist(filled);
+        entityManager.persist(own);
+        entityManager.persist(photoless("none", null));
+        entityManager.flush();
+        entityManager.clear();
+
+        // when
+        Map<String, String> loaded = new HashMap<>();
+        travelContentRepository.findAllById(List.of("filled", "own", "none"))
+                .forEach(c -> loaded.put(c.getSourceContentId(), c.getRepresentativeImage()));
+        Map<String, String> nearby = new HashMap<>();
+        travelContentRepository.findNearby("origin", ORIGIN_LAT, ORIGIN_LNG, 10.0, 10)
+                .forEach(p -> nearby.put(p.getSourceContentId(), p.getFirstImage()));
+
+        Map<String, String> projected = new HashMap<>();
+        travelContentRepository.findRepresentativeImages(List.of("filled", "own", "none"))
+                .forEach(p -> projected.put(p.contentId(), p.imageUrl()));
+
+        // then
+        assertThat(projected).containsExactlyInAnyOrderEntriesOf(loaded);
+        assertThat(loaded).containsEntry("filled", "https://tong.visitkorea.or.kr/detail.jpg")
+                .containsEntry("own", "https://img/own.jpg")
+                .containsEntry("none", null);
+        assertThat(nearby).containsExactlyInAnyOrderEntriesOf(loaded);
+    }
+
+    private TravelContent photoless(String contentId, String firstImage) {
+        return TravelContent.builder()
+                .sourceContentId(contentId)
+                .contentTypeId("12")
+                .title(contentId)
+                .region(Region.HADONG)
+                .latitude(ORIGIN_LAT + 0.01)
+                .longitude(ORIGIN_LNG)
+                .firstImage(firstImage)
+                .dataStatus(DataStatus.ACTIVE)
+                .build();
+    }
+
+    private ContentImage image(ImageSource source, String url) {
+        return ContentImage.builder().source(source).imageUrl(url).build();
     }
 }

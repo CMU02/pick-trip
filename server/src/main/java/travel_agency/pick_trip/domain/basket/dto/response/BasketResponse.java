@@ -3,6 +3,7 @@ package travel_agency.pick_trip.domain.basket.dto.response;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import travel_agency.pick_trip.domain.basket.entity.Basket;
@@ -38,9 +39,11 @@ public record BasketResponse(
         }
     }
 
-    public static BasketResponse from(Basket basket) {
+    /** {@code images}는 스냅샷 사진이 빈 항목에 대신 쓸 사진(contentId → 주소). */
+    public static BasketResponse from(Basket basket, Map<String, String> images) {
         List<BasketItemResponse> items = basket.getItems().stream()
-                .map(BasketItemResponse::from)
+                .map(item -> BasketItemResponse.from(item,
+                        images.getOrDefault(item.getContentId(), item.getThumbnailUrl())))
                 .toList();
         return new BasketResponse(basket.getBasketId(), Conditions.from(basket), items);
     }
