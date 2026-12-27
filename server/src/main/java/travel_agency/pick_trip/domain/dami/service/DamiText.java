@@ -36,8 +36,8 @@ public final class DamiText {
      * 남는 글이 없으면 null.
      */
     public static String intro(String text, int max) {
-        String flat = text == null ? "" : flatten(TAG.matcher(text).replaceAll(" "));
-        if (flat.isEmpty()) {
+        String flat = text == null ? null : flatten(TAG.matcher(text).replaceAll(" "));
+        if (flat == null || flat.isEmpty()) {
             return null;
         }
         if (flat.codePointCount(0, flat.length()) <= max) {
