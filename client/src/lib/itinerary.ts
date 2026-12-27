@@ -98,10 +98,10 @@ export function formatTravelMinutes(minutes?: number | null): string | null {
   return `${hours}시간 ${mins}분`;
 }
 
-/** 12.4 → "12.4km", 12 → "12km". null/0 → null. */
+/** 12.4 → "12.4km", 12 → "12km". 아주 가까우면 0km 대신 "0.1km". null/0 → null. */
 export function formatDistanceKm(km?: number | null): string | null {
   if (!km || km <= 0) return null;
-  const rounded = Math.round(km * 10) / 10;
+  const rounded = Math.max(0.1, Math.round(km * 10) / 10);
   return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)}km`;
 }
 

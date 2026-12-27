@@ -103,6 +103,34 @@ describe("NearbyContents", () => {
     expect(screen.queryByText(/차로/)).not.toBeInTheDocument();
   });
 
+  it("0분이나 0m가 나올 만큼 가까우면 거리만 적거나 바로 옆이라고 한다", async () => {
+    const near = { distanceKm: 0, durationMinutes: 0 };
+    mockGetNearbyContents.mockResolvedValueOnce({
+      originContentId: "1",
+      radiusKm: 5,
+      source: "LOCAL",
+      contents: [
+        makeNearby({ id: "2", name: "소백산 자락길", ...near }),
+        makeNearby({ id: "3", name: "인삼주막", ...near, distanceKm: 0.15 }),
+        makeNearby({
+          id: "4",
+          name: "소수서원",
+          distanceKm: 0.0004,
+          durationMinutes: undefined,
+          distanceBasis: "STRAIGHT",
+        }),
+      ],
+    });
+
+    renderNearby();
+
+    const meta = async (name: string) =>
+      (await screen.findByText(name)).nextSibling?.textContent;
+    expect(await meta("소백산 자락길")).toBe("관광지 · 바로 옆");
+    expect(await meta("인삼주막")).toBe("관광지 · 150m");
+    expect(await meta("소수서원")).toBe("관광지 · 바로 옆");
+  });
+
   it("size=3으로 조회한다", async () => {
     mockGetNearbyContents.mockResolvedValueOnce({
       originContentId: "1",
