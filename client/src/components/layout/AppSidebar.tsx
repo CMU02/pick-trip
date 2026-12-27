@@ -93,7 +93,7 @@ export function AppSidebar() {
   async function handleLogout() {
     setIsMobileOpen(false);
     await logout();
-    // 로그인 전용 화면의 가드도 "/"로 옮기므로 방문 기록이 겹치지 않게 한다.
+    // 홈의 가드도 "/"로 옮기므로 방문 기록이 겹치지 않게 한다.
     router.replace("/");
   }
 

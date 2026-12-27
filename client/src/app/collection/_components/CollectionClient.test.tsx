@@ -96,14 +96,21 @@ describe("CollectionClient", () => {
     setData();
   });
 
-  it("비로그인이면 아무것도 그리지 않고 홈으로 보낸다", () => {
+  it("비로그인이면 옮기지 않고 로그인 안내만 보여 준다", () => {
     mockUseAuth.mockReturnValue({ status: "unauthenticated" });
     setData({ basket: many(1, "b") });
 
-    const { container } = render(<CollectionClient />);
+    render(<CollectionClient />);
 
-    expect(container).toBeEmptyDOMElement();
-    expect(mockReplace).toHaveBeenCalledWith("/");
+    expect(screen.queryByText("장소b0")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("로그인하면 모아보기를 쓸 수 있어요"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "로그인하기" })).toHaveAttribute(
+      "href",
+      "/login?next=/collection",
+    );
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 
   it("세션 확인 중이거나 저장소를 읽기 전이면 회원 전용 자리표시만 그린다", () => {
@@ -114,6 +121,7 @@ describe("CollectionClient", () => {
     expect(container.firstChild).toHaveClass("member-only");
     expect(container.firstChild).toHaveAttribute("aria-hidden", "true");
     expect(screen.queryByText("장소b0")).not.toBeInTheDocument();
+    expect(screen.queryByText(/로그인하면/)).not.toBeInTheDocument();
     expect(mockReplace).not.toHaveBeenCalled();
 
     mockUseAuth.mockReturnValue({ status: "authenticated" });

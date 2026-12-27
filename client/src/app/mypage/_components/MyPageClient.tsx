@@ -1,10 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect } from "react";
 
 import { ContentImage } from "@/components/ContentImage";
+import { LoginPrompt } from "@/components/LoginPrompt";
 import { PageHeading } from "@/components/PageHeading";
 import {
   CARD_CLASS,
@@ -36,23 +35,24 @@ function formatJoinedDate(iso: string) {
   }).format(new Date(iso));
 }
 
-// 비로그인 직접 접근 가드. DashboardClient 등 다른 보호 라우트와 동일한 패턴이다.
 export function MyPageClient() {
   const { status, user } = useAuth();
-  const router = useRouter();
   const { items: savedItems } = useSavedItineraries();
   const { items: favoriteItems } = useFavorites();
   const { items: basketItems } = useBasket();
 
-  useEffect(() => {
-    if (status === "unauthenticated") {
-      router.replace("/");
-    }
-  }, [status, router]);
-
-  if (status === "unauthenticated" || status === "loading" || !user) {
-    return null;
+  if (status === "unauthenticated") {
+    return (
+      <>
+        <PageHeading title="마이페이지" />
+        <div className="mt-8">
+          <LoginPrompt text="로그인하면 내 정보가 보여요" next="/mypage" />
+        </div>
+      </>
+    );
   }
+
+  if (status === "loading" || !user) return null;
 
   const links = [
     {
