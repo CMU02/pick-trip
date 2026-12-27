@@ -23,6 +23,8 @@ public interface TravelContentRepository extends JpaRepository<TravelContent, St
 
     List<TravelContent> findByRegionAndDataStatus(Region region, DataStatus dataStatus);
 
+    boolean existsByRegionAndDataStatus(Region region, DataStatus dataStatus);
+
     /** 제목에 검색어가 든 장소 한 쪽. 빈 검색어는 모두 맞는다. 1:1 상세가 행마다 따로 조회되지 않게 함께 읽는다. */
     @EntityGraph(attributePaths = "detail")
     Page<TravelContent> findByRegionAndDataStatusAndTitleContaining(

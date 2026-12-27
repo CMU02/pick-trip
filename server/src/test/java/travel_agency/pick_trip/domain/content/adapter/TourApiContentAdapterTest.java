@@ -12,7 +12,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import travel_agency.pick_trip.domain.content.client.TourApiLiveClient;
 import travel_agency.pick_trip.domain.content.client.dto.TourApiDetailCommonResponse;
-import travel_agency.pick_trip.domain.content.client.dto.TourApiDetailImageResponse;
 import travel_agency.pick_trip.domain.content.client.dto.TourApiDetailIntroResponse;
 import travel_agency.pick_trip.domain.content.client.dto.TourApiListResponse;
 import travel_agency.pick_trip.domain.content.client.dto.TourApiLocationListResponse;
@@ -363,7 +362,7 @@ class TourApiContentAdapterTest {
         private final ContentListRequest request = new ContentListRequest("HADONG", null, null, null, null, 0, 20);
 
         @Test
-        @DisplayName("시간 초과·5xx 뒤에는 30초 동안 목록과 상세를 부르지 않고, 지나면 다시 부른다")
+        @DisplayName("시간 초과·5xx 뒤에는 30초 동안 관광공사를 부르지 않고, 지나면 다시 부른다")
         void pausesAfterRetryableFailure() {
             // given
             given(tourApiClient.getAreaBasedList(any(), any(), any(), anyInt(), anyInt()))
@@ -374,8 +373,10 @@ class TourApiContentAdapterTest {
             now = now.plus(TourApiContentAdapter.PAUSE).minusMillis(1);
             assertProviderFailed(() -> adapter.fetchList(request, Region.HADONG));
             assertProviderFailed(() -> adapter.fetchDetail("1"));
+            assertProviderFailed(() -> adapter.fetchNearby("1", 35.0, 127.0, 5.0, 10));
 
             // then
+            verify(tourApiClient, never()).getLocationBasedList(any(), any(), anyInt(), any(), anyInt(), anyInt());
             verify(tourApiClient, times(1)).getAreaBasedList(any(), any(), any(), anyInt(), anyInt());
             verify(tourApiClient, never()).getDetailCommon(any());
 
@@ -419,20 +420,6 @@ class TourApiContentAdapterTest {
             // then
             verify(tourApiClient, never()).getDetailImage(any());
             verify(tourApiClient, never()).getDetailCommon("2");
-        }
-
-        @Test
-        @DisplayName("소개나 사진 정보만 오류로 와도 일부만 채운 상세를 만들지 않는다")
-        void rejectsPartialDetail() {
-            // given
-            given(tourApiClient.getDetailCommon("1")).willReturn(commonResponse());
-            given(tourApiClient.getDetailIntro("1", "12"))
-                    .willReturn(new TourApiDetailIntroResponse(new TourApiDetailIntroResponse.Response(null)));
-            given(tourApiClient.getDetailImage("1")).willReturn(new TourApiDetailImageResponse(null));
-
-            // when & then
-            assertProviderFailed(() -> adapter.fetchDetail("1"));
-            verify(mapper, never()).toDetailResponse(any(), any(), any());
         }
 
         private void assertProviderFailed(ThrowingCallable call) {

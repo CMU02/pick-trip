@@ -192,8 +192,82 @@ class TourApiOutageTest {
         expectList("&indoorOnly=true", 1, "3");
         expectList("&indoorOnly=false", 2, "4", "5");
         expectList("&companion=FAMILY", 1, "3");
-        mockMvc.perform(get("/api/v1/contents?region=HADONG&keyword=없는곳")).andExpect(status().isBadGateway());
+        expectList("&keyword=nowhere", 0);
+        expectList("&contentTypeId=32", 0);
         mockMvc.perform(get("/api/v1/contents/6")).andExpect(status().isBadGateway());
+    }
+
+    @Test
+    @DisplayName("그 지역에 보여 줄 수 있는 장소가 하나도 없으면 빈 목록이 아니라 원래 오류를 낸다.")
+    void failsWhenRegionHasNoVisibleContents() throws Exception {
+        // given
+        failAll(Failure.TOO_MANY_REQUESTS);
+        save("1", "쌍계사", "12", Region.HADONG);
+        contents.save(content("2", "부석사", "12", Region.YEONGJU, DataStatus.INACTIVE));
+
+        // when & then
+        mockMvc.perform(get("/api/v1/contents").param("region", "YEONGJU")).andExpect(status().isBadGateway());
+    }
+
+    @Test
+    @DisplayName("매장 표시는 실시간 목록과 저장된 목록에 똑같이 붙는다.")
+    void marksEverydayStoresInBothLists() throws Exception {
+        // given
+        String store = EverydayStores.ids().iterator().next();
+        save(store, "가 매장", "38", Region.HADONG);
+        save("1", "나 시장", "38", Region.HADONG);
+        BODIES.put("/areaBasedList2", ok("""
+                {"contentid":"%s","contenttypeid":"38","title":"가 매장"},
+                {"contentid":"1","contenttypeid":"38","title":"나 시장"}""".formatted(store)));
+
+        // when & then
+        for (boolean outage : List.of(false, true)) {
+            if (outage) {
+                failAll(Failure.QUOTA_IN_HEADER);
+            }
+            mockMvc.perform(get("/api/v1/contents").param("region", "HADONG"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items[*].contentId").value(contains(store, "1")))
+                    .andExpect(jsonPath("$.items[*].everydayStore").value(contains(true, false)));
+        }
+    }
+
+    @Test
+    @DisplayName("저장되지 않은 장소는 소개·사진 정보가 오류로 와도 받은 만큼 보여 주고 캐시에는 남기지 않는다.")
+    void showsPartialDetailWithoutCaching() throws Exception {
+        // given
+        BODIES.put("/detailCommon2", ok("""
+                {"contentid":"9","contenttypeid":"32","title":"한옥 숙소","lDongRegnCd":"48","lDongSignguCd":"850"}"""));
+        FAILURES.put("/detailIntro2", Failure.QUOTA_IN_HEADER);
+        for (Failure failure : List.of(Failure.QUOTA_IN_HEADER, Failure.ERROR_WITHOUT_RESPONSE, Failure.EMPTY_BODY)) {
+            FAILURES.put("/detailImage2", failure);
+
+            // when & then
+            mockMvc.perform(get("/api/v1/contents/9"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.title").value("한옥 숙소"))
+                    .andExpect(jsonPath("$.useTime").isEmpty())
+                    .andExpect(jsonPath("$.images").value(hasSize(0)));
+            assertThat(cacheManager.getCache("contentDetail").get("9")).isNull();
+        }
+    }
+
+    @Test
+    @DisplayName("주변 장소도 오류 본문을 빈 결과로 보지 않고, 쉬는 동안에는 관광공사 API를 부르지 않는다.")
+    void nearbyFailsFastWhilePaused() throws Exception {
+        // given
+        save("1", "쌍계사", "12", Region.HADONG);
+        FAILURES.put("/locationBasedList2", Failure.ERROR_WITHOUT_RESPONSE);
+        mockMvc.perform(get("/api/v1/contents/1/nearby"))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.code").value("CONTENT_PROVIDER_FAILED"));
+        failAll(Failure.SERVER_ERROR);
+        mockMvc.perform(get("/api/v1/contents/1")).andExpect(status().isOk());
+        CALLS.clear();
+
+        // when & then
+        mockMvc.perform(get("/api/v1/contents/1/nearby")).andExpect(status().isBadGateway());
+        assertThat(CALLS).isEmpty();
     }
 
     @Test

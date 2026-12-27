@@ -181,7 +181,8 @@ public class TourApiContentMapper {
     }
 
     private TourApiDetailIntroResponse.Item extractFirst(TourApiDetailIntroResponse response) {
-        return Optional.ofNullable(response.response())
+        return Optional.ofNullable(response)
+                .map(TourApiDetailIntroResponse::response)
                 .map(TourApiDetailIntroResponse.Response::body)
                 .map(TourApiDetailIntroResponse.Body::items)
                 .map(TourApiDetailIntroResponse.Items::item)
@@ -191,7 +192,8 @@ public class TourApiContentMapper {
     }
 
     private List<ContentDetailResponse.ImageItem> extractImages(TourApiDetailImageResponse response) {
-        return Optional.ofNullable(response.response())
+        return Optional.ofNullable(response)
+                .map(TourApiDetailImageResponse::response)
                 .map(TourApiDetailImageResponse.Response::body)
                 .map(TourApiDetailImageResponse.Body::items)
                 .map(TourApiDetailImageResponse.Items::item)

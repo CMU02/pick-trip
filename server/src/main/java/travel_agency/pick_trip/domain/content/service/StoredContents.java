@@ -37,7 +37,7 @@ public class StoredContents {
 
     private final TravelContentRepository travelContentRepository;
 
-    /** 조건에 맞는 장소가 하나도 없으면 비어 있다. 마지막 쪽을 넘긴 요청은 전체 개수와 빈 목록을 준다. */
+    /** 그 지역의 장소가 하나도 없을 때만 비어 있다. 조건에 맞는 장소만 없으면 평소처럼 빈 목록을 준다. */
     @Transactional(readOnly = true)
     public Optional<ContentListResponse> findList(ContentListRequest request, Region region) {
         String typeId = ContentTypeCategory.resolveContentTypeId(
@@ -50,7 +50,8 @@ public class StoredContents {
                         region, DataStatus.ACTIVE, keyword, pageable)
                 : travelContentRepository.findByRegionAndDataStatusAndContentTypeIdAndTitleContaining(
                         region, DataStatus.ACTIVE, typeId, keyword, pageable);
-        if (found.getTotalElements() == 0) {
+        if (found.getTotalElements() == 0
+                && !travelContentRepository.existsByRegionAndDataStatus(region, DataStatus.ACTIVE)) {
             return Optional.empty();
         }
         return Optional.of(new ContentListResponse((int) found.getTotalElements(), request.page(), request.size(),

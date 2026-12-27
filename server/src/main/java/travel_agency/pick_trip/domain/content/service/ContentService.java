@@ -10,6 +10,7 @@ import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import travel_agency.pick_trip.domain.content.adapter.PartialContentDetailException;
 import travel_agency.pick_trip.domain.content.adapter.TourApiContentAdapter;
 import travel_agency.pick_trip.domain.content.dto.request.ContentListRequest;
 import travel_agency.pick_trip.domain.content.dto.response.ContentDetailResponse;
@@ -70,13 +71,22 @@ public class ContentService {
     }
 
     public ContentDetailResponse getContentDetail(String contentId) {
-        ContentDetailResponse detail = liveOrStored(
-                "상세 contentId=" + contentId,
-                () -> adapter.fetchDetail(contentId),
-                () -> storedContents.findDetail(contentId));
+        ContentDetailResponse detail = findDetail(contentId);
         Region region = detail.region() == null ? null : Region.fromCode(detail.region());
         return withEventPeriod(withRepresentativeImage(detail)
                 .withVisitorStats(findVisitorStats(region, List.of(contentId)).get(contentId)));
+    }
+
+    /** 저장되지 않은 장소라도 공통 정보를 받았으면 받은 만큼 보여 준다. */
+    private ContentDetailResponse findDetail(String contentId) {
+        try {
+            return liveOrStored(
+                    "상세 contentId=" + contentId,
+                    () -> adapter.fetchDetail(contentId),
+                    () -> storedContents.findDetail(contentId));
+        } catch (PartialContentDetailException e) {
+            return e.getPartial();
+        }
     }
 
     /**
