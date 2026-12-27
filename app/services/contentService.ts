@@ -42,6 +42,8 @@ export interface ContentSummaryResponse {
   visitorStats: VisitorStatsResponse | null;
   // 일정 생성이 이 장소에 쓰는 기본 체류 시간(분). 예전 서버 응답에는 없다.
   defaultStayMinutes?: number | null;
+  // 대형마트처럼 여행지로 보기 어려운 매장. 예전 서버 응답에는 없다.
+  everydayStore?: boolean;
 }
 
 interface ContentListResponse {
@@ -80,6 +82,7 @@ export function toContent(item: ContentSummaryResponse): Content {
     visitorStats: toVisitorStats(item.visitorStats),
     eventStartDate: null,
     eventEndDate: null,
+    everydayStore: item.everydayStore ?? false,
   });
 }
 

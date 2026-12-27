@@ -39,6 +39,7 @@ describe("getContents (apiClient 이관)", () => {
               category: "CULTURE",
               summary: "천년 고찰",
               indoor: true,
+              everydayStore: true,
             },
           ],
         },
@@ -79,6 +80,7 @@ describe("getContents (apiClient 이관)", () => {
         address: "하동군",
         summary: "천년 고찰",
         indoor: true,
+        everydayStore: true,
       },
       {
         id: "c-2",

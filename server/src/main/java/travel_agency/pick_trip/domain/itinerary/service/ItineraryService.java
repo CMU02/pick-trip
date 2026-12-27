@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -26,6 +27,7 @@ import travel_agency.pick_trip.domain.basket.entity.BasketItem;
 import travel_agency.pick_trip.domain.basket.entity.Priority;
 import travel_agency.pick_trip.domain.basket.entity.TravelCondition;
 import travel_agency.pick_trip.domain.basket.repository.BasketRepository;
+import travel_agency.pick_trip.domain.content.EverydayStores;
 import travel_agency.pick_trip.domain.content.dto.response.ContentDetailResponse;
 import travel_agency.pick_trip.domain.content.dto.response.NearbyContentResponse.NearbyContentItem;
 import travel_agency.pick_trip.domain.content.entity.ContentCategory;
@@ -858,7 +860,7 @@ public class ItineraryService {
             return travelContentRepository.findRegionCandidates(
                             basket.getRegion(),
                             DataStatus.ACTIVE,
-                            basketContentIds(basket),
+                            excludedFromExtras(basket),
                             PageRequest.of(0, MAX_EXTRA_CANDIDATES))
                     .stream()
                     .map(candidate -> AiPlace.candidate(
@@ -868,6 +870,13 @@ public class ItineraryService {
             log.warn("AUGMENT 추가 후보 조회에 실패해 후보 없이 진행합니다.", e);
             return List.of();
         }
+    }
+
+    /** 이미 담은 곳과, 여행지로 보기 어려운 매장. 매장은 사용자가 직접 담았을 때만 일정에 넣는다. */
+    private Set<String> excludedFromExtras(Basket basket) {
+        Set<String> excluded = new HashSet<>(basketContentIds(basket));
+        excluded.addAll(EverydayStores.ids());
+        return excluded;
     }
 
     private Set<String> basketContentIds(Basket basket) {
@@ -884,12 +893,12 @@ public class ItineraryService {
      * <p>지역 콘텐츠 전체를 후보로 올리지 않고, AI 응답에 실제로 등장한 id 만 조회해 확인한다.
      */
     private List<AiPlace> resolveExtraPlaces(AiItineraryResult result, Basket basket) {
-        Set<String> basketContentIds = basketContentIds(basket);
+        Set<String> excluded = excludedFromExtras(basket);
         // 같은 장소를 여러 번 제안해도 한 번만 조회하도록 중복을 없애고, 로그 순서를 위해 삽입 순서를 유지한다.
         Set<String> candidates = aiDays(result).stream()
                 .flatMap(day -> aiItems(day).stream())
                 .map(AiItineraryResult.AiItem::contentId)
-                .filter(contentId -> contentId != null && !basketContentIds.contains(contentId))
+                .filter(contentId -> contentId != null && !excluded.contains(contentId))
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         if (candidates.isEmpty() || basket.getRegion() == null) {
             return List.of();

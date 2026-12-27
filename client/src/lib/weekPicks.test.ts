@@ -83,6 +83,15 @@ describe("pickWeekContents", () => {
     expect(picks.map((c) => c.id)).toEqual(["2"]);
   });
 
+  it("여행지로 보기 어려운 매장은 뺀다", () => {
+    const picks = pickWeekContents([
+      { ...makeContent("1", "ATTRACTION"), everydayStore: true },
+      { ...makeContent("2", "ATTRACTION"), everydayStore: false },
+    ]);
+
+    expect(picks.map((c) => c.id)).toEqual(["2"]);
+  });
+
   it("종류별로 한 곳씩 돌아가며 두 곳까지만 고르고 종류 없는 곳은 뒤에 둔다", () => {
     const picks = pickWeekContents([
       makeContent("1", "FOOD"),
