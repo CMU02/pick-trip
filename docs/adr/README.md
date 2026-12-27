@@ -90,6 +90,7 @@
 | [0034](server/0034-dami-server-decides-step.md) | 담이 대화의 단계는 서버가 정하고, 휴무를 알렸는지는 지난 답의 문구로 판단 | 2026-12-26 |
 | [0035](server/0035-dami-grounds-place-text-in-summary.md) | 담이의 장소 소개는 DB 소개글로만 씀 | 2026-12-27 |
 | [0036](server/0036-dami-prepared-regions-and-place-intros.md) | 담이의 지원 지역은 지시문에 적고, 카드 한 줄 소개는 미리 써 둔 문장을 서버가 붙임 | 2026-12-27 |
+| [0037](server/0037-dami-retries-within-request-timeout.md) | 담이는 일찍 실패한 모델 요청을 요청당 제한 시간 안에서 다시 보냄 | 2026-12-27 |
 
 ### client
 
