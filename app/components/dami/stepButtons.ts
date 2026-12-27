@@ -121,10 +121,18 @@ export const suggestionsBeside = (suggestions: string[], buttons: StepButton[]):
   buttons.length ? suggestions.filter((text) => !SAME_AS_BUTTONS.includes(text)) : suggestions;
 
 // 답을 기다리느라 버튼이 사라진 동안에도 겹치는 칩이 되살아나지 않게, 그려진 버튼이 아니라 답으로 정한다.
-export const replySuggestions = (reply: DamiReply, ctx: CardContext): string[] =>
-  reply.step === 'PLACES'
-    ? suggestionsBeside(reply.suggestions, replyStepButtons(reply, ctx) ?? [])
-    : reply.suggestions;
+export function replySuggestions(reply: DamiReply, ctx: CardContext): string[] {
+  const { step, suggestions } = reply;
+  if (step === 'PLACES') {
+    return suggestionsBeside(suggestions, replyStepButtons(reply, ctx) ?? []);
+  }
+  if (step !== 'REGION') return suggestions;
+  // '영주로 볼래'·'하동으로 갈래요'는 지역 버튼과 같은 말이다.
+  const regions = cardsOfReply(reply).flatMap(
+    ({ content }) => regionNameOf(content.regionId) ?? [],
+  );
+  return suggestions.filter((text) => !regions.some((name) => text.startsWith(withRo(name))));
+}
 
 // 답 아래에 '이대로 일정 만들기'를 따로 둘지. 장소 카드가 있으면 그 버튼 줄이 맡는다.
 export function showsReadyPlan(

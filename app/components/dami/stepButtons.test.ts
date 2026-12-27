@@ -218,6 +218,12 @@ describe('suggestionsBeside', () => {
     const swap = ['비슷한 곳으로 바꿔 줘', '날짜를 바꿀래', '그대로 둘래'];
     expect(replySuggestions(reply('CLOSED', cards(2), swap), ctx())).toEqual(swap);
     const mixed = [card('a'), card('b', 'hadong')];
+    // 지역 버튼과 같은 말은 빼고, 보여 주지 않은 지역은 남긴다.
+    const regions = ['영주로 볼래', '하동으로 갈래요', '예천으로 볼래', '하동은 뭐가 좋아?'];
+    expect(replySuggestions(reply('REGION', mixed, regions), ctx([], { regionId: null }))).toEqual([
+      '예천으로 볼래',
+      '하동은 뭐가 좋아?',
+    ]);
     expect(replySuggestions(reply('PLACES', mixed, ['다른 곳도 볼래']), ctx())).toEqual([
       '다른 곳도 볼래',
     ]);
