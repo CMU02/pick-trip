@@ -1,5 +1,6 @@
 package travel_agency.pick_trip.domain.content.entity;
 
+import travel_agency.pick_trip.domain.content.PhotoUrls;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -18,6 +19,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.Formula;
 import org.hibernate.annotations.UpdateTimestamp;
 import travel_agency.pick_trip.domain.region.Region;
 
@@ -65,6 +67,17 @@ public class TravelContent {
     private String homepage;
 
     private String firstImage;
+
+    /**
+     * 대표 사진이 빈 행에서 대신 쓸 상세 사진. 조회 SQL 안의 서브쿼리라 목록에서도 추가 쿼리가 없다.
+     * API 원래 순서는 저장하지 않으므로 TourAPI 사진을 갤러리 검색 사진보다 앞세운다.
+     * 출처 열은 DB에 따라 문자열이거나 ENUM이라, 열 값으로 바로 정렬하면 순서가 달라질 수 있다.
+     */
+    @Formula("(case when coalesce(first_image, '') = '' then "
+            + "(select ci.image_url from content_images ci "
+            + "where ci.source_content_id = source_content_id and ci.image_url <> '' "
+            + "order by case when ci.source = 'TOUR_API' then 0 else 1 end, ci.image_id limit 1) end)")
+    private String fallbackImage;
 
     /** TourAPI 원천 수정일(modifiedtime) */
     private String modifiedTime;
@@ -123,9 +136,15 @@ public class TravelContent {
         this.longitude = longitude;
         this.tel = tel;
         this.homepage = homepage;
-        this.firstImage = firstImage;
+        this.firstImage = PhotoUrls.secure(firstImage);
         this.modifiedTime = modifiedTime;
         this.dataStatus = dataStatus != null ? dataStatus : DataStatus.ACTIVE;
+    }
+
+    /** 화면에 내보낼 대표 사진. 저장된 {@code firstImage}가 비면 상세 사진을 쓴다. */
+    public String getRepresentativeImage() {
+        boolean blank = firstImage == null || firstImage.isBlank();
+        return blank && fallbackImage != null ? fallbackImage : firstImage;
     }
 
     /** 1:1 상세를 연결한다 (양방향 동기화). */
@@ -168,7 +187,7 @@ public class TravelContent {
         if (longitude != null) this.longitude = longitude;
         if (tel != null) this.tel = tel;
         if (homepage != null) this.homepage = homepage;
-        if (firstImage != null) this.firstImage = firstImage;
+        if (firstImage != null) this.firstImage = PhotoUrls.secure(firstImage);
         if (modifiedTime != null) this.modifiedTime = modifiedTime;
     }
 

@@ -12,6 +12,7 @@ import travel_agency.pick_trip.domain.content.repository.projection.ContentPopul
 import travel_agency.pick_trip.domain.content.repository.projection.NearbyContentProjection;
 import travel_agency.pick_trip.domain.content.repository.projection.RegionContentProjection;
 import travel_agency.pick_trip.domain.content.repository.projection.RegionImageProjection;
+import travel_agency.pick_trip.domain.content.repository.projection.RepresentativeImageProjection;
 import travel_agency.pick_trip.domain.region.Region;
 
 public interface TravelContentRepository extends JpaRepository<TravelContent, String> {
@@ -38,6 +39,17 @@ public interface TravelContentRepository extends JpaRepository<TravelContent, St
             order by t.sourceContentId asc
             """)
     List<RegionImageProjection> findRegionImages(@Param("dataStatus") DataStatus dataStatus);
+
+    /**
+     * 대표 사진만 읽는다. 엔티티로 읽으면 1:1 상세가 행마다 따라 조회돼 id와 주소만 뽑는다.
+     */
+    @Query("""
+            select new travel_agency.pick_trip.domain.content.repository.projection.RepresentativeImageProjection(
+                t.sourceContentId, coalesce(nullif(t.firstImage, ''), t.fallbackImage))
+            from TravelContent t
+            where t.sourceContentId in :ids
+            """)
+    List<RepresentativeImageProjection> findRepresentativeImages(@Param("ids") Collection<String> ids);
 
     /**
      * AUGMENT 모드에서 AI 에게 제시할 같은 지역의 추가 후보를 조회한다.
@@ -90,7 +102,11 @@ public interface TravelContentRepository extends JpaRepository<TravelContent, St
                     t.content_type_id   as contentTypeId,
                     t.title             as title,
                     t.address           as address,
-                    t.first_image       as firstImage,
+                    coalesce(nullif(t.first_image, ''), (
+                        select ci.image_url from content_images ci
+                        where ci.source_content_id = t.source_content_id and ci.image_url <> ''
+                        order by case when ci.source = 'TOUR_API' then 0 else 1 end, ci.image_id limit 1
+                    ))                  as firstImage,
                     t.latitude          as latitude,
                     t.longitude         as longitude,
                     t.category          as category,

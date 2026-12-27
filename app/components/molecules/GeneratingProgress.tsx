@@ -1,9 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Image, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Text, View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { FONT } from '../../constants/typography';
+import type { Content } from '../../types/content';
+import { PlacePhoto } from '../atoms/PlacePhoto';
 
 export interface GeneratingStep {
   label: string;
@@ -17,7 +19,7 @@ interface GeneratingProgressProps {
   // 큰 제목. 로그인 사용자는 AI가, 게스트는 앱이 일정을 만든다.
   title: string;
   // 담은 장소 사진(앞에서부터 최대 5장 겹쳐 보여 준다).
-  thumbnails?: string[];
+  photos?: Pick<Content, 'id' | 'imageUrl' | 'category'>[];
   stepIntervalMs?: number;
 }
 
@@ -31,6 +33,8 @@ interface GeneratingProgressProps {
 export const DEFAULT_STEP_INTERVAL_MS = 1600;
 
 const MAX_THUMBNAILS = 5;
+const THUMB_SIZE = 48;
+const THUMB_BORDER = 2;
 
 const Body = styled(View)`
   flex: 1;
@@ -41,12 +45,13 @@ const ThumbStack = styled(View)`
   flex-direction: row;
 `;
 
-const Thumb = styled(Image)`
-  width: 48px;
-  height: 48px;
+const Thumb = styled(View)`
+  width: ${THUMB_SIZE}px;
+  height: ${THUMB_SIZE}px;
   border-radius: 12px;
-  border-width: 2px;
+  border-width: ${THUMB_BORDER}px;
   border-color: ${COLORS.white};
+  overflow: hidden;
   background-color: ${COLORS.bgSoft};
 `;
 
@@ -125,7 +130,7 @@ export function GeneratingProgress({
   steps,
   metaText,
   title,
-  thumbnails = [],
+  photos = [],
   stepIntervalMs = DEFAULT_STEP_INTERVAL_MS,
 }: GeneratingProgressProps) {
   const [stepIndex, setStepIndex] = useState(0);
@@ -177,19 +182,21 @@ export function GeneratingProgress({
   const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
   // 지금 단계의 절반까지 채운다(시안 .progress: (k + 0.5) / 단계 수).
   const percent = Math.round(((stepIndex + 0.5) / steps.length) * 100);
-  const shownThumbnails = thumbnails.slice(0, MAX_THUMBNAILS);
+  const shownThumbnails = photos.slice(0, MAX_THUMBNAILS);
 
   return (
     <Body>
       {shownThumbnails.length > 0 && (
         <ThumbStack accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {shownThumbnails.map((uri, index) => (
-            <Thumb
-              key={uri}
-              source={{ uri }}
-              resizeMode="cover"
-              style={index > 0 ? { marginLeft: -12 } : undefined}
-            />
+          {shownThumbnails.map(({ id, imageUrl, category }, index) => (
+            <Thumb key={id} style={index > 0 ? { marginLeft: -12 } : undefined}>
+              <PlacePhoto
+                uri={imageUrl}
+                category={category}
+                width={THUMB_SIZE - THUMB_BORDER * 2}
+                height={THUMB_SIZE - THUMB_BORDER * 2}
+              />
+            </Thumb>
           ))}
         </ThumbStack>
       )}

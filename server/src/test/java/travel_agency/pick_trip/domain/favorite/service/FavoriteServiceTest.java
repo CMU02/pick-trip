@@ -1,5 +1,7 @@
 package travel_agency.pick_trip.domain.favorite.service;
 
+import java.util.Map;
+import travel_agency.pick_trip.domain.content.service.RepresentativeImages;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -34,6 +36,7 @@ import travel_agency.pick_trip.gloal.error.exception.PickTripException;
 class FavoriteServiceTest {
 
     @Mock private FavoriteRepository favoriteRepository;
+    @Mock private RepresentativeImages representativeImages;
     @InjectMocks private FavoriteService favoriteService;
 
     private static final UUID USER_ID = UUID.randomUUID();
@@ -202,5 +205,25 @@ class FavoriteServiceTest {
                     .extracting("errorCode")
                     .isEqualTo(ErrorCode.FAVORITE_NOT_FOUND);
         }
+    }
+
+    @Test
+    @DisplayName("사진 없이 찜한 항목은 저장된 대표 사진을 채우고 http 스냅샷은 https로 내려 준다")
+    void getFavoritesFillsAndSecuresImages() {
+        // given
+        UUID userId = UUID.randomUUID();
+        given(favoriteRepository.findAllByUserIdOrderByCreatedAtDesc(userId)).willReturn(List.of(
+                Favorite.builder().userId(userId).contentId("1").build(),
+                Favorite.builder().userId(userId).contentId("2")
+                        .firstImage("http://tong.visitkorea.or.kr/2.jpg").build()));
+        given(representativeImages.findByContentIds(List.of("1")))
+                .willReturn(Map.of("1", "https://tong.visitkorea.or.kr/1.jpg"));
+
+        // when
+        FavoritesResponse response = favoriteService.getFavorites(userId);
+
+        // then
+        assertThat(response.items()).extracting(FavoriteResponse::firstImage).containsExactly(
+                "https://tong.visitkorea.or.kr/1.jpg", "https://tong.visitkorea.or.kr/2.jpg");
     }
 }

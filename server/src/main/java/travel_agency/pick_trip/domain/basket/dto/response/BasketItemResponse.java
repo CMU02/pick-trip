@@ -1,5 +1,6 @@
 package travel_agency.pick_trip.domain.basket.dto.response;
 
+import travel_agency.pick_trip.domain.content.PhotoUrls;
 import java.util.UUID;
 import travel_agency.pick_trip.domain.basket.entity.BasketItem;
 import travel_agency.pick_trip.domain.basket.entity.Priority;
@@ -17,12 +18,20 @@ public record BasketItemResponse(
         Integer desiredStayMinutes
 ) {
 
+    public BasketItemResponse {
+        thumbnailUrl = PhotoUrls.secure(thumbnailUrl);
+    }
+
     public static BasketItemResponse from(BasketItem item) {
+        return from(item, item.getThumbnailUrl());
+    }
+
+    public static BasketItemResponse from(BasketItem item, String thumbnailUrl) {
         return new BasketItemResponse(
                 item.getItemId(),
                 item.getContentId(),
                 item.getTitle(),
-                item.getThumbnailUrl(),
+                thumbnailUrl,
                 item.getContentTypeId(),
                 item.getPriority(),
                 item.getDesiredStayMinutes()

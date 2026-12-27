@@ -1,13 +1,14 @@
-import { Ionicons } from '@expo/vector-icons';
-import { Image, Text, TouchableOpacity, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { FONT } from '../../constants/typography';
 import type { SavedItinerarySummary } from '../../services/itineraryHistoryStorage';
 import { getTripBadge } from '../../utils/itineraryHistory';
 import { formatSavedTripMeta } from '../../utils/profileSummary';
+import { PlacePhoto } from '../atoms/PlacePhoto';
 
 export const SAVED_TRIP_RAIL_CARD_WIDTH = 152;
+const PHOTO_HEIGHT = 112;
 
 interface SavedTripRailCardProps {
   item: SavedItinerarySummary;
@@ -23,20 +24,12 @@ const Card = styled(TouchableOpacity)`
 `;
 
 const Photo = styled(View)`
-  height: 112px;
+  height: ${PHOTO_HEIGHT}px;
   border-radius: 16px;
   overflow: hidden;
   background-color: ${COLORS.bgSoft};
   align-items: center;
   justify-content: center;
-`;
-
-const PhotoImage = styled(Image)`
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
 `;
 
 const Tag = styled(View)<{ $dark: boolean }>`
@@ -86,8 +79,7 @@ export function SavedTripRailCard({ item, photoUrl, onPress }: SavedTripRailCard
       accessibilityLabel={[item.title, badge?.label, meta].filter(Boolean).join(', ')}
     >
       <Photo>
-        {photoUrl === null && <Ionicons name="image-outline" size={24} color={COLORS.ink500} />}
-        {photoUrl && <PhotoImage source={{ uri: photoUrl }} resizeMode="cover" />}
+        <PlacePhoto uri={photoUrl} width={SAVED_TRIP_RAIL_CARD_WIDTH} height={PHOTO_HEIGHT} />
         {badge && (
           <Tag $dark={isDark}>
             <TagLabel $dark={isDark}>{badge.label}</TagLabel>

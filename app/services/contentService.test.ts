@@ -4,6 +4,7 @@ import {
   fetchContentDetail,
   fetchContentSummaries,
   fetchContents,
+  fetchNearbyContents,
   toContent,
 } from './contentService';
 
@@ -177,5 +178,43 @@ describe('축제 기간', () => {
       eventStartDate: null,
       eventEndDate: null,
     });
+  });
+});
+
+describe('사진 주소', () => {
+  const HTTP = 'http://tong.visitkorea.or.kr/a.jpg';
+  const HTTPS = 'https://tong.visitkorea.or.kr/a.jpg';
+  const row = {
+    contentId: 'a',
+    title: '동정호',
+    address: '경남',
+    latitude: 35.1,
+    longitude: 127.6,
+    category: 'NATURE',
+    summary: null,
+    region: 'HADONG',
+  };
+
+  it('목록 응답의 http 주소를 https로 바꾼다', () => {
+    const content = toContent({
+      ...row,
+      contentTypeId: 12,
+      firstImage: HTTP,
+      indoor: false,
+      visitorStats: null,
+    });
+    expect(content).toMatchObject({ imageUrl: HTTPS, images: [HTTPS] });
+  });
+
+  it('상세 응답은 빈 주소를 빼고 모두 https로 바꾼다', async () => {
+    get.mockResolvedValue({
+      data: { ...row, images: [{ imageUrl: '' }, { imageUrl: HTTP }], visitorStats: null },
+    });
+    expect(await fetchContentDetail('a')).toMatchObject({ imageUrl: HTTPS, images: [HTTPS] });
+  });
+
+  it('근처 장소 응답도 https로 바꾼다', async () => {
+    get.mockResolvedValue({ data: { items: [{ ...row, firstImage: HTTP }] } });
+    expect((await fetchNearbyContents('a'))[0].imageUrl).toBe(HTTPS);
   });
 });

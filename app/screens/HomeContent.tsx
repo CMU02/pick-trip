@@ -19,6 +19,7 @@ import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import styled from 'styled-components';
 import { GlassBottomFade } from '../components/atoms/GlassBottomFade';
+import { PlacePhoto } from '../components/atoms/PlacePhoto';
 import { RoundIconButton } from '../components/atoms/RoundIconButton';
 import { DamiChat } from '../components/dami/DamiChat';
 import { HomeDock } from '../components/dami/HomeDock';
@@ -75,6 +76,8 @@ interface HomeContentProps {
 }
 
 const SLIDE_HEIGHT = 320;
+// 슬라이드 아래쪽 지역·이름·두 줄 소개가 차지하는 높이
+const SLIDE_TEXT_AREA_HEIGHT = 124;
 const SLIDE_COUNT = 6;
 // 시안: 5초마다 다음 사진으로 넘기고, 손대면 멈춘다.
 const AUTOPLAY_MS = 5000;
@@ -228,29 +231,32 @@ const SlideText = styled(View)`
   bottom: 20px;
 `;
 
-const SlideRegion = styled(Text)`
+// 분류 그림은 바탕이 옅어 어두운 글자를 쓴다.
+const slideTextColor = ({ $dark }: { $dark: boolean }) => ($dark ? COLORS.ink900 : COLORS.white);
+
+const SlideRegion = styled(Text)<{ $dark: boolean }>`
   font-family: ${FONT.medium};
   font-size: 13px;
   line-height: 18px;
-  color: ${COLORS.white};
+  color: ${slideTextColor};
   opacity: 0.82;
 `;
 
-const SlideName = styled(Text)`
+const SlideName = styled(Text)<{ $dark: boolean }>`
   margin-top: 2px;
   font-family: ${FONT.bold};
   font-size: 28px;
   line-height: 36px;
   letter-spacing: -0.4px;
-  color: ${COLORS.white};
+  color: ${slideTextColor};
 `;
 
-const SlideIntro = styled(Text)`
+const SlideIntro = styled(Text)<{ $dark: boolean }>`
   margin-top: 4px;
   font-family: ${FONT.regular};
   font-size: 15px;
   line-height: 22px;
-  color: ${COLORS.white};
+  color: ${slideTextColor};
   opacity: 0.9;
 `;
 
@@ -400,7 +406,12 @@ export function HomeContent({
   }, [selectedRegionsKey]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: contentIdsKey/shuffleSeed가 바뀔 때만 다시 섞으면 되고, contents 참조 자체는 매 렌더 새로 생겨 의존성에서 뺀다
   const shuffledContents = useMemo(() => shuffle(contents), [contentIdsKey, shuffleSeed]);
-  const slides = shuffledContents.filter((c) => !selectedIds.includes(c.id)).slice(0, SLIDE_COUNT);
+  const candidates = shuffledContents.filter((c) => !selectedIds.includes(c.id));
+  // 첫 화면의 큰 칸이라 사진 있는 곳부터 채운다.
+  const slides = [
+    ...candidates.filter((c) => c.imageUrl),
+    ...candidates.filter((c) => !c.imageUrl),
+  ].slice(0, SLIDE_COUNT);
   // 담기로 슬라이드 수가 줄어도 번호가 범위를 넘지 않게 한다.
   const currentSlide = Math.min(slideIndex, slides.length - 1);
 
@@ -567,25 +578,42 @@ export function HomeContent({
                       accessibilityRole="button"
                       accessibilityLabel={`${index + 1} / ${slides.length}: ${item.name}`}
                     >
-                      {item.imageUrl ? (
-                        <PhotoFill source={{ uri: item.imageUrl }} resizeMode="cover" />
-                      ) : null}
-                      <PhotoShade
-                        colors={['rgba(0, 0, 0, 0)', HOME_THEME.slideShade]}
-                        locations={[0.38, 1]}
-                      />
-                      {category && (
-                        <SlideTag>
-                          <GlassTagLabel>{category.label}</GlassTagLabel>
-                        </SlideTag>
-                      )}
-                      <SlideText>
-                        {region && <SlideRegion>{region.name}</SlideRegion>}
-                        <SlideName numberOfLines={1}>{item.name}</SlideName>
-                        {item.summary ? (
-                          <SlideIntro numberOfLines={2}>{item.summary}</SlideIntro>
-                        ) : null}
-                      </SlideText>
+                      <PlacePhoto
+                        uri={item.imageUrl}
+                        category={item.category}
+                        width={width}
+                        height={SLIDE_HEIGHT}
+                        placeholderBottomInset={SLIDE_TEXT_AREA_HEIGHT}
+                      >
+                        {(isPlaceholder) => (
+                          <>
+                            {!isPlaceholder && (
+                              <PhotoShade
+                                colors={['rgba(0, 0, 0, 0)', HOME_THEME.slideShade]}
+                                locations={[0.38, 1]}
+                              />
+                            )}
+                            {category && (
+                              <SlideTag>
+                                <GlassTagLabel>{category.label}</GlassTagLabel>
+                              </SlideTag>
+                            )}
+                            <SlideText>
+                              {region && (
+                                <SlideRegion $dark={isPlaceholder}>{region.name}</SlideRegion>
+                              )}
+                              <SlideName $dark={isPlaceholder} numberOfLines={1}>
+                                {item.name}
+                              </SlideName>
+                              {item.summary ? (
+                                <SlideIntro $dark={isPlaceholder} numberOfLines={2}>
+                                  {item.summary}
+                                </SlideIntro>
+                              ) : null}
+                            </SlideText>
+                          </>
+                        )}
+                      </PlacePhoto>
                     </Slide>
                   );
                 })}

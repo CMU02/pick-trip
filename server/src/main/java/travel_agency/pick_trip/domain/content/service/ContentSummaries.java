@@ -25,7 +25,7 @@ public final class ContentSummaries {
         }
         return Optional.of(new ContentSummaryResponse(
                 content.getSourceContentId(), content.getTitle(), contentTypeId,
-                content.getAddress(), content.getFirstImage(),
+                content.getAddress(), content.getRepresentativeImage(),
                 content.getLatitude(), content.getLongitude(),
                 content.getCategory(), content.getSummary(), content.getCategory().isIndoor(),
                 content.getRegion().name(), null, ContentTypeCategory.stayMinutesFor(contentTypeId)));

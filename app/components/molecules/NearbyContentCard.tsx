@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image, Text, TouchableOpacity, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
 import styled from 'styled-components';
 import { CATEGORIES } from '../../constants/categories';
 import { COLORS } from '../../constants/colors';
 import { FONT } from '../../constants/typography';
 import type { NearbyContentItem } from '../../types/nearbyContent';
+import { PlacePhoto } from '../atoms/PlacePhoto';
 
 interface NearbyContentCardProps {
   item: NearbyContentItem;
@@ -20,22 +21,6 @@ const Row = styled(TouchableOpacity)`
   flex-direction: row;
   align-items: center;
   min-height: 54px;
-`;
-
-const Thumb = styled(Image)`
-  width: ${THUMB_SIZE}px;
-  height: ${THUMB_SIZE}px;
-  border-radius: 12px;
-  background-color: ${COLORS.bgSoft};
-`;
-
-const ThumbFallback = styled(View)<{ $color: string }>`
-  width: ${THUMB_SIZE}px;
-  height: ${THUMB_SIZE}px;
-  border-radius: 12px;
-  align-items: center;
-  justify-content: center;
-  background-color: ${({ $color }) => `${$color}33`};
 `;
 
 const Info = styled(View)`
@@ -85,13 +70,13 @@ export function NearbyContentCard({ item, onPress }: NearbyContentCardProps) {
       accessibilityRole="button"
       accessibilityLabel={`${item.title} 자세히 보기, ${meta}`}
     >
-      {item.imageUrl ? (
-        <Thumb source={{ uri: item.imageUrl }} resizeMode="cover" />
-      ) : (
-        <ThumbFallback $color={category?.color ?? COLORS.gray400}>
-          <Ionicons name={category?.icon ?? 'location-outline'} size={20} color={COLORS.gray500} />
-        </ThumbFallback>
-      )}
+      <PlacePhoto
+        uri={item.imageUrl}
+        category={item.category}
+        width={THUMB_SIZE}
+        height={THUMB_SIZE}
+        radius={12}
+      />
       <Info>
         <Name numberOfLines={1}>{item.title}</Name>
         <Meta numberOfLines={1}>{meta}</Meta>

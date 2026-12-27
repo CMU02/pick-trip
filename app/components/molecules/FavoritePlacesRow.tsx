@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image, Text, TouchableOpacity, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import {
@@ -10,6 +10,7 @@ import {
 import { FONT } from '../../constants/typography';
 import type { Content } from '../../types/content';
 import { formatFavoriteSummary } from '../../utils/profileSummary';
+import { PlacePhoto } from '../atoms/PlacePhoto';
 
 interface FavoritePlacesRowProps {
   // 찜 목록 앞쪽부터 불러온 장소(겹친 사진과 이름 요약에 쓴다)
@@ -19,6 +20,7 @@ interface FavoritePlacesRowProps {
 }
 
 const THUMB_SIZE = 36;
+const THUMB_BORDER = 2;
 
 // 내 정보 "찜한 장소" 진입 줄. 찜이 0개여도 찜 목록 화면(빈 상태 안내)으로 들어갈 수 있게 늘 보인다.
 const Card = styled(TouchableOpacity)`
@@ -41,18 +43,13 @@ const Thumb = styled(View)<{ $first: boolean }>`
   width: ${THUMB_SIZE}px;
   height: ${THUMB_SIZE}px;
   border-radius: ${THUMB_SIZE / 2}px;
-  border-width: 2px;
+  border-width: ${THUMB_BORDER}px;
   border-color: ${COLORS.white};
   margin-left: ${({ $first }) => ($first ? 0 : -10)}px;
   overflow: hidden;
   background-color: ${COLORS.bgSoft};
   align-items: center;
   justify-content: center;
-`;
-
-const ThumbImage = styled(Image)`
-  width: 100%;
-  height: 100%;
 `;
 
 const EmptyIcon = styled(View)`
@@ -100,11 +97,12 @@ export function FavoritePlacesRow({ previews, total, onPress }: FavoritePlacesRo
         <Stack>
           {previews.map((content, index) => (
             <Thumb key={content.id} $first={index === 0}>
-              {content.imageUrl ? (
-                <ThumbImage source={{ uri: content.imageUrl }} resizeMode="cover" />
-              ) : (
-                <Ionicons name="image-outline" size={14} color={COLORS.ink500} />
-              )}
+              <PlacePhoto
+                uri={content.imageUrl}
+                category={content.category}
+                width={THUMB_SIZE - THUMB_BORDER * 2}
+                height={THUMB_SIZE - THUMB_BORDER * 2}
+              />
             </Thumb>
           ))}
         </Stack>

@@ -1,5 +1,6 @@
 package travel_agency.pick_trip.domain.home.dto.response;
 
+import travel_agency.pick_trip.domain.content.PhotoUrls;
 import java.util.List;
 import travel_agency.pick_trip.domain.region.Region;
 
@@ -13,8 +14,16 @@ public record HomeResponse(
     public record Stats(int regionCount, long contentCount) {}
 
     /** Hero 섹션 배경 이미지 1장. 어느 지역 사진인지 함께 내려준다. */
-    public record HeroImage(Region region, String imageUrl) {}
+    public record HeroImage(Region region, String imageUrl) {
+        public HeroImage {
+            imageUrl = PhotoUrls.secure(imageUrl);
+        }
+    }
 
     /** "어디부터 둘러볼까요?" 지역 카드 1장. imageUrl 은 이미지가 없으면 null. */
-    public record RegionSummary(Region code, String name, String imageUrl) {}
+    public record RegionSummary(Region code, String name, String imageUrl) {
+        public RegionSummary {
+            imageUrl = PhotoUrls.secure(imageUrl);
+        }
+    }
 }

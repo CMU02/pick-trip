@@ -3,7 +3,6 @@ package travel_agency.pick_trip.domain.content.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.lenient;
@@ -15,6 +14,8 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -77,7 +78,7 @@ class PhotoSyncServiceTest {
         ContentImage image = galleryImage(IMAGE_URL);
         given(tourPhotoClient.syncGalleryDetail(FROM, 1, 100))
                 .willReturn(photoResponse(photoItem(IMAGE_URL, "1")));
-        given(contentImageRepository.findBySourceAndImageUrl(ImageSource.PHOTO_GALLERY, IMAGE_URL))
+        given(contentImageRepository.findBySourceAndImageUrlIn(ImageSource.PHOTO_GALLERY, List.of(IMAGE_URL)))
                 .willReturn(List.of(image));
 
         int applied = photoSyncService.syncPhotos(FROM);
@@ -95,7 +96,7 @@ class PhotoSyncServiceTest {
         ContentImage image = galleryImage(IMAGE_URL);
         given(tourPhotoClient.syncGalleryDetail(FROM, 1, 100))
                 .willReturn(photoResponse(photoItem(IMAGE_URL, "0")));
-        given(contentImageRepository.findBySourceAndImageUrl(ImageSource.PHOTO_GALLERY, IMAGE_URL))
+        given(contentImageRepository.findBySourceAndImageUrlIn(ImageSource.PHOTO_GALLERY, List.of(IMAGE_URL)))
                 .willReturn(List.of(image));
 
         int applied = photoSyncService.syncPhotos(FROM);
@@ -109,7 +110,7 @@ class PhotoSyncServiceTest {
     void syncPhotos_미매칭_건너뜀() {
         given(tourPhotoClient.syncGalleryDetail(FROM, 1, 100))
                 .willReturn(photoResponse(photoItem(IMAGE_URL, "1")));
-        given(contentImageRepository.findBySourceAndImageUrl(ImageSource.PHOTO_GALLERY, IMAGE_URL))
+        given(contentImageRepository.findBySourceAndImageUrlIn(ImageSource.PHOTO_GALLERY, List.of(IMAGE_URL)))
                 .willReturn(List.of());
 
         int applied = photoSyncService.syncPhotos(FROM);
@@ -126,7 +127,7 @@ class PhotoSyncServiceTest {
         int applied = photoSyncService.syncPhotos(FROM);
 
         assertThat(applied).isZero();
-        verify(contentImageRepository, never()).findBySourceAndImageUrl(any(), anyString());
+        verify(contentImageRepository, never()).findBySourceAndImageUrlIn(any(), any());
         verify(contentImageRepository, never()).deleteAll(any());
     }
 
@@ -138,8 +139,28 @@ class PhotoSyncServiceTest {
         int applied = photoSyncService.syncPhotos(FROM);
 
         assertThat(applied).isZero();
-        verify(contentImageRepository, never()).findBySourceAndImageUrl(any(), anyString());
+        verify(contentImageRepository, never()).findBySourceAndImageUrlIn(any(), any());
         verify(contentImageRepository, never()).deleteAll(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"http://tong.visitkorea.or.kr/1.jpg", "https://tong.visitkorea.or.kr/1.jpg"})
+    @DisplayName("관광공사 사진은 어느 쪽으로 받아도 http와 https 주소로 모두 찾는다")
+    void syncPhotos_관광공사주소_두형태_매칭(String received) {
+        // given
+        String raw = "http://tong.visitkorea.or.kr/1.jpg";
+        String secured = "https://tong.visitkorea.or.kr/1.jpg";
+        ContentImage image = galleryImage(raw);
+        given(tourPhotoClient.syncGalleryDetail(FROM, 1, 100))
+                .willReturn(photoResponse(photoItem(received, "1")));
+        given(contentImageRepository.findBySourceAndImageUrlIn(ImageSource.PHOTO_GALLERY, List.of(raw, secured)))
+                .willReturn(List.of(image));
+
+        // when
+        int applied = photoSyncService.syncPhotos(FROM);
+
+        // then
+        assertThat(applied).isEqualTo(1);
     }
 
     private TourApiPhotoResponse errorResponse() {

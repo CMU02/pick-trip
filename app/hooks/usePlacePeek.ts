@@ -4,7 +4,8 @@ import type { Content } from '../types/content';
 import { type PeekFact, peekFacts } from '../utils/placePeek';
 
 export interface PlacePeekInfo {
-  imageUrl: string | null;
+  // undefined면 상세를 아직 받는 중이라 사진이 있는지 모른다.
+  imageUrl: string | null | undefined;
   summary: string;
   facts: PeekFact[];
   // empty: 받았지만 적힌 것이 없음
@@ -21,7 +22,7 @@ export function usePlacePeek(content: Content): PlacePeekInfo {
   });
   const facts = peekFacts(data ?? content);
   return {
-    imageUrl: content.imageUrl?.trim() || data?.imageUrl?.trim() || null,
+    imageUrl: content.imageUrl?.trim() || data?.imageUrl?.trim() || (isPending ? undefined : null),
     summary: (content.summary || data?.summary || '').trim(),
     facts,
     factsState: facts.length ? 'ready' : isPending ? 'loading' : isError ? 'error' : 'empty',

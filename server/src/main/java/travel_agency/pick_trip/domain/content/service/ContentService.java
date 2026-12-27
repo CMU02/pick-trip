@@ -43,11 +43,12 @@ public class ContentService {
     private final ContentDetailRepository contentDetailRepository;
     private final RoadDistanceResolver roadDistanceResolver;
     private final VisitorStatsService visitorStatsService;
+    private final RepresentativeImages representativeImages;
 
     /** 목록의 모든 항목은 같은 지역이므로 관광객수 지표를 한 번만 조회해 붙인다. */
     public ContentListResponse getContents(ContentListRequest request) {
         Region region = Region.fromCode(request.region());
-        ContentListResponse response = adapter.fetchList(request, region);
+        ContentListResponse response = withRepresentativeImages(adapter.fetchList(request, region));
 
         Map<String, VisitorStatsResponse> statsByContentId = findVisitorStats(
                 region, response.items().stream().map(ContentSummaryResponse::contentId).toList());
@@ -66,7 +67,47 @@ public class ContentService {
     public ContentDetailResponse getContentDetail(String contentId) {
         ContentDetailResponse detail = adapter.fetchDetail(contentId);
         Region region = detail.region() == null ? null : Region.fromCode(detail.region());
-        return withEventPeriod(detail.withVisitorStats(findVisitorStats(region, List.of(contentId)).get(contentId)));
+        return withEventPeriod(withRepresentativeImage(detail)
+                .withVisitorStats(findVisitorStats(region, List.of(contentId)).get(contentId)));
+    }
+
+    /** 목록에는 나온 사진이 상세에서 사라지지 않게, 실시간 상세에 사진이 없으면 저장된 대표 사진을 쓴다. */
+    private ContentDetailResponse withRepresentativeImage(ContentDetailResponse detail) {
+        if (!detail.images().isEmpty()) {
+            return detail;
+        }
+        String image = findRepresentativeImages(List.of(detail.contentId())).get(detail.contentId());
+        return image == null ? detail : detail.withImages(List.of(new ContentDetailResponse.ImageItem(image, null)));
+    }
+
+    private ContentListResponse withRepresentativeImages(ContentListResponse response) {
+        Map<String, String> images = findRepresentativeImages(response.items().stream()
+                .filter(item -> RepresentativeImages.isBlank(item.firstImage()))
+                .map(ContentSummaryResponse::contentId)
+                .toList());
+        if (images.isEmpty()) {
+            return response;
+        }
+        return new ContentListResponse(
+                response.totalCount(),
+                response.page(),
+                response.size(),
+                response.items().stream()
+                        .map(item -> images.containsKey(item.contentId())
+                                ? item.withFirstImage(images.get(item.contentId()))
+                                : item)
+                        .toList());
+    }
+
+    /** 사진은 보조 정보라 조회가 실패해도 TourAPI 응답을 그대로 내려보낸다. */
+    private Map<String, String> findRepresentativeImages(List<String> contentIds) {
+        try {
+            return representativeImages.findByContentIds(contentIds);
+        } catch (RuntimeException e) {
+            // DB 예외 메시지에는 SQL 원문이 들어 있어 종류만 남긴다.
+            log.warn("[대표 사진] 조회 실패 - 원본 응답을 씁니다: {}", e.getClass().getName());
+            return Map.of();
+        }
     }
 
     /**
@@ -162,7 +203,16 @@ public class ContentService {
 
     private NearbyContentResponse fallbackToProvider(
             String originContentId, double lat, double lng, double radiusKm, int size) {
-        List<NearbyContentItem> candidates = adapter.fetchNearby(originContentId, lat, lng, radiusKm, size);
+        List<NearbyContentItem> fetched = adapter.fetchNearby(originContentId, lat, lng, radiusKm, size);
+        Map<String, String> images = findRepresentativeImages(fetched.stream()
+                .filter(item -> RepresentativeImages.isBlank(item.firstImage()))
+                .map(NearbyContentItem::contentId)
+                .toList());
+        List<NearbyContentItem> candidates = fetched.stream()
+                .map(item -> images.containsKey(item.contentId())
+                        ? item.withFirstImage(images.get(item.contentId()))
+                        : item)
+                .toList();
         List<NearbyContentItem> ranked = roadDistanceResolver.resolve(lat, lng, candidates, size);
         return new NearbyContentResponse(originContentId, radiusKm, NearbySource.TOURAPI, ranked);
     }

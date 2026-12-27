@@ -6,7 +6,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Image,
   Linking,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -24,6 +23,7 @@ import { WebView } from 'react-native-webview';
 import styled from 'styled-components';
 import { CircleIconButton } from '../components/atoms/CircleIconButton';
 import { GlassPressable } from '../components/atoms/GlassPressable';
+import { PlacePhoto } from '../components/atoms/PlacePhoto';
 import { ContentDetailSkeleton } from '../components/molecules/ContentDetailSkeleton';
 import { NearbyContentCard } from '../components/molecules/NearbyContentCard';
 import { CATEGORIES } from '../constants/categories';
@@ -60,6 +60,8 @@ interface ContentDetailScreenProps {
 }
 
 const HERO_HEIGHT = 360;
+// 사진을 받는 동안에도 흰 상태 바 글자가 읽히는 어두운 바탕
+const HERO_LOADING_COLOR = '#222222';
 // 흰 시트가 사진 위로 겹쳐 올라오는 만큼
 const SHEET_OVERLAP = 28;
 const CIRCLE_BUTTON_SIZE = 40;
@@ -77,20 +79,7 @@ const Screen = styled(View)`
 
 const Hero = styled(View)`
   height: ${HERO_HEIGHT}px;
-  background-color: #222222;
-`;
-
-// Image의 기본 resizeMode가 cover라 따로 주지 않는다.
-const HeroPhoto = styled(Image)<{ $width: number }>`
-  width: ${({ $width }) => $width}px;
-  height: ${HERO_HEIGHT}px;
-`;
-
-const HeroFallback = styled(View)<{ $color: string }>`
-  height: ${HERO_HEIGHT}px;
-  align-items: center;
-  justify-content: center;
-  background-color: ${({ $color }) => `${$color}33`};
+  background-color: ${HERO_LOADING_COLOR};
 `;
 
 // 상태 바·원형 버튼이 사진 위에서 읽히도록 위쪽에 까는 그늘 (시안 .hero::before)
@@ -112,11 +101,18 @@ const DotRow = styled(View)`
   gap: 5px;
 `;
 
-const Dot = styled(View)<{ $active: boolean }>`
+const Dot = styled(View)<{ $active: boolean; $onPhoto: boolean }>`
   width: ${({ $active }) => ($active ? 16 : 6)}px;
   height: 6px;
   border-radius: 3px;
-  background-color: ${({ $active }) => ($active ? COLORS.white : CONTENT_THEME.heroDot)};
+  background-color: ${({ $active, $onPhoto }) =>
+    $onPhoto
+      ? $active
+        ? COLORS.white
+        : CONTENT_THEME.heroDot
+      : $active
+        ? COLORS.coral500
+        : COLORS.coral300};
 `;
 
 const Sheet = styled(View)`
@@ -589,12 +585,16 @@ export function ContentDetailScreen({
   // 버튼이 뜨면 안 되니, 실제로 넘치는지 IntroMeasure의 onTextLayout으로 먼저 재본다.
   const [introOverflows, setIntroOverflows] = useState(false);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [failedPhotos, setFailedPhotos] = useState<ReadonlySet<string>>(new Set());
+  const activePhoto = content?.images[activeImageIndex];
+  // 지금 보이는 장이 분류 그림이면 바탕이 옅어 흰 점·흰 상태 바 글자가 읽히지 않는다.
+  const onPhoto = activePhoto !== undefined && !failedPhotos.has(activePhoto);
   // 시트 윗변이 앱 바 밑에 닿으면 앱 바를 흰 바탕으로 바꾼다.
   const [scrolled, setScrolled] = useState(false);
   const scrolledAt = HERO_HEIGHT - SHEET_OVERLAP - topBarHeight;
 
-  // 사진 위에서는 흰 상태 바 글자, 흰 앱 바·밝은 자리표시자 위에서는 검은 글자.
-  const lightStatusBar = hasPhoto && !scrolled;
+  // 사진 위에서는 흰 상태 바 글자, 흰 앱 바·분류 그림 위에서는 검은 글자.
+  const lightStatusBar = onPhoto && !scrolled;
   useFocusEffect(
     useCallback(() => {
       setStatusBarStyle(lightStatusBar ? 'light' : 'dark');
@@ -617,6 +617,10 @@ export function ContentDetailScreen({
 
   const handleCarouselScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     setActiveImageIndex(Math.round(e.nativeEvent.contentOffset.x / screenWidth));
+  };
+
+  const handlePhotoSettled = (uri: string, loaded: boolean) => {
+    if (!loaded) setFailedPhotos((prev) => new Set(prev).add(uri));
   };
 
   const handleBack = () => {
@@ -703,31 +707,40 @@ export function ContentDetailScreen({
                     // TourAPI 원본 데이터에 같은 사진 URL이 두 번 들어있는 경우가 있어서 uri를
                     // key로 쓰면 중복될 수 있다 — 화면을 새로 열 때마다 통째로 새로 오는 정적
                     // 목록이라 인덱스를 key로 써도 안전하다.
-                    // biome-ignore lint/suspicious/noArrayIndexKey: 위 설명 참고
-                    <HeroPhoto key={index} source={{ uri }} $width={screenWidth} />
+                    <PlacePhoto
+                      // biome-ignore lint/suspicious/noArrayIndexKey: 위 설명 참고
+                      key={index}
+                      uri={uri}
+                      category={content.category}
+                      width={screenWidth}
+                      height={HERO_HEIGHT}
+                      loadingColor={HERO_LOADING_COLOR}
+                      onSettled={handlePhotoSettled}
+                    />
                   ))}
                 </ScrollView>
-                <HeroTopShade
-                  colors={[CONTENT_THEME.heroShadeTop, 'rgba(0, 0, 0, 0)']}
-                  pointerEvents="none"
-                />
+                {onPhoto && (
+                  <HeroTopShade
+                    colors={[CONTENT_THEME.heroShadeTop, 'rgba(0, 0, 0, 0)']}
+                    pointerEvents="none"
+                  />
+                )}
                 {content.images.length > 1 && (
                   <DotRow pointerEvents="none">
                     {content.images.map((_, index) => (
                       // biome-ignore lint/suspicious/noArrayIndexKey: 위 Image와 같은 이유
-                      <Dot key={index} $active={index === activeImageIndex} />
+                      <Dot key={index} $active={index === activeImageIndex} $onPhoto={onPhoto} />
                     ))}
                   </DotRow>
                 )}
               </Hero>
             ) : (
-              <HeroFallback $color={category?.color ?? COLORS.gray400}>
-                <Ionicons
-                  name={category?.icon ?? 'location-outline'}
-                  size={48}
-                  color={COLORS.gray500}
-                />
-              </HeroFallback>
+              <PlacePhoto
+                uri={null}
+                category={content.category}
+                width={screenWidth}
+                height={HERO_HEIGHT}
+              />
             )}
             <Sheet>
               <ChipRow>
