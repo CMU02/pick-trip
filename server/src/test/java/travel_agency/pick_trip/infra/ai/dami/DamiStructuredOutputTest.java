@@ -178,8 +178,12 @@ class DamiStructuredOutputTest {
     }
 
     private ClaudeDamiClient client() {
+        return client(Duration.ofSeconds(17));
+    }
+
+    private ClaudeDamiClient client(Duration timeout) {
         return new ClaudeDamiClient(new DamiAiConfig().damiChatClient(new DamiProperties(baseUrl(), "sk-ant-test", "gw-test",
-                "claude-haiku-5-5", 8000, Duration.ofSeconds(17), Duration.ofSeconds(45), 1, 1, 1, 1, true, null)));
+                "claude-haiku-5-5", 8000, timeout, Duration.ofSeconds(45), 1, 1, 1, 1, true, null)));
     }
 
     private static DamiTools tools() {
@@ -285,12 +289,12 @@ class DamiStructuredOutputTest {
     @Test
     @DisplayName("스키마를 실어도 SDK 재시도는 꺼져 있다.")
     void retriesStayOff() {
-        // given
+        // given: 상한이 1초면 DamiRetryInterceptor 는 다시 보내지 않으므로, 두 번 이상 가면 SDK 가 보낸 것이다.
         status = 529;
         responses.add("{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"busy\"}}");
 
         // when & then
-        assertThatThrownBy(() -> client().reply(request, tools(), true, ClosedInfo.none()))
+        assertThatThrownBy(() -> client(Duration.ofSeconds(1)).reply(request, tools(), true, ClosedInfo.none()))
                 .extracting("errorCode").isEqualTo(ErrorCode.DAMI_PROVIDER_FAILED);
         assertThat(bodies).hasSize(1);
     }
