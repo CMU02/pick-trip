@@ -1,6 +1,13 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { savePendingGenerateOptions } from "@/lib/pendingGenerate";
 import { useBasketStore } from "@/stores/basketStore";
@@ -461,6 +468,87 @@ describe("DraftView", () => {
     await userEvent.type(input, "!");
     await click(/^자동차 힐링 루트/);
     expect(input).toHaveValue("버스 여행!");
+  });
+
+  describe("글쇠판과 일정명 칸", () => {
+    const viewport = Object.assign(new EventTarget(), { height: 0, scale: 1 });
+    const scrollIntoView = vi.fn();
+    let input: HTMLElement;
+
+    const resize = (height: number, scale = 1) => {
+      Object.assign(viewport, { height, scale });
+      viewport.dispatchEvent(new Event("resize"));
+    };
+    const settle = () => act(() => vi.advanceTimersByTime(150));
+
+    beforeEach(async () => {
+      Object.assign(viewport, { height: 838, scale: 1 });
+      vi.stubGlobal("visualViewport", viewport);
+      scrollIntoView.mockReset();
+      await open();
+      await click("저장하기");
+      input = screen.getByRole("textbox", { name: "일정명" });
+      input.scrollIntoView = scrollIntoView;
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    });
+
+    it("글쇠판이 다 올라온 뒤 칸을 보이는 곳으로 한 번 옮긴다", () => {
+      resize(495);
+      act(() => vi.advanceTimersByTime(149));
+      resize(445);
+      act(() => vi.advanceTimersByTime(149));
+      expect(scrollIntoView).not.toHaveBeenCalled();
+
+      act(() => vi.advanceTimersByTime(1));
+      expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({
+        block: "nearest",
+      });
+    });
+
+    it("주소창이 접히거나, 글쇠판을 닫거나, 확대할 때는 보던 곳을 그대로 둔다", () => {
+      resize(445);
+      settle();
+      scrollIntoView.mockClear();
+
+      for (const [height, scale] of [
+        [389, 1],
+        [445, 1],
+        [222.5, 2],
+        [445, 1],
+        [838, 1],
+      ]) {
+        resize(height, scale);
+        settle();
+      }
+      expect(scrollIntoView).not.toHaveBeenCalled();
+
+      // 닫았다가 다시 열면 또 가려질 수 있다.
+      resize(445);
+      settle();
+      expect(scrollIntoView).toHaveBeenCalledOnce();
+    });
+
+    it("기다리는 사이 칸을 떠나거나 닫으면 옮기지 않는다", () => {
+      resize(445);
+      act(() => input.blur());
+      settle();
+
+      resize(838);
+      settle();
+      act(() => input.focus());
+      resize(445);
+      fireEvent.click(screen.getByRole("button", { name: "취소" }));
+      settle();
+      resize(838);
+      resize(445);
+      settle();
+      expect(scrollIntoView).not.toHaveBeenCalled();
+    });
   });
 
   it("저장을 마치면 초점이 화면 밖으로 나가지 않는다", async () => {

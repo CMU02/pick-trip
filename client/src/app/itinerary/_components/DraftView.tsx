@@ -57,6 +57,11 @@ import { SaveError } from "./SaveError";
 import { SaveFirstShareButton } from "./SaveFirstShareButton";
 import { UnplacedNotice } from "./UnplacedNotice";
 
+// 글쇠판이 올라오는 동안 화면 크기가 이어서 바뀐다. 마지막 변화 뒤 이만큼 기다린다.
+const KEYBOARD_SETTLE_MS = 150;
+// 주소창(약 56px)보다 크고 글쇠판보다 작은 높이.
+const KEYBOARD_MIN_PX = 150;
+
 const NO_PLACES = "저장할 장소가 없어요";
 
 // 앱과 같다. 서버는 200자를 넘기면 까닭 없이 저장에 실패한다.
@@ -417,6 +422,34 @@ function TitleForm({
   const isReady = canSave && trimmed !== "";
 
   useEffect(() => inputRef.current?.focus(), []);
+
+  // 주소창이 접힌 채 칸을 열면 안드로이드 Chrome은 주소창을 다시 펴면서 그만큼을 빼지 않아,
+  // 칸이 글쇠판 뒤에 남는다. 글쇠판이 다 올라온 뒤 한 번 더 보이는 곳으로 옮긴다.
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    // 확대하면 높이만 줄어든다. 배율을 곱해 화면에서 실제로 차지하는 높이로 견준다.
+    const measure = () => viewport.height * viewport.scale;
+    let settled = measure();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const handleResize = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const shrunk = settled - measure();
+        settled = measure();
+        const input = inputRef.current;
+        // 주소창이 접히고 펴지거나 글쇠판을 닫을 때는 보던 곳을 그대로 둔다.
+        if (shrunk > KEYBOARD_MIN_PX && document.activeElement === input) {
+          input?.scrollIntoView({ block: "nearest" });
+        }
+      }, KEYBOARD_SETTLE_MS);
+    };
+    viewport.addEventListener("resize", handleResize);
+    return () => {
+      clearTimeout(timer);
+      viewport.removeEventListener("resize", handleResize);
+    };
+  }, []);
 
   return (
     <form
