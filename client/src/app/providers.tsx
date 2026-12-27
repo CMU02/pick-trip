@@ -17,7 +17,9 @@ const CONTENTS_CACHE_BUSTER = "contents-cache-v1"; // 캐시 스키마가 바뀌
 // 쿠키를 모두 막은 브라우저에서는 읽기만 해도 예외가 난다. 목록을 남기지 못할 뿐이다.
 function readableStorage(): Storage | null {
   try {
-    return window.localStorage;
+    const { localStorage } = window;
+    localStorage.getItem(CONTENTS_CACHE_BUSTER);
+    return localStorage;
   } catch {
     return null;
   }
