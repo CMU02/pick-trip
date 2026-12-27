@@ -12,9 +12,24 @@ export interface RouteLeg {
   durationMinutes: number | null;
 }
 
+// 길찾기 응답은 [경도, 위도] 배열이다. 순서를 헷갈리지 않게 이름 붙은 좌표로 바꿔 쓴다.
+export interface RouteCoordinate {
+  latitude: number;
+  longitude: number;
+}
+
+export interface DayRoad {
+  // 하루 전체를 잇는 도로 정점(화면에 그리려고 솎은 것)
+  path: RouteCoordinate[];
+  // legs와 같은 순서·같은 개수. 그 구간 도로의 가운데로, 거리 라벨을 둘 자리다.
+  legMidpoints: RouteCoordinate[];
+}
+
 export interface DayRoute {
   distanceBasis: DistanceBasis;
   legs: RouteLeg[];
   totalDistanceKm: number;
   totalDurationMinutes: number | null;
+  // 도로를 그릴 수 없으면 null이고 장소를 직선으로 잇는다. STRAIGHT는 항상 null이다.
+  road: DayRoad | null;
 }

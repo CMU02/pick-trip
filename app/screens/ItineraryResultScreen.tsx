@@ -817,7 +817,9 @@ export function ItineraryResultScreen({
   // 없고 지역 콘텐츠 첫 페이지(regionContents)에도 없을 수 있다 — 그러면 이름·좌표를
   // 못 찾아 스톱 이름이 비고 지도·구간 거리에서도 빠진다. stops에 실제 등장하는
   // contentId 전부를 별도로 조회해 채운다.
-  const { contents: stopContents } = useContentsByIds(stops.map((s) => s.contentId));
+  const { contents: stopContents, isLoading: isLoadingStopContents } = useContentsByIds(
+    stops.map((s) => s.contentId),
+  );
   const contentById = useMemo(() => {
     const map: Record<string, Content | undefined> = Object.fromEntries(
       regionContents.map((c) => [c.id, c]),
@@ -838,7 +840,7 @@ export function ItineraryResultScreen({
   const planDurationForDays = plan?.duration ?? duration;
   const totalDays =
     planDurationForDays != null ? planDurationForDays + 1 : Math.max(1, ...stops.map((s) => s.day));
-  const { routeByDay } = useItineraryRoutes(stops, contentById, totalDays);
+  const { routeByDay } = useItineraryRoutes(stops, contentById, totalDays, isLoadingStopContents);
   const activeDay = Math.min(selectedDay, totalDays);
 
   if (status === 'loading') {

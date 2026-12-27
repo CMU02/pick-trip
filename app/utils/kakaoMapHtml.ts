@@ -1,3 +1,5 @@
+import type { DayRoad } from '../types/route';
+
 // 카카오맵은 리액트 네이티브 전용 공식 SDK가 없어서, WebView 안에 카카오맵 JS SDK를 띄우는
 // HTML을 통째로 넣는 방식으로 쓴다. 지도 하나에 마커 하나(+이름 라벨)만 있으면 되는 단순한
 // 쓰임이라, 서버에 따로 페이지를 호스팅하지 않고 인라인 HTML 문자열로 바로 넘긴다.
@@ -90,6 +92,13 @@ export interface RouteMapUpdatePayload {
   selectedDayIndex: number;
   /** "<dayIndex>-<그 날 안에서의 지점 순번>" → 다음 지점까지 구간 거리(km). 아직 못 구한 구간은 안 넣는다. */
   distances: Record<string, number>;
+  /** dayIndex → 그날의 도로. 없는 일차는 장소를 직선으로 잇는다. */
+  roads: Record<number, DayRoad>;
+}
+
+/** 이미 열린 지도를 갱신하는 스크립트. WebView의 injectJavaScript에 그대로 넘긴다. */
+export function buildRouteMapUpdateScript(payload: RouteMapUpdatePayload): string {
+  return `window.updateRouteMap(${JSON.stringify(JSON.stringify(payload))});true;`;
 }
 
 /** setBounds에 넘기는 방향별 여백(px). */
@@ -123,7 +132,7 @@ function resolveFitPadding(padding: Partial<RouteMapFitPadding> | undefined): Ro
  * 마커에는 그 일차 안에서의 방문 순번을, 구간 중점에는 거리 라벨을 붙인다.
  * baseUrl을 안 주는 이유·Referer 관련 동작은 buildKakaoMapHtml 상단 주석과 같다.
  *
- * 지점의 위치·색·순서(=points)만 이 HTML에 구워 넣는다. 선택된 일차와 구간 거리 라벨은
+ * 지점의 위치·색·순서(=points)만 이 HTML에 구워 넣는다. 선택된 일차와 구간 거리 라벨, 도로는
  * 일차 탭을 바꾸거나 실도로 거리 조회가 끝날 때마다 바뀌는데, 그때마다 HTML을 다시 만들어
  * WebView에 새로 넘기면 react-native-webview가 "완전히 새 페이지"로 보고 카카오 SDK
  * 재다운로드 + 지도 재초기화를 반복한다(깜빡임, 느린 네트워크에서는 빈 지도로 남는 문제).
@@ -137,6 +146,7 @@ function resolveFitPadding(padding: Partial<RouteMapFitPadding> | undefined): Ro
  * 일차별 동선이 멀리 떨어져 있을 때 그 전체를 다 담으려고 지도가 확 줌아웃되고, 정작
  * 보고 있는 하루 안의 지점들은 화면상 너무 다닥다닥 붙어 번호·경로선이 겹쳐 보였다.
  * 선택된 날짜에 좌표가 없는(길이<1) 예외적인 경우에만 전체 좌표로 폴백한다.
+ * 도로는 장소들보다 넓게 돌아가기도 하므로, 받은 뒤에는 도로 좌표도 범위에 넣는다.
  */
 export function buildKakaoRouteMapHtml(params: {
   appKey: string;
@@ -217,12 +227,49 @@ export function buildKakaoRouteMapHtml(params: {
       });
     }
 
+    function toLatLngs(coordinates) {
+      return coordinates.map(function (coordinate) {
+        return new kakao.maps.LatLng(coordinate.latitude, coordinate.longitude);
+      });
+    }
+
+    // 도로가 새로 생긴 일차면 true. 도로가 없어진 일차는 장소를 잇는 직선으로 되돌린다.
+    function applyRoads(roads, dayIndex) {
+      var hasNewRoad = false;
+      dayRenders.forEach(function (render) {
+        var road = roads[render.dayIndex] || null;
+        // 일차 탭만 바꿔도 모든 일차의 도로가 다시 오므로, 같은 길이면 선을 다시 만들지 않는다.
+        var roadKey = road ? JSON.stringify(road) : '';
+        if (roadKey === render.roadKey) return;
+        if (road && !render.roadKey && render.dayIndex === dayIndex) hasNewRoad = true;
+        render.roadKey = roadKey;
+        render.roadPositions = road ? toLatLngs(road.path) : [];
+        render.polyline.setPath(road ? render.roadPositions : render.positions);
+
+        var midpoints = road ? toLatLngs(road.legMidpoints) : [];
+        render.points.forEach(function (point, index) {
+          if (point.labelOverlay) {
+            point.labelOverlay.setPosition(midpoints[index] || point.straightMidpoint);
+          }
+        });
+      });
+      return hasNewRoad;
+    }
+
+    // 마지막으로 화면을 맞춘 뒤 사용자가 지도를 움직였는지. 확대는 setBounds도 zoom 이벤트를
+    // 내므로 이벤트 대신, 맞춘 직후의 배율과 달라졌는지로 안다.
+    var isDragged = false;
+    var fittedLevel = null;
+    function isMovedByUser() {
+      return isDragged || map.getLevel() !== fittedLevel;
+    }
+
     function fit(dayIndex) {
       // allBounds는 폴백용, selectedBounds가 실제로 화면을 맞추는 기준이다.
       var allBounds = new kakao.maps.LatLngBounds();
       var selectedBounds = new kakao.maps.LatLngBounds();
       dayRenders.forEach(function (render) {
-        render.positions.forEach(function (position) {
+        render.positions.concat(render.roadPositions).forEach(function (position) {
           allBounds.extend(position);
           if (render.dayIndex === dayIndex) selectedBounds.extend(position);
         });
@@ -241,6 +288,8 @@ export function buildKakaoRouteMapHtml(params: {
         // 화면 크기를 벗어나는 일이 없다. 그래서 강제 zoom 대신 여백을 줄여 같은 효과를 낸다.
         ${setBoundsCall}
       }
+      isDragged = false;
+      fittedLevel = map.getLevel();
     }
 
     // RN 쪽(ItineraryRouteMap.tsx)이 일차 탭을 바꾸거나 실도로 거리 조회가 끝날 때마다
@@ -252,10 +301,13 @@ export function buildKakaoRouteMapHtml(params: {
         pendingUpdate = payload;
         return;
       }
+      var isDayChanged = payload.selectedDayIndex !== selectedDayIndex;
       selectedDayIndex = payload.selectedDayIndex;
       applyOpacity(payload.selectedDayIndex);
       applyDistances(payload.distances);
-      fit(payload.selectedDayIndex);
+      var hasNewRoad = applyRoads(payload.roads, payload.selectedDayIndex);
+      // 도로가 늦게 와도, 그사이 사용자가 보고 있던 곳에서 화면을 빼앗지 않는다.
+      if (isDayChanged || (hasNewRoad && !isMovedByUser())) fit(payload.selectedDayIndex);
     };
 
     kakao.maps.load(function () {
@@ -289,9 +341,11 @@ ${zoomControlLine}
           }).setMap(map);
 
           var labelEl = null;
+          var labelOverlay = null;
+          var midpoint = null;
           if (index < day.points.length - 1) {
             var next = day.points[index + 1];
-            var midpoint = new kakao.maps.LatLng(
+            midpoint = new kakao.maps.LatLng(
               (point.latitude + next.latitude) / 2,
               (point.longitude + next.longitude) / 2
             );
@@ -306,14 +360,20 @@ ${zoomControlLine}
               'padding:2px 8px;background:#111827;color:#fff;font-size:11px;' +
               'font-weight:600;border-radius:100px;white-space:nowrap;' +
               'transform:translateY(-16px);display:none;';
-            new kakao.maps.CustomOverlay({
+            labelOverlay = new kakao.maps.CustomOverlay({
               position: midpoint,
               content: labelEl,
               zIndex: 10,
-            }).setMap(map);
+            });
+            labelOverlay.setMap(map);
           }
 
-          points.push({ markerEl: markerEl, labelEl: labelEl });
+          points.push({
+            markerEl: markerEl,
+            labelEl: labelEl,
+            labelOverlay: labelOverlay,
+            straightMidpoint: midpoint,
+          });
         });
 
         var polyline = new kakao.maps.Polyline({
@@ -330,20 +390,27 @@ ${zoomControlLine}
           polyline: polyline,
           points: points,
           positions: path,
+          roadPositions: [],
+          roadKey: '',
         });
       });
+      kakao.maps.event.addListener(map, 'dragstart', function () { isDragged = true; });
 
       ready = true;
-      var initialPayload = pendingUpdate || { selectedDayIndex: selectedDayIndex, distances: {} };
+      var initialPayload =
+        pendingUpdate || { selectedDayIndex: selectedDayIndex, distances: {}, roads: {} };
       pendingUpdate = null;
+      selectedDayIndex = initialPayload.selectedDayIndex;
       applyOpacity(initialPayload.selectedDayIndex);
       applyDistances(initialPayload.distances);
+      applyRoads(initialPayload.roads, initialPayload.selectedDayIndex);
       fit(initialPayload.selectedDayIndex);
 
       // 컨테이너 크기가 뒤늦게 자리 잡는 문제 보정 — buildKakaoMapHtml 상단 주석과 같은 이유.
       setTimeout(function () {
         map.relayout();
-        fit(selectedDayIndex);
+        // 그사이 사용자가 지도를 만졌으면 보던 화면을 되돌리지 않는다.
+        if (!isMovedByUser()) fit(selectedDayIndex);
       }, 200);
     });
   </script>
