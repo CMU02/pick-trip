@@ -51,7 +51,7 @@ export type EntranceStage = ReturnType<typeof createEntranceStage>;
 
 // 화면 하나의 등장 기록. typing은 화면이 열릴 때 이미 답을 기다리고 있었는지다.
 export function createEntranceStage(messages: DamiChatMessage[], typing: boolean) {
-  const tokens = messages.map(messageToken);
+  const tokens = messages.map((message, index) => messageToken(message, index));
   // 이 화면이 열리기 전에 본 말. 첫 질문은 화면이 열리면서 함께 오므로 '이미 있던 말'만으로 가리지 않는다.
   const old = new Set(tokens.filter(isDrawn));
   const lastToken = tokens.at(-1);
@@ -78,7 +78,7 @@ export function createEntranceStage(messages: DamiChatMessage[], typing: boolean
     },
     // 화면을 그릴 때마다 요소들 뒤에 부른다.
     commit: (current: DamiChatMessage[], nextTypingAt: number) => {
-      for (const token of current.map(messageToken)) {
+      for (const token of current.map((message, index) => messageToken(message, index))) {
         if (typeof token !== 'string') drawn.add(token);
       }
       typingAt = nextTypingAt;
