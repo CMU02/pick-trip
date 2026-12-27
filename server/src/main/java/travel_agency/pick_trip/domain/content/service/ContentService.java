@@ -6,6 +6,7 @@ import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -44,11 +45,15 @@ public class ContentService {
     private final RoadDistanceResolver roadDistanceResolver;
     private final VisitorStatsService visitorStatsService;
     private final RepresentativeImages representativeImages;
+    private final StoredContents storedContents;
 
     /** 목록의 모든 항목은 같은 지역이므로 관광객수 지표를 한 번만 조회해 붙인다. */
     public ContentListResponse getContents(ContentListRequest request) {
         Region region = Region.fromCode(request.region());
-        ContentListResponse response = withRepresentativeImages(adapter.fetchList(request, region));
+        ContentListResponse response = withRepresentativeImages(liveOrStored(
+                "목록 region=" + region + " page=" + request.page(),
+                () -> adapter.fetchList(request, region),
+                () -> storedContents.findList(request, region)));
 
         Map<String, VisitorStatsResponse> statsByContentId = findVisitorStats(
                 region, response.items().stream().map(ContentSummaryResponse::contentId).toList());
@@ -65,10 +70,40 @@ public class ContentService {
     }
 
     public ContentDetailResponse getContentDetail(String contentId) {
-        ContentDetailResponse detail = adapter.fetchDetail(contentId);
+        ContentDetailResponse detail = liveOrStored(
+                "상세 contentId=" + contentId,
+                () -> adapter.fetchDetail(contentId),
+                () -> storedContents.findDetail(contentId));
         Region region = detail.region() == null ? null : Region.fromCode(detail.region());
         return withEventPeriod(withRepresentativeImage(detail)
                 .withVisitorStats(findVisitorStats(region, List.of(contentId)).get(contentId)));
+    }
+
+    /**
+     * 관광공사 API가 막히면 수집해 둔 장소로 대신한다. 대신할 장소가 없으면 원래 오류를 그대로 낸다.
+     * 어댑터의 캐시 밖에서 대신하므로 결과가 캐시에 남지 않는다.
+     */
+    private static <T> T liveOrStored(String target, Supplier<T> live, Supplier<Optional<T>> stored) {
+        try {
+            return live.get();
+        } catch (ContentException e) {
+            if (e.getErrorCode() != ErrorCode.CONTENT_PROVIDER_FAILED) {
+                throw e;
+            }
+            T found = findStored(stored).orElseThrow(() -> e);
+            log.warn("[콘텐츠] 관광공사 API 실패 - 저장된 장소로 대신합니다: {}", target);
+            return found;
+        }
+    }
+
+    private static <T> Optional<T> findStored(Supplier<Optional<T>> stored) {
+        try {
+            return stored.get();
+        } catch (RuntimeException e) {
+            // DB 예외 메시지에는 SQL 원문이 들어 있어 종류만 남긴다.
+            log.warn("[콘텐츠] 저장된 장소 조회 실패: {}", e.getClass().getName());
+            return Optional.empty();
+        }
     }
 
     /** 목록에는 나온 사진이 상세에서 사라지지 않게, 실시간 상세에 사진이 없으면 저장된 대표 사진을 쓴다. */

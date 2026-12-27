@@ -51,6 +51,7 @@ class ContentServiceTest {
     @Mock private RoadDistanceResolver roadDistanceResolver;
     @Mock private VisitorStatsService visitorStatsService;
     @Mock private RepresentativeImages representativeImages;
+    @Mock private StoredContents storedContents;
     @InjectMocks private ContentService contentService;
 
     @Nested
@@ -178,6 +179,54 @@ class ContentServiceTest {
             // then
             assertThat(output).contains("[축제 기간] 조회 실패", "[관광객수] 지표 조회 실패", "IllegalStateException")
                     .doesNotContain("secret_column", "executing SQL");
+        }
+    }
+
+    @Nested
+    @DisplayName("관광공사 API 실패")
+    class ProviderFailure {
+
+        private final ContentListRequest request = new ContentListRequest("HADONG", null, "쌍계사", null, null, 0, 20);
+        private final ContentException providerFailed = new ContentException(ErrorCode.CONTENT_PROVIDER_FAILED);
+
+        @Test
+        @DisplayName("저장된 장소로 대신한 사실을 남기되 검색어는 남기지 않는다")
+        void logsFallbackWithoutKeyword(CapturedOutput output) {
+            // given
+            ContentListResponse stored = new ContentListResponse(1, 0, 20, List.of());
+            given(adapter.fetchList(request, Region.HADONG)).willThrow(providerFailed);
+            given(storedContents.findList(request, Region.HADONG)).willReturn(Optional.of(stored));
+
+            // when
+            ContentListResponse result = contentService.getContents(request);
+
+            // then
+            assertThat(result).isEqualTo(stored);
+            assertThat(output).contains("저장된 장소로 대신합니다: 목록 region=HADONG page=0").doesNotContain("쌍계사");
+        }
+
+        @Test
+        @DisplayName("DB 조회까지 실패하면 원래 오류를 내고 SQL 원문은 남기지 않는다")
+        void storedLookupFails_throwsOriginal(CapturedOutput output) {
+            // given
+            given(adapter.fetchDetail("1")).willThrow(providerFailed);
+            given(storedContents.findDetail("1")).willThrow(new IllegalStateException("executing SQL [select x]"));
+
+            // when & then
+            assertThatThrownBy(() -> contentService.getContentDetail("1")).isSameAs(providerFailed);
+            assertThat(output).contains("저장된 장소 조회 실패").doesNotContain("executing SQL");
+        }
+
+        @Test
+        @DisplayName("관광공사가 없는 장소라고 답하면 저장된 장소로 대신하지 않는다")
+        void notFound_isNotReplaced() {
+            // given
+            given(adapter.fetchDetail("1")).willThrow(new ContentException(ErrorCode.CONTENT_NOT_FOUND));
+
+            // when & then
+            assertThatThrownBy(() -> contentService.getContentDetail("1"))
+                    .extracting("errorCode").isEqualTo(ErrorCode.CONTENT_NOT_FOUND);
+            verify(storedContents, never()).findDetail(any());
         }
     }
 

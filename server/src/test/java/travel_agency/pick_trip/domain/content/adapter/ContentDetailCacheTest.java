@@ -25,8 +25,10 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
-import travel_agency.pick_trip.domain.content.client.TourApiClient;
+import travel_agency.pick_trip.domain.content.client.TourApiLiveClient;
 import travel_agency.pick_trip.domain.content.client.dto.TourApiDetailCommonResponse;
+import travel_agency.pick_trip.domain.content.client.dto.TourApiDetailImageResponse;
+import travel_agency.pick_trip.domain.content.client.dto.TourApiDetailIntroResponse;
 import travel_agency.pick_trip.domain.content.dto.response.ContentDetailResponse;
 import travel_agency.pick_trip.gloal.error.ErrorCode;
 import travel_agency.pick_trip.gloal.error.exception.ContentException;
@@ -49,8 +51,8 @@ class ContentDetailCacheTest {
     static class CacheTestConfig {
 
         @Bean
-        TourApiClient tourApiClient() {
-            return mock(TourApiClient.class);
+        TourApiLiveClient tourApiClient() {
+            return mock(TourApiLiveClient.class);
         }
 
         @Bean
@@ -59,7 +61,7 @@ class ContentDetailCacheTest {
         }
 
         @Bean
-        TourApiContentAdapter tourApiContentAdapter(TourApiClient client, TourApiContentMapper mapper) {
+        TourApiContentAdapter tourApiContentAdapter(TourApiLiveClient client, TourApiContentMapper mapper) {
             return new TourApiContentAdapter(client, mapper);
         }
 
@@ -70,7 +72,7 @@ class ContentDetailCacheTest {
     }
 
     @Autowired private TourApiContentAdapter adapter;
-    @Autowired private TourApiClient tourApiClient;
+    @Autowired private TourApiLiveClient tourApiClient;
     @Autowired private TourApiContentMapper mapper;
     @Autowired private CacheManager cacheManager;
 
@@ -159,6 +161,10 @@ class ContentDetailCacheTest {
     private void givenDetailAvailable(String contentId, ContentDetailResponse response) {
         TourApiDetailCommonResponse common = commonResponse(contentId);
         given(tourApiClient.getDetailCommon(contentId)).willReturn(common);
+        given(tourApiClient.getDetailIntro(eq(contentId), any())).willReturn(new TourApiDetailIntroResponse(
+                new TourApiDetailIntroResponse.Response(null)));
+        given(tourApiClient.getDetailImage(contentId)).willReturn(new TourApiDetailImageResponse(
+                new TourApiDetailImageResponse.Response(null)));
         given(mapper.toDetailResponse(eq(common), any(), any())).willReturn(response);
     }
 
