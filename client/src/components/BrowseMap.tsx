@@ -26,6 +26,7 @@ interface BrowsePin extends LatLng {
   name: string;
   /** 바구니 번호. 담지 않은 곳은 null이고 빈 원으로 그린다. */
   number: number | null;
+  isStore: boolean;
 }
 
 interface PinEntry {
@@ -45,7 +46,13 @@ function buildPins(
     const coord = contentCoord(content);
     if (!coord || basketIds.has(content.id)) return [];
     return [
-      { contentId: content.id, name: content.name, number: null, ...coord },
+      {
+        contentId: content.id,
+        name: content.name,
+        number: null,
+        isStore: content.everydayStore === true,
+        ...coord,
+      },
     ];
   });
   // 좌표가 없어 빠지는 곳도 번호는 차지해, 아래 목록의 번호와 어긋나지 않는다.
@@ -57,6 +64,8 @@ function buildPins(
         contentId: content.id,
         name: content.name,
         number: index + 1,
+        // 직접 담은 곳은 매장이어도 다른 곳과 똑같이 보인다.
+        isStore: false,
         ...coord,
       },
     ];
@@ -81,6 +90,7 @@ function createEntry(
     // 옆 목록의 카드와 같은 링크다. 수백 개를 키보드와 낭독기로 지나지 않게 뺀다.
     link.tabIndex = -1;
     link.setAttribute("aria-hidden", "true");
+    if (pin.isStore) link.dataset.store = "";
   } else {
     link.dataset.inBasket = "";
   }
@@ -89,7 +99,7 @@ function createEntry(
     content: root,
     xAnchor: 0,
     yAnchor: 0,
-    zIndex: pin.number === null ? 1 : 2,
+    zIndex: pin.number !== null ? 2 : pin.isStore ? 0 : 1,
     clickable: true,
   });
   overlay.setMap(map);

@@ -38,6 +38,14 @@
   background: var(--background);
 }
 
+/* 여행지로 보기 어려운 매장. 누르는 자리는 그대로 두고 점만 작고 흐리게 한다. */
+.pin[data-store] .dot {
+  width: 8px;
+  height: 8px;
+  border-color: var(--muted-foreground);
+  opacity: 0.55;
+}
+
 .pin:hover .dot {
   background: var(--primary);
 }
