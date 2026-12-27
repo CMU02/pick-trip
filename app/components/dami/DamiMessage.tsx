@@ -28,6 +28,7 @@ import {
   companionTapAction,
   placeCardPlaces,
   replyLayout,
+  sameTripDate,
   surfaceDateAction,
   surfaceValues,
 } from './a2ui/surfaceRules';
@@ -69,8 +70,8 @@ interface DamiMessageProps {
   onOpenBasket: () => void;
   // 담이에게 보내는 말을 바깥이 맡는다(지도 범위를 함께 싣는 등). 없으면 chat.send로 보낸다.
   onSend?: (text: string) => void;
-  // 날짜·동행 부품으로 고른 값이 적용된 뒤, 이어서 보낼 말("부모님과 함께")을 준다. 없으면 고르기만 한다.
-  onPicked?: (text: string) => void;
+  // 날짜·동행 부품으로 고른 값이 적용된 뒤, 이어서 보낼 말("부모님과 함께")을 준다. 빠뜨리면 대화가 멈춘다.
+  onPicked: (text: string) => void;
   // 달력에서 떠나는 날만 고른 동안의 날짜. 아니면 null.
   onDateDraft?: (startDate: string | null) => void;
   // '날짜 정하기'·'날짜 다시 고르기'. 없으면 버튼을 그리지 않는다.
@@ -156,7 +157,7 @@ function MessageBody({
     chat
       .applyParts(reply, [action])
       .then((applied) => {
-        if (applied) onPicked?.(picked);
+        if (applied) onPicked(picked);
       })
       .catch((error) => console.warn('[dami] 부품 적용 실패', error));
   };
@@ -229,9 +230,15 @@ function MessageBody({
           </PlaceCardSlot>
         )}
         askedNights={askedNightsOf(reply)}
-        onApplyDate={(startDate, nights) =>
-          applyParts(reply, surfaceDateAction(startDate, nights), pickedDateText(startDate, nights))
-        }
+        onApplyDate={(startDate, nights) => {
+          const picked = pickedDateText(startDate, nights);
+          // 이미 정한 날짜면 적용할 것이 없다. 고른 말만 보내 대화를 잇는다.
+          if (sameTripDate(values.tripDate, startDate, nights) && !chat.isPending()) {
+            onPicked(picked);
+            return;
+          }
+          applyParts(reply, surfaceDateAction(startDate, nights), picked);
+        }}
         onDateDraft={onDateDraft}
         onTapCompanion={(companion) => {
           const action = companionTapAction(values.companion, companion);

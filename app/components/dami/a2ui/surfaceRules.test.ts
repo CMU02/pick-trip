@@ -13,6 +13,7 @@ import {
   placeCardPlaces,
   planPreviewLines,
   replyLayout,
+  sameTripDate,
   stayLabel,
   surfaceDateAction,
   surfaceValues,
@@ -312,6 +313,14 @@ describe('박 수가 정해진 달력', () => {
     expect(askedNightsOf({ step: 'DATE', surface: asked })).toBe(1);
     expect(askedNightsOf({ step: null, surface: asked })).toBeNull();
     expect(askedNightsOf({ step: 'DATE', surface: null })).toBeNull();
+  });
+
+  it('이미 정한 날짜와 같은지 떠나는 날과 박 수를 함께 본다', () => {
+    const tripDate = { startDate: '2027-01-11', nights: 1 };
+    expect(sameTripDate(tripDate, '2027-01-11', 1)).toBe(true);
+    expect(sameTripDate(tripDate, '2027-01-11', 2)).toBe(false);
+    expect(sameTripDate(tripDate, '2027-01-12', 1)).toBe(false);
+    expect(sameTripDate(null, '2027-01-11', 1)).toBe(false);
   });
 });
 

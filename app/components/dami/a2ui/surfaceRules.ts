@@ -112,6 +112,9 @@ export function nextDateSelection(
 
 type TripDays = DamiSurfaceValues['tripDate'];
 
+export const sameTripDate = (tripDate: TripDays, startDate: string, nights: number): boolean =>
+  tripDate?.startDate === startDate && tripDate.nights === nights;
+
 // 달력에 골라 둘 박 수. null이면 박 수 칩 없이 두 번 눌러 고른다.
 // 단계를 보내지 않는 예전 서버의 답은 지금 달력 그대로 둔다.
 export const askedNightsOf = ({
