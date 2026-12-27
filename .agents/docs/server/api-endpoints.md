@@ -369,7 +369,7 @@ Naismith 규칙 근사(상승 600m 당 +60분)로 이동시간에 더한다. 자
   - `SET_COMPANION`의 `companion`이 `null`이면 동행 해제다. `trip.companionNote`가 있으면 `companion`이 이미 비어 있어도 그 말을 지우라는 뜻으로 온다. 모델이 목록 밖 값을 내면 action을 버린다.
   - `SET_DEPART_TIME`의 `departTime`은 `"HH:mm"` 문자열이며 05:00~18:00(포함)만 허용하고, 1일차 시작 시각이다. 해석할 수 없거나 범위 밖이면 그 action만 버린다. `SET_TRIP_DATE`가 같은 응답에 있으면 일차별 시작 시각을 비운 뒤 적용된다.
   - `SET_PRIORITY`는 `contentIds`와 `priority`(`MUST_VISIT` `PREFERRED` `OPTIONAL`), `SET_STAY_MINUTES`는 `contentIds`와 `stayMinutes`(10~480)를 쓴다. `contentIds`가 비었거나 요청 `trip.basket`에 없는 id가 하나라도 있으면 action 전체를 버린다. 같은 응답에서 `REMOVE_PLACE`로 빠지는 id는 뺀다. `SET_REGION`이 남으면 항목 편집은 모두 버린다. 같은 id가 여러 번 오면 마지막 값을 쓰며, 값마다 action 하나로 묶는다.
-- `places[].reason`은 없으면 `""`다. `suggestions`는 공백을 지우고 중복을 뺀다.
+- `places[].reason`은 그 장소의 한 줄 소개다. 서버가 미리 써 둔 문장(40자 이내)을 붙이고, 아직 없는 장소는 소개글 앞부분(60자까지)을 쓴다. 둘 다 없으면 `""`다. `suggestions`는 공백을 지우고 중복을 뺀다.
 - `trip.region`이 지원하지 않는 값이거나 비어 있으면 `missing`에 `REGION`이 들어간다.
 
 ### 단계와 칩
