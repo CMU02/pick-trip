@@ -16,6 +16,8 @@ import type { Content } from '../../types/content';
 import type { AnswerPlace } from '../../utils/mapAnswer';
 import { type CardContext, cardActionState } from '../dami/damiCardRules';
 import { FLOATING_BUTTON_SHADOW } from '../dami/damiFloating';
+import { Appear, RaisedView } from '../dami/Entrance';
+import { cardWithNext } from '../dami/entranceRules';
 import { PlaceNumber } from '../dami/PlaceNumber';
 import { carouselMove, carouselOffsets, isRegionChoice, nearestIndex } from './conversationRules';
 import { MapAddButton } from './MapAddButton';
@@ -39,7 +41,9 @@ const CARD_WIDTH = 276;
 const CARD_GAP = 8;
 const CARD_STEP = CARD_WIDTH + CARD_GAP;
 
-const Card = styled(View)<{ $selected: boolean }>`
+// 옆 카드와 높이를 맞추도록 바깥 자리를 채운다.
+const Card = styled(RaisedView)<{ $selected: boolean }>`
+  flex-grow: 1;
   min-height: 84px;
   border-radius: 18px;
   border-width: ${({ $selected }) => ($selected ? 2 : 1)}px;
@@ -159,46 +163,49 @@ export function MapPlaceCarousel({
         paddingRight: sideRoom,
       }}
     >
-      {cards.map(({ content, reason, number }) => {
+      {cards.map(({ content, reason, number }, index) => {
         const { showAdd, added } = cardActionState(content, ctx);
         const selected = content.id === selectedId;
         const category = CATEGORIES.find((c) => c.id === content.category);
         const detail =
           number === null ? '위치를 몰라 지도에는 없어요' : reason || category?.label || '';
         return (
-          <Card
+          <Appear
             key={content.id}
-            $selected={selected}
-            style={[{ width: cardWidth }, FLOATING_BUTTON_SHADOW]}
+            name={`place-${content.id}`}
+            withNext={cardWithNext(index, cards.length)}
+            style={{ width: cardWidth }}
           >
-            <Detail
-              onPress={() => onPeek(content.id)}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-              accessibilityLabel={[number && `${number}번`, content.name, detail]
-                .filter(Boolean)
-                .join(', ')}
-              accessibilityHint="간단 정보를 보여요"
-              accessibilityState={{ selected }}
-            >
-              <View>
-                <MapPlaceThumb content={content} size={60} radius={12} />
-                {number ? <PlaceNumber number={number} /> : null}
-              </View>
-              <Info>
-                <Name numberOfLines={1}>{content.name}</Name>
-                {detail ? <Reason numberOfLines={2}>{detail}</Reason> : null}
-              </Info>
-            </Detail>
-            {showAdd && canAdd && (
-              <MapAddButton
-                name={content.name}
-                added={added}
-                disabled={disabled}
-                onPress={() => onToggle(content)}
-              />
-            )}
-          </Card>
+            <Card $selected={selected} shadow={FLOATING_BUTTON_SHADOW}>
+              <Detail
+                onPress={() => onPeek(content.id)}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel={[number && `${number}번`, content.name, detail]
+                  .filter(Boolean)
+                  .join(', ')}
+                accessibilityHint="간단 정보를 보여요"
+                accessibilityState={{ selected }}
+              >
+                <View>
+                  <MapPlaceThumb content={content} size={60} radius={12} />
+                  {number ? <PlaceNumber number={number} /> : null}
+                </View>
+                <Info>
+                  <Name numberOfLines={1}>{content.name}</Name>
+                  {detail ? <Reason numberOfLines={2}>{detail}</Reason> : null}
+                </Info>
+              </Detail>
+              {showAdd && canAdd && (
+                <MapAddButton
+                  name={content.name}
+                  added={added}
+                  disabled={disabled}
+                  onPress={() => onToggle(content)}
+                />
+              )}
+            </Card>
+          </Appear>
         );
       })}
     </ScrollView>

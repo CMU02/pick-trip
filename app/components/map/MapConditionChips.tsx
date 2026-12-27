@@ -8,7 +8,7 @@ import type { DamiCondition } from '../../types/dami';
 import type { IoniconName } from '../../types/icon';
 import { chipRowSlop } from '../../utils/chipRowSlop';
 import type { DamiConditionChip } from '../../utils/damiConditions';
-import { FLOATING_BUTTON_SHADOW } from '../dami/damiFloating';
+import { FLOATING_BUTTON_SHADOW, useFloatingShadow } from '../dami/damiFloating';
 
 interface MapConditionChipsProps {
   chips: DamiConditionChip[];
@@ -60,6 +60,7 @@ const Label = styled(Text)<{ $dimmed: boolean }>`
 // 담이가 이번 답에 쓴 조건. 누르면 고칠 수 있다. 칩이 없으면 자리도 두지 않는다.
 export function MapConditionChips({ chips, editing, disabled, onPress }: MapConditionChipsProps) {
   const [rowHeight, setRowHeight] = useState(0);
+  const shadow = useFloatingShadow(FLOATING_BUTTON_SHADOW);
   if (!chips.length) return null;
   const slop = chipRowSlop(rowHeight);
   return (
@@ -77,7 +78,7 @@ export function MapConditionChips({ chips, editing, disabled, onPress }: MapCond
             onPress={() => onPress(key)}
             activeOpacity={0.8}
             hitSlop={{ top: slop, bottom: slop, left: 3, right: 3 }}
-            style={FLOATING_BUTTON_SHADOW}
+            style={shadow}
             accessibilityRole="button"
             accessibilityLabel={`${label} 조건 고치기`}
             accessibilityState={{ expanded: editing === key, disabled: blocked }}

@@ -14,6 +14,8 @@ import { replyLayout } from '../dami/a2ui/surfaceRules';
 import { DamiMessage } from '../dami/DamiMessage';
 import { SuggestionButton, SuggestionLabel, SuggestionRow } from '../dami/damiButtons';
 import { cardActionState, replyHeadline } from '../dami/damiCardRules';
+import { Appear, EntranceScope, useEntranceStage } from '../dami/Entrance';
+import { cardWithNext, messageToken, TYPING_TOKEN } from '../dami/entranceRules';
 import { PlaceNumber } from '../dami/PlaceNumber';
 import {
   hasExtras,
@@ -47,7 +49,17 @@ interface MapChatLogProps {
 const GAP = 10;
 const MAX_PHOTOS = 4;
 
+// 줄이 한 줄씩 나타나도록 테두리와 바탕은 뒤에 따로 깐다. 안쪽 여백 1px이 테두리 자리다.
 const PlaceList = styled(View)`
+  padding: 1px;
+`;
+
+const ListFrame = styled(Appear)`
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
   border-width: 1px;
   border-color: ${COLORS.line};
   border-radius: 18px;
@@ -142,37 +154,44 @@ function LogPlaces({ places, placeActions, past, pending, onPeek }: PlacesProps)
   const canAdd = !isRegionChoice(places, ctx);
   return (
     <PlaceList>
+      <ListFrame name="places" withNext />
       {places.map(({ content, reason, number }, index) => {
         const { showAdd, added } = cardActionState(content, ctx);
         return (
-          <PlaceRow key={content.id} $first={index === 0}>
-            <PlaceMain
-              onPress={() => onPeek(content.id)}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-              accessibilityLabel={[number && `${number}번`, content.name, reason]
-                .filter(Boolean)
-                .join(', ')}
-              accessibilityHint="지도에서 간단 정보를 보여요"
-            >
-              <View>
-                <MapPlaceThumb content={content} size={52} radius={12} />
-                {number ? <PlaceNumber number={number} /> : null}
-              </View>
-              <PlaceInfo>
-                <PlaceName numberOfLines={1}>{content.name}</PlaceName>
-                {reason ? <PlaceReason numberOfLines={2}>{reason}</PlaceReason> : null}
-              </PlaceInfo>
-            </PlaceMain>
-            {showAdd && canAdd && (
-              <MapAddButton
-                name={content.name}
-                added={added}
-                disabled={past || pending}
-                onPress={() => toggleCard(content)}
-              />
-            )}
-          </PlaceRow>
+          <Appear
+            key={content.id}
+            name={`place-${content.id}`}
+            withNext={cardWithNext(index, places.length)}
+          >
+            <PlaceRow $first={index === 0}>
+              <PlaceMain
+                onPress={() => onPeek(content.id)}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel={[number && `${number}번`, content.name, reason]
+                  .filter(Boolean)
+                  .join(', ')}
+                accessibilityHint="지도에서 간단 정보를 보여요"
+              >
+                <View>
+                  <MapPlaceThumb content={content} size={52} radius={12} />
+                  {number ? <PlaceNumber number={number} /> : null}
+                </View>
+                <PlaceInfo>
+                  <PlaceName numberOfLines={1}>{content.name}</PlaceName>
+                  {reason ? <PlaceReason numberOfLines={2}>{reason}</PlaceReason> : null}
+                </PlaceInfo>
+              </PlaceMain>
+              {showAdd && canAdd && (
+                <MapAddButton
+                  name={content.name}
+                  added={added}
+                  disabled={past || pending}
+                  onPress={() => toggleCard(content)}
+                />
+              )}
+            </PlaceRow>
+          </Appear>
         );
       })}
     </PlaceList>
@@ -264,6 +283,7 @@ export function MapChatLog({
   const { ctx, addAll, makePlan } = placeActions;
   const displays = replyDisplays(messages);
   const lastQuestion = messages.findLastIndex((message) => message.role === 'user');
+  const stage = useEntranceStage(messages, chat.awaitingReply ? messages.length : -1);
 
   const scrollRef = useRef<ScrollViewInstance>(null);
   const [startCount] = useState(messages.length);
@@ -333,7 +353,6 @@ export function MapChatLog({
             chat={chat}
             message={shown}
             placeActions={placeActions}
-            animate={false}
             attachmentsOnly
             quickActions
             placeNumbers={
@@ -359,7 +378,9 @@ export function MapChatLog({
           />
         )}
         {suggestions.length > 0 && (
-          <LogSuggestions suggestions={suggestions} disabled={pending} onSend={onSend} />
+          <Appear name="suggestions">
+            <LogSuggestions suggestions={suggestions} disabled={pending} onSend={onSend} />
+          </Appear>
         )}
       </>
     );
@@ -402,11 +423,22 @@ export function MapChatLog({
               if (index === target) align();
             }}
           >
-            {body}
+            <EntranceScope
+              stage={stage}
+              // 지난 답은 펼쳐도 움직이지 않는다.
+              token={index < lastQuestion ? null : messageToken(message, index)}
+              index={index}
+            >
+              {body}
+            </EntranceScope>
           </View>
         );
       })}
-      {chat.awaitingReply && <DamiTyping flat />}
+      {chat.awaitingReply && (
+        <EntranceScope stage={stage} token={TYPING_TOKEN}>
+          <DamiTyping flat />
+        </EntranceScope>
+      )}
     </ScrollView>
   );
 }

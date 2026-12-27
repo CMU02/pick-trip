@@ -4,6 +4,7 @@ import {
   FLOATING_BUTTON_SHADOW,
   FLOATING_PRIMARY_DISABLED,
   useDamiFloating,
+  useFloatingShadow,
 } from '../damiFloating';
 
 interface PrimaryButtonPartProps {
@@ -30,6 +31,7 @@ export function PrimaryButtonPart({
   onPress,
 }: PrimaryButtonPartProps) {
   const floating = useDamiFloating();
+  const shadow = useFloatingShadow(FLOATING_BUTTON_SHADOW);
   const faded = floating && disabled && !dimmedByParent;
   return (
     <PrimaryButton
@@ -37,10 +39,7 @@ export function PrimaryButtonPart({
       disabled={disabled}
       $dimmedByParent={dimmedByParent || floating}
       style={[
-        floating && [
-          FLOATING_BUTTON_SHADOW,
-          { height: 'auto', minHeight: 48, paddingVertical: 10 },
-        ],
+        floating && [shadow, { height: 'auto', minHeight: 48, paddingVertical: 10 }],
         faded && {
           backgroundColor: FLOATING_PRIMARY_DISABLED,
           borderColor: FLOATING_PRIMARY_DISABLED,

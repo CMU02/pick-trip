@@ -35,13 +35,12 @@ import { DamiPlaceBlock } from './DamiPlaceBlock';
 import { ActionRow, SuggestionButton, SuggestionLabel, SuggestionRow } from './damiButtons';
 import { localButton, replyHeadline } from './damiCardRules';
 import { DamiFloatingContext } from './damiFloating';
+import { Appear } from './Entrance';
 
 interface DamiMessageProps {
   chat: ReturnType<typeof useDamiChat>;
   message: DamiChatMessage;
   placeActions: DamiPlaceActions;
-  // 이 화면이 열린 뒤 도착한 답의 부품만 차례로 등장시킨다.
-  animate: boolean;
   // 머리·말풍선·장소 목록·제안 칩 없이 답에 딸린 부품·변경 카드·버튼만 그린다.
   // 지도에서는 장소를 번호 카드로, 제안을 입력창 위 칩으로 따로 그린다.
   attachmentsOnly?: boolean;
@@ -75,13 +74,16 @@ interface DamiMessageProps {
   onLogin?: () => void;
 }
 
-const UserBubble = styled(View)`
+const UserSlot = styled(Appear)`
   align-self: flex-end;
   max-width: 80%;
+`;
+
+const UserBubble = styled(View)`
   padding: 11px 16px;
   border-radius: 20px;
   border-bottom-right-radius: 6px;
-  background-color: ${COLORS.black};
+  background-color: ${COLORS.coral600};
 `;
 
 const UserText = styled(Text)`
@@ -118,7 +120,6 @@ function MessageBody({
   chat,
   message,
   placeActions,
-  animate,
   attachmentsOnly = false,
   floating = false,
   quickActions = floating,
@@ -180,7 +181,6 @@ function MessageBody({
         surface={surface}
         active={active}
         pending={chat.pending}
-        animate={animate}
         values={values}
         ctx={ctx}
         placeNumbers={placeNumbers}
@@ -229,17 +229,19 @@ function MessageBody({
       return null;
     }
     return (
-      <ActionRow>
-        <DamiButton
-          label="이대로 일정 만들기"
-          primary
-          disabled={chat.pending}
-          onPress={() => makePlan(onPreviewPlan)}
-        />
-        {onPickDate && answersTripDate(replyMessage, chat.messages) ? (
-          <DamiButton label="날짜 다시 고르기" disabled={chat.pending} onPress={onPickDate} />
-        ) : null}
-      </ActionRow>
+      <Appear name="ready">
+        <ActionRow>
+          <DamiButton
+            label="이대로 일정 만들기"
+            primary
+            disabled={chat.pending}
+            onPress={() => makePlan(onPreviewPlan)}
+          />
+          {onPickDate && answersTripDate(replyMessage, chat.messages) ? (
+            <DamiButton label="날짜 다시 고르기" disabled={chat.pending} onPress={onPickDate} />
+          ) : null}
+        </ActionRow>
+      </Appear>
     );
   };
 
@@ -275,19 +277,21 @@ function MessageBody({
           layout.showSuggestions &&
           reply === chat.lastReply &&
           reply.suggestions.length > 0 && (
-            <SuggestionRow accessibilityLabel="이렇게 말해 보세요">
-              {reply.suggestions.map((suggestion) => (
-                <SuggestionButton
-                  key={suggestion}
-                  disabled={chat.pending}
-                  onPress={() => send(suggestion)}
-                  activeOpacity={0.7}
-                  accessibilityRole="button"
-                >
-                  <SuggestionLabel>{suggestion}</SuggestionLabel>
-                </SuggestionButton>
-              ))}
-            </SuggestionRow>
+            <Appear name="suggestions">
+              <SuggestionRow accessibilityLabel="이렇게 말해 보세요">
+                {reply.suggestions.map((suggestion) => (
+                  <SuggestionButton
+                    key={suggestion}
+                    disabled={chat.pending}
+                    onPress={() => send(suggestion)}
+                    activeOpacity={0.7}
+                    accessibilityRole="button"
+                  >
+                    <SuggestionLabel>{suggestion}</SuggestionLabel>
+                  </SuggestionButton>
+                ))}
+              </SuggestionRow>
+            </Appear>
           )}
       </>
     );
@@ -296,9 +300,11 @@ function MessageBody({
   if (message.role === 'user') {
     if (attachmentsOnly) return null;
     return (
-      <UserBubble>
-        <UserText>{message.text}</UserText>
-      </UserBubble>
+      <UserSlot name="bubble">
+        <UserBubble>
+          <UserText>{message.text}</UserText>
+        </UserBubble>
+      </UserSlot>
     );
   }
 
@@ -341,17 +347,19 @@ function MessageBody({
     return onPress ? [{ ...button, key: `${action.kind}-${button.label}`, onPress }] : [];
   });
   const row = buttons.length > 0 && (
-    <ActionRow>
-      {buttons.map(({ key, label, primary, blocked, onPress }) => (
-        <DamiButton
-          key={key}
-          label={label}
-          primary={primary}
-          disabled={blocked && chat.pending}
-          onPress={onPress}
-        />
-      ))}
-    </ActionRow>
+    <Appear name="actions">
+      <ActionRow>
+        {buttons.map(({ key, label, primary, blocked, onPress }) => (
+          <DamiButton
+            key={key}
+            label={label}
+            primary={primary}
+            disabled={blocked && chat.pending}
+            onPress={onPress}
+          />
+        ))}
+      </ActionRow>
+    </Appear>
   );
   if (attachmentsOnly) return row || null;
   return (

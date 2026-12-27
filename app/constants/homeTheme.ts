@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { COLORS } from './colors';
 
 // Android는 반투명 바탕에 elevation 그림자를 주면 그림자가 비쳐 회색 얼룩이 진다.
 // 그림자를 두는 유리 알약·버튼은 Android에서 불투명 흰색으로 그린다(시안 Android 탭바와 같은 판단).
@@ -23,5 +24,5 @@ export const HOME_THEME = {
   mapControlIcon: '#777777',
   mapTopFade: 'rgba(255, 255, 255, 0.72)',
   // 지도 요약 막대: 많은 분류부터 진한 색
-  summaryShades: ['#000000', '#555555', '#A8A8A8', '#D9D9D9'],
+  summaryShades: [COLORS.coral700, COLORS.coral500, COLORS.coral300, COLORS.coral100],
 } as const;

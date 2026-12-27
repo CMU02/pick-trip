@@ -207,7 +207,7 @@ const TripLabel = styled(Text)`
 const DdayBadge = styled(View)`
   padding: 5px 9px;
   border-radius: 999px;
-  background-color: ${COLORS.black};
+  background-color: ${COLORS.coral600};
 `;
 
 const DdayLabel = styled(Text)`

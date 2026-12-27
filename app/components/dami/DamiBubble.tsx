@@ -5,6 +5,7 @@ import { COLORS } from '../../constants/colors';
 import { HOME_THEME } from '../../constants/homeTheme';
 import { FONT } from '../../constants/typography';
 import { DamiAvatar } from './DamiAvatar';
+import { Appear } from './Entrance';
 
 interface DamiBubbleProps {
   mood: string;
@@ -38,9 +39,12 @@ const Role = styled(Text)`
 `;
 
 // 사용자 말풍선과 짝: 왼쪽 정렬, 연회색, 머리(아바타) 쪽 모서리만 뾰족하다.
-const Bubble = styled(View)`
+const BubbleSlot = styled(Appear)`
   align-self: flex-start;
   max-width: 85%;
+`;
+
+const Bubble = styled(View)`
   padding: 11px 16px;
   border-radius: 20px;
   border-top-left-radius: 6px;
@@ -70,22 +74,26 @@ const TypingDot = styled(View)`
 export function DamiBubble({ mood, text, children }: DamiBubbleProps) {
   return (
     <Wrap>
-      <Head>
-        <DamiAvatar mood={mood} />
-        <Name>담이</Name>
-        <Role>AI 여행 길잡이</Role>
-      </Head>
-      {text === null ? (
-        <Typing accessible accessibilityLabel="담이가 답변을 쓰고 있어요">
-          <TypingDot />
-          <TypingDot />
-          <TypingDot />
-        </Typing>
-      ) : (
-        <Bubble>
-          <Body>{text}</Body>
-        </Bubble>
-      )}
+      <Appear name="face" withNext inPlace="stay">
+        <Head>
+          <DamiAvatar mood={mood} />
+          <Name>담이</Name>
+          <Role>AI 여행 길잡이</Role>
+        </Head>
+      </Appear>
+      <BubbleSlot name="bubble" inPlace="fade">
+        {text === null ? (
+          <Typing accessible accessibilityLabel="담이가 답변을 쓰고 있어요">
+            <TypingDot />
+            <TypingDot />
+            <TypingDot />
+          </Typing>
+        ) : (
+          <Bubble>
+            <Body>{text}</Body>
+          </Bubble>
+        )}
+      </BubbleSlot>
       {children}
     </Wrap>
   );

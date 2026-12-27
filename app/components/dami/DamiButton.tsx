@@ -3,7 +3,12 @@ import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { FONT } from '../../constants/typography';
 import { ActionButton, ActionLabel } from './damiButtons';
-import { FLOATING_BUTTON_SHADOW, FLOATING_PRIMARY_DISABLED, useDamiFloating } from './damiFloating';
+import {
+  FLOATING_BUTTON_SHADOW,
+  FLOATING_PRIMARY_DISABLED,
+  useDamiFloating,
+  useFloatingShadow,
+} from './damiFloating';
 
 interface DamiButtonProps {
   label: string;
@@ -49,6 +54,7 @@ export function DamiButton({
   onPress,
 }: DamiButtonProps) {
   const floating = useDamiFloating();
+  const shadow = useFloatingShadow(FLOATING_BUTTON_SHADOW);
   const pressProps = {
     disabled,
     onPress,
@@ -67,12 +73,7 @@ export function DamiButton({
   }
   const dimmed = disabled && !dimmedByParent;
   return (
-    <FloatingButton
-      {...pressProps}
-      $primary={primary}
-      $dimmed={dimmed}
-      style={FLOATING_BUTTON_SHADOW}
-    >
+    <FloatingButton {...pressProps} $primary={primary} $dimmed={dimmed} style={shadow}>
       <FloatingLabel $primary={primary} $dimmed={dimmed}>
         {label}
       </FloatingLabel>

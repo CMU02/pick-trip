@@ -46,8 +46,8 @@ interface ItineraryRouteMapProps {
   heroCoveredBottom?: number;
 }
 
-// 시안 일정 결과 지도는 검정 핀·검정 선이다(브랜드색은 강조에만).
-const HERO_ROUTE_COLOR = COLORS.black;
+// 핀 안에 흰 순번이 올라가서 getDayRouteColor(coral500)보다 진한 단계를 쓴다.
+const HERO_ROUTE_COLOR = COLORS.coral600;
 // hero에서 덮인 영역 바깥으로 핀(지름 24px)이 숨 쉴 여유.
 const HERO_FIT_MARGIN = 16;
 

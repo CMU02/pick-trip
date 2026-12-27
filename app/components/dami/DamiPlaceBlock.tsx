@@ -6,6 +6,8 @@ import type { DamiReply } from '../../types/dami';
 import { DamiPlaceCard } from './DamiPlaceCard';
 import { ActionButton, ActionLabel, ActionRow } from './damiButtons';
 import { type CardContext, cardActionState, isMixedRegionGroup } from './damiCardRules';
+import { Appear } from './Entrance';
+import { cardWithNext } from './entranceRules';
 
 interface DamiPlaceBlockProps {
   places: DamiReply['places'];
@@ -21,12 +23,23 @@ interface DamiPlaceBlockProps {
   onPressDetail: (contentId: string) => void;
 }
 
+// 줄이 한 줄씩 나타나도록 테두리와 바탕은 뒤에 따로 깐다. 안쪽 여백 1px이 테두리 자리다.
 const PlaceList = styled(View)`
+  padding: 1px;
+  border-radius: 18px;
+  overflow: hidden;
+`;
+
+const ListFrame = styled(Appear)`
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
   border-width: 1px;
   border-color: ${COLORS.lineCard};
   border-radius: 18px;
   background-color: ${COLORS.white};
-  overflow: hidden;
 `;
 
 // 담이가 보여 준 장소 카드 목록과 그 아래 모두 담기·일정 만들기 버튼.
@@ -48,49 +61,57 @@ export function DamiPlaceBlock({
   return (
     <>
       <PlaceList>
+        <ListFrame name="places" withNext />
         {places.map(({ content, reason }, index) => {
           const state = cardActionState(content, ctx);
           return (
-            <DamiPlaceCard
+            <Appear
               key={content.id}
-              content={content}
-              reason={reason}
-              first={index === 0}
-              showAdd={state.showAdd}
-              added={state.added}
-              disabled={disabled}
-              onPress={() => onPressDetail(content.id)}
-              onToggle={() => onToggle(content)}
-            />
+              name={`place-${content.id}`}
+              withNext={cardWithNext(index, places.length)}
+            >
+              <DamiPlaceCard
+                content={content}
+                reason={reason}
+                first={index === 0}
+                showAdd={state.showAdd}
+                added={state.added}
+                disabled={disabled}
+                onPress={() => onPressDetail(content.id)}
+                onToggle={() => onToggle(content)}
+              />
+            </Appear>
           );
         })}
       </PlaceList>
       {(showAddAll || showPlanButton) && (
-        <ActionRow>
-          {showAddAll && (
-            <ActionButton
-              accessibilityRole="button"
-              $primary
-              disabled={disabled}
-              $dimmedByParent={dimmedByParent}
-              onPress={() => onAddAll(places.map((p) => p.content))}
-              activeOpacity={0.8}
-            >
-              <ActionLabel $primary>모두 바구니에 담기</ActionLabel>
-            </ActionButton>
-          )}
-          {showPlanButton && (
-            <ActionButton
-              accessibilityRole="button"
-              disabled={disabled}
-              $dimmedByParent={dimmedByParent}
-              onPress={onPlan}
-              activeOpacity={0.8}
-            >
-              <ActionLabel>이대로 일정 만들기</ActionLabel>
-            </ActionButton>
-          )}
-        </ActionRow>
+        <Appear name="place-actions">
+          <ActionRow>
+            {showAddAll && (
+              <ActionButton
+                accessibilityRole="button"
+                $primary
+                disabled={disabled}
+                $dimmedByParent={dimmedByParent}
+                onPress={() => onAddAll(places.map((p) => p.content))}
+                activeOpacity={0.8}
+              >
+                <ActionLabel $primary>모두 바구니에 담기</ActionLabel>
+              </ActionButton>
+            )}
+            {showPlanButton && (
+              <ActionButton
+                accessibilityRole="button"
+                disabled={disabled}
+                $dimmedByParent={dimmedByParent}
+                onPress={onPlan}
+                activeOpacity={0.8}
+              >
+                <ActionLabel>이대로 일정 만들기</ActionLabel>
+              </ActionButton>
+            )}
+          </ActionRow>
+        </Appear>
       )}
     </>
   );

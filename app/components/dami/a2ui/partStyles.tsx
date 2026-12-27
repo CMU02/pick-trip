@@ -3,7 +3,7 @@ import { Text, type TextProps, View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../../constants/colors';
 import { FONT } from '../../../constants/typography';
-import { FLOATING_CARD_SHADOW, useDamiFloating } from '../damiFloating';
+import { FLOATING_CARD_SHADOW, useDamiFloating, useFloatingShadow } from '../damiFloating';
 
 // 담이 부품들이 함께 쓰는 카드 틀과 작은 머리 글씨(시안 "여행 날짜", "두 곳 비교").
 // 테두리·모서리는 담이 채팅의 고정 장소 목록(PlaceList)과 맞춘다.
@@ -26,8 +26,9 @@ const FloatingCard = styled(View)`
 
 // 지도 위에서는 테두리 대신 그림자로 띄운다.
 export function PartCard({ children }: { children: ReactNode }) {
+  const shadow = useFloatingShadow(FLOATING_CARD_SHADOW);
   return useDamiFloating() ? (
-    <FloatingCard style={FLOATING_CARD_SHADOW}>{children}</FloatingCard>
+    <FloatingCard style={shadow}>{children}</FloatingCard>
   ) : (
     <Card>{children}</Card>
   );
