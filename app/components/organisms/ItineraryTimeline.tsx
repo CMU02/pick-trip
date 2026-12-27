@@ -1,14 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { type Dispatch, type SetStateAction, useState } from 'react';
-import {
-  Image,
-  Modal,
-  Pressable,
-  Text,
-  TouchableOpacity,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { Modal, Pressable, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import styled from 'styled-components';
 import { CATEGORIES } from '../../constants/categories';
@@ -32,6 +24,7 @@ import {
   timelineMenuTop,
 } from '../../utils/timelineMenu';
 import { formatStayDuration } from '../../utils/tripDate';
+import { PlacePhoto } from '../atoms/PlacePhoto';
 import { TimelineNumber, TimelineRow } from '../molecules/TimelineRow';
 
 interface ItineraryTimelineProps {
@@ -99,22 +92,6 @@ const StopCard = styled(Pressable)<{ $active: boolean }>`
   border-width: 1.5px;
   border-color: ${({ $active }) => ($active ? COLORS.ink900 : 'transparent')};
   background-color: ${({ $active }) => ($active ? TIMELINE_COLORS.surfaceSoft : 'transparent')};
-`;
-
-const Thumb = styled(Image)`
-  width: 50px;
-  height: 50px;
-  border-radius: 12px;
-  background-color: ${COLORS.bgSoft};
-`;
-
-const ThumbPlaceholder = styled(View)`
-  width: 50px;
-  height: 50px;
-  border-radius: 12px;
-  background-color: ${COLORS.bgSoft};
-  align-items: center;
-  justify-content: center;
 `;
 
 const Info = styled(View)`
@@ -484,13 +461,13 @@ export function ItineraryTimeline({
                       hasDetail ? '. 누르면 고른 이유와 주소를 보여 줘요' : ''
                     }`}
                   >
-                    {content?.imageUrl ? (
-                      <Thumb source={{ uri: content.imageUrl }} resizeMode="cover" />
-                    ) : (
-                      <ThumbPlaceholder>
-                        <Ionicons name="image-outline" size={18} color={COLORS.ink500} />
-                      </ThumbPlaceholder>
-                    )}
+                    <PlacePhoto
+                      uri={content?.imageUrl}
+                      category={content?.category}
+                      width={50}
+                      height={50}
+                      radius={12}
+                    />
                     <Info>
                       <Name numberOfLines={1}>{name}</Name>
                       <MetaRow>

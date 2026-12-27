@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { ActivityIndicator, Image, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { TIMELINE_COLORS } from '../../constants/timelineTheme';
@@ -9,6 +9,7 @@ import type { IoniconName } from '../../types/icon';
 import { PRIORITY_LABELS, PRIORITY_ORDER, type Priority } from '../../types/priority';
 import { STAY_MAX_MINUTES, STAY_MIN_MINUTES, STAY_STEP_MINUTES } from '../../utils/stayDuration';
 import { formatMinutesDuration } from '../../utils/tripDate';
+import { PlacePhoto } from '../atoms/PlacePhoto';
 import { TimelineNumber, TimelineRow } from './TimelineRow';
 
 interface BasketStopRowProps {
@@ -17,6 +18,8 @@ interface BasketStopRowProps {
   // 요약·상세 조회 모두 못 받은 장소. 이름과 빼기(✕)만 보여 주고 펼치지 않는다.
   missing: boolean;
   missingNote: string;
+  // missing일 때, 아직 받는 중인지. 다 받고도 없으면 false.
+  loading: boolean;
   time: string | null;
   priority: Priority;
   // 화면에 보여 줄 머무는 시간(직접 정한 값이 없으면 콘텐츠 기본값).
@@ -62,22 +65,6 @@ const MainButton = styled(TouchableOpacity)`
   flex-direction: row;
   align-items: center;
   gap: 12px;
-`;
-
-const Thumb = styled(Image)`
-  width: 50px;
-  height: 50px;
-  border-radius: 12px;
-  background-color: ${COLORS.bgSoft};
-`;
-
-const ThumbPlaceholder = styled(View)`
-  width: 50px;
-  height: 50px;
-  border-radius: 12px;
-  background-color: ${COLORS.bgSoft};
-  align-items: center;
-  justify-content: center;
 `;
 
 const Info = styled(View)`
@@ -280,6 +267,7 @@ export function BasketStopRow({
   content,
   missing,
   missingNote,
+  loading,
   time,
   priority,
   stayMinutes,
@@ -326,13 +314,14 @@ export function BasketStopRow({
                 }, ${stayLabel} 머물기. 우선순위와 머무는 시간 바꾸기`
           }
         >
-          {content.imageUrl && !missing ? (
-            <Thumb source={{ uri: content.imageUrl }} resizeMode="cover" />
-          ) : (
-            <ThumbPlaceholder>
-              <Ionicons name="image-outline" size={18} color={COLORS.ink500} />
-            </ThumbPlaceholder>
-          )}
+          {/* 불러오지 못한 장소의 분류는 자리만 채운 값이라 넘기지 않는다. */}
+          <PlacePhoto
+            uri={missing ? (loading ? undefined : null) : content.imageUrl}
+            category={missing ? undefined : content.category}
+            width={50}
+            height={50}
+            radius={12}
+          />
           <Info>
             <Name numberOfLines={1}>{content.name}</Name>
             <MetaRow>

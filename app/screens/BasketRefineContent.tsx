@@ -528,8 +528,8 @@ export function BasketRefineContent({
   );
   const endClock = formatClockWithinDay(timeline.endMinutes);
   const legIcon = travelModes.includes('CAR') ? 'car-outline' : 'bus-outline';
-  const missingNote =
-    isPlaceholderData || detailsLoading ? '불러오는 중…' : '장소 정보를 불러오지 못했어요';
+  const isLoadingMissing = isPlaceholderData || detailsLoading;
+  const missingNote = isLoadingMissing ? '불러오는 중…' : '장소 정보를 불러오지 못했어요';
 
   const renderTimeline = () => (
     <Timeline accessibilityLabel="담은 곳 예상 시간표">
@@ -563,6 +563,7 @@ export function BasketRefineContent({
               content={content}
               missing={missing}
               missingNote={missingNote}
+              loading={isLoadingMissing}
               time={stop.startMinutes != null ? formatClockWithinDay(stop.startMinutes) : null}
               priority={priorities[content.id] ?? 'good'}
               stayMinutes={stay ?? stayDefault}

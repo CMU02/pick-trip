@@ -1,13 +1,12 @@
-import { Ionicons } from '@expo/vector-icons';
-import { Image, Text, TouchableOpacity, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
 import styled from 'styled-components';
-import { CATEGORIES } from '../../constants/categories';
 import { COLORS } from '../../constants/colors';
 import { SCREEN_SIDE_PADDING } from '../../constants/layout';
 import { FONT } from '../../constants/typography';
 import type { Content } from '../../types/content';
 import { buildContentMeta } from '../../utils/contentMeta';
 import { AddToBasketButton } from '../atoms/AddToBasketButton';
+import { PlacePhoto } from '../atoms/PlacePhoto';
 
 interface ExploreContentRowProps {
   content: Content;
@@ -32,22 +31,6 @@ const Main = styled(TouchableOpacity)`
   flex-direction: row;
   align-items: center;
   gap: 12px;
-`;
-
-const Thumb = styled(Image)`
-  width: ${THUMB_SIZE}px;
-  height: ${THUMB_SIZE}px;
-  border-radius: 12px;
-  background-color: ${COLORS.bgSoft};
-`;
-
-const ThumbFallback = styled(View)<{ $color: string }>`
-  width: ${THUMB_SIZE}px;
-  height: ${THUMB_SIZE}px;
-  border-radius: 12px;
-  align-items: center;
-  justify-content: center;
-  background-color: ${({ $color }) => `${$color}33`};
 `;
 
 const TextColumn = styled(View)`
@@ -75,7 +58,6 @@ export function ExploreContentRow({
   onPress,
   onToggleBasket,
 }: ExploreContentRowProps) {
-  const category = CATEGORIES.find((c) => c.id === content.category);
   const meta = buildContentMeta(content);
 
   return (
@@ -86,17 +68,13 @@ export function ExploreContentRow({
         accessibilityRole="button"
         accessibilityLabel={`${content.name} 자세히 보기`}
       >
-        {content.imageUrl ? (
-          <Thumb source={{ uri: content.imageUrl }} resizeMode="cover" />
-        ) : (
-          <ThumbFallback $color={category?.color ?? COLORS.gray400}>
-            <Ionicons
-              name={category?.icon ?? 'location-outline'}
-              size={20}
-              color={COLORS.gray500}
-            />
-          </ThumbFallback>
-        )}
+        <PlacePhoto
+          uri={content.imageUrl}
+          category={content.category}
+          width={THUMB_SIZE}
+          height={THUMB_SIZE}
+          radius={12}
+        />
         <TextColumn>
           <Name numberOfLines={1}>{content.name}</Name>
           {meta !== '' && <Meta numberOfLines={1}>{meta}</Meta>}

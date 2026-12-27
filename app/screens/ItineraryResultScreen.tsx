@@ -849,9 +849,7 @@ export function ItineraryResultScreen({
     const loadingMetaText = [loadingRegionName, `${selectedIds.length}곳`, loadingDateRange]
       .filter(Boolean)
       .join(' · ');
-    const thumbnails = selectedContents
-      .map((content) => content.imageUrl)
-      .filter((uri): uri is string => !!uri);
+    const photos = selectedContents.filter((content) => content.imageUrl);
 
     return (
       <ScreenContainer edges={['bottom', 'left', 'right']} style={{ paddingTop: insets.top }}>
@@ -866,7 +864,7 @@ export function ItineraryResultScreen({
           steps={GENERATING_STEPS}
           metaText={loadingMetaText}
           title={isGuest ? '담은 곳으로\n일정을 짜고 있어요' : 'AI가 일정을\n조립하고 있어요'}
-          thumbnails={thumbnails}
+          photos={photos}
         />
         <LoadingFooterNote>보통 30초 정도 걸려요.</LoadingFooterNote>
       </ScreenContainer>

@@ -1,16 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  FlatList,
-  Image,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ActivityIndicator, FlatList, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import styled from 'styled-components';
+import { PlacePhoto } from '../components/atoms/PlacePhoto';
 import { CategoryFilter } from '../components/molecules/CategoryFilter';
 import { CATEGORIES } from '../constants/categories';
 import { COLORS } from '../constants/colors';
@@ -59,13 +52,6 @@ const Row = styled(TouchableOpacity)`
   align-items: center;
   gap: 12px;
   padding: 10px 20px;
-`;
-
-const Thumb = styled(Image)`
-  width: 56px;
-  height: 56px;
-  border-radius: 10px;
-  background-color: ${COLORS.gray100};
 `;
 
 const RowText = styled(View)`
@@ -155,7 +141,13 @@ export function AddPlaceScreen({ regionIds, excludeIds, onSelect }: AddPlaceScre
         contentContainerStyle={{ paddingBottom: STACK_SCROLL_END_PADDING }}
         renderItem={({ item }) => (
           <Row onPress={() => onSelect(item.id)} activeOpacity={0.7}>
-            <Thumb source={item.imageUrl ? { uri: item.imageUrl } : undefined} />
+            <PlacePhoto
+              uri={item.imageUrl}
+              category={item.category}
+              width={56}
+              height={56}
+              radius={10}
+            />
             <RowText>
               <Name numberOfLines={1}>{item.name}</Name>
               <Meta numberOfLines={1}>

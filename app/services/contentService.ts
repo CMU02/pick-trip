@@ -1,6 +1,7 @@
 import { applyContentImageOverride } from '../constants/contentImageOverrides';
 import type { Content, ContentCategory, VisitorStats } from '../types/content';
 import type { NearbyContentItem, NearbyDistanceBasis } from '../types/nearbyContent';
+import { toPhotoUrl } from '../utils/placePhoto';
 import { apiClient } from './apiClient';
 
 // 지역(시군구) 단위 근사치라 approximate는 항상 true로 내려온다. totalVisitors만 있고
@@ -56,6 +57,7 @@ interface ContentListResponse {
 const PAGE_SIZE = 20;
 
 export function toContent(item: ContentSummaryResponse): Content {
+  const imageUrl = toPhotoUrl(item.firstImage);
   return applyContentImageOverride({
     id: item.contentId,
     regionId: item.region.toLowerCase(),
@@ -63,8 +65,8 @@ export function toContent(item: ContentSummaryResponse): Content {
     category: item.category.toLowerCase() as ContentCategory,
     summary: item.summary ?? '',
     address: item.address,
-    imageUrl: item.firstImage || null,
-    images: item.firstImage ? [item.firstImage] : [],
+    imageUrl,
+    images: imageUrl ? [imageUrl] : [],
     indoor: item.indoor,
     latitude: item.latitude,
     longitude: item.longitude,
@@ -137,6 +139,7 @@ interface ContentDetailResponse {
 }
 
 function toContentFromDetail(item: ContentDetailResponse): Content {
+  const images = item.images.flatMap((image) => toPhotoUrl(image.imageUrl) ?? []);
   return applyContentImageOverride({
     id: item.contentId,
     regionId: item.region.toLowerCase(),
@@ -144,8 +147,8 @@ function toContentFromDetail(item: ContentDetailResponse): Content {
     category: item.category.toLowerCase() as ContentCategory,
     summary: item.summary ?? '',
     address: item.address,
-    imageUrl: item.images[0]?.imageUrl ?? null,
-    images: item.images.map((image) => image.imageUrl),
+    imageUrl: images[0] ?? null,
+    images,
     indoor: item.indoor,
     latitude: item.latitude,
     longitude: item.longitude,
@@ -194,7 +197,7 @@ function toNearbyContentItem(item: NearbyContentItemResponse): NearbyContentItem
   const overridden = applyContentImageOverride({
     id: item.contentId,
     name: item.title,
-    imageUrl: item.firstImage || null,
+    imageUrl: toPhotoUrl(item.firstImage),
   });
   return {
     contentId: item.contentId,

@@ -136,7 +136,13 @@ export function PlaceComparePart({
                 accessibilityLabel={recommended ? `${label}, 추천` : label}
                 accessibilityHint={detailHint}
               >
-                <PartPhoto uri={content.imageUrl} width="100%" height={PHOTO_HEIGHT} radius={12} />
+                <PartPhoto
+                  uri={content.imageUrl}
+                  category={content.category}
+                  width="100%"
+                  height={PHOTO_HEIGHT}
+                  radius={12}
+                />
                 {number ? <PlaceNumber number={number} inside={floating} /> : null}
                 <NameRow>
                   <Name numberOfLines={1}>{content.name}</Name>

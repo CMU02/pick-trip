@@ -1,14 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect } from 'react';
-import { AccessibilityInfo, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { AccessibilityInfo, Text, TouchableOpacity, View } from 'react-native';
 import styled from 'styled-components';
-import { CATEGORIES } from '../../constants/categories';
 import { COLORS } from '../../constants/colors';
 import { FONT } from '../../constants/typography';
 import { useIosAnnouncement } from '../../hooks/useIosAnnouncement';
 import { type PlacePeekInfo, usePlacePeek } from '../../hooks/usePlacePeek';
 import type { Content } from '../../types/content';
 import { type PeekPlace, type PeekSteps, peekMeta } from '../../utils/placePeek';
+import { PlacePhoto } from '../atoms/PlacePhoto';
 import { SkeletonBox } from '../dami/a2ui/SkeletonBox';
 import { type CardContext, cardActionState } from '../dami/damiCardRules';
 import { MapCard, MapCardActions, MapCardButton, MapCardClose } from './MapCard';
@@ -76,16 +76,6 @@ const StepButton = styled(TouchableOpacity)`
 const Main = styled(View)`
   flex-direction: row;
   gap: 13px;
-`;
-
-const PhotoFrame = styled(View)`
-  width: ${PHOTO_SIZE}px;
-  height: ${PHOTO_SIZE}px;
-  border-radius: 14px;
-  overflow: hidden;
-  background-color: ${COLORS.bgSoft};
-  align-items: center;
-  justify-content: center;
 `;
 
 // 다른 카드의 번호보다 크다. 지도에서 고른 핀과 짝을 이룬다.
@@ -267,7 +257,6 @@ export function MapPlacePeek({
   const info = usePlacePeek(content);
   useIosAnnouncement(info.factsState === 'error' ? FACTS_FAILED : null);
   const { showAdd, added } = cardActionState(content, ctx);
-  const category = CATEGORIES.find(({ id }) => id === content.category);
   const meta = peekMeta(content);
   const description = reason ?? info.summary;
 
@@ -303,22 +292,13 @@ export function MapPlacePeek({
       ) : null}
       <Main>
         <View>
-          <PhotoFrame accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            {/* 사진이 없거나 못 받으면 분류 그림이 그대로 보인다. */}
-            <Ionicons
-              name={category?.icon ?? 'location-outline'}
-              size={24}
-              color={COLORS.gray500}
-            />
-            {info.imageUrl ? (
-              <Image
-                key={info.imageUrl}
-                source={{ uri: info.imageUrl }}
-                style={StyleSheet.absoluteFill}
-                accessibilityIgnoresInvertColors
-              />
-            ) : null}
-          </PhotoFrame>
+          <PlacePhoto
+            uri={info.imageUrl}
+            category={content.category}
+            width={PHOTO_SIZE}
+            height={PHOTO_SIZE}
+            radius={14}
+          />
           {number !== null ? (
             <NumberBadge>
               <NumberLabel allowFontScaling={false} accessibilityLabel={`지도 ${number}번`}>
