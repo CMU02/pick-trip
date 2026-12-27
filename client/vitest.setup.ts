@@ -20,7 +20,7 @@ if (typeof ResizeObserver === "undefined") {
 }
 
 // jsdom의 scrollTo는 구현되지 않았다는 오류만 남긴다.
-window.scrollTo = () => {};
+if (typeof window !== "undefined") window.scrollTo = () => {};
 
 // jsdom에는 IntersectionObserver가 없다. 히어로 슬라이더처럼 화면 밖 이탈을
 // 감지해 자동 전환을 멈추는 컴포넌트가 마운트 시 이를 호출한다.
