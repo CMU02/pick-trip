@@ -39,7 +39,7 @@ public class RecommendationService {
     }
 
     /**
-     * {@code keyword} 가 있으면 제목에 포함(대소문자 무시)된 후보만 남긴다.
+     * {@code keyword} 가 있으면 제목에 포함(대소문자·공백 무시)된 후보만 남긴다.
      * 여행지로 보기 어려운 매장({@link EverydayStores})은 키워드로 그 매장을 찾을 때만 넣는다.
      */
     @Transactional(readOnly = true)
@@ -73,9 +73,14 @@ public class RecommendationService {
     }
 
     private static Predicate<ContentSummaryResponse> matching(String keyword) {
-        String needle = keyword == null || keyword.isBlank() ? null : keyword.strip().toLowerCase(Locale.ROOT);
+        String needle = keyword == null || keyword.isBlank() ? null : compact(keyword);
         return c -> c.everydayStore() ? EverydayStores.isNamedBy(c.contentId(), needle)
-                : needle == null || (c.title() != null && c.title().toLowerCase(Locale.ROOT).contains(needle));
+                : needle == null || (c.title() != null && compact(c.title()).contains(needle));
+    }
+
+    /** 사용자가 이름을 띄어 써도 찾도록 공백과 대소문자를 무시한다. */
+    private static String compact(String text) {
+        return text.replaceAll("\\s", "").toLowerCase(Locale.ROOT);
     }
 
     private List<RecommendedItem> plan(List<TravelContent> rows, RecommendationCriteria criteria,

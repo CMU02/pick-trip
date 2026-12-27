@@ -147,6 +147,9 @@ class RecommendationServiceTest {
             "올리브영, 3307715",
             "올리브영 영주, 3307715",
             "대형 마트, 2930638",
+            // 띄어 써도 같은 이름이다.
+            "영주 365 시장, 5",
+            "영주365시장, 5",
     })
     @DisplayName("매장은 키워드로 그 매장을 찾을 때만 후보에 넣고, 시장은 그대로 둔다.")
     void recommend_storesOnlyWhenNamed(String keyword, String expected) {
