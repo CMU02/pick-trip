@@ -20,6 +20,7 @@ import type { DamiSurface } from '../../types/damiSurface';
 import { isChangeRow } from '../../utils/damiChanges';
 import { answersTripDate, latestReplyIndex, pickedDateText } from '../../utils/damiConditions';
 import { toDateString } from '../../utils/tripDate';
+import { visibleTrip } from '../../utils/tripDecided';
 import { DamiSurfaceView } from './a2ui/DamiSurfaceView';
 import {
   companionTapAction,
@@ -138,6 +139,7 @@ function MessageBody({
   onLogin,
 }: DamiMessageProps) {
   const app = useAppState();
+  const trip = visibleTrip(app, app.decided);
   const { ctx, toggleCard, addAll, makePlan } = placeActions;
 
   const send =
@@ -171,7 +173,7 @@ function MessageBody({
     const active = activeSurfaceReply(chat.messages) === reply;
     const values = surfaceValues({
       active,
-      live: toSurfaceValues(app),
+      live: toSurfaceValues(trip),
       frozen,
       initial: surface.trip,
     });

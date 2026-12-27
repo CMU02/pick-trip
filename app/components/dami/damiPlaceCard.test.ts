@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Content } from '../../types/content';
 import type { DamiReply } from '../../types/dami';
 import { createDamiChange, type DamiChange, type DamiSnapshot } from '../../utils/damiChanges';
@@ -14,6 +14,8 @@ import {
   planAdd,
   replyHeadline,
 } from './damiCardRules';
+
+vi.mock('../../services/apiClient', () => ({ apiClient: {} }));
 
 const card = (id: string, regionId: string) => ({ id, regionId }) as Content;
 const place = (id: string, regionId: string) => ({ content: card(id, regionId), reason: '' });

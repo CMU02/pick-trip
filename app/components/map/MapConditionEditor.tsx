@@ -18,6 +18,7 @@ import {
   styleChange,
 } from '../../utils/mapConditionEdit';
 import { toDateString } from '../../utils/tripDate';
+import { visibleTrip } from '../../utils/tripDecided';
 import { DatePickerPart } from '../dami/a2ui/DatePickerPart';
 import { DamiAvatar } from '../dami/DamiAvatar';
 import { DamiFloatingContext, FLOATING_BUTTON_SHADOW } from '../dami/damiFloating';
@@ -170,17 +171,18 @@ function ChoiceConditionEditor({
   onClose,
 }: MapConditionEditorProps & { condition: Exclude<DamiCondition, 'TRIP_DATE'> }) {
   const app = useAppState();
+  const trip = visibleTrip(app, app.decided);
   const state: ConditionEditState = {
-    regionId: app.selectedRegions[0] ?? null,
-    companion: app.companion,
+    regionId: trip.selectedRegions[0] ?? null,
+    companion: trip.companion,
     companionNote,
-    travelModes: app.travelModes,
-    stylePrefs: app.stylePrefs,
-    hasBasketItems: app.hasBasketItems,
+    travelModes: trip.travelModes,
+    stylePrefs: trip.stylePrefs,
+    hasBasketItems: trip.hasBasketItems,
     mapAvailable,
   };
   // 스타일은 여러 개를 고르므로 바로 바꾸지 않고 모아 둔다.
-  const [styles, setStyles] = useState(app.stylePrefs);
+  const [styles, setStyles] = useState(trip.stylePrefs);
   const pick = (change: ConditionChange | null) => (change ? onApply(change) : onClose());
   const removal = conditionRemoval(condition, state);
 
@@ -221,7 +223,7 @@ function ChoiceConditionEditor({
             label="이대로 다시 고르기"
             primary
             disabled={disabled}
-            onPress={() => pick(styleChange(styles, app.stylePrefs))}
+            onPress={() => pick(styleChange(styles, trip.stylePrefs))}
           />
         </MapCardActions>
       ) : null}
@@ -250,6 +252,7 @@ function DateConditionEditor({
   onDateDraft,
 }: MapConditionEditorProps) {
   const app = useAppState();
+  const trip = visibleTrip(app, app.decided);
   return (
     <DamiFloatingContext.Provider value={true}>
       <DateEditor pointerEvents="box-none">
@@ -257,7 +260,7 @@ function DateConditionEditor({
           <DamiAvatar mood="happy" />
           <AskBubble style={FLOATING_BUTTON_SHADOW}>
             <AskText accessibilityRole="header">
-              {app.tripDate ? CONDITION_TITLES.TRIP_DATE : '언제 떠나세요?'}
+              {trip.tripDate ? CONDITION_TITLES.TRIP_DATE : '언제 떠나세요?'}
             </AskText>
           </AskBubble>
           <RoundClose
@@ -272,11 +275,11 @@ function DateConditionEditor({
           </RoundClose>
         </AskRow>
         <DatePickerPart
-          values={toSurfaceValues(app)}
+          values={toSurfaceValues(trip)}
           today={toDateString(new Date())}
           disabled={disabled}
           onApply={(startDate, nights) => {
-            const change = dateChange(startDate, nights, app.tripDate, hasPlaces);
+            const change = dateChange(startDate, nights, trip.tripDate, hasPlaces);
             if (change) onApply(change);
             else onClose();
           }}

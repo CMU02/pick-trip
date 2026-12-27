@@ -12,6 +12,7 @@ import { useAppState } from '../contexts/AppStateContext';
 import type { Content } from '../types/content';
 import type { DamiMissing } from '../types/dami';
 import { withEulReul } from '../utils/josa';
+import { visibleTrip } from '../utils/tripDecided';
 import { confirmRegionChange, type useDamiChat } from './useDamiChat';
 
 const ADD_FAILED = '바구니에 담지 못했어요. 다시 시도해 주세요';
@@ -36,18 +37,12 @@ export function useDamiPlaceActions(
   chat: ReturnType<typeof useDamiChat>,
   notify: (text: string) => void,
 ): DamiPlaceActions {
-  const {
-    selectedIds,
-    selectedRegions,
-    hasBasketItems,
-    tripDate,
-    handleToggleContent,
-    setTripRegion,
-    addPlaces,
-  } = useAppState();
+  const app = useAppState();
+  const { selectedIds, hasBasketItems, handleToggleContent, setTripRegion, addPlaces } = app;
+  const trip = visibleTrip(app, app.decided);
   const ctx: CardContext = {
     selectedIds,
-    regionId: selectedRegions[0] ?? null,
+    regionId: trip.selectedRegions[0] ?? null,
     hasBasketItems,
     goneIds: chat.goneIds,
   };
@@ -124,7 +119,7 @@ export function useDamiPlaceActions(
 
   const missing = missingForPlan({
     hasRegion: ctx.regionId !== null,
-    hasTripDate: tripDate !== null,
+    hasTripDate: trip.tripDate !== null,
     basketCount: selectedIds.length,
   });
 

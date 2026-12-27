@@ -9,6 +9,10 @@ const { app } = vi.hoisted(() => ({
     selectedRegions: ['hadong'],
     hasBasketItems: true,
     tripDate: {} as object | null,
+    companion: null,
+    dayStartTimesByDay: {},
+    basketItems: [{}, {}] as object[],
+    decided: { region: true, tripDate: true, companion: true, departTime: true },
     handleToggleContent: vi.fn(),
     setTripRegion: vi.fn(),
     addPlaces: vi.fn(),
@@ -21,6 +25,7 @@ vi.mock('react', async (original) => ({
 }));
 vi.mock('../contexts/AppStateContext', () => ({ useAppState: () => app }));
 vi.mock('./useDamiChat', () => ({ confirmRegionChange: vi.fn() }));
+vi.mock('../services/apiClient', () => ({ apiClient: {} }));
 
 const place = (id: string, regionId: string) => ({ id, regionId, name: `장소${id}` }) as Content;
 const setup = (over: { pending?: boolean; awaitingReply?: boolean } = {}) => {
@@ -75,5 +80,19 @@ describe('makePlan', () => {
     actions.makePlan(next);
     expect(next).toHaveBeenCalledTimes(1);
     expect(showMissing).toHaveBeenCalledWith(['TRIP_DATE']);
+  });
+
+  it('이 대화에서 정하지 않은 지난 여행의 값은 모자란 것으로 본다', () => {
+    Object.assign(app, { tripDate: {}, decided: { ...app.decided, tripDate: false } });
+    const next = vi.fn();
+    const { actions, showMissing } = setup();
+    actions.makePlan(next);
+    expect(next).not.toHaveBeenCalled();
+    expect(showMissing).toHaveBeenCalledWith(['TRIP_DATE']);
+    // 담은 곳이 있으면 지역은 지금 여행의 것이다.
+    app.decided.region = false;
+    expect(setup().actions.ctx.regionId).toBe('hadong');
+    app.basketItems = [];
+    expect(setup().actions.ctx.regionId).toBeNull();
   });
 });

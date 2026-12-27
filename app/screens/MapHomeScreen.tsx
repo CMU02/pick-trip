@@ -81,6 +81,7 @@ import {
   peekOrigin,
 } from '../utils/mapHomeState';
 import { findPeekPlace, peekBackLabel, peekLeftBehind } from '../utils/placePeek';
+import { visibleTrip } from '../utils/tripDecided';
 
 const WORDMARK = require('../assets/brand/wordmark.png');
 
@@ -322,7 +323,9 @@ export function MapHomeScreen({
   onLogin,
 }: MapHomeScreenProps) {
   const insets = useSafeAreaInsets();
-  const { selectedRegions, tripDate, damiEpoch } = useAppState();
+  const app = useAppState();
+  const { damiEpoch } = app;
+  const { selectedRegions, tripDate } = visibleTrip(app, app.decided);
   const { showToast, toast } = useToast(insets.top + APP_BAR_HEIGHT + 8);
   const { width, height } = useWindowDimensions();
   const [home, dispatch] = useReducer(mapHomeReducer, INITIAL_MAP_HOME);
@@ -421,7 +424,8 @@ export function MapHomeScreen({
   }, [chatRequested, onChatRequestHandled]);
 
   const tripRegion = REGIONS.find((r) => r.id === selectedRegions[0]);
-  const region = mapRegionOf(selectedRegions[0]);
+  // 지도는 정하지 않은 지난 여행의 지역이라도 그곳에서 시작한다.
+  const region = mapRegionOf(app.selectedRegions[0]);
 
   const { contents, isLoading, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
     useMapContents(region.id);

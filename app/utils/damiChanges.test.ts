@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { BasketItem } from '../types/basket';
 import type { Content } from '../types/content';
 import type { DamiAction } from '../types/dami';
@@ -20,6 +20,9 @@ import {
   withoutConditions,
 } from './damiChanges';
 import { toDurationType } from './tripDate';
+import { type Decided, NOTHING_DECIDED } from './tripDecided';
+
+vi.mock('../services/apiClient', () => ({ apiClient: {} }));
 
 const item = (id: string, over: Partial<BasketItem> = {}): BasketItem => ({
   itemId: id,
@@ -184,10 +187,16 @@ describe('diffSnapshots', () => {
     expect(rows.some(isChangeRow)).toBe(false);
   });
 
-  it('basket, priority and stay are always change rows', () => {
+  it('담기만 한 바구니는 처음 정한 것과 같고, 빼면 바뀐 행이다', () => {
     expect(diffSnapshots(base(), base({ basketItems: [item('쌍계사'), item('삼성궁')] }))).toEqual([
-      row('basket', '바구니', '0곳', '2곳', '쌍계사 외 1곳을 담았어요.'),
+      row('basket', '바구니', null, '2곳', '쌍계사 외 1곳을 담았어요.'),
     ]);
+    expect(
+      diffSnapshots(base({ basketItems: [item('쌍계사'), item('삼성궁')] }), base()),
+    ).toMatchObject([{ key: 'basket', before: '2곳', after: '0곳' }]);
+  });
+
+  it('priority and stay are always change rows', () => {
     expect(
       diffSnapshots(
         base({ basketItems: [item('최참판댁')] }),
@@ -498,6 +507,118 @@ describe('createDamiChange / mergeDamiChange', () => {
       make(stayed, { ...stayed, companion: 'with_kids' }),
     );
     expect(merged?.undo).toBe('stayLimit');
+  });
+});
+
+describe('이 대화에서 정하지 않은 값의 카드', () => {
+  const all: Decided = { region: true, tripDate: true, companion: true, departTime: true };
+  const card = (
+    before: DamiSnapshot,
+    after: DamiSnapshot,
+    decidedBefore: Decided,
+    decidedAfter: Decided,
+    actions: DamiAction[] = [],
+  ) =>
+    createDamiChange({
+      before,
+      after,
+      actions,
+      noteBefore: null,
+      noteAfter: null,
+      decidedBefore,
+      decidedAfter,
+    });
+  const rowsOf = (change: DamiChange | null) => (change ? changeCardRows(change) : []);
+  const hadong = base({ basketItems: [item('a'), item('b'), item('c')] });
+  const yeongju = base({ selectedRegions: ['yeongju'] });
+
+  it('지난 여행의 지역을 옮긴 것은 카드로 알리지 않는다', () => {
+    const moved = card(hadong, yeongju, NOTHING_DECIDED, { ...NOTHING_DECIDED, region: true });
+    expect(rowsOf(moved)).toEqual([]);
+    // 되돌리기에 쓸 값은 원래대로 둔다.
+    expect(moved?.before).toEqual(hadong);
+
+    expect(rowsOf(card(hadong, yeongju, all, all))[0]).toEqual(
+      row('region', '지역', '하동', '영주', '하동 바구니는 비웠어요.'),
+    );
+  });
+
+  it('처음 정한 날짜에는 지난 값도 이유도 쓰지 않는다', () => {
+    const before = base({ tripDate: day(1, 9, 1), companion: 'with_kids' });
+    const after = base({ tripDate: day(1, 9, 2), companion: 'with_parents' });
+    const decided = { ...NOTHING_DECIDED, region: true, companion: true };
+    const reasons = [
+      act('SET_TRIP_DATE', { reason: '하루 늘렸어요.' }),
+      act('SET_COMPANION', { reason: '부모님이라고 하셔서요.' }),
+    ];
+    const expected = (reason: string | null) => [
+      row('tripDate', '여행 날짜', null, '2박 3일 · 1월 9–11일'),
+      row('companion', '동행', '아이와 함께', '부모님과 함께', reason),
+    ];
+    const next = { ...decided, tripDate: true };
+    expect(rowsOf(card(before, after, decided, next, reasons))).toEqual(
+      expected('부모님이라고 하셔서요.'),
+    );
+    expect(rowsOf(card(before, after, decided, next))).toEqual(expected(null));
+  });
+
+  it('머무는 시간에는 장소 이름을 남긴다', () => {
+    const before = base({ basketItems: [item('최참판댁')] });
+    const after = base({ basketItems: [item('최참판댁', { desiredStayMinutes: 120 })] });
+    expect(rowsOf(card(before, after, NOTHING_DECIDED, NOTHING_DECIDED))).toEqual([
+      row('stay:최참판댁', '머무는 시간', '기본', '2시간', '최참판댁에서 머무는 시간이에요.'),
+    ]);
+  });
+
+  it('바뀐 것이 없으면 남아 있는 지난 값을 새로 정한 것처럼 적지 않는다', () => {
+    const last = base({ ...hadong, tripDate: day(1, 9, 1), companion: 'with_kids' });
+    expect(card(last, last, NOTHING_DECIDED, NOTHING_DECIDED)).toBeNull();
+    // 한 곳을 뺀 카드에도 지난 날짜와 동행은 나오지 않는다.
+    const removed = { ...last, basketItems: last.basketItems.slice(1) };
+    expect(rowsOf(card(last, removed, NOTHING_DECIDED, NOTHING_DECIDED))).toMatchObject([
+      { key: 'basket', before: '3곳', after: '2곳' },
+    ]);
+  });
+
+  it('담기만 하면 카드가 없고, 빼고 담으면 있다', () => {
+    const added = base({ basketItems: [...hadong.basketItems, item('d')] });
+    expect(rowsOf(card(hadong, added, all, all))).toEqual([]);
+    const swapped = base({ basketItems: [item('a'), item('b'), item('d')] });
+    expect(rowsOf(card(hadong, swapped, all, all))).toMatchObject([
+      { key: 'basket', before: '3곳', after: '3곳 (1곳 빼고 1곳 담음)' },
+    ]);
+  });
+
+  it('되돌린 카드도 정하지 않은 지난 값을 쓰지 않는다', () => {
+    const before = base({
+      ...hadong,
+      tripDate: day(1, 9, 1),
+      companion: 'with_kids',
+    });
+    const after = base({
+      basketItems: hadong.basketItems.slice(1),
+      tripDate: day(1, 9, 2),
+      companion: 'with_kids',
+    });
+    const undone = card(before, after, NOTHING_DECIDED, { ...NOTHING_DECIDED, tripDate: true });
+    if (!undone) throw new Error('카드가 없다');
+    expect(changeCardRows({ ...undone, undo: 'undone' })).toEqual([
+      row('tripDate', '여행 날짜', '2박 3일 · 1월 9–11일', '정하지 않음'),
+      row('basket', '바구니', '2곳', '3곳'),
+    ]);
+  });
+
+  it('합친 카드는 첫 카드의 정한 값을 이전으로 쓴다', () => {
+    const one = base({ tripDate: day(1, 9, 1) });
+    const two = base({ tripDate: day(1, 9, 2) });
+    const three = base({ tripDate: day(1, 9, 3) });
+    const dated = { ...NOTHING_DECIDED, tripDate: true };
+    const first = card(one, two, NOTHING_DECIDED, dated);
+    const second = card(two, three, dated, all);
+    if (!second) throw new Error('카드가 없다');
+    const merged = mergeDamiChange(first, second);
+    expect(merged).toMatchObject({ decidedBefore: NOTHING_DECIDED, decidedAfter: all });
+    expect(rowsOf(merged)).toEqual([]);
   });
 });
 

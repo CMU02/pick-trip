@@ -11,6 +11,7 @@ import type { TripDate } from '../types/trip';
 import { formatNights, formatTripDays } from './damiConditions';
 import { withEulReul } from './josa';
 import { formatMinutesDuration, toDurationType } from './tripDate';
+import { cardBefore, type Decided, decidedOnly } from './tripDecided';
 
 export interface DamiSnapshot {
   selectedRegions: string[];
@@ -42,8 +43,12 @@ export interface DamiChange {
   rows: DamiChangeRow[];
   // 담이가 준 이유(행 key별). 같은 답에서 또 바뀌어 카드를 합칠 때 다시 쓴다.
   reasons: DamiReasons;
+  // 되돌리기에 쓰는 원래 값. 카드에는 정한 값만 남겨 그린다(cardView).
   before: DamiSnapshot;
   after: DamiSnapshot;
+  // 앞뒤로 이 대화에서 정한 값. 이 기록이 없는 예전 카드는 원래 값을 그대로 그린다.
+  decidedBefore?: Decided;
+  decidedAfter?: Decided;
   // 고를 말에 없는 동행. 여행 상태 밖의 값이라 따로 둔다.
   noteBefore: string | null;
   noteAfter: string | null;
@@ -233,6 +238,16 @@ function dateValues(before: TripDate | null, after: TripDate | null) {
   };
 }
 
+type CardState = Pick<DamiChange, 'before' | 'after' | 'decidedBefore' | 'decidedAfter'>;
+
+// 카드에 그릴 앞뒤 상태. 정하지 않고 남아 있는 지난 여행의 값은 어느 쪽에도 쓰지 않는다.
+function cardView({ before, after, decidedBefore, decidedAfter }: CardState) {
+  return {
+    before: decidedBefore ? cardBefore(before, after, decidedBefore) : before,
+    after: decidedAfter ? decidedOnly(after, decidedAfter) : after,
+  };
+}
+
 type ValueRow = Omit<DamiChangeRow, 'reason'>;
 
 // 고를 말에 없는 동행("친구들과")의 앞뒤 값. 여행 상태 밖에 있어 따로 받는다.
@@ -417,6 +432,7 @@ function reasonOf(
 
 // 날짜·지역이 바뀌며 함께 비워진 출발 시각은 그 행의 이유 뒤에 적는다.
 // 붙일 '바뀐' 행이 없으면(날짜를 처음 정함) 출발 시각 행을 그대로 둔다.
+// 바구니에 담기만 한 것은 처음 정한 것과 같이 본다.
 export function diffSnapshots(
   before: DamiSnapshot,
   after: DamiSnapshot,
@@ -433,10 +449,12 @@ export function diffSnapshots(
     cleared.map((row) => Number(row.key.slice(7))),
     after,
   );
+  const onlyAdded = !basketDiff(before, after).removed.length;
   return values
     .filter((row) => !cleared.includes(row))
     .map((row) => ({
       ...row,
+      before: row.key === 'basket' && onlyAdded ? null : row.before,
       reason: joinSentences(
         reasonOf(row.key, reasons, before, after),
         row === host ? resetTimes : null,
@@ -484,20 +502,23 @@ function rowKeysOf(action: DamiAction): string[] {
 }
 
 function buildChange(
-  base: Pick<DamiChange, 'before' | 'after' | 'noteBefore' | 'noteAfter' | 'reasons'>,
+  base: CardState & Pick<DamiChange, 'noteBefore' | 'noteAfter' | 'reasons'>,
 ): DamiChange | null {
-  const rows = diffSnapshots(base.before, base.after, base.reasons, base);
+  const view = cardView(base);
+  const rows = diffSnapshots(view.before, view.after, base.reasons, base).map((row) =>
+    // 처음 정한 값에 까닭을 적으면 바꾼 것처럼 읽힌다.
+    base.decidedBefore && row.before === null ? { ...row, reason: null } : row,
+  );
   if (!rows.length) return null;
   return { ...base, rows, undo: canUndo(base.before, base.after) ? 'available' : 'stayLimit' };
 }
 
-export function createDamiChange(input: {
-  before: DamiSnapshot;
-  after: DamiSnapshot;
-  noteBefore: string | null;
-  noteAfter: string | null;
-  actions: DamiAction[];
-}): DamiChange | null {
+export function createDamiChange(
+  input: CardState &
+    Pick<DamiChange, 'noteBefore' | 'noteAfter'> & {
+      actions: DamiAction[];
+    },
+): DamiChange | null {
   const { actions, ...base } = input;
   return buildChange({ ...base, reasons: reasonsOf(actions) });
 }
@@ -518,6 +539,8 @@ export function mergeDamiChange(prev: DamiChange | null, next: DamiChange): Dami
   return buildChange({
     before: prev.before,
     after: next.after,
+    decidedBefore: prev.decidedBefore,
+    decidedAfter: next.decidedAfter,
     noteBefore: prev.noteBefore,
     noteAfter: next.noteAfter,
     reasons: { ...Object.fromEntries(kept), ...next.reasons },
@@ -527,20 +550,22 @@ export function mergeDamiChange(prev: DamiChange | null, next: DamiChange): Dami
 // 카드에 그릴 행. 바뀐 값이 하나도 없으면(모두 처음 정함) 카드를 그리지 않는다.
 // 되돌린 카드는 거꾸로 보여 주고, 바꾼 이유는 더는 맞지 않아 뺀다.
 export function changeCardRows(
-  change: Pick<DamiChange, 'rows' | 'before' | 'after' | 'undo'> & NoteChange,
+  change: Pick<DamiChange, 'rows' | 'undo'> & CardState & NoteChange,
 ): DamiChangeRow[] {
   if (!change.rows.some(isChangeRow)) return [];
   if (change.undo !== 'undone') return change.rows;
-  return valueRows(change.after, change.before, reversed(change)).map((row) => ({
+  const { before, after } = cardView(change);
+  return valueRows(after, before, reversed(change)).map((row) => ({
     ...row,
     reason: null,
   }));
 }
 
 // 되돌린 뒤 담이 말. 하나만 바뀌었던 카드는 무엇으로 돌아갔는지 말한다.
-export function undoneText(change: Pick<DamiChange, 'before' | 'after'> & NoteChange): string {
-  const rows = valueRows(change.after, change.before, reversed(change));
-  const { tripDate } = change.before;
+export function undoneText(change: CardState & NoteChange): string {
+  const { before, after } = cardView(change);
+  const rows = valueRows(after, before, reversed(change));
+  const { tripDate } = before;
   return rows.length === 1 && rows[0].key === 'tripDate' && tripDate
     ? `원래대로 ${formatNights(tripDate.nights)}로 돌려놨어요.`
     : '원래대로 돌려놨어요.';
