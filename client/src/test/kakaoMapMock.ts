@@ -71,7 +71,9 @@ class MockPolyline {
 
 class MockCustomOverlay {
   setMap = vi.fn();
-  constructor(public options: { content: string | HTMLElement }) {}
+  constructor(
+    public options: { content: string | HTMLElement; zIndex?: number },
+  ) {}
 }
 
 class MockMarker {
@@ -119,7 +121,7 @@ export function installKakaoMock(): KakaoMockInstances {
       }
     },
     CustomOverlay: class extends MockCustomOverlay {
-      constructor(options: { content: string | HTMLElement }) {
+      constructor(options: { content: string | HTMLElement; zIndex?: number }) {
         super(options);
         instances.overlays.push(this);
       }

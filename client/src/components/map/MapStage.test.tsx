@@ -446,6 +446,9 @@ describe("MapStage", () => {
       (o.options.content as HTMLElement).querySelector("span + span"),
     );
     expect(names.map((n) => n?.hasAttribute("hidden"))).toEqual([false, true]);
+    // 이름표가 남은 앞 번호의 원이 위에 있어야 2번이 1번의 이름을 가진 듯 보이지 않는다.
+    const [first, second] = instances.overlays.map((o) => o.options.zIndex);
+    expect(first).toBeGreaterThan(Number(second));
 
     act(() => useMapStageStore.getState().hover("d"));
     expect(names[1]).not.toHaveAttribute("hidden");

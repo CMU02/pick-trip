@@ -98,6 +98,8 @@ export function ItineraryClient(trip: TripParams) {
     const { phase: now } = useItineraryDraftStore.getState();
     if (!isReady || now.status === "loading" || !canStart(next)) return;
     generate(next);
+    // 바구니를 내려 보다 만들었으면 제목이 화면 밖에 있다.
+    window.scrollTo(0, 0);
     // 앞 일정을 두고 나눈 말이 새 일정에 이어지지 않게 한다. 지난 대화에는 남는다.
     if (isMember) useDamiStore.getState().newTalk({ isForced: true });
   }

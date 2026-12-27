@@ -560,7 +560,8 @@ function FloatingPeek({
       content: host,
       xAnchor: 0,
       yAnchor: 0,
-      zIndex: 20,
+      // 고른 핀(pinLayer)보다 위에 둔다.
+      zIndex: 200,
       clickable: true,
     });
     overlay.setMap(map);

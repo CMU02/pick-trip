@@ -344,11 +344,14 @@ describe("ItineraryClient", () => {
     useDamiStore.setState({ claim, newTalk });
   });
 
-  it("저장하면 저장했다는 말과 공유 버튼이 있는 맨 위를 보인다", async () => {
+  it("만들거나 저장하면 맨 위부터 보인다", async () => {
     const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
     savePendingGenerateOptions(OPTIONS);
     open();
     await findDay();
+    // 바구니를 내려 보다 만들어도 제목부터 보인다.
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0);
+    scrollTo.mockClear();
     await userEvent.click(screen.getByRole("button", { name: "저장하기" }));
     expect(scrollTo).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "저장하기" }));

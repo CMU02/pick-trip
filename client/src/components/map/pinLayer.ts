@@ -24,9 +24,12 @@ export interface PinLayer {
 }
 
 const Z_SMALL = 1;
-const Z_NUMBER = 3;
-const Z_HOT = 8;
-const Z_SELECTED = 9;
+const Z_HOT = 101;
+const Z_SELECTED = 102;
+// 이름표는 앞 번호의 것이 남으므로 원도 앞 번호가 위에 온다. 아니면 2번 옆에 1번의
+// 이름이 붙어 보인다.
+const baseZIndex = ({ number }: ScenePin) =>
+  number === null ? Z_SMALL : Math.max(Z_SMALL + 1, 100 - number);
 
 const NAME_GAP = 20;
 // 그리기 전이라 폭은 글자 수로 어림한다.
@@ -83,8 +86,7 @@ export function createPinLayer(
     button.toggleAttribute("data-selected", isSelected);
     name.hidden = !isRaised && (pin.number === null || entry.isNameCovered);
 
-    const base = pin.number === null ? Z_SMALL : Z_NUMBER;
-    const zIndex = isSelected ? Z_SELECTED : isRaised ? Z_HOT : base;
+    const zIndex = isSelected ? Z_SELECTED : isRaised ? Z_HOT : baseZIndex(pin);
     if (entry.zIndex !== zIndex) {
       entry.zIndex = zIndex;
       overlay.setZIndex(zIndex);
@@ -134,7 +136,7 @@ export function createPinLayer(
     button.append(dot, name);
     root.append(button);
 
-    const zIndex = pin.number === null ? Z_SMALL : Z_NUMBER;
+    const zIndex = baseZIndex(pin);
     const overlay = new maps.CustomOverlay({
       position: new maps.LatLng(pin.lat, pin.lng),
       content: root,
