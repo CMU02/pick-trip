@@ -12,6 +12,7 @@ import travel_agency.pick_trip.domain.content.client.dto.KakaoMultiDestRequest;
 import travel_agency.pick_trip.domain.content.client.dto.KakaoMultiDestResponse;
 import travel_agency.pick_trip.domain.content.dto.response.NearbyContentResponse.DistanceBasis;
 import travel_agency.pick_trip.domain.content.dto.response.NearbyContentResponse.NearbyContentItem;
+import travel_agency.pick_trip.gloal.error.ExternalApiFailure;
 
 /**
  * 직선 거리로 정렬된 근처 콘텐츠 후보를 Kakao Mobility 길찾기로 조회한 실제 도로 거리로 다시 매긴다.
@@ -78,7 +79,7 @@ public class RoadDistanceResolver {
             }
             return result;
         } catch (RuntimeException e) {
-            log.warn("[근처] Kakao Mobility 길찾기 실패 - 직선 거리로 폴백: {}", e.getMessage());
+            log.warn("[근처] Kakao Mobility 길찾기 실패 - 직선 거리로 폴백: {}", ExternalApiFailure.summarize(e));
             return Map.of();
         }
     }

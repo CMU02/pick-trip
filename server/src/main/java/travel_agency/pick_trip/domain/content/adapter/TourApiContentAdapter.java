@@ -23,6 +23,7 @@ import travel_agency.pick_trip.domain.content.dto.response.ContentListResponse;
 import travel_agency.pick_trip.domain.content.dto.response.NearbyContentResponse.NearbyContentItem;
 import travel_agency.pick_trip.domain.region.Region;
 import travel_agency.pick_trip.gloal.error.ErrorCode;
+import travel_agency.pick_trip.gloal.error.ExternalApiFailure;
 import travel_agency.pick_trip.gloal.error.exception.ContentException;
 
 @Slf4j
@@ -182,9 +183,7 @@ public class TourApiContentAdapter {
     }
 
     private ContentException providerFailed(FeignException e) {
-        // 예외 메시지에는 인증키가 든 전체 주소가 있어 종류와 상태만 남긴다.
-        Throwable reason = e.getCause() != null ? e.getCause() : e;
-        log.warn("[TourAPI] 호출 실패 {} status={}", reason.getClass().getSimpleName(), e.status());
+        log.warn("[TourAPI] 호출 실패 {}", ExternalApiFailure.summarize(e));
         // 연결 실패·시간 초과·5xx 만 여기에 해당한다. 바로 돌아오는 한도 초과(429·200 본문)는 쉬지 않아도 늦지 않다.
         if (e instanceof RetryableException) {
             pause();

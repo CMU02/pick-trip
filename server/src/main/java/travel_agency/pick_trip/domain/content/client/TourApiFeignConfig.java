@@ -2,6 +2,8 @@ package travel_agency.pick_trip.domain.content.client;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import feign.Client;
+import feign.DefaultClient;
 import feign.Request;
 import feign.RequestInterceptor;
 import feign.Retryer;
@@ -15,9 +17,13 @@ import org.springframework.context.annotation.Bean;
 public class TourApiFeignConfig {
 
     @Bean
-    public RequestInterceptor tourApiRequestInterceptor(
-            @Value("${tour-api.service-key}") String serviceKey) {
-        return new TourApiRequestInterceptor(serviceKey);
+    public RequestInterceptor tourApiRequestInterceptor() {
+        return new TourApiRequestInterceptor();
+    }
+
+    @Bean
+    public Client tourApiHttpClient(@Value("${tour-api.service-key}") String serviceKey) {
+        return new ServiceKeyClient(new DefaultClient(null, null), serviceKey);
     }
 
     @Bean

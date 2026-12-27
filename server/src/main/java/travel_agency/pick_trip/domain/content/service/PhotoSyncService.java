@@ -14,6 +14,7 @@ import travel_agency.pick_trip.domain.content.client.dto.TourApiPhotoResponse;
 import travel_agency.pick_trip.domain.content.entity.ContentImage;
 import travel_agency.pick_trip.domain.content.entity.ImageSource;
 import travel_agency.pick_trip.domain.content.repository.ContentImageRepository;
+import travel_agency.pick_trip.gloal.error.ExternalApiFailure;
 
 /**
  * 관광사진 증분 동기화 (수집 7단계 보조). {@code /gallerySyncDetailList1}로 변경된 사진을 받아
@@ -53,12 +54,12 @@ public class PhotoSyncService {
         try {
             response = tourPhotoClient.syncGalleryDetail(modifiedtime, 1, PAGE_SIZE);
         } catch (FeignException e) {
-            log.warn("[동기화] 관광사진 증분 조회 실패 from={} - 건너뜀: {}", modifiedtime, e.getMessage());
+            log.warn("[동기화] 관광사진 증분 조회 실패 from={} - 건너뜀: {}", modifiedtime, ExternalApiFailure.summarize(e));
             return 0;
         }
         if (response != null && response.isError()) {
-            log.warn("[동기화] 관광사진 TourAPI 오류 응답 from={} code={} msg={} - 건너뜀",
-                    modifiedtime, response.resultCode(), response.resultMsg());
+            log.warn("[동기화] 관광사진 TourAPI 오류 응답 from={} code={} - 건너뜀",
+                    modifiedtime, response.resultCode());
             return 0;
         }
 
