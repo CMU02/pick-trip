@@ -106,12 +106,14 @@ class DamiConnectionTest {
     }
 
     @Test
-    @DisplayName("요청 동안 영속성 컨텍스트를 여는 것은 모델을 기다리는 담이 메시지와 일정 생성·다시 생성에서만 빠진다.")
-    void openInView_excludedOnlyWhereModelIsAwaited() throws Exception {
+    @DisplayName("요청 동안 영속성 컨텍스트를 여는 것은 외부 응답을 기다리는 담이 메시지·일정 생성·다시 생성·주변 장소에서만 빠진다.")
+    void openInView_excludedOnlyWhereExternalCallIsAwaited() throws Exception {
         assertThat(opensInView("POST", "/api/v1/dami/messages")).isFalse();
         assertThat(opensInView("POST", "/api/v1/itineraries/generate")).isFalse();
         assertThat(opensInView("POST", "/api/v1/itineraries/" + UUID.randomUUID() + "/regenerate")).isFalse();
+        assertThat(opensInView("GET", "/api/v1/contents/1/nearby")).isFalse();
         assertThat(opensInView("GET", "/api/v1/contents")).isTrue();
+        assertThat(opensInView("GET", "/api/v1/contents/1")).isTrue();
         assertThat(opensInView("GET", "/api/v1/itineraries/" + UUID.randomUUID())).isTrue();
     }
 

@@ -8,7 +8,7 @@ import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import travel_agency.pick_trip.domain.auth.oauth2.userinfo.OAuth2UserInfo;
 import travel_agency.pick_trip.domain.auth.oauth2.userinfo.OAuth2UserInfoFactory;
 import travel_agency.pick_trip.domain.user.entity.User;
@@ -23,9 +23,10 @@ public class CustomOAuth2UserService implements OAuth2UserService<OAuth2UserRequ
 
     private final DefaultOAuth2UserService delegate = new DefaultOAuth2UserService();
     private final UserRepository userRepository;
+    private final TransactionTemplate transactionTemplate;
 
+    /** 공급자 응답을 기다리는 동안 DB 연결을 쥐지 않도록 사용자 저장만 트랜잭션으로 묶는다. */
     @Override
-    @Transactional
     public OAuth2User loadUser(OAuth2UserRequest userRequest) throws OAuth2AuthenticationException {
         OAuth2User oAuth2User = delegate.loadUser(userRequest);
         String registrationId = userRequest.getClientRegistration().getRegistrationId();
@@ -37,9 +38,14 @@ public class CustomOAuth2UserService implements OAuth2UserService<OAuth2UserRequ
             throw new OAuthProviderException(ErrorCode.AUTH_PROVIDER_ERROR);
         }
 
+        User user = transactionTemplate.execute(status -> saveUser(userInfo, providerUserId));
+        return new OAuth2UserAdapter(user, oAuth2User.getAttributes());
+    }
+
+    private User saveUser(OAuth2UserInfo userInfo, String providerUserId) {
         // 재로그인 시 탈퇴 유예 중이면 계정을 복구하고, 닉네임·프로필 이미지를 최신 공급자 정보로 동기화한다.
         // 이메일은 최초 가입 시만 저장하고 이후 변경하지 않는다 (동의 항목 변경 방어).
-        User user = userRepository.findByProviderAndProviderUserId(userInfo.provider(), providerUserId)
+        return userRepository.findByProviderAndProviderUserId(userInfo.provider(), providerUserId)
                 .map(existing -> {
                     // 탈퇴 유예 기간(30일) 안에 재로그인하면 탈퇴를 철회하고 계정을 복구한다.
                     if (existing.isDeleted()) {
@@ -56,7 +62,5 @@ public class CustomOAuth2UserService implements OAuth2UserService<OAuth2UserRequ
                         .nickname(userInfo.nickname())
                         .profileImageUrl(userInfo.profileImageUrl())
                         .build()));
-
-        return new OAuth2UserAdapter(user, oAuth2User.getAttributes());
     }
 }
