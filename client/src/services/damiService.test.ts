@@ -82,6 +82,7 @@ describe("sendDamiMessage", () => {
           region: null,
           tripDate: { startDate: "2026-12-30", nights: 1 },
           companion: "WITH_KIDS",
+          companionNote: null,
           styles: ["INDOOR_NEEDED"],
           travelModes: ["CAR"],
           departTime: "09:30",
@@ -178,6 +179,77 @@ describe("sendDamiMessage", () => {
     expect(body.trip.basket).toHaveLength(30);
     expect(body.trip.basket[0].contentId).toHaveLength(40);
     expect(body.trip.basket[0].title).toHaveLength(100);
+  });
+
+  it("지도 범위는 값이 있을 때만 싣는다", async () => {
+    const mapView = { south: 35, west: 127, north: 35.2, east: 127.5 };
+    await send({ mapView });
+    expect(sentBody().mapView).toEqual(mapView);
+    for (const none of [null, undefined]) {
+      post.mockClear();
+      await send({ mapView: none });
+      expect(sentBody()).not.toHaveProperty("mapView");
+    }
+  });
+
+  it("고를 말에 없는 동행은 동행이 없을 때만 20자까지 싣는다", async () => {
+    const sentTrip = async (trip: Partial<DamiSnapshot["trip"]>) => {
+      post.mockClear();
+      await send({ snapshot: { ...empty, trip: { ...EMPTY_TRIP, ...trip } } });
+      return sentBody().trip;
+    };
+    expect(await sentTrip({ companionNote: " 친구들과 " })).toMatchObject({
+      companion: null,
+      companionNote: "친구들과",
+    });
+    expect(
+      (await sentTrip({ companionNote: "가".repeat(25) })).companionNote,
+    ).toBe("가".repeat(20));
+    // 잘린 자리가 이모지 가운데면 그 글자까지 뺀다.
+    expect(
+      (await sentTrip({ companionNote: `${"가".repeat(19)}😀` })).companionNote,
+    ).toBe("가".repeat(19));
+    expect(
+      await sentTrip({ companion: "WITH_KIDS", companionNote: "친구들과" }),
+    ).not.toHaveProperty("companionNote");
+    for (const companionNote of [null, "  "]) {
+      expect(await sentTrip({ companionNote })).not.toHaveProperty(
+        "companionNote",
+      );
+    }
+  });
+
+  it("답의 조건, 동행 메모, 바꾼 이유를 읽는다", async () => {
+    post.mockResolvedValue({
+      data: {
+        text: "안녕",
+        conditions: ["STYLES", "NOPE", 3, "MAP_AREA"],
+        companionNote: " 친구들과 ",
+        actions: [
+          { type: "SET_REGION", region: "HADONG", reason: "하동을 말해서요" },
+          { type: "SET_STYLES", styles: [], reason: 3 },
+        ],
+      },
+    });
+    const result = await send();
+    expect(result.conditions).toEqual(["MAP_AREA", "STYLES"]);
+    expect(result.companionNote).toBe("친구들과");
+    expect(result.actions.map((action) => action.reason)).toEqual([
+      "하동을 말해서요",
+      undefined,
+    ]);
+  });
+
+  it("조건 필드가 없는 예전 서버는 null, 빈 조건은 빈 배열로 읽는다", async () => {
+    post.mockResolvedValueOnce({ data: { text: "안녕" } });
+    expect(await send()).toMatchObject({
+      conditions: null,
+      companionNote: null,
+    });
+    post.mockResolvedValueOnce({
+      data: { text: "안녕", conditions: [], companionNote: 3 },
+    });
+    expect(await send()).toMatchObject({ conditions: [], companionNote: null });
   });
 
   it("실제 서버 답을 해석한다", async () => {

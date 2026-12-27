@@ -11,101 +11,51 @@ import type {
   DamiSurface,
   DamiTrip,
 } from "@/types/dami";
-import { REGIONS } from "@/types/region";
+import { REGIONS, type Region } from "@/types/region";
 
-const STORAGE_KEY = "pick-trip-dami";
-const VERSION = 1;
-const MAX_MESSAGES = 40;
-// 저장 한도를 넘었을 때 한 번 더 시도하는 크기.
-const FALLBACK_MESSAGES = 10;
+// 브라우저에 저장해 둔 대화와 여행을 다시 읽을 때의 모양 검사.
+// 화면이 그대로 그려도 터지지 않을 만큼만 본다.
 
-export interface StoredDamiChat {
-  messages: DamiMessage[];
-  turns: DamiHistoryTurn[];
-  trip: DamiTrip;
-  // 대화의 주인인 회원 uid. 비회원 대화면 null이다.
-  owner: string | null;
-}
-
-export function clearDamiChat(): void {
-  try {
-    sessionStorage.removeItem(STORAGE_KEY);
-  } catch {
-    // 저장소를 쓸 수 없으면 지울 것도 없다.
-  }
-}
-
-export function saveDamiChat(chat: StoredDamiChat): void {
-  for (const limit of [MAX_MESSAGES, FALLBACK_MESSAGES]) {
-    try {
-      sessionStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({
-          version: VERSION,
-          messages: chat.messages.slice(-limit),
-          turns: chat.turns.slice(-limit),
-          trip: chat.trip,
-          owner: chat.owner,
-        }),
-      );
-      return;
-    } catch {
-      // 다음 크기로 다시 시도한다.
-    }
-  }
-  // 옛 대화를 남겨 두면 새로고침했을 때 지난 상태로 돌아간다.
-  clearDamiChat();
-}
-
-export function loadDamiChat(): StoredDamiChat | null {
-  try {
-    const stored = sessionStorage.getItem(STORAGE_KEY);
-    const value: unknown = stored ? JSON.parse(stored) : null;
-    return isStoredChat(value) ? value : null;
-  } catch {
-    return null;
-  }
-}
-
-// ── 모양 검사. 화면이 그대로 그려도 터지지 않을 만큼만 본다. ──
+type SentFrom = NonNullable<Extract<DamiMessage, { role: "user" }>["sentFrom"]>;
 
 type Guard<T> = (value: unknown) => value is T;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-const isString: Guard<string> = (v) => typeof v === "string";
-const isNumber: Guard<number> = (v) => typeof v === "number";
+export const isString: Guard<string> = (v) => typeof v === "string";
+export const isNumber: Guard<number> = (v) => typeof v === "number";
 
 function isListOf<T>(value: unknown, guard: Guard<T>): value is T[] {
   return Array.isArray(value) && value.every(guard);
 }
 
-function isNullOr<T>(value: unknown, guard: Guard<T>): value is T | null {
+export function isNullOr<T>(
+  value: unknown,
+  guard: Guard<T>,
+): value is T | null {
   return value === null || guard(value);
 }
 
-function isRegion(value: unknown): boolean {
+export function isRegion(value: unknown): value is Region {
   return REGIONS.some((region) => region === value);
 }
 
-function isStoredChat(value: unknown): value is StoredDamiChat {
-  return (
-    isRecord(value) &&
-    value.version === VERSION &&
-    isListOf(value.messages, isMessage) &&
-    isListOf(value.turns, isTurn) &&
-    isTrip(value.trip) &&
-    isNullOr(value.owner, isString)
-  );
+function isOptional<T>(
+  value: unknown,
+  guard: Guard<T>,
+): value is T | undefined {
+  return value === undefined || guard(value);
 }
+
+const isRegionOrNull: Guard<Region | null> = (v) => isNullOr(v, isRegion);
 
 function isMessage(value: unknown): value is DamiMessage {
   if (!isRecord(value) || !isString(value.id)) return false;
   switch (value.role) {
     case "user":
-      return isString(value.text);
+      return isString(value.text) && isOptional(value.sentFrom, isSentFrom);
     case "local":
       return (
         isString(value.text) &&
@@ -117,11 +67,21 @@ function isMessage(value: unknown): value is DamiMessage {
       return (
         isReply(value.reply) &&
         isListOf(value.changes, isChange) &&
-        isNullOr(value.frozen, isSnapshot)
+        isNullOr(value.frozen, isSnapshot) &&
+        isOptional(value.tripRegion, isRegionOrNull) &&
+        (value.declined === undefined || value.declined === true)
       );
     default:
       return false;
   }
+}
+
+function isSentFrom(value: unknown): value is SentFrom {
+  if (!isRecord(value) || !isRecord(value.mapView)) return false;
+  const { south, west, north, east } = value.mapView;
+  return (
+    [south, west, north, east].every(isNumber) && isRegionOrNull(value.region)
+  );
 }
 
 function isLocalAction(value: unknown): boolean {
@@ -149,14 +109,15 @@ function isTurn(value: unknown): value is DamiHistoryTurn {
 
 function isTrip(value: unknown): value is DamiTrip {
   if (!isRecord(value)) return false;
-  const { region, tripDate, companion, departTime } = value;
+  const { region, tripDate, companion, companionNote, departTime } = value;
   return (
-    (region === null || isRegion(region)) &&
+    isRegionOrNull(region) &&
     (tripDate === null ||
       (isRecord(tripDate) &&
         isString(tripDate.startDate) &&
         isNumber(tripDate.nights))) &&
     isNullOr(companion, isString) &&
+    isNullOr(companionNote, isString) &&
     isListOf(value.styles, isString) &&
     isListOf(value.travelModes, isString) &&
     isNullOr(departTime, isString)
@@ -214,13 +175,15 @@ function isChange(value: unknown): value is DamiChange {
         isRecord(row) &&
         isString(row.label) &&
         isString(row.before) &&
-        isString(row.after),
+        isString(row.after) &&
+        isOptional(row.reason, isString),
     ) &&
     isSnapshot(value.before) &&
     isSnapshot(value.after) &&
     (value.undo === "available" ||
       value.undo === "undone" ||
-      value.undo === "changed")
+      value.undo === "changed" ||
+      value.undo === "expired")
   );
 }
 
@@ -272,6 +235,62 @@ function isReply(value: unknown): value is DamiReply {
     isListOf(value.suggestions, isString) &&
     isListOf(value.missing, isString) &&
     typeof value.readyToPlan === "boolean" &&
+    (value.conditions === null || isListOf(value.conditions, isString)) &&
+    isNullOr(value.companionNote, isString) &&
     isNullOr(value.surface, isSurface)
   );
+}
+
+// ── 예전에 저장한 모양에 없던 값을 null로 채운다. ──
+
+function fillTrip(value: unknown): unknown {
+  return isRecord(value) ? { companionNote: null, ...value } : value;
+}
+
+function fillSnapshot(value: unknown): unknown {
+  return isRecord(value) ? { ...value, trip: fillTrip(value.trip) } : value;
+}
+
+function fillChange(value: unknown): unknown {
+  return isRecord(value)
+    ? {
+        ...value,
+        before: fillSnapshot(value.before),
+        after: fillSnapshot(value.after),
+      }
+    : value;
+}
+
+function fillMessage(value: unknown): unknown {
+  if (!isRecord(value) || value.role !== "dami") return value;
+  const { reply, changes, frozen } = value;
+  return {
+    ...value,
+    reply: isRecord(reply)
+      ? { conditions: null, companionNote: null, ...reply }
+      : reply,
+    changes: Array.isArray(changes) ? changes.map(fillChange) : changes,
+    frozen: fillSnapshot(frozen),
+  };
+}
+
+// ── 저장된 값을 읽는다. 모양이 다르면 null이다. ──
+
+export function parseTrip(value: unknown): DamiTrip | null {
+  const filled = fillTrip(value);
+  return isTrip(filled) ? filled : null;
+}
+
+export function parseSnapshot(value: unknown): DamiSnapshot | null {
+  const filled = fillSnapshot(value);
+  return isSnapshot(filled) ? filled : null;
+}
+
+export function parseMessages(value: unknown): DamiMessage[] | null {
+  const filled: unknown = Array.isArray(value) ? value.map(fillMessage) : null;
+  return isListOf(filled, isMessage) ? filled : null;
+}
+
+export function parseTurns(value: unknown): DamiHistoryTurn[] | null {
+  return isListOf(value, isTurn) ? value : null;
 }

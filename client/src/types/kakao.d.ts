@@ -5,11 +5,19 @@
 declare namespace kakao.maps {
   function load(callback: () => void): void;
 
-  // 지도 이동·확대가 끝났을 때(idle) 핀 이름표를 다시 배치한다.
+  // idle은 지도 이동·확대가 끝났을 때, click은 핀이 아닌 빈 지도를 눌렀을 때 온다.
   const event:
     | {
-        addListener(target: Map, type: "idle", handler: () => void): void;
-        removeListener(target: Map, type: "idle", handler: () => void): void;
+        addListener(
+          target: Map,
+          type: "idle" | "click",
+          handler: () => void,
+        ): void;
+        removeListener(
+          target: Map,
+          type: "idle" | "click",
+          handler: () => void,
+        ): void;
       }
     | undefined;
 
@@ -23,6 +31,8 @@ declare namespace kakao.maps {
     constructor();
     extend(latlng: LatLng): void;
     isEmpty(): boolean;
+    getSouthWest(): LatLng;
+    getNorthEast(): LatLng;
   }
 
   class Size {
@@ -51,6 +61,7 @@ declare namespace kakao.maps {
     constructor(container: HTMLElement, options: MapOptions);
     setCenter(latlng: LatLng): void;
     getCenter(): LatLng;
+    panTo(latlng: LatLng): void;
     setLevel(level: number): void;
     getLevel(): number;
     setBounds(
@@ -60,6 +71,7 @@ declare namespace kakao.maps {
       paddingBottom?: number,
       paddingLeft?: number,
     ): void;
+    getBounds(): LatLngBounds;
     relayout(): void;
     getProjection(): MapProjection;
   }
@@ -76,6 +88,8 @@ declare namespace kakao.maps {
   class CustomOverlay {
     constructor(options: CustomOverlayOptions);
     setMap(map: Map | null): void;
+    setPosition(position: LatLng): void;
+    setZIndex(zIndex: number): void;
   }
 
   interface MarkerOptions {

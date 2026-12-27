@@ -1,7 +1,7 @@
 import { REGIONS } from '../../constants/regions';
 import type { DamiChange, DamiChatMessage, DamiLocalAction } from '../../hooks/useDamiChat';
 import type { Content } from '../../types/content';
-import type { DamiMissing, DamiMood } from '../../types/dami';
+import type { DamiMissing, DamiMood, DamiStepName } from '../../types/dami';
 import { isChangeRow, undoneText } from '../../utils/damiChanges';
 
 export interface CardContext {
@@ -9,21 +9,38 @@ export interface CardContext {
   // 지금 여행 지역(selectedRegions[0]). 담이 action 적용(planDamiActions)과 같은 기준이다.
   regionId: string | null;
   hasBasketItems: boolean;
+  // 다시 연 대화에서 지금은 없는 것으로 확인된 장소
+  goneIds?: readonly string[];
 }
+
+// 상세를 열어도 볼 것이 없는 장소에는 추천한 이유 대신 이 말을 적는다.
+export const GONE_TEXT = '지금은 없는 장소예요';
 
 // showAdd: 지원 지역 장소만 담을 수 있다 — 모르는 지역으로 setTripRegion하면 바구니만 비워진다.
 // needsRegionConfirm: 다른 지역 장소를 담으면 지역이 바뀌며 바구니가 비워지므로 먼저 묻는다.
 export function cardActionState(card: Pick<Content, 'id' | 'regionId'>, ctx: CardContext) {
   const added = ctx.selectedIds.includes(card.id);
+  const gone = ctx.goneIds?.includes(card.id) ?? false;
   return {
-    showAdd: REGIONS.some((r) => r.id === card.regionId),
+    showAdd: REGIONS.some((r) => r.id === card.regionId) && !gone,
     added,
+    gone,
     needsRegionConfirm: !added && card.regionId !== ctx.regionId && ctx.hasBasketItems,
   };
 }
 
+// 카드의 담기 자리에 둘 것. 휴무 단계에서 담기만 하면 쉬는 곳이 남으므로 바꾸기만 둔다.
+export function cardAddMode(
+  step: DamiStepName | null,
+  { showAdd, added }: { showAdd: boolean; added: boolean },
+): 'add' | 'swap' | 'none' {
+  if (!showAdd) return 'none';
+  if (step !== 'CLOSED') return 'add';
+  return added ? 'none' : 'swap';
+}
+
 // 일정을 만들 수 있는지는 답의 readyToPlan이 아니라 지금 상태로 본다 — 답 이후 카드를 담거나
-// 빼서 바구니가 바뀌었을 수 있다. 날짜·2곳 이상은 바구니 탭 CTA와 같은 조건이다.
+// 빼서 바구니가 바뀌었을 수 있다. 날짜·2곳 이상은 바구니 탭 CTA와 같은 조건이다. 담이가 묻는 순서로 준다.
 export function missingForPlan(s: {
   hasRegion: boolean;
   hasTripDate: boolean;
@@ -31,8 +48,8 @@ export function missingForPlan(s: {
 }): DamiMissing[] {
   const missing: DamiMissing[] = [];
   if (!s.hasRegion) missing.push('REGION');
-  if (!s.hasTripDate) missing.push('TRIP_DATE');
   if (s.basketCount < 2) missing.push('PLACES');
+  if (!s.hasTripDate) missing.push('TRIP_DATE');
   return missing;
 }
 
@@ -47,7 +64,7 @@ export function changeCardUndoArea(
   { isLatest, pending }: { isLatest: boolean; pending: boolean },
 ): 'button' | 'button-disabled' | 'undone' | 'stayLimit' | 'changed' | 'failed' | 'none' {
   if (change.undo === 'undone') return 'undone';
-  if (!isLatest) return 'none';
+  if (!isLatest || change.undo === 'expired') return 'none';
   if (change.undo === 'available') return pending ? 'button-disabled' : 'button';
   return change.undo;
 }

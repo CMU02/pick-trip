@@ -15,11 +15,12 @@ export function BasketFab({ count, onOpen }: BasketFabProps) {
   return (
     <button
       type="button"
+      data-slot="basket-fab"
       onClick={onOpen}
       aria-label="여행 바구니 열기"
       className={cn(
         FOCUS_CLASS,
-        "fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 flex h-12 items-center gap-2 rounded-full border border-border bg-background pr-3.5 pl-4 text-sm font-medium shadow-lg transition-colors hover:bg-muted lg:hidden",
+        "fixed right-4 bottom-[calc(1rem+var(--tabbar-h)+var(--bottom-inset))] z-40 flex h-12 items-center gap-2 rounded-full border border-border bg-background pr-3.5 pl-4 text-sm font-medium shadow-lg transition-colors hover:bg-muted lg:hidden",
       )}
     >
       <HugeiconsIcon icon={ShoppingBasket03Icon} size={18} strokeWidth={2} />

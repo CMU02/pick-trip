@@ -126,7 +126,7 @@ const Tag = styled(View)<{ $soft: boolean }>`
   padding-horizontal: 7px;
   border-radius: 10px;
   justify-content: center;
-  background-color: ${({ $soft }) => ($soft ? COLORS.lineCard : COLORS.black)};
+  background-color: ${({ $soft }) => ($soft ? COLORS.lineCard : COLORS.coral600)};
 `;
 
 const TagLabel = styled(Text)<{ $soft: boolean }>`

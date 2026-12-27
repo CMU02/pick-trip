@@ -1,0 +1,253 @@
+import type { ScenePin } from "@/types/mapScene";
+
+import styles from "./map-stage.module.css";
+
+interface PinEntry {
+  overlay: kakao.maps.CustomOverlay;
+  button: HTMLButtonElement;
+  dot: HTMLSpanElement;
+  name: HTMLSpanElement;
+  pin: ScenePin;
+  zIndex: number;
+  // 이름표를 그리면 다른 핀을 덮는다.
+  isNameCovered: boolean;
+}
+
+export interface PinLayer {
+  /** 늘거나 줄거나 바뀐 핀만 고친다. */
+  update(pins: ScenePin[]): void;
+  highlight(hotId: string | null, selectedId: string | null): void;
+  /** 확대·축소하면 핀 사이 거리가 달라지므로 이름표를 다시 가린다. */
+  layoutNames(mapWidth: number): void;
+  focus(id: string): void;
+}
+
+const Z_SMALL = 1;
+const Z_NUMBER = 3;
+const Z_HOT = 8;
+const Z_SELECTED = 9;
+
+const NAME_GAP = 20;
+// 그리기 전이라 폭은 글자 수로 어림한다.
+const nameWidth = ({ content }: ScenePin) =>
+  Math.min(content.name.length * 13 + 22, 180);
+
+const dotRadius = ({ number }: ScenePin) => (number === null ? 7 : 14);
+
+function pinLabel({ content, number, isInBasket }: ScenePin): string {
+  const state = isInBasket ? "바구니에 담음" : "담이 추천";
+  return `${number} ${content.name}, ${state}`;
+}
+
+export function createPinLayer(
+  maps: typeof kakao.maps,
+  map: kakao.maps.Map,
+  handlers: {
+    onSelect(id: string): void;
+    onHover(id: string | null): void;
+  },
+): PinLayer {
+  const entries = new Map<string, PinEntry>();
+  let hot: string | null = null;
+  let selected: string | null = null;
+  let width = Number.POSITIVE_INFINITY;
+
+  const pointOf = ({ lat, lng }: ScenePin) =>
+    map.getProjection().containerPointFromCoords(new maps.LatLng(lat, lng));
+
+  function paint({ button, dot, name, pin }: PinEntry): void {
+    const isNumbered = pin.number !== null;
+    button.dataset.kind = isNumbered ? "number" : "small";
+    button.dataset.inBasket = String(pin.isInBasket);
+    dot.textContent = isNumbered ? String(pin.number) : "";
+    name.textContent = pin.content.name;
+    if (isNumbered) {
+      button.removeAttribute("tabindex");
+      button.removeAttribute("aria-hidden");
+      button.setAttribute("aria-label", pinLabel(pin));
+    } else {
+      // 수백 개를 키보드와 낭독기로 지나지 않게 뺀다. 같은 곳을 목록에서 볼 수 있다.
+      button.tabIndex = -1;
+      button.setAttribute("aria-hidden", "true");
+      button.removeAttribute("aria-label");
+    }
+  }
+
+  function emphasize(entry: PinEntry): void {
+    const { overlay, button, name, pin } = entry;
+    const isSelected = pin.content.id === selected;
+    const isRaised = isSelected || pin.content.id === hot;
+    button.toggleAttribute("data-raised", isRaised);
+    button.toggleAttribute("data-selected", isSelected);
+    name.hidden = !isRaised && (pin.number === null || entry.isNameCovered);
+
+    const base = pin.number === null ? Z_SMALL : Z_NUMBER;
+    const zIndex = isSelected ? Z_SELECTED : isRaised ? Z_HOT : base;
+    if (entry.zIndex !== zIndex) {
+      entry.zIndex = zIndex;
+      overlay.setZIndex(zIndex);
+    }
+    if (isRaised) {
+      const right = pointOf(pin).x + NAME_GAP + nameWidth(pin);
+      button.toggleAttribute("data-flipped", right > width);
+    } else {
+      button.removeAttribute("data-flipped");
+    }
+  }
+
+  // 누르는 자리는 원보다 넓어 옆 핀의 원까지 덮는다. 누른 곳에서 가장 가까운 핀을 고른다.
+  function pressedId(event: MouseEvent, own: PinEntry): string {
+    const isKeyboard = event.detail === 0;
+    if (isKeyboard || event.target === own.name) return own.pin.content.id;
+    const distanceTo = ({ dot }: PinEntry) => {
+      const { left, right, top, bottom } = dot.getBoundingClientRect();
+      return Math.hypot(
+        event.clientX - (left + right) / 2,
+        event.clientY - (top + bottom) / 2,
+      );
+    };
+    let nearest = own;
+    let shortest = distanceTo(own);
+    if (shortest > dotRadius(own.pin)) {
+      for (const entry of entries.values()) {
+        const distance = distanceTo(entry);
+        if (distance >= shortest) continue;
+        nearest = entry;
+        shortest = distance;
+      }
+    }
+    return nearest.pin.content.id;
+  }
+
+  function create(pin: ScenePin): PinEntry {
+    const root = document.createElement("div");
+    root.className = styles.anchor;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = styles.pin;
+    const dot = document.createElement("span");
+    dot.className = styles.dot;
+    const name = document.createElement("span");
+    name.className = styles.name;
+    button.append(dot, name);
+    root.append(button);
+
+    const zIndex = pin.number === null ? Z_SMALL : Z_NUMBER;
+    const overlay = new maps.CustomOverlay({
+      position: new maps.LatLng(pin.lat, pin.lng),
+      content: root,
+      xAnchor: 0,
+      yAnchor: 0,
+      zIndex,
+      clickable: true,
+    });
+    const entry: PinEntry = {
+      overlay,
+      button,
+      dot,
+      name,
+      pin,
+      zIndex,
+      isNameCovered: true,
+    };
+    button.onclick = (event) => handlers.onSelect(pressedId(event, entry));
+    // 간단 정보를 닫으면 작은 핀도 포커스를 돌려받는다. 그동안에는 낭독기가 읽게 한다.
+    button.onfocus = () => {
+      button.removeAttribute("aria-hidden");
+      if (entry.pin.number === null) {
+        button.setAttribute("aria-label", entry.pin.content.name);
+      }
+    };
+    button.onblur = () => paint(entry);
+    button.onpointerenter = () => handlers.onHover(pin.content.id);
+    button.onpointerleave = () => handlers.onHover(null);
+    paint(entry);
+    emphasize(entry);
+    overlay.setMap(map);
+    return entry;
+  }
+
+  function layoutNames(mapWidth: number): void {
+    width = mapWidth;
+    // 자리가 모자라면 앞 번호의 이름표를 남긴다.
+    const orderOf = ({ pin }: PinEntry) => pin.number ?? Number.MAX_VALUE;
+    const all = [...entries.values()].sort((a, b) => orderOf(a) - orderOf(b));
+    let points: kakao.maps.Point[];
+    try {
+      points = all.map(({ pin }) => pointOf(pin));
+    } catch {
+      return;
+    }
+    const shown: { left: number; right: number; y: number }[] = [];
+    const isNear = (y: number, otherY: number) => Math.abs(otherY - y) < 28;
+    all.forEach((entry, i) => {
+      if (entry.pin.number === null) return;
+      const { x, y } = points[i];
+      const left = x + NAME_GAP;
+      const right = left + nameWidth(entry.pin);
+      entry.isNameCovered =
+        right > mapWidth ||
+        points.some((other, j) => {
+          const radius = dotRadius(all[j].pin);
+          return (
+            j !== i &&
+            other.x + radius > left &&
+            other.x - radius < right &&
+            isNear(y, other.y)
+          );
+        }) ||
+        shown.some(
+          (other) =>
+            other.right > left && other.left < right && isNear(y, other.y),
+        );
+      if (!entry.isNameCovered) shown.push({ left, right, y });
+    });
+    all.forEach(emphasize);
+  }
+
+  return {
+    update(pins) {
+      const ids = new Set(pins.map((pin) => pin.content.id));
+      for (const [id, { overlay }] of entries) {
+        if (ids.has(id)) continue;
+        overlay.setMap(null);
+        entries.delete(id);
+      }
+      for (const pin of pins) {
+        const { id } = pin.content;
+        const entry = entries.get(id);
+        if (!entry) {
+          entries.set(id, create(pin));
+          continue;
+        }
+        const before = entry.pin;
+        entry.pin = pin;
+        if (before.lat !== pin.lat || before.lng !== pin.lng) {
+          entry.overlay.setPosition(new maps.LatLng(pin.lat, pin.lng));
+        }
+        if (
+          before.number !== pin.number ||
+          before.isInBasket !== pin.isInBasket ||
+          before.content.name !== pin.content.name
+        ) {
+          paint(entry);
+        }
+      }
+    },
+
+    highlight(hotId, selectedId) {
+      const changed = new Set([hot, selected, hotId, selectedId]);
+      hot = hotId;
+      selected = selectedId;
+      for (const id of changed) {
+        const entry = id === null ? undefined : entries.get(id);
+        if (entry) emphasize(entry);
+      }
+    },
+
+    layoutNames,
+
+    // 지도 상자가 스크롤되면 핀 자리가 어긋난다.
+    focus: (id) => entries.get(id)?.button.focus({ preventScroll: true }),
+  };
+}

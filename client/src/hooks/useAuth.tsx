@@ -110,6 +110,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
     else delete dataset.member;
   }, [status]);
 
+  // 회원이 아니거나 확인하지 못했으면 비로그인 대화를 연다. 회원의 대화는 세션을
+  // 받을 때 이미 불러왔고, 그 뒤에 세션이 끝난 것이면 보던 대화를 그대로 둔다.
+  const isKnownGuest = status !== "loading" && user === null;
+  useEffect(() => {
+    if (isKnownGuest) useDamiStore.getState().startGuest();
+  }, [isKnownGuest]);
+
   // 세션을 다시 조회하고 새 accessToken을 반환한다(없으면 null). 조회에 실패하면
   // data에 지난 토큰이 그대로 남아 있으므로 새 토큰으로 돌려주지 않는다.
   const refresh = async (): Promise<string | null> => {
@@ -123,17 +130,19 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const { refetch } = sessionQuery;
   useEffect(() => {
     const handleStorage = (event: StorageEvent) => {
-      if (event.key !== MEMBER_HINT_KEY || event.newValue === uid) return;
+      if (event.key !== MEMBER_HINT_KEY) return;
       if (event.newValue) {
-        void refetch();
+        if (event.newValue !== uid) void refetch();
         return;
       }
+      // 이 탭의 세션이 먼저 끝났어도 앞 회원의 대화는 화면에 남아 있다. 그것도 비운다.
+      if ((uid ?? useDamiStore.getState().owner) === null) return;
       // 로그아웃은 서버에 묻지 않고 비운다. 다시 물으면 그 답이 또 다른 탭을 부른다.
       queryClient.setQueryData<SessionResponse>(SESSION_QUERY_KEY, {
         accessToken: null,
         user: null,
       });
-      useDamiStore.getState().release();
+      useDamiStore.getState().release("elsewhere");
       dropPreviousMember(queryClient);
     };
     window.addEventListener("storage", handleStorage);
@@ -143,7 +152,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
   // 비회원이 남긴 것은 로그인해도 이어지고, 로그아웃·탈퇴하면 화면에서 비운다.
   // 같은 기기의 다음 사람에게 앞사람의 것이 보이지 않게 하기 위해서다.
   const releaseMember = async () => {
-    useDamiStore.getState().release();
     useBasketStore.getState().release();
     useSavedItinerariesStore.getState().release();
     useRecentViewsStore.getState().release();
@@ -168,6 +176,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         accessToken: null,
         user: null,
       });
+      useDamiStore.getState().release();
       // 다음 로그인(다른 계정 포함) 때 이전 사용자의 찜 캐시가 재사용되지
       // 않도록 함께 비운다.
       queryClient.removeQueries({ queryKey: FAVORITES_QUERY_KEY });
@@ -198,6 +207,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         accessToken: null,
         user: null,
       });
+      useDamiStore.getState().forget();
       queryClient.removeQueries({ queryKey: FAVORITES_QUERY_KEY });
       await releaseMember();
       return true;

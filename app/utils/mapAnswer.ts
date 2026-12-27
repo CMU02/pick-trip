@@ -71,7 +71,9 @@ function leftBehind(
   { cards, compared }: MapAnswer,
   mapRegionId: string,
 ): boolean {
-  const [from, to] = [change?.before, change?.after].map((trip) => trip?.selectedRegions[0]);
+  // 다시 연 대화는 그때 바꾼 지역이 아니라 연 순간의 지역(regionId)을 따른다.
+  const moved = change?.undo === 'expired' ? null : change;
+  const [from, to] = [moved?.before, moved?.after].map((trip) => trip?.selectedRegions[0]);
   // 이 답이 지역을 바꿨으면 답이 온 순간이 아니라 바뀐 뒤의 지역이 이 답의 지역이다.
   const answeredIn = mapRegionOf(from === to ? regionId : to).id;
   return (

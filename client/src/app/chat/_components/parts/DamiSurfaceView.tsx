@@ -20,15 +20,19 @@ import { PlaceList } from "./PlaceList";
 import { PlanPreviewPart } from "./PlanPreviewPart";
 
 const PART_STAGGER_MS = 60;
+const TRIP_PARTS = new Set<DamiPart["kind"]>(["DatePicker", "CompanionPicker"]);
 
 interface DamiSurfaceViewProps {
   surface: DamiSurface;
   // 뒤에 사용자 말이 없는 마지막 답인지
   active: boolean;
   pending: boolean;
+  // 다시 연 대화. 여행 조건은 보기만 하고, 담기와 묻기는 된다.
+  isReopened: boolean;
   // 이 화면이 열린 뒤 도착한 답만 부품을 차례로 띄운다
   animate: boolean;
   snapshot: DamiSnapshot;
+  basketIds: Set<string>;
   numbers: Map<string, number>;
   showPlanButton: boolean;
   today: string;
@@ -41,9 +45,11 @@ interface DamiSurfaceViewProps {
 }
 
 export function DamiSurfaceView(props: DamiSurfaceViewProps) {
-  const { surface, active, pending, animate, snapshot } = props;
+  const { surface, active, pending, isReopened, animate, snapshot } = props;
   const disabled = !active || pending;
-  const basketIds = new Set(snapshot.basket.map((item) => item.content.id));
+  const isTripLocked = disabled || isReopened;
+  const isBasketLocked = pending || (!active && !isReopened);
+  const isDimmed = !active && !isReopened;
   const firstAskId = surface.parts.find((part) => part.kind === "AskDami")?.id;
 
   const renderPart = (part: DamiPart) => {
@@ -55,9 +61,9 @@ export function DamiSurfaceView(props: DamiSurfaceViewProps) {
           <PlaceList
             places={places}
             numbers={props.numbers}
-            basketIds={basketIds}
-            disabled={disabled}
-            showPlanButton={props.showPlanButton}
+            basketIds={props.basketIds}
+            disabled={isBasketLocked}
+            showPlanButton={props.showPlanButton && !isReopened}
             onToggle={props.onToggle}
             onAddAll={props.onAddAll}
             onPlan={props.onPlan}
@@ -69,7 +75,7 @@ export function DamiSurfaceView(props: DamiSurfaceViewProps) {
           <DatePart
             tripDate={snapshot.trip.tripDate}
             today={props.today}
-            disabled={disabled}
+            disabled={isTripLocked}
             onDate={props.onDate}
           />
         );
@@ -78,7 +84,7 @@ export function DamiSurfaceView(props: DamiSurfaceViewProps) {
           <CompanionPart
             value={snapshot.trip.companion}
             options={part.options}
-            disabled={disabled}
+            disabled={isTripLocked}
             onCompanion={props.onCompanion}
           />
         );
@@ -88,8 +94,8 @@ export function DamiSurfaceView(props: DamiSurfaceViewProps) {
             surface={surface}
             part={part}
             numbers={props.numbers}
-            basketIds={basketIds}
-            disabled={disabled}
+            basketIds={props.basketIds}
+            disabled={isBasketLocked}
             onToggle={props.onToggle}
           />
         );
@@ -105,6 +111,7 @@ export function DamiSurfaceView(props: DamiSurfaceViewProps) {
           />
         );
       case "PrimaryButton":
+        if (isReopened) return null;
         return (
           <Button
             type="button"
@@ -121,12 +128,13 @@ export function DamiSurfaceView(props: DamiSurfaceViewProps) {
 
   return (
     // 흐림은 등장 효과가 붙은 칸이 아니라 바깥에 준다. 겹치면 애니메이션이 투명도를 덮는다.
-    <div className={cn("flex flex-col gap-3", !active && "opacity-60")}>
+    <div className={cn("flex flex-col gap-3", isDimmed && "opacity-60")}>
       {surface.parts.map((part, index) => (
         <div
           key={part.id}
           className={cn(
             "empty:hidden",
+            isReopened && TRIP_PARTS.has(part.kind) && "opacity-60",
             part.kind === "AskDami" && part.id !== firstAskId && "-mt-1.5",
             animate &&
               "fade-in slide-in-from-bottom-2 animate-in fill-mode-backwards duration-300 motion-reduce:animate-none",

@@ -3,7 +3,7 @@ import styled from 'styled-components';
 import { COLORS } from '../../../constants/colors';
 import { FONT } from '../../../constants/typography';
 import { SuggestionButton } from '../damiButtons';
-import { FLOATING_BUTTON_SHADOW, useDamiFloating } from '../damiFloating';
+import { FLOATING_BUTTON_SHADOW, useDamiFloating, useFloatingShadow } from '../damiFloating';
 
 interface AskDamiPartProps {
   question: string;
@@ -67,6 +67,7 @@ export function AskDamiPart({
   onAsk,
 }: AskDamiPartProps) {
   const floating = useDamiFloating();
+  const shadow = useFloatingShadow(FLOATING_BUTTON_SHADOW);
   const pressProps = {
     disabled,
     onPress: onAsk,
@@ -77,7 +78,7 @@ export function AskDamiPart({
   };
   if (floating) {
     return (
-      <FloatingAsk {...pressProps} hitSlop={2} style={FLOATING_BUTTON_SHADOW}>
+      <FloatingAsk {...pressProps} hitSlop={2} style={shadow}>
         <FloatingQuestion $dimmed={disabled && !dimmedByParent}>{question}</FloatingQuestion>
       </FloatingAsk>
     );

@@ -30,4 +30,39 @@ class DamiTextTest {
         assertThat(DamiText.oneLineOrNull("\u0007", 20)).isNull();
         assertThat(DamiText.oneLineOrNull("친구\n들과", 20)).isNull();
     }
+
+    @Test
+    @DisplayName("소개글은 상한 안에 다 들어오는 문장까지만 남긴다.")
+    void intro_keepsWholeSentences() {
+        String text = "1542년에 세운 사당이 시초이다. 1543년에는 학사를 건립했다.\n1550년에 사액을 받았다.";
+
+        assertThat(DamiText.intro(text, 40)).isEqualTo("1542년에 세운 사당이 시초이다. 1543년에는 학사를 건립했다.");
+        assertThat(DamiText.intro(text, 200)).isEqualTo(
+                "1542년에 세운 사당이 시초이다. 1543년에는 학사를 건립했다. 1550년에 사액을 받았다.");
+    }
+
+    @Test
+    @DisplayName("문장이 상한에서 딱 끝나면 그 문장까지 남긴다.")
+    void intro_keepsSentenceEndingAtLimit() {
+        String first = "가".repeat(8) + "다.";
+
+        assertThat(DamiText.intro(first, 10)).isEqualTo(first);
+        assertThat(DamiText.intro(first + " 나머지", 10)).isEqualTo(first);
+        assertThat(DamiText.intro(first + " 나머지", 9)).isEqualTo("가".repeat(8) + "…");
+    }
+
+    @Test
+    @DisplayName("첫 문장이 상한보다 길면 잘렸다는 표시를 붙이고, 이모지를 반으로 자르지 않는다.")
+    void intro_marksCutSentence() {
+        assertThat(DamiText.intro("가".repeat(30), 10)).isEqualTo("가".repeat(9) + "…");
+        assertThat(DamiText.intro("😀".repeat(30), 10)).isEqualTo("😀".repeat(9) + "…");
+    }
+
+    @Test
+    @DisplayName("HTML 태그는 빼고, 남는 글이 없으면 null이다.")
+    void intro_removesTags() {
+        assertThat(DamiText.intro("소백산 기슭에 있다.<br />폭포가 있다.", 50)).isEqualTo("소백산 기슭에 있다. 폭포가 있다.");
+        assertThat(DamiText.intro("<br>\n ", 50)).isNull();
+        assertThat(DamiText.intro(null, 50)).isNull();
+    }
 }

@@ -5,6 +5,8 @@ export const MEMBER_HOME = "/dashboard";
 export const MEMBER_HINT_KEY = "pick-trip:member";
 export const LOGIN_PENDING_KEY = "pick-trip:login-pending";
 export const SIDEBAR_KEY = "pick-trip:sidebar";
+// 이 탭에서 보던 대화. 값은 { owner, id, isReopened }이고 owner는 회원 uid나 null이다.
+export const TALK_CURRENT_KEY = "pick-trip-talk-current";
 
 // 저장소를 막아 둔 브라우저에서는 표시 없이 지금까지처럼 동작한다.
 function ignoreStorageError(run: () => void) {
@@ -44,10 +46,14 @@ const js = JSON.stringify;
 
 // <head>에서 첫 그리기 전에 실행된다. 번들을 거치지 않으므로 옛 문법으로 쓴다.
 // "/"에서는 바로 홈으로 옮기므로, 로그인하러 떠난 표시는 홈이 쓰도록 남긴다.
+// 보던 대화가 있으면 data-talk을 붙여 대화 패널 자리를 잡아 둔다. 다른 사람의 대화면
+// 열리지 않으므로 주인을 견준다. 기록이 깨졌으면 여기서 멈추므로 맨 뒤에 둔다.
 export const PRE_PAINT_SCRIPT = `(function(){try{
 var d=document.documentElement.dataset,p=location.pathname,m=false;
 if(p!=="/login"&&sessionStorage.getItem(${js(LOGIN_PENDING_KEY)})){m=true;if(p!=="/")sessionStorage.removeItem(${js(LOGIN_PENDING_KEY)})}
 if(localStorage.getItem(${js(MEMBER_HINT_KEY)}))m=true;
 if(innerWidth<1280||localStorage.getItem(${js(SIDEBAR_KEY)})==="collapsed")d.sidebar="collapsed";
 if(m){d.member="";if(p==="/")location.replace(${js(MEMBER_HOME)})}
+var t=JSON.parse(sessionStorage.getItem(${js(TALK_CURRENT_KEY)}));
+if(t&&t.owner===localStorage.getItem(${js(MEMBER_HINT_KEY)}))d.talk=""
 }catch(e){}})()`;

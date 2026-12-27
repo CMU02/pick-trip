@@ -41,6 +41,8 @@ import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Pageable;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import travel_agency.pick_trip.domain.basket.entity.Basket;
@@ -105,6 +107,8 @@ class ItineraryServiceTest {
     @Spy private ItineraryCostProperties costProperties = new ItineraryCostProperties(142, 1500);
     @Mock private ElevationResolver elevationResolver;
     @Mock private PublicHolidayService publicHolidayService;
+    // 콜백을 그대로 실행한다.
+    @Spy private TransactionTemplate transactionTemplate = new TransactionTemplate(mock(PlatformTransactionManager.class));
     @InjectMocks private ItineraryService itineraryService;
 
     private static final UUID USER_ID = UUID.randomUUID();

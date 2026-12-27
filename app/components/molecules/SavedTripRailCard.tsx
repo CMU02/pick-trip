@@ -41,8 +41,8 @@ const Tag = styled(View)<{ $dark: boolean }>`
   border-radius: 999px;
   border-width: 1px;
   justify-content: center;
-  background-color: ${({ $dark }) => ($dark ? COLORS.black : COLORS.glass)};
-  border-color: ${({ $dark }) => ($dark ? COLORS.black : 'rgba(255, 255, 255, 0.9)')};
+  background-color: ${({ $dark }) => ($dark ? COLORS.coral600 : COLORS.glass)};
+  border-color: ${({ $dark }) => ($dark ? COLORS.coral600 : 'rgba(255, 255, 255, 0.9)')};
 `;
 
 const TagLabel = styled(Text)<{ $dark: boolean }>`
@@ -69,7 +69,7 @@ const Meta = styled(Text)`
 export function SavedTripRailCard({ item, photoUrl, onPress }: SavedTripRailCardProps) {
   const badge = getTripBadge(item.travelDate, item.duration);
   const meta = formatSavedTripMeta(item);
-  // 다가오는·진행 중인 여행은 검정 태그로 눈에 띄게, 지난 여행은 흐린 유리 태그로 둔다.
+  // 다가오는·진행 중인 여행은 코랄 태그로 눈에 띄게, 지난 여행은 흐린 유리 태그로 둔다.
   const isDark = badge?.tone === 'upcoming';
   return (
     <Card

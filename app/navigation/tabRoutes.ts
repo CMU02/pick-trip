@@ -4,6 +4,7 @@ import type { MainTabParamList } from '../types/navigation';
 export const TAB_ROUTE_PAIRS: [keyof MainTabParamList, TabKey][] = [
   ['Home', 'home'],
   ['Explore', 'explore'],
+  ['Talk', 'talk'],
   ['Basket', 'basket'],
   ['Profile', 'profile'],
 ];

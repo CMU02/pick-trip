@@ -7,10 +7,12 @@ import { FONT } from '../../constants/typography';
 import { useIosAnnouncement } from '../../hooks/useIosAnnouncement';
 import { type PlacePeekInfo, usePlacePeek } from '../../hooks/usePlacePeek';
 import type { Content } from '../../types/content';
+import type { DamiStepName } from '../../types/dami';
 import { type PeekPlace, type PeekSteps, peekMeta } from '../../utils/placePeek';
 import { PlacePhoto } from '../atoms/PlacePhoto';
 import { SkeletonBox } from '../dami/a2ui/SkeletonBox';
-import { type CardContext, cardActionState } from '../dami/damiCardRules';
+import { type CardContext, cardActionState, cardAddMode, GONE_TEXT } from '../dami/damiCardRules';
+import { SWAP_LABEL } from '../dami/stepButtons';
 import { MapCard, MapCardActions, MapCardButton, MapCardClose } from './MapCard';
 
 interface MapPlacePeekProps {
@@ -19,10 +21,14 @@ interface MapPlacePeekProps {
   // 윗줄의 돌아가기 문구(peekBackLabel). null이면 돌아가기 대신 닫기(X)를 둔다.
   backLabel: string | null;
   ctx: CardContext;
+  // 추천한 곳이면 그 답의 단계(cardStepOf), 아니면 null
+  step: DamiStepName | null;
   // 담이가 답을 적용하는 동안에는 담거나 뺄 수 없다. 답을 기다리는 동안에는 할 수 있다.
+  // 지난 휴무 답이 추천한 곳도 막는다.
   disabled: boolean;
   // 담기·빼기. 다른 지역이면 바깥(useDamiPlaceActions.toggleCard)이 바꿔도 되는지 한 번 묻는다.
   onToggle: (content: Content) => void;
+  onSwap: (content: Content) => void;
   onPressDetail: (contentId: string) => void;
   // 추천한 곳을 앞뒤로 넘길 때
   onStep: (contentId: string) => void;
@@ -247,16 +253,19 @@ export function MapPlacePeek({
   place,
   backLabel,
   ctx,
+  step,
   disabled,
   onToggle,
+  onSwap,
   onPressDetail,
   onStep,
   onClose,
 }: MapPlacePeekProps) {
   const { content, number, reason, steps } = place;
   const info = usePlacePeek(content);
-  useIosAnnouncement(info.factsState === 'error' ? FACTS_FAILED : null);
-  const { showAdd, added } = cardActionState(content, ctx);
+  const { showAdd, added, gone } = cardActionState(content, ctx);
+  const addMode = cardAddMode(step, { showAdd, added });
+  useIosAnnouncement(info.factsState === 'error' && !gone ? FACTS_FAILED : null);
   const meta = peekMeta(content);
   const description = reason ?? info.summary;
 
@@ -321,26 +330,43 @@ export function MapPlacePeek({
           <MapCardClose accessibilityLabel="장소 정보 닫기" onPress={onClose} />
         ) : null}
       </Main>
-      <Facts info={info} />
-      <MapCardActions>
-        {showAdd ? (
-          <MapCardButton
-            label={added ? '담았어요' : '바구니에 담기'}
-            icon={added ? 'checkmark' : undefined}
-            primary={!added}
-            disabled={disabled}
-            selected={added}
-            accessibilityLabel={`${name} ${added ? '바구니에서 빼기' : '바구니에 담기'}`}
-            onPress={() => onToggle(content)}
-          />
-        ) : null}
-        <MapCardButton
-          label="자세히 보기"
-          accessibilityLabel={`${name} 자세히 보기`}
-          accessibilityHint="장소 상세를 열어요"
-          onPress={() => onPressDetail(id)}
-        />
-      </MapCardActions>
+      {gone ? (
+        <FactArea>
+          <FactNotice>{GONE_TEXT}</FactNotice>
+        </FactArea>
+      ) : (
+        <>
+          <Facts info={info} />
+          <MapCardActions>
+            {addMode === 'swap' ? (
+              <MapCardButton
+                label={SWAP_LABEL}
+                primary
+                disabled={disabled}
+                accessibilityLabel={`${name} ${SWAP_LABEL}`}
+                onPress={() => onSwap(content)}
+              />
+            ) : null}
+            {addMode === 'add' ? (
+              <MapCardButton
+                label={added ? '담았어요' : '바구니에 담기'}
+                icon={added ? 'checkmark' : undefined}
+                primary={!added}
+                disabled={disabled}
+                selected={added}
+                accessibilityLabel={`${name} ${added ? '바구니에서 빼기' : '바구니에 담기'}`}
+                onPress={() => onToggle(content)}
+              />
+            ) : null}
+            <MapCardButton
+              label="자세히 보기"
+              accessibilityLabel={`${name} 자세히 보기`}
+              accessibilityHint="장소 상세를 열어요"
+              onPress={() => onPressDetail(id)}
+            />
+          </MapCardActions>
+        </>
+      )}
     </MapCard>
   );
 }

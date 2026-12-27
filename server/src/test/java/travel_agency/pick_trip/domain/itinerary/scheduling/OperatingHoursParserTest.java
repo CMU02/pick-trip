@@ -9,7 +9,9 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.LocalDate;
+import java.time.MonthDay;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.Set;
@@ -19,8 +21,12 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 class OperatingHoursParserTest {
+
+    /** 느린 CI 에서도 흔들리지 않게 넉넉히 둔다. 긴 글 테스트는 하나가 0.6초 안에 끝난다. */
+    private static final Duration TIME_LIMIT = Duration.ofSeconds(3);
 
     /** 특일 정보 API 가 준 2027년 공휴일. */
     private static final Set<LocalDate> HOLIDAYS_2027 = Stream.of(
@@ -984,6 +990,45 @@ class OperatingHoursParserTest {
 
         // then
         assertThat(hours.closedDays()).containsExactly(DayOfWeek.MONDAY);
+    }
+
+    static Stream<Arguments> longDayListCases() {
+        return Stream.of(
+                Arguments.of("요일 나열", "월,".repeat(10_000) + "월요일 휴무 / 1월 1일 휴무"),
+                Arguments.of("'매주' 뒤의 요일 나열", "매주" + " 월".repeat(10_000) + " 휴무 / 1월 1일 휴무"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("longDayListCases")
+    @DisplayName("요일 나열이 아주 길어도 스택이 넘치지 않고 뒤쪽 휴무까지 읽는다")
+    void readsVeryLongDayListToTheEnd(String cause, String restDate) {
+        // given & when
+        OperatingHours hours = assertTimeoutPreemptively(TIME_LIMIT, () -> parse(null, restDate));
+
+        // then
+        assertThat(hours.closedDays()).containsExactly(DayOfWeek.MONDAY);
+        assertThat(hours.closedMonthDays()).containsExactly(MonthDay.of(1, 1));
+    }
+
+    /** 원인마다 하나씩. 길이의 제곱에 비례해 느려지면 TIME_LIMIT 를 넘는다. */
+    static Stream<Arguments> slowTextCases() {
+        return Stream.of(
+                Arguments.of("남는 말 검사의 긴 공백", "휴무)".repeat(40_000)),
+                Arguments.of("달로 제한한 요일", "1".repeat(40_000)),
+                Arguments.of("닫히지 않은 꺾쇠", "<)".repeat(30_000)),
+                Arguments.of("닫히지 않은 괄호", "(".repeat(30_000)),
+                Arguments.of("날짜 절 구분자", "/".repeat(50_000)),
+                Arguments.of("공휴일과 겹친다는 문장", "일요일과 공휴일이 겹치는 경우 휴무)".repeat(1_500)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("slowTextCases")
+    @DisplayName("긴 글도 빨리 끝난다")
+    void finishesQuicklyForLongText(String cause, String restDate) {
+        // given & when & then
+        assertTimeoutPreemptively(TIME_LIMIT, () -> {
+            parse(null, restDate);
+        });
     }
 
     private static List<String> holidaysExcept(String... excluded) {

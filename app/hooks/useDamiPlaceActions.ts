@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   type AddPlan,
   addNotice,
@@ -7,23 +7,37 @@ import {
   missingForPlan,
   planAdd,
 } from '../components/dami/damiCardRules';
+import { basketCount, DECIDE_TEXT, MIN_PLACES, swapText } from '../components/dami/stepButtons';
 import { REGIONS } from '../constants/regions';
 import { useAppState } from '../contexts/AppStateContext';
 import type { Content } from '../types/content';
 import type { DamiMissing } from '../types/dami';
 import { withEulReul } from '../utils/josa';
+import { visibleTrip } from '../utils/tripDecided';
 import { confirmRegionChange, type useDamiChat } from './useDamiChat';
 
 const ADD_FAILED = '바구니에 담지 못했어요. 다시 시도해 주세요';
 const ADD_AFTER_REPLY = '담이가 답한 뒤에 지역을 바꿔 담을 수 있어요';
 
+// 담은 곳이 앱 상태에 보일 때까지 기다릴 렌더 수. 상태와 상관없는 렌더가 먼저 올 수 있다.
+const MAX_COMMITS = 3;
+
 const regionName = (id: string | null) => REGIONS.find((region) => region.id === id)?.name ?? null;
+
+// already 새로 담을 곳이 없음, cancelled 지역 변경을 그만둠, full 가득 차 한 곳도 못 담음,
+// busy 다른 담기나 적용이 끝나지 않아 시작하지 않음
+export type AddResult = 'added' | 'already' | 'cancelled' | 'failed' | 'full' | 'busy';
 
 export interface DamiPlaceActions {
   ctx: CardContext;
   // 담는 중에 또 누른 탭은 무시한다.
   toggleCard: (content: Content) => void;
-  addAll: (contents: Content[]) => void;
+  // 'added'는 담은 곳이 앱 상태에 보인 뒤에 돌려준다.
+  addAll: (contents: Content[]) => Promise<AddResult>;
+  // 장소를 정한다. 담은 곳이 없으면 추천한 곳을 모두 담고 나서 담이에게 말한다.
+  decide: (contents: Content[]) => void;
+  // 쉬는 곳을 이곳으로 바꿔 달라고 담이에게 말한다. 바구니는 담이의 답이 바꾼다.
+  swap: (content: Content) => void;
   // 지금 일정을 만들기에 모자란 것. 답의 readyToPlan은 답 이후 담고 뺀 것을 모른다.
   missing: DamiMissing[];
   // 지금 조건이 모자라면 담이가 묻고, 다 갖춰졌으면 onPlan을 부른다.
@@ -35,34 +49,55 @@ export interface DamiPlaceActions {
 export function useDamiPlaceActions(
   chat: ReturnType<typeof useDamiChat>,
   notify: (text: string) => void,
+  // 담이에게 보내는 말을 화면이 맡는다(지도 범위를 함께 싣는 등). 없으면 chat.send로 보낸다.
+  onSend?: (text: string) => void,
 ): DamiPlaceActions {
-  const {
+  const app = useAppState();
+  const { selectedIds, hasBasketItems, handleToggleContent, setTripRegion, addPlaces } = app;
+  const trip = visibleTrip(app, app.decided);
+  const ctx: CardContext = {
     selectedIds,
-    selectedRegions,
+    regionId: trip.selectedRegions[0] ?? null,
     hasBasketItems,
-    tripDate,
-    handleToggleContent,
-    setTripRegion,
-    addPlaces,
-  } = useAppState();
-  const ctx: CardContext = { selectedIds, regionId: selectedRegions[0] ?? null, hasBasketItems };
+    goneIds: chat.goneIds,
+  };
   // 담는 중에 ＋·모두 담기를 또 누르면 지역 확인·담기가 겹친다. 끝날 때까지 다음 탭은 무시한다.
   const addingRef = useRef(false);
+  const decidingRef = useRef(false);
+  // 담기를 기다리는 동안 이 함수의 selectedIds는 옛 값이라, 렌더된 최신 값을 따로 읽는다.
+  const selectedRef = useRef(selectedIds);
+  useEffect(() => {
+    selectedRef.current = selectedIds;
+  });
+
+  const send =
+    onSend ??
+    ((text: string) => {
+      chat.send(text).catch((error) => console.warn('[dami] 전송 실패', error));
+    });
 
   const reportAddFailure = (error: unknown) => {
     console.warn('[dami] 바구니 담기 실패', error);
     notify(ADD_FAILED);
   };
 
-  const runAdd = (task: () => Promise<void>) => {
+  const runAdd = async <T>(task: () => Promise<T>): Promise<T | 'failed' | 'busy'> => {
     // 답·부품·되돌리기를 적용하는 동안 담으면 그 사이 바뀐 지역의 바구니에 섞인다.
-    if (addingRef.current || (chat.pending && !chat.awaitingReply)) return;
+    if (addingRef.current || (chat.pending && !chat.awaitingReply)) return 'busy';
     addingRef.current = true;
-    task()
-      .catch(reportAddFailure)
-      .finally(() => {
-        addingRef.current = false;
-      });
+    try {
+      return await task();
+    } catch (error) {
+      reportAddFailure(error);
+      return 'failed';
+    } finally {
+      addingRef.current = false;
+    }
+  };
+
+  const waitUntilShown = async (contents: Content[]) => {
+    const shown = () => contents.every(({ id }) => selectedRef.current.includes(id));
+    for (let i = 0; i < MAX_COMMITS && !shown(); i++) await chat.waitForCommit();
   };
 
   // 다른 지역이면 그 지역으로 바꾼 뒤 담는다(바구니가 비워지므로 차 있으면 먼저 묻는다).
@@ -110,16 +145,52 @@ export function useDamiPlaceActions(
     }
   };
 
-  const addAll = async (contents: Content[]) => {
+  const addAll = async (contents: Content[]): Promise<AddResult> => {
     const plan = planAdd(contents, ctx);
     const { toAdd, wanted } = plan;
-    if (toAdd.length && !(await addPlanned(plan))) return;
+    if (toAdd.length && !(await addPlanned(plan))) return 'cancelled';
     notify(addNotice(toAdd.length, wanted));
+    if (!toAdd.length) return wanted ? 'full' : 'already';
+    await waitUntilShown(toAdd);
+    return 'added';
+  };
+
+  const addThenDecide = async (contents: Content[]) => {
+    const epoch = app.getDamiEpoch();
+    const result = await runAdd(() => addAll(contents));
+    if (result !== 'added' && result !== 'already') return;
+    // 담는 사이에 새 대화를 시작했거나 다른 말을 보냈으면 이 말은 맞지 않는다.
+    if (app.getDamiEpoch() !== epoch || chat.isPending()) return;
+    if (selectedRef.current.length >= MIN_PLACES) send(DECIDE_TEXT);
+  };
+
+  const decide = (contents: Content[]) => {
+    // 렌더를 기다리지 않은 값으로 보아 연달아 눌러도 한 번만 보낸다.
+    // 빼는 중에 정하면 담이가 빼기 전의 바구니로 답한다.
+    if (decidingRef.current || addingRef.current || chat.isPending()) return;
+    const count = basketCount(contents, ctx);
+    if (count >= MIN_PLACES) {
+      send(DECIDE_TEXT);
+      return;
+    }
+    if (count > 0) return;
+    decidingRef.current = true;
+    addThenDecide(contents)
+      .catch((error) => console.warn('[dami] 장소 정하기 실패', error))
+      .finally(() => {
+        decidingRef.current = false;
+      });
+  };
+
+  const swap = ({ name }: Content) => {
+    // 렌더를 기다리지 않은 값으로 보아 연달아 눌러도 한 번만 보낸다.
+    if (addingRef.current || chat.isPending()) return;
+    send(swapText(name));
   };
 
   const missing = missingForPlan({
     hasRegion: ctx.regionId !== null,
-    hasTripDate: tripDate !== null,
+    hasTripDate: trip.tripDate !== null,
     basketCount: selectedIds.length,
   });
 
@@ -131,8 +202,12 @@ export function useDamiPlaceActions(
 
   return {
     ctx,
-    toggleCard: (content: Content) => runAdd(() => toggleCard(content)),
+    toggleCard: (content: Content) => {
+      runAdd(() => toggleCard(content)).catch(reportAddFailure);
+    },
     addAll: (contents: Content[]) => runAdd(() => addAll(contents)),
+    decide,
+    swap,
     missing,
     makePlan,
   };

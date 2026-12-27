@@ -99,6 +99,20 @@ describe("useFavoriteHeart", () => {
     expect(remove).not.toHaveBeenCalled();
   });
 
+  it("로그인하고 보던 조건으로 돌아오도록 쿼리까지 next에 담는다", () => {
+    mockUseAuth.mockReturnValue({ status: "unauthenticated" });
+    window.history.replaceState(null, "", "/explore?region=YEONGJU&q=부석사");
+
+    const { result } = renderHook(() => useFavoriteHeart(stub));
+    result.current.toggle();
+
+    const next = new URLSearchParams(mockPush.mock.calls[0][0].split("?")[1]);
+    expect(decodeURI(next.get("next") ?? "")).toBe(
+      "/explore?region=YEONGJU&q=부석사",
+    );
+    window.history.replaceState(null, "", "/");
+  });
+
   it("isFavoritePending이 false면 pending은 false이고, 콘텐츠 id로 조회한다", () => {
     const { result } = renderHook(() => useFavoriteHeart(stub));
     expect(result.current.pending).toBe(false);

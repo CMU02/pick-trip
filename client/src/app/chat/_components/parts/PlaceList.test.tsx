@@ -80,6 +80,16 @@ describe("PlaceList", () => {
     expect(onPlan).toHaveBeenCalledTimes(1);
   });
 
+  it("이미 모두 담았으면 모두 담기를 누를 수 없다", () => {
+    setup({ basketIds: new Set(["1", "2"]) });
+    expect(
+      screen.getByRole("button", { name: "모두 담았어요" }),
+    ).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "모두 바구니에 담기" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("지역이 섞이면 모두 담기를 숨긴다", () => {
     setup({
       places: [places[0], place("3", "부석사", { region: "YEONGJU" })],

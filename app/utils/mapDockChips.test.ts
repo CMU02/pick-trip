@@ -23,6 +23,7 @@ const chipsOf = (over: Partial<Input> = {}) =>
     tripDate: null,
     replies: [],
     hasPlaces: true,
+    ctx: { selectedIds: [], regionId: 'hadong', hasBasketItems: false },
     ...over,
   });
 const labels = (over?: Partial<Input>) => chipsOf(over).map(({ label }) => label);
@@ -113,6 +114,34 @@ describe('대화할 때', () => {
       '다음 주말',
       '아직 못 정했어',
     ]);
+  });
+
+  it('달력 안에 박 수 칩이 있으면 입력창 위에 또 두지 않는다', () => {
+    const message = reply(['다음 달'], 'DatePicker');
+    if (message.role === 'dami') {
+      Object.assign(message.reply, {
+        step: 'DATE',
+        surface: { parts: [{ kind: 'DatePicker' }], places: {}, trip: { nights: 1 } },
+      });
+    }
+    expect(labels({ replies: [message], dateDraft: '2027-01-09' })).toEqual(['다음 달']);
+  });
+
+  it('장소 단계에서는 버튼과 겹치는 말을 빼고, 버튼이 없으면 남긴다', () => {
+    const at = (step: string, suggestions: string[], ...regions: string[]) => {
+      const message = reply(suggestions);
+      if (message.role === 'dami') {
+        const places = regions.map((regionId, i) => ({ content: { id: `${i}`, regionId } }));
+        Object.assign(message.reply, { step, places });
+      }
+      return labels({ replies: [message] });
+    };
+    const chips = ['이걸로 정할게', '다른 곳도 볼래', '주차 편한 곳만'];
+    expect(at('PLACES', chips, 'hadong', 'hadong')).toEqual(['주차 편한 곳만', '지도 요약 보기']);
+    expect(at('PLACES', ['다른 곳도 볼래', '맛집은?'])).toEqual(['맛집은?', '지도 요약 보기']);
+    expect(at('PLACES', ['다른 곳도 볼래'], 'hadong', 'yeongju')[0]).toBe('다른 곳도 볼래');
+    const closed = ['날짜를 바꿀래', '그대로 둘래'];
+    expect(at('CLOSED', closed, 'hadong')).toEqual([...closed, '지도 요약 보기']);
   });
 
   it('답을 못 받으면 추천 질문을, 횟수를 다 썼으면 요약 보기만 둔다', () => {

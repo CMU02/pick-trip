@@ -33,6 +33,9 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import travel_agency.pick_trip.domain.dami.closed.DamiClosedDays.PlaceDays;
+import travel_agency.pick_trip.domain.dami.closed.DamiClosedDays.Status;
+import travel_agency.pick_trip.domain.dami.closed.TripPeriod;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiMessageRequest;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiTrip;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiMood;
@@ -40,6 +43,7 @@ import travel_agency.pick_trip.domain.dami.service.DamiToolLimitExceededExceptio
 import travel_agency.pick_trip.domain.dami.service.DamiTools;
 import travel_agency.pick_trip.domain.dami.service.DamiTurnTimeoutException;
 import travel_agency.pick_trip.gloal.error.ErrorCode;
+import travel_agency.pick_trip.infra.ai.dami.DamiAiClient.ClosedInfo;
 
 /** ChatClient 경계를 mock 해 reply() 의 예외 변환을 확인한다. */
 @ExtendWith(OutputCaptureExtension.class)
@@ -67,7 +71,7 @@ class ClaudeDamiClientReplyTest {
     void reply_ioTimeout_mapsToTimeout() {
         given(call.chatResponse()).willThrow(new AnthropicIoException("Request failed", new SocketTimeoutException("timeout")));
 
-        assertThatThrownBy(() -> client.reply(request, tools))
+        assertThatThrownBy(() -> client.reply(request, tools, false, ClosedInfo.none()))
                 .extracting("errorCode").isEqualTo(ErrorCode.DAMI_TIMEOUT);
     }
 
@@ -77,7 +81,7 @@ class ClaudeDamiClientReplyTest {
         var nested = new java.io.IOException("wrapped", new InterruptedIOException("timeout"));
         given(call.chatResponse()).willThrow(new AnthropicIoException("Request failed", nested));
 
-        assertThatThrownBy(() -> client.reply(request, tools))
+        assertThatThrownBy(() -> client.reply(request, tools, false, ClosedInfo.none()))
                 .extracting("errorCode").isEqualTo(ErrorCode.DAMI_TIMEOUT);
     }
 
@@ -85,7 +89,7 @@ class ClaudeDamiClientReplyTest {
     void reply_ioConnectionFailure_mapsToProviderFailed() {
         given(call.chatResponse()).willThrow(new AnthropicIoException("Request failed", new ConnectException("refused")));
 
-        assertThatThrownBy(() -> client.reply(request, tools))
+        assertThatThrownBy(() -> client.reply(request, tools, false, ClosedInfo.none()))
                 .extracting("errorCode").isEqualTo(ErrorCode.DAMI_PROVIDER_FAILED);
     }
 
@@ -93,7 +97,7 @@ class ClaudeDamiClientReplyTest {
     void reply_toolLimitExceeded_mapsToProviderFailed() {
         given(call.chatResponse()).willThrow(new DamiToolLimitExceededException());
 
-        assertThatThrownBy(() -> client.reply(request, tools))
+        assertThatThrownBy(() -> client.reply(request, tools, false, ClosedInfo.none()))
                 .extracting("errorCode").isEqualTo(ErrorCode.DAMI_PROVIDER_FAILED);
     }
 
@@ -101,7 +105,7 @@ class ClaudeDamiClientReplyTest {
     void reply_turnDeadlinePassed_mapsToTimeout() {
         given(call.chatResponse()).willThrow(new DamiTurnTimeoutException());
 
-        assertThatThrownBy(() -> client.reply(request, tools))
+        assertThatThrownBy(() -> client.reply(request, tools, false, ClosedInfo.none()))
                 .extracting("errorCode").isEqualTo(ErrorCode.DAMI_TIMEOUT);
     }
 
@@ -109,7 +113,7 @@ class ClaudeDamiClientReplyTest {
     void reply_otherFailure_mapsToProviderFailed() {
         given(call.chatResponse()).willThrow(new IllegalStateException("boom"));
 
-        assertThatThrownBy(() -> client.reply(request, tools))
+        assertThatThrownBy(() -> client.reply(request, tools, false, ClosedInfo.none()))
                 .extracting("errorCode").isEqualTo(ErrorCode.DAMI_PROVIDER_FAILED);
     }
 
@@ -117,7 +121,7 @@ class ClaudeDamiClientReplyTest {
     void reply_blankText_mapsToProviderFailed() {
         given(call.chatResponse()).willReturn(response(" "));
 
-        assertThatThrownBy(() -> client.reply(request, tools))
+        assertThatThrownBy(() -> client.reply(request, tools, false, ClosedInfo.none()))
                 .extracting("errorCode").isEqualTo(ErrorCode.DAMI_PROVIDER_FAILED);
     }
 
@@ -125,7 +129,7 @@ class ClaudeDamiClientReplyTest {
     void reply_validJson_parsed() {
         given(call.chatResponse()).willReturn(response("{\"text\":\"안녕하세요!\",\"mood\":\"happy\"}"));
 
-        DamiModelReply reply = client.reply(request, tools);
+        DamiModelReply reply = client.reply(request, tools, false, ClosedInfo.none());
 
         assertThat(reply.text()).isEqualTo("안녕하세요!");
         assertThat(reply.mood()).isEqualTo(DamiMood.happy);
@@ -160,7 +164,7 @@ class ClaudeDamiClientReplyTest {
 
         // when & then
         try {
-            assertThatThrownBy(() -> realClient.reply(request, tools))
+            assertThatThrownBy(() -> realClient.reply(request, tools, false, ClosedInfo.none()))
                     .extracting("errorCode").isEqualTo(ErrorCode.DAMI_PROVIDER_FAILED);
         } finally {
             server.stop(0);
@@ -188,19 +192,36 @@ class ClaudeDamiClientReplyTest {
     void reply_withUi_sendsUiGuide() {
         given(call.chatResponse()).willReturn(response("{\"text\":\"안녕하세요!\"}"));
 
-        client.reply(request, tools, true);
+        client.reply(request, tools, true, ClosedInfo.none());
 
         assertThat(sentSystem()).isEqualTo(ClaudeDamiClient.SYSTEM_PROMPT + ClaudeDamiClient.UI_GUIDE);
-        assertThat(sentUser()).isEqualTo(client.buildUserPrompt(request));
+        assertThat(sentUser()).isEqualTo(client.buildUserPrompt(request, ClosedInfo.none()));
     }
 
     @Test
     void reply_withoutUi_omitsUiGuide() {
         given(call.chatResponse()).willReturn(response("{\"text\":\"안녕하세요!\"}"));
 
-        client.reply(request, tools, false);
+        client.reply(request, tools, false, ClosedInfo.none());
 
         assertThat(sentSystem()).isEqualTo(ClaudeDamiClient.SYSTEM_PROMPT);
-        assertThat(sentUser()).isEqualTo(client.buildUserPrompt(request));
+        assertThat(sentUser()).isEqualTo(client.buildUserPrompt(request, ClosedInfo.none()));
+    }
+
+    @Test
+    @DisplayName("휴무 정보를 받으면 사용자 프롬프트에 실어 보낸다.")
+    void reply_withClosedInfo_sendsClosedSection() {
+        // given
+        given(call.chatResponse()).willReturn(response("{\"text\":\"안녕하세요!\"}"));
+        LocalDate start = LocalDate.of(2027, 1, 11);
+        var closed = new ClosedInfo(new TripPeriod(start, 0),
+                List.of(new PlaceDays("1", "소수박물관", Status.ALL_CLOSED, List.of(start))));
+
+        // when
+        client.reply(request, tools, true, closed);
+
+        // then
+        assertThat(sentUser()).isEqualTo(client.buildUserPrompt(request, closed))
+                .contains("[바구니 휴무] 1월 11일에\n- 소수박물관: 갈 수 없음\n");
     }
 }

@@ -6,6 +6,8 @@ import type { Priority } from './priority';
 
 export type DamiMood = 'neutral' | 'happy' | 'thinking' | 'surprised' | 'sad' | 'cheer';
 export type DamiMissing = 'REGION' | 'TRIP_DATE' | 'PLACES';
+// 서버가 정한 대화 단계. 이 값으로 보여 줄 버튼을 고른다.
+export type DamiStepName = 'REGION' | 'PLACES' | 'DATE' | 'CLOSED' | 'PLAN';
 export type DamiActionType =
   | 'SET_REGION'
   | 'SET_TRIP_DATE'
@@ -80,6 +82,8 @@ export interface DamiReply {
   readyToPlan: boolean;
   // null은 이 필드를 보내지 않는 예전 서버다. []는 보여 줄 조건이 없다는 뜻이다.
   conditions: DamiCondition[] | null;
+  // null은 단계를 보내지 않는 예전 서버이거나 모르는 단계다.
+  step: DamiStepName | null;
   companionNote: string | null;
   // 담이가 고른 A2UI 부품. 없거나 해석에 실패하면 null이고, 그때는 고정 화면을 그린다.
   surface: DamiSurface | null;

@@ -94,20 +94,22 @@ const Meta = styled(Text)`
   color: ${COLORS.ink500};
 `;
 
-const Tag = styled(View)<{ $tone: 'brand' | 'ink' | 'soft' }>`
+// '출발'과 '꼭 가기'가 나란히 붙어도 구분되게, 채우는 것은 '꼭 가기'뿐이다.
+const Tag = styled(View)<{ $tone: 'brand' | 'start' | 'soft' }>`
   height: 20px;
   padding-horizontal: 7px;
   border-radius: 10px;
   justify-content: center;
   background-color: ${({ $tone }) =>
-    $tone === 'brand' ? COLORS.coral500 : $tone === 'ink' ? COLORS.black : COLORS.lineCard};
+    $tone === 'brand' ? COLORS.coral600 : $tone === 'start' ? COLORS.coral50 : COLORS.lineCard};
 `;
 
-const TagLabel = styled(Text)<{ $tone: 'brand' | 'ink' | 'soft' }>`
+const TagLabel = styled(Text)<{ $tone: 'brand' | 'start' | 'soft' }>`
   font-family: ${FONT.semibold};
   font-size: 11px;
   line-height: 14px;
-  color: ${({ $tone }) => ($tone === 'soft' ? COLORS.ink700 : COLORS.white)};
+  color: ${({ $tone }) =>
+    $tone === 'brand' ? COLORS.white : $tone === 'start' ? COLORS.coral600 : COLORS.ink700};
 `;
 
 const IconButton = styled(TouchableOpacity)`
@@ -213,8 +215,8 @@ const ActionChip = styled(TouchableOpacity)<{ $active?: boolean }>`
   padding-horizontal: 10px;
   border-radius: 15px;
   border-width: 1px;
-  border-color: ${({ $active }) => ($active ? COLORS.black : TIMELINE_COLORS.chipBorder)};
-  background-color: ${({ $active }) => ($active ? COLORS.black : COLORS.white)};
+  border-color: ${({ $active }) => ($active ? COLORS.coral600 : TIMELINE_COLORS.chipBorder)};
+  background-color: ${({ $active }) => ($active ? COLORS.coral600 : COLORS.white)};
 `;
 
 const ActionLabel = styled(Text)<{ $active?: boolean }>`
@@ -330,8 +332,8 @@ export function BasketStopRow({
               ) : (
                 <>
                   {isStart && (
-                    <Tag $tone="ink">
-                      <TagLabel $tone="ink">출발</TagLabel>
+                    <Tag $tone="start">
+                      <TagLabel $tone="start">출발</TagLabel>
                     </Tag>
                   )}
                   {priority !== 'good' && (

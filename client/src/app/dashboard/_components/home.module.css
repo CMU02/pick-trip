@@ -6,7 +6,7 @@
 /* 키보드로 옮겨 간 요소가 아래에 붙은 입력창 뒤에 숨지 않게 한다. */
 .home a,
 .home button {
-  scroll-margin-bottom: 170px;
+  scroll-margin-bottom: calc(170px + var(--tabbar-h));
 }
 
 .rise {

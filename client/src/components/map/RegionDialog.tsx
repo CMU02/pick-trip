@@ -10,8 +10,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { REGION_LABELS, type Region } from "@/types/region";
 
-import styles from "./chat.module.css";
-
 interface RegionDialogProps {
   request: { region: Region; dropCount: number } | null;
   onAnswer: (ok: boolean) => void;
@@ -24,7 +22,7 @@ export function RegionDialog({ request, onAnswer }: RegionDialogProps) {
 
   return (
     <AlertDialog open onOpenChange={(open) => !open && onAnswer(false)}>
-      <AlertDialogContent className={styles.theme}>
+      <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{region} 여행으로 정할까요?</AlertDialogTitle>
           <AlertDialogDescription>

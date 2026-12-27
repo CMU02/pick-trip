@@ -632,4 +632,105 @@ class DamiActionValidatorTest {
         assertThat(result).extracting(DamiAction::region).containsExactly("YEONGJU", null);
         assertThat(result).extracting(DamiAction::reason).containsExactly(null, "담아 달라고 하셔서요");
     }
+
+    @Test
+    @DisplayName("바꿀 곳이 없는 장소면 기존 장소도 빼지 않는다.")
+    void swap_withRejectedPlace_keepsBasket() {
+        // given
+        stubContents();
+        List<DamiAction> swap = List.of(ids(DamiActionType.REMOVE_PLACE, "1"), ids(DamiActionType.ADD_PLACES, "ghost"));
+
+        // when
+        List<DamiAction> result = validator.validate(swap, trip("HADONG", "1", "2"), TODAY);
+
+        // then
+        assertThat(result).isEmpty();
+    }
+
+    @Test
+    @DisplayName("바꿀 곳이 비활성 장소면 기존 장소도 빼지 않는다.")
+    void swap_withInactivePlace_keepsBasket() {
+        // given
+        stubContents(content("old", Region.HADONG, DataStatus.DELETED));
+        List<DamiAction> swap = List.of(ids(DamiActionType.REMOVE_PLACE, "1"), ids(DamiActionType.ADD_PLACES, "old"));
+
+        // when
+        List<DamiAction> result = validator.validate(swap, trip("HADONG", "1", "2"), TODAY);
+
+        // then
+        assertThat(result).isEmpty();
+    }
+
+    @Test
+    @DisplayName("바꿀 곳이 이미 바구니에 있으면 빼기만 남긴다.")
+    void swap_withPlaceAlreadyInBasket_removes() {
+        // given
+        stubContents();
+        List<DamiAction> swap = List.of(ids(DamiActionType.REMOVE_PLACE, "1"), ids(DamiActionType.ADD_PLACES, "2"));
+
+        // when
+        List<DamiAction> result = validator.validate(swap, trip("HADONG", "1", "2"), TODAY);
+
+        // then
+        assertThat(result).containsExactly(ids(DamiActionType.REMOVE_PLACE, "1"));
+    }
+
+    @Test
+    @DisplayName("담을 id가 비어 있으면 담지 못한 것으로 보고 빼지 않는다.")
+    void swap_withEmptyAddIds_keepsBasket() {
+        // given
+        stubContents();
+        List<DamiAction> swap = List.of(ids(DamiActionType.REMOVE_PLACE, "1"), ids(DamiActionType.ADD_PLACES));
+
+        // when
+        List<DamiAction> result = validator.validate(swap, trip("HADONG", "1", "2"), TODAY);
+
+        // then
+        assertThat(result).isEmpty();
+    }
+
+    @Test
+    @DisplayName("담을 수 있으면 담기와 빼기를 모두 남긴다.")
+    void swap_valid_keepsBoth() {
+        // given
+        stubContents(content("h", Region.HADONG, DataStatus.ACTIVE));
+        List<DamiAction> swap = List.of(ids(DamiActionType.REMOVE_PLACE, "1"), ids(DamiActionType.ADD_PLACES, "h"));
+
+        // when
+        List<DamiAction> result = validator.validate(swap, trip("HADONG", "1", "2"), TODAY);
+
+        // then
+        assertThat(result).containsExactly(ids(DamiActionType.ADD_PLACES, "h"), ids(DamiActionType.REMOVE_PLACE, "1"));
+    }
+
+    @Test
+    @DisplayName("새 장소를 하나라도 담으면 빼기를 남긴다.")
+    void swap_partiallyAccepted_removes() {
+        // given
+        stubContents(content("h", Region.HADONG, DataStatus.ACTIVE));
+        List<DamiAction> swap = List.of(ids(DamiActionType.REMOVE_PLACE, "1"), ids(DamiActionType.ADD_PLACES, "ghost", "h"));
+
+        // when
+        List<DamiAction> result = validator.validate(swap, trip("HADONG", "1", "2"), TODAY);
+
+        // then
+        assertThat(result).containsExactly(ids(DamiActionType.ADD_PLACES, "h"), ids(DamiActionType.REMOVE_PLACE, "1"));
+    }
+
+    @Test
+    @DisplayName("빼기가 버려지면 그 장소의 항목 편집은 남긴다.")
+    void swap_rejected_keepsItemEditsOfKeptPlace() {
+        // given
+        stubContents();
+        List<DamiAction> proposed = List.of(ids(DamiActionType.REMOVE_PLACE, "1"),
+                ids(DamiActionType.ADD_PLACES, "ghost"), priority(Priority.OPTIONAL, "1"), stay(60, "1"));
+
+        // when
+        List<DamiAction> result = validator.validate(proposed, trip("HADONG", "1", "2"), TODAY);
+
+        // then
+        assertThat(result).extracting(DamiAction::type)
+                .containsExactly(DamiActionType.SET_PRIORITY, DamiActionType.SET_STAY_MINUTES);
+        assertThat(result).allSatisfy(a -> assertThat(a.contentIds()).containsExactly("1"));
+    }
 }

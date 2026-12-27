@@ -58,7 +58,7 @@ const RailLine = styled(View)`
   position: absolute;
   left: ${TIMELINE_RAIL_WIDTH / 2 - RAIL_LINE_WIDTH / 2}px;
   width: ${RAIL_LINE_WIDTH}px;
-  background-color: ${COLORS.ink900};
+  background-color: ${COLORS.coral500};
 `;
 
 const Body = styled(View)`
@@ -126,9 +126,10 @@ const NumberCircle = styled(View)<{ $tone: 'outline' | 'filled' | 'brand' }>`
   align-items: center;
   justify-content: center;
   border-width: 1.5px;
-  border-color: ${({ $tone }) => ($tone === 'brand' ? COLORS.coral500 : COLORS.black)};
+  border-color: ${({ $tone }) =>
+    $tone === 'brand' ? COLORS.coral500 : $tone === 'filled' ? COLORS.coral600 : COLORS.black};
   background-color: ${({ $tone }) =>
-    $tone === 'outline' ? COLORS.white : $tone === 'brand' ? COLORS.coral500 : COLORS.black};
+    $tone === 'outline' ? COLORS.white : $tone === 'brand' ? COLORS.coral500 : COLORS.coral600};
 `;
 
 const NumberLabel = styled(Text)<{ $tone: 'outline' | 'filled' | 'brand' }>`
@@ -138,7 +139,7 @@ const NumberLabel = styled(Text)<{ $tone: 'outline' | 'filled' | 'brand' }>`
   color: ${({ $tone }) => ($tone === 'outline' ? COLORS.black : COLORS.white)};
 `;
 
-// 장소 순번 표식. outline: 흰 바탕(기본), filled: 검정, brand: 브랜드색(꼭 가기).
+// 장소 순번 표식. outline: 흰 바탕(기본), filled: 진한 코랄, brand: 브랜드색(꼭 가기).
 export function TimelineNumber({
   value,
   tone,
@@ -159,9 +160,9 @@ const Dot = styled(View)<{ $hollow: boolean }>`
   width: 10px;
   height: 10px;
   border-radius: 5px;
-  background-color: ${({ $hollow }) => ($hollow ? COLORS.white : COLORS.black)};
+  background-color: ${({ $hollow }) => ($hollow ? COLORS.white : COLORS.coral500)};
   border-width: ${({ $hollow }) => ($hollow ? 2 : 0)}px;
-  border-color: ${COLORS.black};
+  border-color: ${COLORS.coral500};
 `;
 
 // 시작·끝 줄의 작은 점. hollow는 끝 줄(시안 .tl-row.end .tl-dot).

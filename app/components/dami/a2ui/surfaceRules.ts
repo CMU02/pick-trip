@@ -29,16 +29,20 @@ export interface ReplyLayout {
   showSuggestions: boolean;
 }
 
+// 일정 만들기는 일정 단계에서만 권한다. 단계를 보내지 않는 예전 서버의 답은 막지 않는다.
+export const canPlanAt = ({ step }: Pick<DamiReply, 'step'>) => !step || step === 'PLAN';
+
 // 고정 화면에서 surface 부품과 겹치는 요소만 숨긴다.
 // 장소는 PlaceCard 부품이 실제로 그린 곳과 비교 부품에 나온 두 곳만 고정 목록에서 뺀다
 // (한 장소를 두 번 그리지 않되, 부품이 덮지 못한 장소는 고정 블록에 남긴다).
 export function replyLayout(reply: DamiReply): ReplyLayout {
   const { surface } = reply;
+  const atPlan = canPlanAt(reply);
   if (!surface) {
     return {
       fixedPlaces: reply.places,
-      showBlockPlanButton: true,
-      showFixedPlanButton: true,
+      showBlockPlanButton: atPlan,
+      showFixedPlanButton: atPlan,
       showSuggestions: true,
     };
   }
@@ -57,8 +61,8 @@ export function replyLayout(reply: DamiReply): ReplyLayout {
   );
   return {
     fixedPlaces: reply.places.filter((place) => !shown.has(place.content.id)),
-    showBlockPlanButton: !has('PrimaryButton'),
-    showFixedPlanButton: !has('PrimaryButton') && !cardRendersPlace,
+    showBlockPlanButton: atPlan && !has('PrimaryButton'),
+    showFixedPlanButton: atPlan && !has('PrimaryButton') && !cardRendersPlace,
     showSuggestions: !has('AskDami'),
   };
 }
@@ -79,10 +83,12 @@ function daysBetween(from: string, to: string): number {
 // 지난 날은 무시하고, 시작일보다 앞 날은 새 시작일로 본다. 30박을 넘는 날은 시작일을 지키고
 // tooLong으로 알려 끝나는 날만 다시 고르게 한다.
 // 날이 바뀌어 지난 날이 된 시작일은 없는 것으로 보고 탭한 날을 새 시작일로 잡는다.
+// 박 수(askedNights)를 알면 누른 날을 떠나는 날로 보고 바로 적용한다.
 export function nextDateSelection(
   pendingStart: string | null,
   tapped: string,
   today: string,
+  askedNights: number | null = null,
 ): {
   pendingStart: string | null;
   apply: { startDate: string; nights: number } | null;
@@ -90,11 +96,54 @@ export function nextDateSelection(
 } {
   const start = pendingStart !== null && pendingStart >= today ? pendingStart : null;
   if (tapped < today) return { pendingStart: start, apply: null, tooLong: false };
+  if (askedNights !== null) {
+    return {
+      pendingStart: null,
+      apply: { startDate: tapped, nights: askedNights },
+      tooLong: false,
+    };
+  }
   if (start === null) return { pendingStart: tapped, apply: null, tooLong: false };
   const nights = daysBetween(start, tapped);
   if (nights < 0) return { pendingStart: tapped, apply: null, tooLong: false };
   if (nights > MAX_NIGHTS) return { pendingStart: start, apply: null, tooLong: true };
   return { pendingStart: null, apply: { startDate: start, nights }, tooLong: false };
+}
+
+type TripDays = DamiSurfaceValues['tripDate'];
+
+export const sameTripDate = (tripDate: TripDays, startDate: string, nights: number): boolean =>
+  tripDate?.startDate === startDate && tripDate.nights === nights;
+
+// 달력에 골라 둘 박 수. null이면 박 수 칩 없이 두 번 눌러 고른다.
+// 단계를 보내지 않는 예전 서버의 답은 지금 달력 그대로 둔다.
+export const askedNightsOf = ({
+  step,
+  surface,
+}: Pick<DamiReply, 'step' | 'surface'>): number | null =>
+  step ? (surface?.trip.nights ?? null) : null;
+
+export const chosenNightsOf = (askedNights: number | null, tripDate: TripDays): number | null =>
+  askedNights === null ? null : (tripDate?.nights ?? askedNights);
+
+// 달력 안의 박 수 칩. 받은 박 수와 지금 여행의 박 수는 고른 것을 보여 줄 수 있게 늘 넣는다.
+export function nightOptions(askedNights: number | null, tripDate: TripDays): number[] {
+  if (askedNights === null) return [];
+  const options = new Set([0, 1, 2, askedNights, tripDate?.nights ?? askedNights]);
+  return [...options].sort((a, b) => a - b);
+}
+
+// 박 수 칩 탭 한 번의 결과. 고른 칩을 다시 누르면 풀린다.
+// 떠나는 날을 먼저 눌러 두었으면 그날부터로 바로 적용한다.
+export function nextNightsSelection(
+  chosen: number | null,
+  tapped: number,
+  pendingStart: string | null,
+  today: string,
+): { nights: number | null; apply: { startDate: string; nights: number } | null } {
+  if (chosen === tapped) return { nights: null, apply: null };
+  const apply = pendingStart && nextDateSelection(null, pendingStart, today, tapped).apply;
+  return { nights: tapped, apply: apply || null };
 }
 
 // 부품이 그릴 여행 값. 활성이면 앱 상태, 지난 답이면 동결 스냅숏,

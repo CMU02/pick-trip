@@ -27,7 +27,8 @@ import type { IoniconName } from '../../types/icon';
 import { GlassPressable } from '../atoms/GlassPressable';
 import { SkeletonBox } from '../dami/a2ui/SkeletonBox';
 import { DamiAvatar } from '../dami/DamiAvatar';
-import { FLOATING_BUTTON_SHADOW } from '../dami/damiFloating';
+import { FLOATING_BUTTON_SHADOW, useFloatingShadow } from '../dami/damiFloating';
+import { Appear, RaisedView } from '../dami/Entrance';
 import { clampLines, MAX_BUBBLE_LINES, SEARCHING_TEXT, tightenClamp } from './conversationRules';
 
 // 지도 위 말풍선과 전체 대화의 말풍선. flat이면 흰 창 위라서 그림자 없이 회색 바탕으로 그린다.
@@ -45,13 +46,16 @@ const Row = styled(View)`
   gap: 10px;
 `;
 
-const UserBubble = styled(View)`
+const UserSlot = styled(Appear)`
   flex-shrink: 1;
   margin-left: auto;
+`;
+
+const UserBubble = styled(RaisedView)`
   padding: 9px ${BUBBLE_PADDING}px;
   border-radius: 20px;
   border-bottom-right-radius: 6px;
-  background-color: ${COLORS.black};
+  background-color: ${COLORS.coral600};
 `;
 
 const UserText = styled(Text)`
@@ -67,7 +71,7 @@ const DamiRow = styled(View)`
   gap: 8px;
 `;
 
-const Face = styled(View)<{ $flat: boolean }>`
+const Face = styled(RaisedView)<{ $flat: boolean }>`
   padding: 1px;
   border-radius: 17px;
   background-color: ${({ $flat }) => ($flat ? 'transparent' : COLORS.white)};
@@ -80,7 +84,7 @@ const Column = styled(View)`
   gap: 6px;
 `;
 
-const Bubble = styled(View)<{ $flat: boolean }>`
+const Bubble = styled(RaisedView)<{ $flat: boolean }>`
   padding: 10px ${BUBBLE_PADDING}px;
   border-radius: 20px;
   border-top-left-radius: 6px;
@@ -176,9 +180,11 @@ export function UserSpeech({
     <Row pointerEvents="box-none">
       {children}
       {text === null ? null : (
-        <UserBubble style={flat ? { maxWidth: BUBBLE_MAX_WIDTH } : FLOATING_BUTTON_SHADOW}>
-          <UserText numberOfLines={flat ? undefined : MAX_BUBBLE_LINES}>{text}</UserText>
-        </UserBubble>
+        <UserSlot name="bubble" style={flat && { maxWidth: BUBBLE_MAX_WIDTH }}>
+          <UserBubble shadow={!flat && FLOATING_BUTTON_SHADOW}>
+            <UserText numberOfLines={flat ? undefined : MAX_BUBBLE_LINES}>{text}</UserText>
+          </UserBubble>
+        </UserSlot>
       )}
     </Row>
   );
@@ -221,11 +227,15 @@ function DamiSpeechRow({
 }) {
   return (
     <DamiRow pointerEvents="box-none">
-      <Face $flat={flat} style={!flat && FLOATING_BUTTON_SHADOW}>
-        <DamiAvatar mood={mood} />
-      </Face>
+      <Appear name="face" withNext inPlace="stay">
+        <Face $flat={flat} shadow={!flat && FLOATING_BUTTON_SHADOW}>
+          <DamiAvatar mood={mood} />
+        </Face>
+      </Appear>
       <Column pointerEvents="box-none">
-        {bubble}
+        <Appear name="bubble" inPlace="fade">
+          {bubble}
+        </Appear>
         {children}
       </Column>
     </DamiRow>
@@ -252,7 +262,7 @@ function ClampedBubble({ text, onMore }: { text: string; onMore: () => void }) {
 
   if (short === null) {
     return (
-      <Bubble $flat={false} style={FLOATING_BUTTON_SHADOW}>
+      <Bubble $flat={false} shadow={FLOATING_BUTTON_SHADOW}>
         <DamiText
           key={layoutKey}
           accessibilityLiveRegion="polite"
@@ -273,7 +283,7 @@ function ClampedBubble({ text, onMore }: { text: string; onMore: () => void }) {
       accessibilityLabel={`${text} 더 보기`}
       accessibilityHint="대화 전체 보기에서 이 답부터 보여요"
     >
-      <Bubble $flat={false} style={FLOATING_BUTTON_SHADOW}>
+      <Bubble $flat={false} shadow={FLOATING_BUTTON_SHADOW}>
         <DamiText onTextLayout={measure}>
           {short}
           {'… '}
@@ -298,7 +308,7 @@ export function DamiSpeech({ mood, text, flat = false, onMore, children }: DamiS
     onMore && !flat ? (
       <ClampedBubble text={text} onMore={onMore} />
     ) : (
-      <Bubble $flat={flat} style={!flat && FLOATING_BUTTON_SHADOW}>
+      <Bubble $flat={flat} shadow={!flat && FLOATING_BUTTON_SHADOW}>
         <DamiText accessibilityLiveRegion="polite">{text}</DamiText>
       </Bubble>
     );
@@ -368,7 +378,7 @@ export function DamiTyping({ text = SEARCHING_TEXT, flat = false }) {
       bubble={
         <Bubble
           $flat={flat}
-          style={!flat && FLOATING_BUTTON_SHADOW}
+          shadow={!flat && FLOATING_BUTTON_SHADOW}
           accessible
           accessibilityLabel={text}
           accessibilityLiveRegion="polite"
@@ -405,6 +415,7 @@ const SkeletonLines = styled(View)`
 
 // 장소 카드가 올 자리. 옆 카드가 살짝 보이게 화면 끝까지 이어진다.
 export function SkeletonCards() {
+  const shadow = useFloatingShadow(FLOATING_BUTTON_SHADOW);
   return (
     <SkeletonRow
       pointerEvents="none"
@@ -412,7 +423,7 @@ export function SkeletonCards() {
       importantForAccessibility="no-hide-descendants"
     >
       {['first', 'second'].map((key) => (
-        <SkeletonCard key={key} style={FLOATING_BUTTON_SHADOW}>
+        <SkeletonCard key={key} style={shadow}>
           <SkeletonBox width={60} height={60} radius={12} />
           <SkeletonLines>
             <SkeletonBox width={78} height={13} radius={6} />

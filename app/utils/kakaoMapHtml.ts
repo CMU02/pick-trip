@@ -1,3 +1,5 @@
+import { COLORS } from '../constants/colors';
+
 // 카카오맵은 리액트 네이티브 전용 공식 SDK가 없어서, WebView 안에 카카오맵 JS SDK를 띄우는
 // HTML을 통째로 넣는 방식으로 쓴다. 지도 하나에 마커 하나(+이름 라벨)만 있으면 되는 단순한
 // 쓰임이라, 서버에 따로 페이지를 호스팅하지 않고 인라인 HTML 문자열로 바로 넘긴다.
@@ -50,7 +52,7 @@ export function buildKakaoMapHtml(params: {
       // 밀어 올리고 약간의 여백(6px)을 더한다.
       var content = document.createElement('div');
       content.style.cssText =
-        'padding:4px 10px;background:#111827;color:#fff;font-size:12px;' +
+        'padding:4px 10px;background:${COLORS.coral600};color:#fff;font-size:12px;' +
         'font-weight:600;border-radius:100px;white-space:nowrap;transform:translateY(-43px);';
       content.innerText = ${safeLabel};
       new kakao.maps.CustomOverlay({
@@ -303,7 +305,7 @@ ${zoomControlLine}
             // 아직 구간 거리를 못 구한 상태로 시작하므로 처음엔 숨겨두고, updateRouteMap이
             // distances를 받으면 텍스트를 채우고 보여준다.
             labelEl.style.cssText =
-              'padding:2px 8px;background:#111827;color:#fff;font-size:11px;' +
+              'padding:2px 8px;background:${COLORS.coral600};color:#fff;font-size:11px;' +
               'font-weight:600;border-radius:100px;white-space:nowrap;' +
               'transform:translateY(-16px);display:none;';
             new kakao.maps.CustomOverlay({

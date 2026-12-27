@@ -144,7 +144,7 @@ const Pill = styled(View)<{ $tone: 'default' | 'strong' | 'accent' }>`
   border-radius: 15px;
   justify-content: center;
   background-color: ${({ $tone }) =>
-    $tone === 'strong' ? COLORS.black : $tone === 'accent' ? COLORS.coral50 : COLORS.bgSoft};
+    $tone === 'strong' ? COLORS.coral600 : $tone === 'accent' ? COLORS.coral50 : COLORS.bgSoft};
 `;
 
 const PillLabel = styled(Text)<{ $tone: 'default' | 'strong' | 'accent' }>`

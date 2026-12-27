@@ -135,8 +135,8 @@ const Chip = styled(View)<{ $dark?: boolean }>`
   border-width: 1px;
   align-items: center;
   justify-content: center;
-  background-color: ${({ $dark }) => ($dark ? COLORS.black : COLORS.white)};
-  border-color: ${({ $dark }) => ($dark ? COLORS.black : CONTENT_THEME.chipBorder)};
+  background-color: ${({ $dark }) => ($dark ? COLORS.coral600 : COLORS.white)};
+  border-color: ${({ $dark }) => ($dark ? COLORS.coral600 : CONTENT_THEME.chipBorder)};
 `;
 
 const ChipLabel = styled(Text)<{ $dark?: boolean }>`

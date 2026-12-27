@@ -197,7 +197,7 @@ function ItineraryResultLayout({
           : "mx-auto w-full max-w-[720px]",
       )}
     >
-      <div className="flex min-h-[calc(100dvh-var(--header-h))] min-w-0 flex-col px-4 pt-6 md:px-8 lg:px-6 lg:pt-9 xl:px-10">
+      <div className="flex min-h-[calc(100dvh-var(--header-h)-var(--tabbar-h))] min-w-0 flex-col px-4 pt-6 md:px-8 lg:px-6 lg:pt-9 xl:px-10">
         {toolbar && (
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             {toolbar}

@@ -6,30 +6,38 @@ import { COLORS } from '../../constants/colors';
 import { FONT } from '../../constants/typography';
 import type { Content } from '../../types/content';
 import { PlacePhoto } from '../atoms/PlacePhoto';
+import { DamiButton } from './DamiButton';
+import { type cardAddMode, GONE_TEXT } from './damiCardRules';
+import { SWAP_LABEL } from './stepButtons';
 
 interface DamiPlaceCardProps {
   content: Content;
   reason: string;
   first: boolean;
-  showAdd: boolean;
+  addMode: ReturnType<typeof cardAddMode>;
   added: boolean;
+  gone: boolean;
   disabled: boolean;
+  // 막힌 담기 버튼을 흐리게 그린다.
+  dimmed: boolean;
   onPress: () => void;
   onToggle: () => void;
+  onSwap: () => void;
 }
 
 // 담기 버튼이 따로 포커스·실행되도록 바깥 줄은 View로 두고, 상세 열기(사진+정보)와 담기 버튼을 형제로 둔다.
-const Row = styled(View)<{ $first: boolean }>`
-  flex-direction: row;
-  align-items: center;
-  gap: 12px;
+// 바꾸기 버튼은 글이 길어 좁은 화면에서 이름을 밀어내므로 아래 줄에 둔다($stacked).
+const Row = styled(View)<{ $first: boolean; $stacked: boolean }>`
+  flex-direction: ${({ $stacked }) => ($stacked ? 'column' : 'row')};
+  align-items: ${({ $stacked }) => ($stacked ? 'stretch' : 'center')};
+  gap: ${({ $stacked }) => ($stacked ? 10 : 12)}px;
   padding: 10px;
   border-top-width: ${({ $first }) => ($first ? 0 : 1)}px;
   border-top-color: ${COLORS.lineCard};
 `;
 
-const Main = styled(TouchableOpacity)`
-  flex: 1;
+const Main = styled(TouchableOpacity)<{ $stacked: boolean }>`
+  ${({ $stacked }) => ($stacked ? '' : 'flex: 1;')}
   flex-direction: row;
   align-items: center;
   gap: 12px;
@@ -61,7 +69,7 @@ const Reason = styled(Text)`
   color: ${COLORS.ink700};
 `;
 
-const AddButton = styled(TouchableOpacity)<{ $added: boolean }>`
+const AddButton = styled(TouchableOpacity)<{ $added: boolean; $dimmed: boolean }>`
   width: 36px;
   height: 36px;
   border-radius: 18px;
@@ -70,27 +78,35 @@ const AddButton = styled(TouchableOpacity)<{ $added: boolean }>`
   background-color: ${({ $added }) => ($added ? COLORS.coral500 : COLORS.white)};
   align-items: center;
   justify-content: center;
+  opacity: ${({ $dimmed }) => ($dimmed ? 0.4 : 1)};
 `;
 
 export function DamiPlaceCard({
   content,
   reason,
   first,
-  showAdd,
+  addMode,
   added,
+  gone,
   disabled,
+  dimmed,
   onPress,
   onToggle,
+  onSwap,
 }: DamiPlaceCardProps) {
   const category = CATEGORIES.find((c) => c.id === content.category);
+  const note = gone ? GONE_TEXT : reason;
   const meta = [category?.label, content.address].filter(Boolean).join(' · ');
+  const stacked = addMode === 'swap';
   return (
-    <Row $first={first}>
+    <Row $first={first} $stacked={stacked}>
       <Main
+        $stacked={stacked}
         onPress={onPress}
+        disabled={gone}
         activeOpacity={0.8}
-        accessibilityRole="button"
-        accessibilityHint="장소 상세를 열어요"
+        accessibilityRole={gone ? undefined : 'button'}
+        accessibilityHint={gone ? undefined : '장소 상세를 열어요'}
       >
         <PlacePhoto
           uri={content.imageUrl}
@@ -102,12 +118,21 @@ export function DamiPlaceCard({
         <Info>
           <Name numberOfLines={1}>{content.name}</Name>
           {meta ? <Meta numberOfLines={1}>{meta}</Meta> : null}
-          {reason ? <Reason numberOfLines={1}>{reason}</Reason> : null}
+          {note ? <Reason numberOfLines={1}>{note}</Reason> : null}
         </Info>
       </Main>
-      {showAdd && (
+      {addMode === 'swap' && (
+        <DamiButton
+          label={SWAP_LABEL}
+          accessibilityLabel={`${content.name} ${SWAP_LABEL}`}
+          disabled={disabled}
+          onPress={onSwap}
+        />
+      )}
+      {addMode === 'add' && (
         <AddButton
           $added={added}
+          $dimmed={dimmed}
           disabled={disabled}
           onPress={onToggle}
           activeOpacity={0.7}
