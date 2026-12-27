@@ -1,5 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { Day } from "@/types/itinerary";
 import { DayCard } from "./DayCard";
@@ -183,8 +184,10 @@ describe("DayCard", () => {
       />,
     );
 
-    const upButtons = screen.getAllByRole("button", { name: "위로 이동" });
-    const downButtons = screen.getAllByRole("button", { name: "아래로 이동" });
+    const upButtons = screen.getAllByRole("button", { name: /위로 옮기기$/ });
+    const downButtons = screen.getAllByRole("button", {
+      name: /아래로 옮기기$/,
+    });
 
     expect(upButtons[0]).toBeDisabled();
     expect(downButtons[0]).toBeEnabled();
@@ -221,44 +224,19 @@ describe("DayCard", () => {
       />,
     );
 
-    const downButtons = screen.getAllByRole("button", { name: "아래로 이동" });
+    const downButtons = screen.getAllByRole("button", {
+      name: /아래로 옮기기$/,
+    });
     await userEvent.click(downButtons[0]);
 
     expect(onMoveItem).toHaveBeenCalledWith("day-9", "item-2", "down");
-  });
-
-  it("AI 추천 배지 클릭 시 dayId/itemId를 바인딩해 onDismissAiSuggestion을 호출한다", async () => {
-    const onDismissAiSuggestion = vi.fn();
-    render(
-      <DayCard
-        day={makeDay({
-          dayId: "day-9",
-          items: [
-            {
-              itemId: "item-1",
-              contentId: "content-1",
-              title: "쌍계사",
-              order: 0,
-              reason: "",
-              pinned: false,
-              addedByAi: true,
-            },
-          ],
-        })}
-        onDismissAiSuggestion={onDismissAiSuggestion}
-      />,
-    );
-
-    await userEvent.click(screen.getByRole("button", { name: "AI 추천 삭제" }));
-
-    expect(onDismissAiSuggestion).toHaveBeenCalledWith("day-9", "item-1");
   });
 
   it("편집 콜백이 없으면 컨트롤 버튼을 렌더하지 않는다", () => {
     render(<DayCard day={makeDay()} />);
 
     expect(
-      screen.queryByRole("button", { name: "위로 이동" }),
+      screen.queryByRole("button", { name: /위로 옮기기$/ }),
     ).not.toBeInTheDocument();
   });
 
@@ -420,6 +398,78 @@ describe("DayCard", () => {
     expect(screen.queryByText(/차로/)).not.toBeInTheDocument();
   });
 
+  describe("장소 사이의 이동", () => {
+    const items = ["A", "B", "C"].map((title, order) => ({
+      itemId: `i${title}`,
+      contentId: title,
+      title,
+      order,
+      reason: "",
+      pinned: false,
+    }));
+    // 위도 0.01도는 약 1.1km다.
+    const point = (title: string, number: number) => ({
+      lat: 35 + number / 100,
+      lng: 127.7,
+      contentId: title,
+      title,
+      number,
+    });
+    const points = [point("A", 1), point("B", 2), point("C", 3)];
+    const route = {
+      totalDistanceMeters: 12000,
+      totalDurationSeconds: 1800,
+      segments: [
+        { distanceMeters: 4800, durationSeconds: 540 },
+        { distanceMeters: 7200, durationSeconds: 1260 },
+      ],
+      path: [],
+    };
+    const show = (props: Partial<ComponentProps<typeof DayCard>>) =>
+      render(<DayCard day={makeDay({ items })} {...props} />);
+    const legs = () =>
+      screen.getAllByRole("listitem").map((row) => {
+        const text = row.textContent ?? "";
+        return /(차로|도로|직선).*$/.exec(text)?.[0] ?? null;
+      });
+
+    it("길을 아직 모르거나 찾지 못하면 직선거리라고 밝혀 적는다", () => {
+      show({ mapDay: { dayIndex: 1, points, route: null } });
+
+      expect(legs()).toEqual(["직선 약 1.1km", "직선 약 1.1km", null]);
+      expect(screen.getByText("이동").nextSibling).toHaveTextContent(
+        "직선 약 2.2km",
+      );
+      expect(screen.queryByText("차량 이동")).not.toBeInTheDocument();
+    });
+
+    it("대중교통 안에는 자동차 길이라고 밝혀 적는다", () => {
+      show({
+        travelMode: "TRANSIT",
+        mapDay: { dayIndex: 1, points, route },
+      });
+
+      expect(legs()).toEqual([
+        "도로 4.8km · 차로 약 9분",
+        "도로 7.2km · 차로 약 21분",
+        null,
+      ]);
+    });
+
+    it("위치를 모르는 곳이 끼어 있으면 이어진 두 곳 사이만 적고, 하루 거리는 비운다", () => {
+      show({
+        mapDay: {
+          dayIndex: 1,
+          points: [point("B", 2), point("C", 3)],
+          route: null,
+        },
+      });
+
+      expect(legs()).toEqual([null, "직선 약 1.1km", null]);
+      expect(screen.queryByText("이동")).not.toBeInTheDocument();
+    });
+  });
+
   it("dayNotes가 있으면 경고 스트립을 렌더한다", () => {
     render(
       <DayCard
@@ -432,11 +482,28 @@ describe("DayCard", () => {
     ).toBeInTheDocument();
   });
 
-  it("장소가 0개면 빈 날 문구를 보여준다", () => {
-    render(<DayCard day={makeDay({ items: [] })} />);
+  it("빈 날이면 비어 있다고 적고, 고칠 수 있을 때만 더하는 버튼을 둔다", async () => {
+    const onAddPlace = vi.fn();
+    const { rerender } = render(<DayCard day={makeDay({ items: [] })} />);
+    expect(screen.getByText("이 날은 아직 비어 있어요")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
 
+    rerender(<DayCard day={makeDay({ items: [] })} onAddPlace={onAddPlace} />);
+    await userEvent.click(
+      screen.getByRole("button", { name: "이 날에 장소 더하기" }),
+    );
+    expect(onAddPlace).toHaveBeenCalledExactlyOnceWith("day-1");
+  });
+
+  it("고친 날이면 시각이 무엇인지 제목 아래에 한 번 적는다", () => {
+    const { rerender } = render(<DayCard day={makeDay()} isEdited />);
     expect(
-      screen.getByText("이 날에는 아직 일정이 없어요"),
+      screen.getByText("머무는 시간만 이어 본 시각이에요"),
     ).toBeInTheDocument();
+
+    rerender(<DayCard day={makeDay()} />);
+    expect(
+      screen.queryByText("머무는 시간만 이어 본 시각이에요"),
+    ).not.toBeInTheDocument();
   });
 });

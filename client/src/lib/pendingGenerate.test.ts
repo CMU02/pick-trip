@@ -2,10 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   hasPendingGenerate,
-  PENDING_GENERATE_OPTIONS_KEY,
   savePendingGenerateOptions,
   takePendingGenerate,
 } from "./pendingGenerate";
+
+const STORAGE_KEY = "pick-trip:pending-generate-options";
 
 const blockStorage = () => {
   for (const method of ["getItem", "setItem", "removeItem"] as const) {
@@ -24,9 +25,7 @@ beforeEach(() => {
 describe("pendingGenerate", () => {
   it("일정 화면이 읽을 자리에 남긴다", () => {
     savePendingGenerateOptions({ travelModes: ["CAR"] });
-    expect(sessionStorage.getItem(PENDING_GENERATE_OPTIONS_KEY)).toBe(
-      '{"travelModes":["CAR"]}',
-    );
+    expect(sessionStorage.getItem(STORAGE_KEY)).toBe('{"travelModes":["CAR"]}');
   });
 
   it("한 번만 꺼낼 수 있다", () => {
@@ -62,7 +61,7 @@ describe("pendingGenerate", () => {
   it.each(["{", "null", "[]", '"CAR"', '{"travelModes":"CAR"}'])(
     "깨진 값 %s은 자동차로 만들고 지운다",
     (stored) => {
-      sessionStorage.setItem(PENDING_GENERATE_OPTIONS_KEY, stored);
+      sessionStorage.setItem(STORAGE_KEY, stored);
       expect(takePendingGenerate()).toEqual({ travelModes: ["CAR"] });
       expect(hasPendingGenerate()).toBe(false);
     },

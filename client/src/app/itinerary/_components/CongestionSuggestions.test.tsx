@@ -1,7 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { suggestionKey } from "@/lib/itineraryVariants";
 import type { ItinerarySuggestion } from "@/types/itinerary";
 import { CongestionSuggestions } from "./CongestionSuggestions";
 
@@ -23,8 +22,8 @@ describe("CongestionSuggestions", () => {
     const { container } = render(
       <CongestionSuggestions
         suggestions={[]}
-        acceptedKeys={new Set()}
         onAccept={vi.fn()}
+        onReject={vi.fn()}
       />,
     );
 
@@ -35,8 +34,8 @@ describe("CongestionSuggestions", () => {
     render(
       <CongestionSuggestions
         suggestions={[makeSuggestion()]}
-        acceptedKeys={new Set()}
         onAccept={vi.fn()}
+        onReject={vi.fn()}
       />,
     );
 
@@ -56,8 +55,8 @@ describe("CongestionSuggestions", () => {
     render(
       <CongestionSuggestions
         suggestions={[suggestion]}
-        acceptedKeys={new Set()}
         onAccept={onAccept}
+        onReject={vi.fn()}
       />,
     );
 
@@ -66,25 +65,28 @@ describe("CongestionSuggestions", () => {
     expect(onAccept).toHaveBeenCalledWith(suggestion);
   });
 
-  it("이미 수락한 제안은(acceptedKeys에 있으면) 목록에서 뺀다", () => {
+  it("'괜찮아요'를 누르면 onReject에 해당 제안을 넘긴다", async () => {
+    const onReject = vi.fn();
     const suggestion = makeSuggestion();
-    const { container } = render(
+    render(
       <CongestionSuggestions
         suggestions={[suggestion]}
-        acceptedKeys={new Set([suggestionKey(suggestion)])}
         onAccept={vi.fn()}
+        onReject={onReject}
       />,
     );
 
-    expect(container).toBeEmptyDOMElement();
+    await userEvent.click(screen.getByRole("button", { name: "괜찮아요" }));
+
+    expect(onReject).toHaveBeenCalledWith(suggestion);
   });
 
   it("swapWithContentId가 없으면 '순서 바꾸기' 버튼 없이 문구만 보여준다", () => {
     render(
       <CongestionSuggestions
         suggestions={[makeSuggestion({ swapWithContentId: null })]}
-        acceptedKeys={new Set()}
         onAccept={vi.fn()}
+        onReject={vi.fn()}
       />,
     );
 

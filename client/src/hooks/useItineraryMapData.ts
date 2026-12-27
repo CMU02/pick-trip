@@ -1,12 +1,34 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { useContentCoordinates } from "@/hooks/useContentCoordinates";
 import { useItineraryRoutes } from "@/hooks/useItineraryRoute";
 import { toRoutePoints } from "@/lib/routePoints";
 import type { Day } from "@/types/itinerary";
 import type { ItineraryMapData } from "@/types/map";
+
+// 순서를 여러 번 바꾸는 동안 바꿀 때마다 길찾기를 부르지 않게 기다리는 시간.
+const EDIT_PAUSE_MS = 600;
+
+const placesKey = ({ dayIndex, items }: Day) =>
+  [dayIndex, ...items.map((item) => item.contentId)].join(",");
+
+/** 길을 찾아도 되는 날인지. 처음 받은 일정은 바로, 고친 날은 멈춘 뒤에 찾는다. */
+function useSettledDays(days: Day[]): (day: Day) => boolean {
+  const current = days.map(placesKey).join("\n");
+  const [settled, setSettled] = useState(current);
+  if (settled === "" && current !== "") setSettled(current);
+
+  useEffect(() => {
+    if (current === settled) return;
+    const timer = setTimeout(() => setSettled(current), EDIT_PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [current, settled]);
+
+  const keys = new Set(settled.split("\n"));
+  return (day) => keys.has(placesKey(day));
+}
 
 // 일정 days → 지도 데이터. contentId 를 좌표로 해석해 일차별 마커 목록을 만들고,
 // 일차마다 Kakao 길찾기로 실제 도로 경로를 붙인다. 길찾기가 없거나 실패하면
@@ -20,7 +42,10 @@ export function useItineraryMapData(days: Day[]): ItineraryMapData {
     points: toRoutePoints(d.items, (id) => coords.get(id)),
   }));
 
-  const routes = useItineraryRoutes(daysPoints);
+  const isSettled = useSettledDays(days);
+  const routes = useItineraryRoutes(
+    daysPoints.map((d, i) => (isSettled(days[i]) ? d : { ...d, points: [] })),
+  );
 
   const resolvedDays = daysPoints.map((d) => ({
     ...d,

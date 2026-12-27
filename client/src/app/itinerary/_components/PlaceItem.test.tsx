@@ -27,6 +27,34 @@ describe("PlaceItem", () => {
     expect(screen.getByText("천년 고찰")).toBeInTheDocument();
   });
 
+  it("이름을 누르면 그 장소의 상세로 간다", () => {
+    render(<PlaceItem number={1} item={makeItem({ contentId: "a/1" })} />);
+
+    expect(screen.getByRole("link", { name: "쌍계사" })).toHaveAttribute(
+      "href",
+      "/contents/a%2F1",
+    );
+  });
+
+  it("isDisabled면 고치는 버튼을 모두 막는다", () => {
+    render(
+      <PlaceItem
+        number={1}
+        item={makeItem()}
+        isDisabled
+        onMoveUp={vi.fn()}
+        onMoveDown={vi.fn()}
+        onRemove={vi.fn()}
+        onTogglePinned={vi.fn()}
+        onOpenReplacePicker={vi.fn()}
+      />,
+    );
+
+    const buttons = screen.getAllByRole("button");
+    expect(buttons).toHaveLength(5);
+    for (const button of buttons) expect(button).toBeDisabled();
+  });
+
   it("reason이 빈 문자열이면 이유 텍스트를 렌더하지 않는다", () => {
     render(<PlaceItem number={1} item={makeItem({ reason: "" })} />);
 
@@ -37,7 +65,7 @@ describe("PlaceItem", () => {
     render(<PlaceItem number={1} item={makeItem()} />);
 
     expect(
-      screen.queryByRole("button", { name: "위로 이동" }),
+      screen.queryByRole("button", { name: "쌍계사 위로 옮기기" }),
     ).not.toBeInTheDocument();
   });
 
@@ -168,8 +196,12 @@ describe("PlaceItem", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "위로 이동" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "아래로 이동" })).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: "쌍계사 위로 옮기기" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "쌍계사 아래로 옮기기" }),
+    ).toBeEnabled();
   });
 
   it("isLast=true이면 아래로 이동 버튼이 비활성화된다", () => {
@@ -183,8 +215,12 @@ describe("PlaceItem", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "아래로 이동" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "위로 이동" })).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: "쌍계사 아래로 옮기기" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "쌍계사 위로 옮기기" }),
+    ).toBeEnabled();
   });
 
   it("위/아래 이동 버튼 클릭 시 각 콜백을 호출한다", async () => {
@@ -199,8 +235,12 @@ describe("PlaceItem", () => {
       />,
     );
 
-    await userEvent.click(screen.getByRole("button", { name: "위로 이동" }));
-    await userEvent.click(screen.getByRole("button", { name: "아래로 이동" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "쌍계사 위로 옮기기" }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "쌍계사 아래로 옮기기" }),
+    );
 
     expect(onMoveUp).toHaveBeenCalledTimes(1);
     expect(onMoveDown).toHaveBeenCalledTimes(1);
@@ -221,7 +261,7 @@ describe("PlaceItem", () => {
     expect(onTogglePinned).toHaveBeenCalledTimes(1);
   });
 
-  it("대체 장소 버튼 클릭 시 onOpenReplacePicker를 호출한다", async () => {
+  it("바꾸기 버튼 클릭 시 onOpenReplacePicker를 호출한다", async () => {
     const onOpenReplacePicker = vi.fn();
     render(
       <PlaceItem
@@ -231,52 +271,72 @@ describe("PlaceItem", () => {
       />,
     );
 
-    await userEvent.click(screen.getByRole("button", { name: "대체 장소" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "쌍계사 다른 곳으로 바꾸기" }),
+    );
 
     expect(onOpenReplacePicker).toHaveBeenCalledTimes(1);
   });
 
-  it("삭제 버튼은 두 번 클릭해야 onRemove를 호출한다", async () => {
-    const onRemove = vi.fn();
-    render(<PlaceItem number={1} item={makeItem()} onRemove={onRemove} />);
+  describe("빼기", () => {
+    const removeButton = () =>
+      screen.getByRole("button", { name: "쌍계사 일정에서 빼기" });
 
-    await userEvent.click(screen.getByRole("button", { name: "삭제" }));
-    expect(onRemove).not.toHaveBeenCalled();
-    expect(
-      screen.getByRole("button", { name: "정말 삭제?" }),
-    ).toBeInTheDocument();
+    it("어디를 빼는지 묻고, 빼기를 눌러야 뺀다", async () => {
+      const onRemove = vi.fn();
+      render(<PlaceItem number={1} item={makeItem()} onRemove={onRemove} />);
 
-    await userEvent.click(screen.getByRole("button", { name: "정말 삭제?" }));
-    expect(onRemove).toHaveBeenCalledTimes(1);
+      await userEvent.click(removeButton());
+      expect(onRemove).not.toHaveBeenCalled();
+      expect(
+        screen.getByRole("group", { name: "쌍계사를 일정에서 뺄까요?" }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "취소" })).toHaveFocus();
+
+      await userEvent.click(screen.getByRole("button", { name: "빼기" }));
+      expect(onRemove).toHaveBeenCalledTimes(1);
+    });
+
+    it("취소하면 묻던 것을 거두고 누르던 버튼으로 돌아온다", async () => {
+      const onRemove = vi.fn();
+      render(<PlaceItem number={1} item={makeItem()} onRemove={onRemove} />);
+      await userEvent.click(removeButton());
+      await userEvent.click(screen.getByRole("button", { name: "취소" }));
+
+      expect(screen.queryByRole("group")).not.toBeInTheDocument();
+      expect(removeButton()).toHaveFocus();
+      expect(onRemove).not.toHaveBeenCalled();
+    });
+
+    it("연달아 두 번 눌러도 확인 없이 빠지지 않는다", async () => {
+      const onRemove = vi.fn();
+      render(<PlaceItem number={1} item={makeItem()} onRemove={onRemove} />);
+      await userEvent.dblClick(removeButton());
+
+      expect(onRemove).not.toHaveBeenCalled();
+    });
+
+    it("묻는 동안에는 다른 곳으로 바꾸거나 옮기지 못한다", async () => {
+      render(
+        <PlaceItem
+          number={1}
+          item={makeItem()}
+          onRemove={vi.fn()}
+          onOpenReplacePicker={vi.fn()}
+        />,
+      );
+      await userEvent.click(removeButton());
+
+      expect(screen.getAllByRole("button").map((el) => el.textContent)).toEqual(
+        ["취소", "빼기"],
+      );
+    });
   });
 
   it("addedByAi=true이면 AI 추천 배지를 표시한다", () => {
     render(<PlaceItem number={1} item={makeItem({ addedByAi: true })} />);
 
     expect(screen.getByText("AI 추천")).toBeInTheDocument();
-  });
-
-  it("onDismissAiSuggestion이 없으면 AI 추천 배지는 버튼이 아니다", () => {
-    render(<PlaceItem number={1} item={makeItem({ addedByAi: true })} />);
-
-    expect(
-      screen.queryByRole("button", { name: "AI 추천 삭제" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("AI 추천 배지 클릭 시 onDismissAiSuggestion을 바로 호출한다(확인 단계 없음)", async () => {
-    const onDismissAiSuggestion = vi.fn();
-    render(
-      <PlaceItem
-        number={1}
-        item={makeItem({ addedByAi: true })}
-        onDismissAiSuggestion={onDismissAiSuggestion}
-      />,
-    );
-
-    await userEvent.click(screen.getByRole("button", { name: "AI 추천 삭제" }));
-
-    expect(onDismissAiSuggestion).toHaveBeenCalledTimes(1);
   });
 
   it("addedForRest=true이면 휴식 배지와 reason(삽입 사유)을 표시한다", () => {

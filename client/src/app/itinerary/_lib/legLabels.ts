@@ -1,0 +1,64 @@
+import { haversineKm } from "@/lib/geo";
+import { formatDistanceKm, formatTravelMinutes } from "@/lib/itinerary";
+import type { Day, TravelMode } from "@/types/itinerary";
+import type { ItineraryMapDay, RouteSegment } from "@/types/map";
+
+const straightLabel = (km: number) =>
+  `직선 약 ${Math.max(0.1, km).toFixed(1)}km`;
+
+// 길찾기 결과는 이동 수단과 상관없이 자동차 길이다. 대중교통 안에서 대중교통 시간처럼
+// 읽히지 않게 밝혀 적는다.
+function roadLabel(
+  { distanceMeters, durationSeconds }: RouteSegment,
+  travelMode: TravelMode,
+): string {
+  const minutes = formatTravelMinutes(Math.round(durationSeconds / 60));
+  const distance = formatDistanceKm(distanceMeters / 1000);
+  if (travelMode === "CAR") {
+    return `차로 ${[minutes, distance].filter(Boolean).join(" · ")}`;
+  }
+  return [distance && `도로 ${distance}`, minutes && `차로 약 ${minutes}`]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** 장소마다 다음 장소까지의 이동. 둘 중 한 곳의 위치라도 모르면 null이다. */
+export function legLabels(
+  { items }: Day,
+  mapDay: ItineraryMapDay | undefined,
+  travelMode: TravelMode,
+): (string | null)[] {
+  const points = mapDay?.points ?? [];
+  const indexOf = (number: number) =>
+    points.findIndex((point, index) => (point.number ?? index + 1) === number);
+  return items.map((_, index) => {
+    const from = indexOf(index + 1);
+    const to = indexOf(index + 2);
+    if (index === items.length - 1 || from < 0 || to < 0) return null;
+    const segment = mapDay?.route?.segments[from];
+    return segment
+      ? roadLabel(segment, travelMode)
+      : straightLabel(haversineKm(points[from], points[to]));
+  });
+}
+
+/** 이동 시간을 모르는 날의 거리. 위치를 모르는 곳이 있으면 전체보다 짧아 null이다. */
+export function dayDistanceLabel(
+  { items }: Day,
+  mapDay: ItineraryMapDay | undefined,
+): string | null {
+  const points = mapDay?.points ?? [];
+  if (points.length < 2 || points.length !== items.length) return null;
+  if (mapDay?.route) {
+    const km = formatDistanceKm(mapDay.route.totalDistanceMeters / 1000);
+    return km && `도로 ${km}`;
+  }
+  return straightLabel(
+    points
+      .slice(1)
+      .reduce(
+        (sum, point, index) => sum + haversineKm(points[index], point),
+        0,
+      ),
+  );
+}

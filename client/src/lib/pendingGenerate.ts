@@ -2,8 +2,7 @@ import { isRecord } from "@/lib/dami/guards";
 import type { ItineraryGenerateRequest } from "@/types/itinerary";
 
 // 로그인 왕복은 전체 페이지 이동이라 메모리에 둘 수 없어 sessionStorage에 남긴다.
-export const PENDING_GENERATE_OPTIONS_KEY =
-  "pick-trip:pending-generate-options";
+const STORAGE_KEY = "pick-trip:pending-generate-options";
 
 const FALLBACK: ItineraryGenerateRequest = { travelModes: ["CAR"] };
 
@@ -15,10 +14,7 @@ export function savePendingGenerateOptions(
   options: ItineraryGenerateRequest,
 ): void {
   try {
-    sessionStorage.setItem(
-      PENDING_GENERATE_OPTIONS_KEY,
-      JSON.stringify(options),
-    );
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(options));
     unsaved = null;
   } catch {
     unsaved = options;
@@ -27,7 +23,7 @@ export function savePendingGenerateOptions(
 
 function readStored(): string | null {
   try {
-    return sessionStorage.getItem(PENDING_GENERATE_OPTIONS_KEY);
+    return sessionStorage.getItem(STORAGE_KEY);
   } catch {
     return null;
   }
@@ -58,7 +54,7 @@ export function takePendingGenerate(): ItineraryGenerateRequest | null {
   const options = unsaved ?? (stored === null ? null : parseOptions(stored));
   unsaved = null;
   try {
-    sessionStorage.removeItem(PENDING_GENERATE_OPTIONS_KEY);
+    sessionStorage.removeItem(STORAGE_KEY);
   } catch {
     // 읽지도 못하는 저장소라 남은 것이 없다.
   }

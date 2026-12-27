@@ -17,8 +17,6 @@ interface ItineraryPageProps {
     startDate?: string;
     nights?: string;
     companions?: string;
-    // 로그인 후 이 화면으로 되돌아왔음을 표시(로그인 전 미리보기에서 넘긴다).
-    resume?: string;
   }>;
 }
 
@@ -30,25 +28,21 @@ export default async function ItineraryPage({
     startDate = "",
     nights = "0",
     companions = "",
-    resume = "",
   } = await searchParams;
 
-  // 일정 생성은 첫 지역을 조건으로 보낸다. 지역이 없거나 잘못된 링크는 생성
-  // 결과(=지도)까지 갈 수 없으므로 SDK를 미리 받지 않는다.
+  // 지역이 없거나 잘못된 링크는 바구니로 보내므로 SDK를 미리 받지 않는다.
   const [firstRegion] = regions.split(",");
   const canDrawMap = (REGIONS as readonly string[]).includes(firstRegion);
 
   return (
-    <main>
-      {/* 생성 결과가 나오면 곧바로 일차 지도를 그린다. 하이드레이션을
-          기다리지 않고 HTML 파싱 시점부터 SDK를 받기 시작하게 한다. */}
+    <main className="@container flex flex-1 flex-col">
+      {/* 하이드레이션을 기다리지 않고 HTML 파싱 시점부터 SDK를 받는다. */}
       {canDrawMap && <KakaoMapsPreload />}
       <ItineraryClient
         regions={regions}
         startDate={startDate}
         nights={nights}
         companions={companions}
-        autoResume={resume === "1"}
       />
     </main>
   );
