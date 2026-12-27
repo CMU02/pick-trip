@@ -2,6 +2,7 @@ package travel_agency.pick_trip.infra.ai.dami;
 
 import com.anthropic.models.messages.OutputConfig;
 import io.micrometer.observation.ObservationRegistry;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import okhttp3.Interceptor;
@@ -31,6 +32,8 @@ public class DamiAiConfig {
 
     private static final String BEARER_PREFIX = "Bearer ";
 
+    private static final Duration FIRST_RETRY_WAIT = Duration.ofSeconds(1);
+
     @Bean("damiChatClient")
     ChatClient damiChatClient(DamiProperties properties) {
         // Spring AI 2.0.0 은 키·주소·타임아웃·헤더를 모델 빌더가 아니라 옵션에서 받는다.
@@ -38,7 +41,7 @@ public class DamiAiConfig {
                 .apiKey(properties.apiKey())
                 .baseUrl(properties.baseUrl())
                 .timeout(properties.timeout())
-                // timeout 은 HTTP 요청마다라 도구 왕복이 쌓이면 길어진다. SDK 재시도로 그 시간이 더 늘지 않게 끈다.
+                // SDK 재시도는 timeout 을 시도마다 새로 줘 시간이 늘어난다. 끄고 DamiRetryInterceptor 가 timeout 안에서 다시 보낸다.
                 .maxRetries(0)
                 .model(properties.model())
                 .maxTokens(properties.maxTokens())
@@ -52,7 +55,10 @@ public class DamiAiConfig {
         }
         AnthropicChatModel model = AnthropicChatModel.builder()
                 .options(options.build())
-                .httpClientBuilderCustomizer(builder -> builder.interceptor(apiKeyHeaderInterceptor()))
+                .httpClientBuilderCustomizer(builder -> builder
+                        // 실측에서 가장 긴 요청이 9.3초라, 상한(20초)의 절반 안에 다시 보내면 끝날 시간이 남는다.
+                        .interceptor(new DamiRetryInterceptor(properties.timeout().dividedBy(2), FIRST_RETRY_WAIT))
+                        .interceptor(apiKeyHeaderInterceptor()))
                 .build();
         return chatClient(model);
     }
