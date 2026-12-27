@@ -63,6 +63,8 @@ export function toShareCard(itinerary: SharedItineraryResponse): ShareCard {
 export interface TitleLayout {
   fontSize: number;
   lines: number;
+  /** 어절로 나눈 줄. breaksWords면 비어 있고 그림 엔진이 글자 단위로 나눈다. */
+  rows: string[];
   /** 어절로 끊으면 칸 밖으로 나가는 긴 낱말이 있어 글자 단위로 끊는다. */
   breaksWords: boolean;
 }
@@ -81,24 +83,23 @@ function layoutTitle(
   width: number,
 ): TitleLayout {
   const limit = width / fontSize;
-  const words = title.split(" ");
+  // "1박 2일"은 줄이 갈리면 읽기 나빠 한 어절로 본다.
+  const words = title
+    .replace(/(\d박) (\d+일)/g, "$1\u00a0$2")
+    .split(" ")
+    .map((word) => word.replace("\u00a0", " "));
   if (words.some((word) => textWidth(word) > limit)) {
     const lines = Math.ceil(textWidth(title) / (limit - 1));
-    return { fontSize, lines, breaksWords: true };
+    return { fontSize, lines, rows: [], breaksWords: true };
   }
 
-  let lines = 1;
-  let line = "";
+  const rows: string[] = [];
   for (const word of words) {
-    const next = line ? `${line} ${word}` : word;
-    if (textWidth(next) <= limit) {
-      line = next;
-    } else {
-      lines += 1;
-      line = word;
-    }
+    const next = rows.length ? `${rows[rows.length - 1]} ${word}` : word;
+    if (rows.length && textWidth(next) <= limit) rows[rows.length - 1] = next;
+    else rows.push(word);
   }
-  return { fontSize, lines, breaksWords: false };
+  return { fontSize, lines: rows.length, rows, breaksWords: false };
 }
 
 /** 큰 크기부터 재어 보고 정해진 줄 수에 들어가는 첫 크기를 쓴다. */
@@ -114,4 +115,18 @@ export function fitTitle(
     layouts.find((layout, i) => layout.lines <= sizes[i].maxLines) ??
     layouts[layouts.length - 1]
   );
+}
+
+/** 줄 수를 넘으면 마지막 줄을 말줄임표까지 칸 안에 들어오게 줄인다. */
+export function clampRows(
+  { rows, fontSize }: TitleLayout,
+  maxLines: number,
+  width: number,
+): string[] {
+  if (rows.length <= maxLines) return rows;
+  let last = rows[maxLines - 1];
+  while (last && textWidth(`${last}…`) > width / fontSize) {
+    last = last.slice(0, -1).trimEnd();
+  }
+  return [...rows.slice(0, maxLines - 1), `${last}…`];
 }

@@ -1,6 +1,6 @@
 import type { SharedItineraryResponse } from "@/types/itinerary";
 
-import { fitTitle, toCardText, toShareCard } from "./shareCard";
+import { clampRows, fitTitle, toCardText, toShareCard } from "./shareCard";
 
 function shared(
   title: string,
@@ -86,6 +86,7 @@ describe("fitTitle", () => {
     expect(fitTitle("하동 산책", sizes, 424)).toEqual({
       fontSize: 76,
       lines: 1,
+      rows: ["하동 산책"],
       breaksWords: false,
     });
   });
@@ -100,9 +101,29 @@ describe("fitTitle", () => {
     expect(layout.fontSize).toBe(50);
   });
 
+  it("기간은 줄이 갈리지 않는다", () => {
+    const { rows } = fitTitle(
+      "부모님과 천천히 걷는 영주 1박 2일",
+      [{ fontSize: 64, maxLines: 3 }],
+      424,
+    );
+
+    expect(rows).toEqual(["부모님과 천천히", "걷는 영주", "1박 2일"]);
+  });
+
   it("한 줄보다 긴 낱말은 글자 단위로 끊는다", () => {
     expect(
       fitTitle("하동녹차밭과섬진강벚꽃길여행", sizes, 424).breaksWords,
     ).toBe(true);
+  });
+});
+
+describe("clampRows", () => {
+  it("줄 수를 넘으면 말줄임표까지 칸 안에 들어오게 줄인다", () => {
+    const rows = ["가을 하동", "무섬마을 회룡포", "삼강주막"];
+    const layout = { fontSize: 50, lines: 3, rows, breaksWords: false };
+
+    expect(clampRows(layout, 2, 340)).toEqual(["가을 하동", "무섬마을 회룡…"]);
+    expect(clampRows(layout, 3, 340)).toEqual(rows);
   });
 });

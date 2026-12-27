@@ -1,4 +1,10 @@
-import { fitTitle, SHARE_CARD_SIZE, type ShareCard } from "../_lib/shareCard";
+import {
+  clampRows,
+  fitTitle,
+  SHARE_CARD_SIZE,
+  type ShareCard,
+  type TitleLayout,
+} from "../_lib/shareCard";
 
 const CORAL = "#DA4339";
 const INK = "#0a0a0a";
@@ -83,6 +89,9 @@ const TITLE_SIZES_WITHOUT_PHOTOS = [
   { fontSize: 62, maxLines: MAX_TITLE_LINES },
 ];
 
+// 글자 크기 × 줄 수가 이보다 크면 장소 세 줄이 출발일에 맞붙는다.
+const MAX_TITLE_HEIGHT_WITH_PLACES = 160;
+
 const PLACE_STYLE = {
   display: "block",
   fontSize: 26,
@@ -129,6 +138,47 @@ function Places({ places, maxRows }: PlacesProps) {
   );
 }
 
+interface TitleProps {
+  title: string;
+  layout: TitleLayout;
+  width: number;
+}
+
+function Title({ title, layout, width }: TitleProps) {
+  const style = {
+    marginTop: 14,
+    fontSize: layout.fontSize,
+    lineHeight: 1.24,
+    letterSpacing: "-0.025em",
+  };
+  if (layout.breaksWords) {
+    return (
+      <div
+        style={{
+          ...style,
+          display: "block",
+          wordBreak: "break-all",
+          lineClamp: MAX_TITLE_LINES,
+        }}
+      >
+        {title}
+      </div>
+    );
+  }
+  // 그림 엔진은 "2일"도 숫자와 글자 사이에서 끊으므로 나눠 둔 줄을 그대로 그린다.
+  const rows = clampRows(layout, MAX_TITLE_LINES, width);
+  return (
+    <div style={{ ...style, display: "flex", flexDirection: "column" }}>
+      {rows.map((row, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: 한 번 그리고 끝나는 그림이라 순서가 바뀌지 않는다
+        <div key={i} style={{ whiteSpace: "nowrap" }}>
+          {row}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function ShareCardImage({
   card,
   photos,
@@ -165,26 +215,21 @@ export function ShareCardImage({
       >
         <div style={{ display: "flex", flexDirection: "column" }}>
           <div style={{ fontSize: 32, color: CORAL }}>{card.trip}</div>
-          <div
-            style={{
-              display: "block",
-              marginTop: 14,
-              fontSize: title.fontSize,
-              lineHeight: 1.24,
-              letterSpacing: "-0.025em",
-              wordBreak: title.breaksWords ? "break-all" : "keep-all",
-              lineClamp: MAX_TITLE_LINES,
-            }}
-          >
-            {card.title}
-          </div>
+          <Title title={card.title} layout={title} width={textWidth} />
           <div style={{ marginTop: 16, fontSize: 28, color: MUTED }}>
             {card.departure}
           </div>
         </div>
         <div style={{ display: "flex", flexDirection: "column" }}>
-          {/* 제목이 길면 장소를 한 줄로 줄여 자리를 내준다. */}
-          <Places places={card.places} maxRows={title.lines <= 2 ? 3 : 1} />
+          {/* 제목이 높으면 장소를 한 줄로 줄여 자리를 내준다. */}
+          <Places
+            places={card.places}
+            maxRows={
+              title.lines * title.fontSize <= MAX_TITLE_HEIGHT_WITH_PLACES
+                ? 3
+                : 1
+            }
+          />
           {/* biome-ignore lint/performance/noImgElement: ImageResponse는 next/image를 그리지 못한다 */}
           <img
             src={wordmark as unknown as string}
