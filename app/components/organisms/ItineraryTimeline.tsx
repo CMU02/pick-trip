@@ -23,7 +23,7 @@ import {
   timelineMenuPlacement,
   timelineMenuTop,
 } from '../../utils/timelineMenu';
-import { formatStayDuration } from '../../utils/tripDate';
+import { formatMinutesDuration, formatStayDuration } from '../../utils/tripDate';
 import { PlacePhoto } from '../atoms/PlacePhoto';
 import { TimelineNumber, TimelineRow } from '../molecules/TimelineRow';
 
@@ -407,7 +407,10 @@ export function ItineraryTimeline({
         dayStops.map((stop, index) => {
           const content = contentById[stop.contentId];
           const category = content && CATEGORIES.find((c) => c.id === content.category);
-          const stay = formatStayDuration(stop.startTime, stop.endTime);
+          // 자정을 넘겨 시각을 비운 곳도 머무는 시간은 보여 준다.
+          const stay = stop.stayMinutes
+            ? formatMinutesDuration(stop.stayMinutes)
+            : formatStayDuration(stop.startTime, stop.endTime);
           const meta = [category?.label, stay].filter(Boolean).join(' · ');
           const previous = index > 0 ? dayStops[index - 1] : null;
           const leg = previous

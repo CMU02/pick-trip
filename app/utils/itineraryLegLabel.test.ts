@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { formatDayDistance, formatLegLabel, hasDayWithRoute } from './itineraryLegLabel';
+import {
+  formatDayDistance,
+  formatDistanceKm,
+  formatLegLabel,
+  formatRoadDistance,
+  hasDayWithRoute,
+} from './itineraryLegLabel';
 
 describe('formatLegLabel', () => {
   it('자동차 안의 실도로 구간은 "차로" 거리와 "약" 붙은 시간을 보여 준다', () => {
@@ -51,6 +57,34 @@ describe('formatLegLabel', () => {
         travelMode: 'TRANSIT',
       }),
     ).toBe('직선 약 4.6km');
+  });
+});
+
+describe('아주 가까운 구간', () => {
+  it('0분이면 시간을 빼고 거리만, 1m도 안 되면 바로 옆이라고 한다', () => {
+    const near = { durationMinutes: 0, basis: 'ROAD', travelMode: 'CAR' } as const;
+    expect(formatLegLabel({ ...near, distanceKm: 0.15 })).toBe('차로 0.1km');
+    expect(formatLegLabel({ ...near, distanceKm: 0.02 })).toBe('차로 0.1km');
+    expect(formatLegLabel({ ...near, distanceKm: 0 })).toBe('바로 옆');
+    expect(
+      formatLegLabel({ ...near, durationMinutes: null, distanceKm: 0.0004, basis: 'STRAIGHT' }),
+    ).toBe('바로 옆');
+  });
+
+  it('근처 장소도 같은 규칙을 쓴다', () => {
+    const text = (km: number, minutes: number | null) =>
+      formatRoadDistance(km, minutes, { minutes: '차로 ' });
+    expect(text(1.24, 3)).toBe('1.2km · 차로 3분');
+    expect(text(1.24, null)).toBe('1.2km');
+    expect(text(0.2, 0)).toBe('0.2km');
+    expect(text(0, 0)).toBe('바로 옆');
+  });
+
+  it('합계도 0.0km로 적지 않는다', () => {
+    expect(formatDistanceKm(0.02)).toBe('0.1km');
+    expect(
+      formatDayDistance({ routeKm: 0.02, isRoad: true, straightHopKms: [], stopCount: 2 }),
+    ).toBe('0.1km');
   });
 });
 

@@ -11,6 +11,7 @@ import type { Content } from '../../types/content';
 import type { ItineraryStop } from '../../types/itinerary';
 import type { DayRoute } from '../../types/route';
 import { computeDayHops, sumDistanceKm } from '../../utils/geoDistance';
+import { formatDistanceKm, formatRoadDistance } from '../../utils/itineraryLegLabel';
 import { addDays, formatDayDate, formatStayDuration, fromDateString } from '../../utils/tripDate';
 import { Badge } from '../atoms/Badge';
 import { ConfirmModal } from '../molecules/ConfirmModal';
@@ -265,11 +266,12 @@ export function ItineraryDaySchedule({
       durationMinutes: null as number | null,
     }));
   const activeDayDistanceKm = getDayDistanceKm(activeDay);
-  const activeDayMeta = [
-    `${activeDay}일차`,
-    `${activeDayStops.length}곳`,
-    activeDayStops.length > 1 ? `${activeDayDistanceKm.toFixed(1)}km` : null,
-  ]
+  // 장소 정보를 아직 못 불러왔으면 0km라 거리를 숨긴다.
+  const activeDayDistanceText =
+    activeDayStops.length > 1 && activeDayDistanceKm > 0
+      ? formatDistanceKm(activeDayDistanceKm)
+      : null;
+  const activeDayMeta = [`${activeDay}일차`, `${activeDayStops.length}곳`, activeDayDistanceText]
     .filter(Boolean)
     .join(' · ');
 
@@ -379,9 +381,9 @@ export function ItineraryDaySchedule({
                 <LegRow>
                   <LegLine />
                   <LegText>
-                    {showCarLegPrefix ? '차로 ' : ''}
-                    {hopToNext.distanceKm.toFixed(1)}km
-                    {hopToNext.durationMinutes != null ? ` · ${hopToNext.durationMinutes}분` : ''}
+                    {formatRoadDistance(hopToNext.distanceKm, hopToNext.durationMinutes, {
+                      distance: showCarLegPrefix ? '차로 ' : '',
+                    })}
                   </LegText>
                 </LegRow>
               )}
@@ -415,7 +417,7 @@ export function ItineraryDaySchedule({
         totalDays={totalDays}
         selectedDay={activeDay}
         dayLabel={`${activeDay}일차`}
-        dayDistanceText={activeDayStops.length > 1 ? `${activeDayDistanceKm.toFixed(1)}km` : null}
+        dayDistanceText={activeDayDistanceText}
       />
       <ItineraryDayDistanceList
         day={activeDay}

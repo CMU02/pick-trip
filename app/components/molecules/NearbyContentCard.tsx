@@ -5,6 +5,7 @@ import { CATEGORIES } from '../../constants/categories';
 import { COLORS } from '../../constants/colors';
 import { FONT } from '../../constants/typography';
 import type { NearbyContentItem } from '../../types/nearbyContent';
+import { formatRoadDistance } from '../../utils/itineraryLegLabel';
 import { PlacePhoto } from '../atoms/PlacePhoto';
 
 interface NearbyContentCardProps {
@@ -57,10 +58,9 @@ const ArrowCircle = styled(View)`
 export function NearbyContentCard({ item, onPress }: NearbyContentCardProps) {
   const category = CATEGORIES.find((c) => c.id === item.category);
   // durationMinutes는 실제 도로 경로를 구했을 때만 있다(직선거리 폴백이면 null).
-  const distanceLabel =
-    item.durationMinutes != null
-      ? `${item.distanceKm.toFixed(1)}km · 차로 ${item.durationMinutes}분`
-      : `${item.distanceKm.toFixed(1)}km`;
+  const distanceLabel = formatRoadDistance(item.distanceKm, item.durationMinutes, {
+    minutes: '차로 ',
+  });
   const meta = [category?.label, distanceLabel].filter(Boolean).join(' · ');
 
   return (

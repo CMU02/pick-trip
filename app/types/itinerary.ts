@@ -1,8 +1,11 @@
 export interface ItineraryStop {
   contentId: string;
   day: number;
+  // "HH:mm". 자정을 넘긴 시각이나 모르는 시각은 ''다.
   startTime: string;
   endTime: string;
+  // 머무는 시간(분). 앱이 시각을 계산한 스톱에만 있다 — 시각이 비어도 순서를 바꿀 때 쓴다.
+  stayMinutes?: number;
   reason: string;
   // AUGMENT 모드에서 AI가 바구니 밖 장소를 추가 제안한 경우 true. 저장된 일정(SavedResponse)
   // 응답엔 없는 필드라 daysToStops에서는 항상 false로 채운다.

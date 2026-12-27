@@ -7,6 +7,7 @@ import type { Content } from '../../types/content';
 import type { ItineraryStop } from '../../types/itinerary';
 import type { DayRoute } from '../../types/route';
 import { computeDayHops, sumDistanceKm } from '../../utils/geoDistance';
+import { formatDistanceKm, formatRoadDistance } from '../../utils/itineraryLegLabel';
 
 interface ItineraryDayDistanceListProps {
   day: number;
@@ -138,20 +139,17 @@ export function ItineraryDayDistanceList({
             <LegNames numberOfLines={1}>
               {from?.name ?? '알 수 없음'} → {to?.name ?? '알 수 없음'}
             </LegNames>
-            <LegDistance>
-              {leg.distanceKm.toFixed(1)}km
-              {leg.durationMinutes != null ? ` · ${leg.durationMinutes}분` : ''}
-            </LegDistance>
+            <LegDistance>{formatRoadDistance(leg.distanceKm, leg.durationMinutes)}</LegDistance>
           </LegRow>
         );
       })}
       <DayTotalRow>
         <TotalLabel>{day}일차 총 이동거리</TotalLabel>
-        <DayTotalValue>{totalDistanceKm.toFixed(1)}km</DayTotalValue>
+        <DayTotalValue>{formatDistanceKm(totalDistanceKm)}</DayTotalValue>
       </DayTotalRow>
       <GrandTotalRow>
         <GrandTotalLabel>총 이동거리</GrandTotalLabel>
-        <GrandTotalValue>{tripTotalDistanceKm.toFixed(1)}km</GrandTotalValue>
+        <GrandTotalValue>{formatDistanceKm(tripTotalDistanceKm)}</GrandTotalValue>
       </GrandTotalRow>
       {!isRoad && <BasisNote>직선거리 기준 추정치예요.</BasisNote>}
     </Card>

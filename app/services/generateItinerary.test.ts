@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ItineraryStop } from '../types/itinerary';
 import { generateItinerary } from './generateItinerary';
 
 describe('generateItinerary', () => {
@@ -43,24 +44,75 @@ describe('generateItinerary', () => {
     expect(stops.map((stop) => stop.day)).toEqual([1, 1, 1, 1, 1]);
   });
 
-  it('totalDays 2면 반반으로 나누고 하루 안 시각은 10시부터 2시간씩', () => {
+  it('우선순위가 같으면 담은 순서를 지킨다', () => {
     const { stops } = generateItinerary({
-      selectedIds: ['a', 'b', 'c', 'd'],
-      priorities: {},
-      totalDays: 2,
+      selectedIds: ['c', 'a', 'b'],
+      priorities: { b: 'must' },
+      totalDays: 1,
     });
 
-    expect(stops.map((stop) => stop.day)).toEqual([1, 1, 2, 2]);
-    expect(stops.map((stop) => stop.startTime)).toEqual(['10:00', '12:00', '10:00', '12:00']);
+    expect(stops.map((stop) => stop.contentId)).toEqual(['b', 'c', 'a']);
   });
 
-  it('totalDays 3이면 7개를 3·3·1로 나눈다', () => {
+  it.each([
+    [1, 1, [1]],
+    [2, 3, [1, 1, 0]],
+    [4, 2, [2, 2]],
+    [4, 3, [2, 1, 1]],
+    [5, 2, [3, 2]],
+    [7, 3, [3, 2, 2]],
+    [20, 3, [7, 7, 6]],
+  ])('%i곳을 %i일에 순서를 지켜 고르게 나눈다', (count, totalDays, sizes) => {
+    const selectedIds = Array.from({ length: count }, (_, i) => String(i));
+    const { stops } = generateItinerary({ selectedIds, priorities: {}, totalDays });
+
+    expect(sizes.map((_, i) => stops.filter((stop) => stop.day === i + 1).length)).toEqual(sizes);
+    expect(stops.map((stop) => stop.contentId)).toEqual(selectedIds);
+    expect(stops.map((stop) => stop.day)).toEqual(stops.map((stop) => stop.day).sort());
+  });
+
+  const timesOf = (stops: ItineraryStop[]) => stops.map((stop) => [stop.startTime, stop.endTime]);
+
+  it('머무는 시간은 정한 값, 장소의 기본값, 1시간 순으로 바구니와 같게 쓴다', () => {
     const { stops } = generateItinerary({
-      selectedIds: ['a', 'b', 'c', 'd', 'e', 'f', 'g'],
+      selectedIds: ['a', 'b', 'c'],
       priorities: {},
-      totalDays: 3,
+      totalDays: 1,
+      stayMinutes: { a: 40, b: null },
+      stayDurations: { a: '120분', b: '120분', c: null },
     });
 
-    expect(stops.map((stop) => stop.day)).toEqual([1, 1, 1, 2, 2, 2, 3]);
+    expect(timesOf(stops)).toEqual([
+      ['09:00', '09:40'],
+      ['09:40', '11:40'],
+      ['11:40', '12:40'],
+    ]);
+  });
+
+  it('날마다 정한 출발 시각에서 시작하고, 정하지 않은 날은 바구니처럼 09:00이다', () => {
+    const { stops } = generateItinerary({
+      selectedIds: ['a', 'b'],
+      priorities: {},
+      totalDays: 2,
+      dayStartTimes: { 1: '10:30' },
+    });
+
+    expect(stops.map((stop) => stop.startTime)).toEqual(['10:30', '09:00']);
+  });
+
+  it('자정을 넘긴 시각은 되감지 않고 비운다', () => {
+    const { stops } = generateItinerary({
+      selectedIds: ['a', 'b', 'c'],
+      priorities: {},
+      totalDays: 1,
+      stayMinutes: { a: 120, b: 120, c: 30 },
+      dayStartTimes: { 1: '20:30' },
+    });
+
+    expect(timesOf(stops)).toEqual([
+      ['20:30', '22:30'],
+      ['22:30', ''],
+      ['', ''],
+    ]);
   });
 });

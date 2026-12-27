@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import type { StackNavigationProp } from '@react-navigation/stack';
+import { useQueryClient } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -41,6 +42,7 @@ import { APP_BAR_HEIGHT, SCREEN_SIDE_PADDING } from '../constants/layout';
 import { REGIONS } from '../constants/regions';
 import { TIMELINE_COLORS } from '../constants/timelineTheme';
 import { FONT } from '../constants/typography';
+import { loadStayDurations } from '../hooks/useContentSummaries';
 import { useContents } from '../hooks/useContents';
 import { useContentsByIds } from '../hooks/useContentsByIds';
 import { useItineraryRoutes } from '../hooks/useItineraryRoutes';
@@ -120,7 +122,7 @@ const GENERATING_STEPS = [
 // 중간 단계에서 뚝 끊기고 바로 완성 화면으로 넘어가 버린다. 실제 서버 호출(1~2분)에
 // 비하면 무시할 만한 대기라 로그인 사용자 경로에만 쓴다.
 const MIN_LOADING_MS = GENERATING_STEPS.length * DEFAULT_STEP_INTERVAL_MS + 500;
-// 게스트 경로(generateItinerary)는 네트워크 호출 없이 동기적으로 즉시 끝난다 — 위
+// 게스트 경로(generateItinerary)는 바구니가 받아 둔 정보로 대개 즉시 끝난다 — 위
 // MIN_LOADING_MS를 그대로 쓰면 "보통 30초 정도 걸려요" 링이 매번 8초 넘게 유지되는
 // 불필요한 대기가 생긴다. 애니메이션이 어색하게 뚝 끊기지 않을 정도로만 짧게 잡는다.
 const GUEST_MIN_LOADING_MS = DEFAULT_STEP_INTERVAL_MS;
@@ -526,6 +528,7 @@ export function ItineraryResultScreen({
   onOpenAddPlace,
 }: ItineraryResultScreenProps) {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>();
+  const queryClient = useQueryClient();
   const insets = useSafeAreaInsets();
   const [status, setStatus] = useState<'loading' | 'done' | 'error'>(
     initialStops ? 'done' : 'loading',
@@ -568,7 +571,7 @@ export function ItineraryResultScreen({
     setStatus('loading');
     // 실제 생성이 아무리 빨리 끝나도, 진행 단계 체크리스트 애니메이션이 끝까지 재생될
     // 시간은 확보해준다(그래야 화면이 애니메이션 도중에 뚝 끊기지 않는다). 게스트는
-    // 동기 로컬 생성기라 훨씬 짧은 지연만 준다(위 GUEST_MIN_LOADING_MS 참고).
+    // 앱 안에서 바로 만들어서 훨씬 짧은 지연만 준다(위 GUEST_MIN_LOADING_MS 참고).
     const minDelay = new Promise((resolve) =>
       setTimeout(resolve, isGuest ? GUEST_MIN_LOADING_MS : MIN_LOADING_MS),
     );
@@ -580,6 +583,9 @@ export function ItineraryResultScreen({
           selectedIds,
           priorities,
           totalDays: (duration ?? 0) + 1,
+          stayMinutes: stayMinutesByContentId,
+          stayDurations: await loadStayDurations(queryClient, selectedIds),
+          dayStartTimes: dayStartTimesByDay,
         });
         await minDelay;
         setVariants([]);
@@ -912,13 +918,13 @@ export function ItineraryResultScreen({
   ]
     .filter(Boolean)
     .join(' · ');
-  // 서버가 못 구한 지표(null)는 빼고 보여 준다.
+  // 서버가 못 구한 지표(null)와 0분은 빼고 보여 준다.
   const metrics = selectedVariant
     ? [
-        selectedVariant.metrics.totalTravelMinutes != null
+        selectedVariant.metrics.totalTravelMinutes
           ? `이동 ${formatMinutesDuration(selectedVariant.metrics.totalTravelMinutes)}`
           : null,
-        selectedVariant.metrics.totalWalkingMinutes != null
+        selectedVariant.metrics.totalWalkingMinutes
           ? `도보 ${formatMinutesDuration(selectedVariant.metrics.totalWalkingMinutes)}`
           : null,
         selectedVariant.metrics.totalTransitCost != null

@@ -207,6 +207,7 @@ function runRouteMap(days: RouteMapDay[] = DAYS) {
     zoomTo: (next: number) => {
       level = next;
     },
+    labels: () => overlays.filter((o) => o.zIndex === 10).map((o) => o.content),
     labelPositions: () => overlays.filter((o) => o.zIndex === 10).map((o) => o.position),
   };
 }
@@ -225,6 +226,15 @@ describe('일정 지도의 도로', () => {
     map.update({ distances: { '1-0': 3 } });
     expect(map.lines[0].path).toEqual(STRAIGHT_DAY1);
     expect(map.labelPositions()[0]).toEqual(latLng(35.1, 127));
+  });
+
+  it('아주 가까운 구간을 0.0km로 적지 않는다', () => {
+    const map = runRouteMap();
+    map.load();
+    map.update({ distances: { '1-0': 3.24, '1-1': 0.02, '2-0': 0 } });
+    expect(map.labels()).toMatchObject(
+      ['3.2km', '0.1km', '바로 옆'].map((innerText) => ({ innerText })),
+    );
   });
 
   it('도로가 오면 그날 선과 라벨만 옮기고 도로까지 들어오게 한 번 맞춘다', () => {

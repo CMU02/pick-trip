@@ -1,14 +1,16 @@
 import type { ItineraryStop } from '../types/itinerary';
-import { minutesToTimeOfDay, parseTimeToMinutes } from '../utils/tripDate';
+import { formatClockWithinDay } from '../utils/basketTimeline';
+import { parseTimeToMinutes } from '../utils/tripDate';
 
 // 그 날 앵커(첫 정류지 시각)를 못 읽을 때만 쓰는 폴백(게스트 규칙 기반 생성기와 동일한 기준).
-const DEFAULT_DAY_START_MINUTES = 9 * 60;
+export const DEFAULT_DAY_START_MINUTES = 9 * 60;
 // 정류지 자신의 체류시간을 못 구할 때(막 추가한 정류지 등) 쓰는 기본값.
 const DEFAULT_STOP_DURATION_MINUTES = 60;
 // "12:00까지 대기"처럼 방문 시각을 전제로 한 메모. 휴무처럼 날짜만 보는 메모에는 시각이 없다.
 const TIME_IN_NOTE = /\d{1,2}:\d{2}/;
 
 function stopDurationMinutes(stop: ItineraryStop): number {
+  if (stop.stayMinutes != null) return stop.stayMinutes;
   const start = parseTimeToMinutes(stop.startTime);
   const end = parseTimeToMinutes(stop.endTime);
   if (start == null || end == null) return DEFAULT_STOP_DURATION_MINUTES;
@@ -51,12 +53,13 @@ function recalculateTimes(
     let cursorMinutes = dayAnchors.get(day) ?? DEFAULT_DAY_START_MINUTES;
     group.forEach((stop) => {
       const durationMinutes = stopDurationMinutes(stop);
-      const startTime = minutesToTimeOfDay(cursorMinutes);
-      const endTime = minutesToTimeOfDay(cursorMinutes + durationMinutes);
+      // 자정을 넘긴 시각은 되감으면 앞 장소보다 이르게 보여서 비운다.
+      const startTime = formatClockWithinDay(cursorMinutes) ?? '';
+      const endTime = formatClockWithinDay(cursorMinutes + durationMinutes) ?? '';
       // 시각이 바뀌면 시각을 말하는 메모는 틀린 말이 된다. 장소는 같은 날에 남으므로 휴무 메모는 둔다.
       const unchanged = startTime === stop.startTime && endTime === stop.endTime;
       const notes = unchanged ? stop.notes : stop.notes?.filter((n) => !TIME_IN_NOTE.test(n));
-      result.push({ ...stop, startTime, endTime, notes });
+      result.push({ ...stop, startTime, endTime, stayMinutes: durationMinutes, notes });
       cursorMinutes += durationMinutes;
     });
   }
