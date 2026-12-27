@@ -6,6 +6,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MEMBER_HOME, SIDEBAR_KEY, saveMemberHint } from "@/lib/memberHint";
+import { useMapStageStore } from "@/stores/mapStageStore";
 import { mockViewport } from "@/test/viewport";
 
 const { nav, auth } = vi.hoisted(() => ({
@@ -18,6 +19,12 @@ vi.mock("next/navigation", () => ({
   useRouter: () => router,
 }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ ...auth }) }));
+// 카카오 지도는 띄우지 않고, 언제 만들어지고 언제 보이는지만 본다.
+vi.mock("@/components/map/MapStage", () => ({
+  MapStage: ({ isVisible }: { isVisible: boolean }) => (
+    <section aria-label="지도" data-visible={isVisible} />
+  ),
+}));
 
 import { AppShell } from "./AppShell";
 
@@ -53,6 +60,9 @@ const sidebar = () => screen.queryByRole("complementary", { name: "사이드바"
 const topBar = () => screen.queryByRole("button", { name: "메뉴 열기" });
 const memberFooter = () =>
   screen.queryByRole("navigation", { name: "고객 지원과 약관" });
+const tabBar = () => screen.queryByRole("navigation", { name: "하단 메뉴" });
+const map = () => screen.queryByRole("region", { name: "지도" });
+const stage = () => document.querySelector("[data-slot='app-stage']");
 
 let setWidth: (width: number) => void;
 
@@ -62,6 +72,7 @@ beforeEach(() => {
   setStatus("loading");
   localStorage.clear();
   delete document.documentElement.dataset.sidebar;
+  useMapStageStore.setState(useMapStageStore.getInitialState(), true);
 });
 
 afterEach(() => {
@@ -123,6 +134,116 @@ describe("AppShell 본문", () => {
   });
 });
 
+describe("AppShell 이어지는 지도", () => {
+  it.each(["authenticated", "unauthenticated"] as const)(
+    "%s: 지도 화면과 아닌 화면을 오가도 본문이 다시 마운트되지 않는다",
+    (status) => {
+      setStatus(status);
+      nav.pathname = MEMBER_HOME;
+      const { rerender } = render(shell());
+      const body = screen.getByText("본문");
+
+      for (const pathname of ["/chat", "/chat/history", "/explore", "/chat"]) {
+        nav.pathname = pathname;
+        rerender(shell());
+        expect(screen.getByText("본문")).toBe(body);
+      }
+
+      expect(onMount).toHaveBeenCalledTimes(1);
+      expect(onUnmount).not.toHaveBeenCalled();
+    },
+  );
+
+  it("지도 화면에 처음 들어올 때 지도를 만들고, 떠나면 지우지 않고 감춘다", () => {
+    setStatus("authenticated");
+    nav.pathname = MEMBER_HOME;
+    const { rerender } = render(shell());
+    expect(map()).not.toBeInTheDocument();
+
+    nav.pathname = "/chat";
+    rerender(shell());
+    const section = map();
+    expect(section).toHaveAttribute("data-visible", "true");
+
+    nav.pathname = MEMBER_HOME;
+    rerender(shell());
+    expect(map()).toBe(section);
+    expect(section).toHaveAttribute("data-visible", "false");
+
+    nav.pathname = "/chat/history";
+    rerender(shell());
+    expect(map()).toBe(section);
+    expect(section).toHaveAttribute("data-visible", "true");
+  });
+
+  it("지도 화면으로 바로 들어오면 서버가 그린 첫 화면부터 지도 자리가 있다", () => {
+    nav.pathname = "/chat";
+
+    expect(renderToString(shell())).toContain('data-map-route="chat"');
+    expect(renderToString(shell())).toContain('aria-label="지도"');
+  });
+
+  it("패널 상태를 틀에 적는다. 대화 화면에서 아직 모르면 적지 않는다", () => {
+    setStatus("authenticated");
+    nav.pathname = "/chat";
+    const { rerender } = render(shell());
+    expect(stage()).toHaveAttribute("data-map-route", "chat");
+    expect(stage()).not.toHaveAttribute("data-panel");
+
+    act(() => useMapStageStore.getState().setPanel("floating"));
+    expect(stage()).toHaveAttribute("data-panel", "floating");
+
+    nav.pathname = "/chat/history";
+    rerender(shell());
+    expect(stage()).toHaveAttribute("data-map-route", "history");
+    expect(stage()).toHaveAttribute("data-panel", "open");
+
+    nav.pathname = "/explore";
+    rerender(shell());
+    expect(stage()).not.toHaveAttribute("data-map-route");
+    expect(stage()).not.toHaveAttribute("data-panel");
+  });
+
+  it("푸터도 본문과 같은 열에 있다", () => {
+    setStatus("authenticated");
+    render(shell());
+
+    const column = document.querySelector("[data-slot='app-column']");
+    expect(column).toContainElement(screen.getByText("본문"));
+    expect(column).toContainElement(memberFooter());
+  });
+});
+
+describe("AppShell 하단 탭과 상단 바", () => {
+  it("로그인했으면 하단 탭이 있고, 상단 바는 지도 화면에서만 없다", () => {
+    setStatus("authenticated");
+    const { rerender } = render(shell());
+    expect(tabBar()).toBeInTheDocument();
+    expect(topBar()).toBeInTheDocument();
+
+    for (const pathname of ["/chat", "/chat/history"]) {
+      nav.pathname = pathname;
+      rerender(shell());
+      expect(tabBar()).toBeInTheDocument();
+      expect(topBar()).not.toBeInTheDocument();
+    }
+  });
+
+  it("비로그인이면 어느 화면에도 하단 탭과 보기 전환이 없고 헤더는 있다", () => {
+    setStatus("unauthenticated");
+    for (const pathname of ["/explore", "/chat", "/chat/history"]) {
+      nav.pathname = pathname;
+      const { unmount } = render(shell());
+      expect(tabBar()).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("navigation", { name: "홈 보기" }),
+      ).not.toBeInTheDocument();
+      expect(guestHeader()).toBeInTheDocument();
+      unmount();
+    }
+  });
+});
+
 describe("AppShell 틀", () => {
   it("세션을 확인하는 동안에는 두 틀을 모두 그리고 CSS로 하나만 보이게 한다", () => {
     render(shell());
@@ -130,7 +251,7 @@ describe("AppShell 틀", () => {
     for (const element of [guestHeader(), guestFooter()]) {
       expect(element?.closest(".guest-only")).not.toBeNull();
     }
-    for (const element of [sidebar(), topBar(), memberFooter()]) {
+    for (const element of [sidebar(), topBar(), memberFooter(), tabBar()]) {
       expect(element?.closest(".member-only")).not.toBeNull();
     }
     expect(screen.getByText("본문").closest(".guest-only")).toBeNull();
@@ -184,6 +305,7 @@ describe("AppShell 틀", () => {
         sidebar(),
         topBar(),
         memberFooter(),
+        tabBar(),
       ]) {
         expect(element).not.toBeInTheDocument();
       }
@@ -191,16 +313,19 @@ describe("AppShell 틀", () => {
     }
   });
 
-  it.each(["/chat", MEMBER_HOME])("%s에는 푸터가 없다", (pathname) => {
-    nav.pathname = pathname;
-    for (const status of ["authenticated", "unauthenticated"] as const) {
-      setStatus(status);
-      const { unmount } = render(shell());
-      expect(guestFooter()).not.toBeInTheDocument();
-      expect(memberFooter()).not.toBeInTheDocument();
-      unmount();
-    }
-  });
+  it.each(["/chat", "/chat/history", MEMBER_HOME])(
+    "%s에는 푸터가 없다",
+    (pathname) => {
+      nav.pathname = pathname;
+      for (const status of ["authenticated", "unauthenticated"] as const) {
+        setStatus(status);
+        const { unmount } = render(shell());
+        expect(guestFooter()).not.toBeInTheDocument();
+        expect(memberFooter()).not.toBeInTheDocument();
+        unmount();
+      }
+    },
+  );
 });
 
 describe('AppShell 랜딩("/")', () => {

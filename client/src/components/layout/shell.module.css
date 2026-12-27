@@ -1,0 +1,149 @@
+/* 본문 열과 이어지는 지도의 배치.
+
+   패널이 열렸는지는 data-panel이 정한다. 대화 화면에서 아직 모를 때(첫 그리기)는
+   lib/memberHint의 스크립트가 남긴 html[data-talk]을 본다. 아래의 긴 :is()가 이 둘을
+   합친 "열림"이다. */
+
+/* ---------- 지도를 쓰지 않는 화면 ---------- */
+.stage,
+.column {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+/* 하단 탭이 푸터를 가리지 않게 한다. */
+.column {
+  padding-bottom: var(--tabbar-h);
+}
+.map {
+  display: none;
+}
+
+/* ---------- 지도 화면: 지도가 전체이고 열은 그 위에 투명하게 겹친다 ---------- */
+.stage[data-map-route] {
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  height: calc(100dvh - var(--header-h) - var(--tabbar-h));
+  overflow: hidden;
+  /* 시트의 둥근 모서리 뒤로 비치는 색. */
+  background: var(--muted);
+}
+.stage[data-map-route] .map {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.stage[data-map-route] .column {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding-bottom: 0;
+  /* 빈 곳을 누르면 지도에 닿는다. 겹쳐 뜨는 요소가 스스로 다시 켠다. */
+  pointer-events: none;
+}
+.stage[data-map-route] .body {
+  min-height: 0;
+}
+
+/* ---------- 지도 화면: 패널이 열렸을 때 ---------- */
+.stage[data-map-route]:is(
+    [data-panel="open"],
+    html[data-talk] :not([data-panel])
+  )
+  .column {
+  inset: var(--column-inset);
+  overflow: hidden;
+  border: 0 solid var(--border);
+  border-width: var(--column-border);
+  border-radius: var(--column-radius);
+  background: var(--background);
+  pointer-events: auto;
+}
+.stage[data-map-route]:is(
+    [data-panel="open"],
+    html[data-talk] :not([data-panel])
+  )
+  .body {
+  overflow-y: auto;
+}
+.stage[data-map-route]:is(
+    [data-panel="open"],
+    html[data-talk] :not([data-panel])
+  )
+  .map {
+  inset: var(--map-inset);
+}
+
+/* 옆으로 나란히. 768px이 넘어도 낮은 화면(가로로 든 휴대폰)은 위아래로 나눌 높이가 없어
+   이 배치를 쓴다. */
+.stage {
+  --column-inset: 0 calc(100% - 420px) 0 0;
+  --column-border: 0 1px 0 0;
+  --column-radius: 0;
+  --map-inset: 0 0 0 420px;
+}
+/* 위 지도, 아래 패널. */
+@media (min-width: 768px) and (max-width: 1023px) and (min-height: 561px) {
+  .stage {
+    --column-inset: 42% 0 0;
+    --column-border: 1px 0 0;
+    --map-inset: 0 0 58%;
+  }
+}
+/* 지도 위의 시트. */
+@media (max-width: 767px) {
+  .stage {
+    --column-inset: 38% 0 0;
+    --column-border: 1px 0 0;
+    --column-radius: 14px 14px 0 0;
+    --map-inset: 0 0 62%;
+  }
+}
+/* 낮은 화면에서는 대화가 지도보다 급하다. */
+@media (max-width: 767px) and (max-height: 560px) {
+  .stage {
+    --column-inset: 0;
+    --column-border: 0;
+    --column-radius: 0;
+  }
+}
+
+/* ---------- 알림: 화면 아래에 붙은 버튼과 입력창 위로 비킨다 ---------- */
+.frame {
+  --notice-gap: 16px;
+}
+.notice {
+  bottom: calc(var(--tabbar-h) + var(--bottom-inset) + var(--notice-gap));
+}
+@media (min-width: 768px) {
+  .frame {
+    --notice-gap: 24px;
+  }
+}
+.frame:has([data-slot="action-bar"]) {
+  --notice-gap: 88px;
+}
+@media (min-height: 560px) {
+  .frame:has([data-slot="home-dock"]) {
+    --notice-gap: 164px;
+  }
+}
+@media (max-width: 1023px) {
+  .frame:has([data-slot="basket-fab"]),
+  .frame:has(> [data-panel="open"]) {
+    --notice-gap: 88px;
+  }
+}
+.frame:has(> [data-map-route="chat"][data-panel="floating"]) {
+  --notice-gap: 212px;
+}
+/* 좁은 화면에서는 그 자리에 고른 핀의 간단 정보가 있다. 거기서 담은 결과가 카드를 가리지
+   않게 위로 옮긴다. 위에는 보기 전환이, 오른쪽에는 지도 버튼이 있다. */
+.frame:has(> [data-panel="floating"] [data-slot="docked-peek"]) .notice {
+  top: calc(var(--header-h) + 72px);
+  right: 72px;
+  bottom: auto;
+}

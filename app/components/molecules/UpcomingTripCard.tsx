@@ -14,19 +14,20 @@ interface UpcomingTripCardProps {
   onPress: () => void;
 }
 
-// 내 정보 맨 위의 검정 카드. 저장 일정 요약(제목·지역·날짜·기간)에 있는 값만 보여 준다.
+// 내 정보 맨 위의 코랄 카드. 저장 일정 요약(제목·지역·날짜·기간)에 있는 값만 보여 준다.
 const Card = styled(TouchableOpacity)`
   margin-top: 20px;
   padding: 16px;
   border-radius: ${PROFILE_CARD_RADIUS}px;
-  background-color: ${COLORS.black};
+  background-color: ${COLORS.coral600};
 `;
 
+// 코랄 바탕에서는 회색 보조 글자가 읽히지 않는다. coral100은 4.5:1에 못 미쳐 coral50을 쓴다.
 const Eyebrow = styled(Text)`
   font-family: ${FONT.regular};
   font-size: 12px;
   line-height: 17px;
-  color: ${COLORS.ink500};
+  color: ${COLORS.coral50};
 `;
 
 const TitleRow = styled(View)`
@@ -64,7 +65,7 @@ const Meta = styled(Text)`
   font-family: ${FONT.regular};
   font-size: 12px;
   line-height: 17px;
-  color: ${COLORS.ink500};
+  color: ${COLORS.coral50};
 `;
 
 const Foot = styled(View)`

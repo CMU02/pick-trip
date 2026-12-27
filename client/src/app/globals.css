@@ -83,6 +83,10 @@
   --sidebar-ring: #a3a3a3;
   /* 화면 위에 붙는 요소가 비켜야 할 높이. 비로그인 헤더, 로그인 모바일 상단 바. */
   --header-h: 64px;
+  /* 화면 아래에 붙는 하단 탭의 높이. 로그인한 좁은 화면에만 있다. */
+  --tabbar-h: 0px;
+  /* 화면 아래에 붙는 요소가 더할 안전 영역 여백. 탭이 있으면 탭이 맡는다. */
+  --bottom-inset: env(safe-area-inset-bottom);
 }
 html[data-member] {
   --header-h: 0px;
@@ -90,7 +94,18 @@ html[data-member] {
 @media (max-width: 767px) {
   html[data-member] {
     --header-h: 60px;
+    --tabbar-h: calc(56px + env(safe-area-inset-bottom));
+    --bottom-inset: 0px;
   }
+  /* 지도 화면에는 상단 바를 두지 않는다. */
+  html[data-member]:has([data-map-route]) {
+    --header-h: 0px;
+  }
+}
+/* 전역 스타일이 남겨 두는 스크롤바 자리가 지도 옆 빈 띠로 보이지 않게 한다. 감춘
+   지도는 DOM에 남으므로 지도가 있는지가 아니라 지금 주소로 켠다. */
+html:has([data-map-route]) {
+  scrollbar-gutter: auto;
 }
 
 /* 세션을 확인하는 동안에는 헤더와 사이드바가 모두 있고 하나만 보인다. data-member는

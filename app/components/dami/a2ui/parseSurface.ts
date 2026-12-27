@@ -165,19 +165,19 @@ function parseTrip(value: unknown): DamiSurfaceTrip {
   const trip = isObject(value) ? value : {};
   const startDate = own(trip, 'startDate');
   const nights = own(trip, 'nights');
+  const hasNights =
+    typeof nights === 'number' && Number.isInteger(nights) && nights >= 0 && nights <= MAX_NIGHTS;
   const hasDate =
+    hasNights &&
     typeof startDate === 'string' &&
     /^\d{4}-\d{2}-\d{2}$/.test(startDate) &&
     // 2027-02-31처럼 달력에 없는 날은 Date가 다음 달로 넘기므로 되돌려 같은지 본다.
-    toDateString(fromDateString(startDate)) === startDate &&
-    typeof nights === 'number' &&
-    Number.isInteger(nights) &&
-    nights >= 0 &&
-    nights <= MAX_NIGHTS;
+    toDateString(fromDateString(startDate)) === startDate;
   const modes = own(trip, 'travelModes');
   return {
     startDate: hasDate ? startDate : null,
-    nights: hasDate ? nights : null,
+    // 떠나는 날 없이 박 수만 오면 달력에서 떠나는 날만 고르게 한다.
+    nights: hasNights && (hasDate || startDate === null) ? nights : null,
     companion: companionFromApi(own(trip, 'companion')),
     travelModes: Array.isArray(modes)
       ? modes.filter((m): m is TravelMode => m === 'CAR' || m === 'TRANSIT')

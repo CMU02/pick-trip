@@ -3,10 +3,12 @@ import { ScrollView, type ScrollViewInstance, Text, View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { FONT } from '../../constants/typography';
-import type { DamiChatMessage, useDamiChat } from '../../hooks/useDamiChat';
+import type { useDamiChat } from '../../hooks/useDamiChat';
 import { useDamiPlaceActions } from '../../hooks/useDamiPlaceActions';
 import { DamiReplySkeleton } from './a2ui/DamiReplySkeleton';
 import { DamiMessage } from './DamiMessage';
+import { Appear, EntranceScope, useEntranceStage } from './Entrance';
+import { messageToken, TYPING_TOKEN } from './entranceRules';
 
 interface DamiChatProps {
   chat: ReturnType<typeof useDamiChat>;
@@ -26,14 +28,6 @@ const Log = styled(ScrollView)`
   flex: 1;
 `;
 
-// 이 화면이 열릴 때 이미 있던 surface id. 이 답들의 부품은 다시 등장시키지 않는다.
-const surfaceIdsOf = (messages: DamiChatMessage[]) =>
-  new Set(
-    messages.flatMap((m) =>
-      m.role === 'dami' && m.reply.surface ? [m.reply.surface.surfaceId] : [],
-    ),
-  );
-
 const NOTICE_MS = 2200;
 
 // 유리 화면에서 떠 있는 앱 바(z-index 10)의 흰 그라데이션 위에 놓는다. 토스트(50)보다는 아래다.
@@ -44,7 +38,7 @@ const Notice = styled(View)`
   align-self: center;
   padding: 9px 16px;
   border-radius: 999px;
-  background-color: ${COLORS.black};
+  background-color: ${COLORS.coral600};
 `;
 
 const NoticeText = styled(Text)`
@@ -70,10 +64,11 @@ export function DamiChat({
     return () => clearTimeout(timer);
   }, [notice]);
   const placeActions = useDamiPlaceActions(chat, (text) => setNotice({ text }));
+  const send = (text: string) => {
+    chat.send(text).catch((error) => console.warn('[dami] 전송 실패', error));
+  };
   const scrollRef = useRef<ScrollViewInstance>(null);
-  // 탭을 오가며 다시 마운트돼도 지난 부품이 다시 등장하지 않게, 마운트 때 있던 surface를 기억한다.
-  // 렌더 중에 ref를 읽고 쓰지 않도록 lazy 초기값으로 한 번만 계산한다.
-  const [mountedSurfaceIds] = useState(() => surfaceIdsOf(chat.messages));
+  const stage = useEntranceStage(chat.messages, chat.awaitingReply ? chat.messages.length : -1);
 
   return (
     <View style={{ flex: 1 }}>
@@ -97,23 +92,27 @@ export function DamiChat({
             // biome-ignore lint/suspicious/noArrayIndexKey: 말풍선에 id가 없고 상태 없는 표시용이라 순서 키로 충분하다
             key={index}
           >
-            <DamiMessage
-              chat={chat}
-              message={message}
-              placeActions={placeActions}
-              animate={
-                message.role !== 'dami' ||
-                !message.reply.surface ||
-                !mountedSurfaceIds.has(message.reply.surface.surfaceId)
-              }
-              onPlan={onPlan}
-              onExplore={onExplore}
-              onPressDetail={onPressDetail}
-              onOpenBasket={onOpenBasket}
-            />
+            <EntranceScope stage={stage} token={messageToken(message, index)} index={index}>
+              <DamiMessage
+                chat={chat}
+                message={message}
+                placeActions={placeActions}
+                onPlan={onPlan}
+                onExplore={onExplore}
+                onPressDetail={onPressDetail}
+                onOpenBasket={onOpenBasket}
+                onPicked={send}
+              />
+            </EntranceScope>
           </View>
         ))}
-        {chat.awaitingReply && <DamiReplySkeleton />}
+        {chat.awaitingReply && (
+          <EntranceScope stage={stage} token={TYPING_TOKEN}>
+            <Appear name="skeleton">
+              <DamiReplySkeleton />
+            </Appear>
+          </EntranceScope>
+        )}
       </Log>
       {notice && (
         <Notice

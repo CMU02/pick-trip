@@ -98,9 +98,11 @@ public final class OperatingHoursParser {
      */
     private static final Pattern SEASONAL_WEEKDAYS = Pattern.compile(MONTH_ONLY.pattern() + "[^/;※*\\n]*");
 
-    /** "매주 화요일 (3~8월)", "매주 화요일 (7~8월 무휴)" 처럼 괄호 안의 달이 앞의 요일을 제한하는 절. */
-    private static final Pattern WEEKDAYS_LIMITED_BY_MONTH = Pattern.compile(
-            "[^/;※*\\n()]*\\((?![^)]*(?:요일|휴관|휴무(?!\\s*없)|휴장))[^)]*" + MONTH_ONLY.pattern() + "[^)]*\\)");
+    /** 괄호 안에 있으면 달이 요일을 제한하는 것이 아니라 따로 휴무를 말하는 것으로 본다. */
+    private static final Pattern OWN_CLOSING = Pattern.compile("요일|휴관|휴무(?!\\s*없)|휴장");
+
+    /** 달로 제한한 요일을 버릴 때 거슬러 올라가는 끝. */
+    private static final String LIMITED_CLAUSE_STARTS = "/;※*\n()";
 
     // 아래 조각은 줄바꿈이 남은 원문에도 쓰여 공백 자리에 줄바꿈도 받는다. 공백은 parse 에서 하나로 줄어 있다.
 
@@ -147,10 +149,10 @@ public final class OperatingHoursParser {
 
     /**
      * 날짜 휴무의 절 구분자. CLAUSE_DELIMITER 는 "설·추석", "설날, 추석 당일" 까지 쪼개므로 쓸 수 없다.
-     * 괄호 안은 바깥 절에 딸린 말이라 끊지 않고, 숫자·요일이 뒤따르는 붙임표는 범위라 끊지 않는다.
+     * 괄호 안은 바깥 절에 딸린 말이라 끊지 않고({@link #splitDateClauses}), 숫자·요일이 뒤따르는 붙임표는 범위라 끊지 않는다.
      */
     private static final Pattern DATE_CLAUSE_DELIMITER = Pattern.compile(
-            "(?:[/;※*\\n]|(?<![가-힣])단\\s*,|-(?!\\s*(?:\\d|[월화수목금토일]요일)))(?![^(]*\\))");
+            "[/;※*\\n]|(?<![가-힣])단\\s*,|-(?!\\s*(?:\\d|[월화수목금토일]요일))");
 
     private static final Pattern MONTH_DAY = Pattern.compile("(\\d{1,2})\\s*월\\s*(\\d{1,2})\\s*일(?:\\s*당일)?");
 
@@ -205,13 +207,21 @@ public final class OperatingHoursParser {
 
     private static final Pattern MENTIONS_CLOSING_DAY = Pattern.compile("제외|공휴일|주말|요일");
 
-    /** 날짜 휴무와 한 절에 적혀도 그 뜻을 바꾸지 않는 말. 여기 없는 말이 남으면 그 절은 읽지 않는다. */
+    /**
+     * 날짜 휴무와 한 절에 적혀도 그 뜻을 바꾸지 않는 말. 여기와 요일 나열({@link #dayListEnd})에 없는 말이 남으면
+     * 그 절은 읽지 않는다. 묶음 반복은 나열이 길면 스택이 넘치므로 되짚지 않는 소유형으로만 쓴다.
+     */
     private static final Pattern DATE_FILLER = Pattern.compile(
-            "(?:[월화수목금토일](?:요일)?\\s*(?:[,·]|" + DASH + ")\\s*)*[월화수목금토일]요일"
-                    + "|매주(?:\\s*[월화수목금토일](?![가-힣])[,·]?)*|주말"
+            "매주(?:\\s*[월화수목금토일](?![가-힣])[,·]?)*+|주말"
                     + "|" + NON_WEEKLY_RULE.pattern()
                     + "|(?:기타\\s*)?(?:법정|임시)?\\s*공휴일"
                     + "|매년|기간|에는|에|은|는|및|과|와|주|단|[\\s,·.:()]");
+
+    /** "월," "화요일~" 처럼 요일 나열에서 다음 요일로 이어지는 마디. */
+    private static final Pattern DAY_LINK = Pattern.compile(
+            "[월화수목금토일](?:요일)?\\s*(?:[,·]|" + DASH + ")\\s*");
+
+    private static final Pattern FULL_DAY = Pattern.compile("[월화수목금토일]요일");
 
     /** 임시공휴일·대체공휴일만 쉰다는 말은 공휴일마다 쉰다는 뜻이 아니다. */
     private static final Pattern PUBLIC_HOLIDAY = Pattern.compile("(?<!임시 ?|대체 ?)공휴일");
@@ -310,6 +320,20 @@ public final class OperatingHoursParser {
                 .replaceAll(phrase -> Matcher.quoteReplacement(phrase.group().replace('\n', ' ')));
     }
 
+    /**
+     * 마지막 닫는 글자까지만 잘라 준다. {@code <[^>]*>} 같은 패턴은 닫히지 않은 여는 글자마다 끝까지 다시 훑어
+     * 길이의 제곱으로 느려지는데, 그 뒤에는 어차피 일치가 없다.
+     */
+    private static String upToLast(String text, char closer) {
+        return text.substring(0, text.lastIndexOf(closer) + 1);
+    }
+
+    /** {@code pattern} 으로 {@code closer} 로 닫히는 구간을 공백으로 바꾼다. */
+    private static String blankOut(Pattern pattern, char closer, String text) {
+        String closed = upToLast(text, closer);
+        return pattern.matcher(closed).replaceAll(" ") + text.substring(closed.length());
+    }
+
     /** @return {개장분, 폐장분} 또는 유효한 시간 범위를 못 찾으면 null */
     private static int[] parseTimeRange(String text) {
         Matcher m = TIME_RANGE.matcher(text);
@@ -351,8 +375,8 @@ public final class OperatingHoursParser {
      * 남은 부분은 원문 형태를 유지해야 이런 나열을 통째로 읽을 수 있다.
      */
     private static Set<DayOfWeek> parseClosedDays(String text) {
-        String yearLong = WEEKDAYS_LIMITED_BY_MONTH.matcher(text).replaceAll(" ");
-        String withoutNotes = PARENTHESES.matcher(yearLong).replaceAll(" ");
+        String yearLong = dropWeekdaysLimitedByMonth(text);
+        String withoutNotes = blankOut(PARENTHESES, ')', yearLong);
         String stripped = SEASONAL_WEEKDAYS.matcher(withoutNotes).replaceAll(" ").trim();
         Set<DayOfWeek> days = EnumSet.noneOf(DayOfWeek.class);
         if (stripped.isEmpty() || NO_REST.matcher(stripped).find()) {
@@ -364,6 +388,41 @@ public final class OperatingHoursParser {
         collectDays(excluded.replaceAll(" "), days);
         excluded.reset().results().forEach(match -> days.removeAll(daysIn(match.group(1))));
         return days;
+    }
+
+    /**
+     * "매주 화요일 (3~8월)", "매주 화요일 (7~8월 무휴)" 처럼 괄호 안의 달이 앞의 요일을 제한하는 절을 지운다.
+     * 정규식 하나로 쓰면 시작 위치와 여는 괄호마다 뒤를 다시 훑어, 닫는 괄호를 기준으로 한 번씩만 본다.
+     */
+    private static String dropWeekdaysLimitedByMonth(String text) {
+        StringBuilder kept = new StringBuilder();
+        int copied = 0;
+        int from = 0;
+        for (int close = text.indexOf(')'); close >= 0; close = text.indexOf(')', from)) {
+            String chunk = text.substring(from, close);
+            // 여는 괄호는 마지막 휴무 말보다 뒤, 마지막 달보다 앞에 있어야 한다.
+            int open = chunk.indexOf('(', lastStart(OWN_CLOSING, chunk) + 1);
+            if (open >= 0 && open < lastStart(MONTH_ONLY, chunk)) {
+                int start = from + open;
+                while (start > copied && LIMITED_CLAUSE_STARTS.indexOf(text.charAt(start - 1)) < 0) {
+                    start--;
+                }
+                kept.append(text, copied, start).append(' ');
+                copied = close + 1;
+            }
+            from = close + 1;
+        }
+        return kept.append(text, copied, text.length()).toString();
+    }
+
+    /** @return 마지막 일치가 시작하는 위치. 없으면 -1 */
+    private static int lastStart(Pattern pattern, String text) {
+        Matcher matcher = pattern.matcher(text);
+        int start = -1;
+        while (matcher.find()) {
+            start = matcher.start();
+        }
+        return start;
     }
 
     /** 영업일 나열·요일 범위·월간 규칙 구간을 같은 길이의 공백으로 덮어 원문 위치를 보존한다. */
@@ -464,10 +523,11 @@ public final class OperatingHoursParser {
         Closings closings = new Closings(
                 new HashSet<>(), new HashSet<>(), new HashSet<>(), EnumSet.noneOf(DayOfWeek.class));
         List<String> unread = new ArrayList<>();
-        for (String clause : DATE_CLAUSE_DELIMITER.split(normalized)) {
+        for (String clause : splitDateClauses(normalized)) {
             // "설날(당일)", "11월~3월 (겨울 휴관)" 처럼 괄호가 본문을 잇는 경우를 먼저 본다.
             String whole = clause.replaceAll("[()]", " ");
-            List<String> notes = PARENTHESES.matcher(clause).results().map(MatchResult::group).toList();
+            List<String> notes = PARENTHESES.matcher(upToLast(clause, ')'))
+                    .results().map(MatchResult::group).toList();
             // "공휴일(설·추석 당일)" 은 괄호가 어느 공휴일인지 좁힌 것이라 공휴일마다 쉰다는 뜻이 아니다.
             boolean narrowed = notes.stream().anyMatch(note -> EXPLICIT_DATE.matcher(note).find());
             if (readMonthRange(whole, closings.monthDays())
@@ -476,7 +536,7 @@ public final class OperatingHoursParser {
             }
             // 괄호까지 한 번에 풀리지 않으면 괄호 안은 예외로만 본다. "1월 1일(정상운영)" 처럼 바깥 날짜의 뜻을
             // 바꾸는 말일 수 있어, 안내 문구이거나 어느 날짜의 예외인지 밝힌 경우에만 바깥을 읽는다.
-            String body = PARENTHESES.matcher(clause).replaceAll(" ");
+            String body = blankOut(PARENTHESES, ')', clause);
             if (!notes.stream().allMatch(OperatingHoursParser::keepsBodyDates)
                     || !readDates(body, yearRound, excludedMeansClosed, holidays, closings)) {
                 unread.add(body);
@@ -485,6 +545,27 @@ public final class OperatingHoursParser {
         }
         unread.forEach(part -> removeMentionedDates(part, closings));
         return closings;
+    }
+
+    /** 뒤에 처음 나오는 괄호가 ')' 인 구분자는 괄호 안이라 끊지 않는다. 구분자마다 뒤를 훑지 않도록 위치를 이어 간다. */
+    private static List<String> splitDateClauses(String text) {
+        List<String> clauses = new ArrayList<>();
+        Matcher delimiter = DATE_CLAUSE_DELIMITER.matcher(text);
+        int from = 0;
+        int paren = 0;
+        while (delimiter.find()) {
+            paren = Math.max(paren, delimiter.end());
+            while (paren < text.length() && text.charAt(paren) != '(' && text.charAt(paren) != ')') {
+                paren++;
+            }
+            if (paren < text.length() && text.charAt(paren) == ')') {
+                continue;
+            }
+            clauses.add(text.substring(from, delimiter.start()));
+            from = delimiter.end();
+        }
+        clauses.add(text.substring(from));
+        return clauses;
     }
 
     /** 쉬는 요일이 공휴일이면 그날은 열고 대신 다음날이나 다음 평일에 쉰다는 조건을 날짜로 푼다. */
@@ -604,10 +685,11 @@ public final class OperatingHoursParser {
         // 한 절에 되풀이해 적으면 요일을 밝힌 쪽이 뜻을 좁힌 것이다.
         boolean everyHoliday = true;
         Matcher overlap = CLOSED_ON_OVERLAP.matcher(rest);
+        // "매월 첫째 일요일과 공휴일이 겹치는 경우" 는 겹치는 날마다 쉬는 것이 아니다.
+        boolean nonWeekly = NON_WEEKLY_RULE.matcher(rest).find();
         while (overlap.find()) {
             everyHoliday = false;
-            // "매월 첫째 일요일과 공휴일이 겹치는 경우" 는 겹치는 날마다 쉬는 것이 아니다.
-            if (NON_WEEKLY_RULE.matcher(rest).find()) {
+            if (nonWeekly) {
                 return false;
             }
             Set<DayOfWeek> days = daysIn(overlap.group(1) == null ? overlap.group(2) : overlap.group(1));
@@ -622,8 +704,7 @@ public final class OperatingHoursParser {
         }
         rest = except.replaceAll(" ");
 
-        String unknown = DATE_FILLER.matcher(CLOSED_WORD.matcher(rest).replaceAll(" ")).replaceAll(" ");
-        if (!unknown.isBlank()) {
+        if (!isOnlyFiller(CLOSED_WORD.matcher(rest).replaceAll(" "))) {
             return false;
         }
         closings.monthDays().addAll(solarDates);
@@ -637,6 +718,45 @@ public final class OperatingHoursParser {
             closings.weekend().addAll(EnumSet.of(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY));
         }
         return true;
+    }
+
+    /** 앞에서부터 요일 나열이나 {@link #DATE_FILLER} 로 빠짐없이 덮이는지. */
+    private static boolean isOnlyFiller(String text) {
+        Matcher link = DAY_LINK.matcher(text);
+        Matcher fullDay = FULL_DAY.matcher(text);
+        Matcher filler = DATE_FILLER.matcher(text).useTransparentBounds(true);
+        int at = 0;
+        while (at < text.length()) {
+            // 공백에서 패턴을 시작하면 긴 공백을 자리마다 다시 훑는다.
+            if (Character.isWhitespace(text.charAt(at))) {
+                at++;
+                continue;
+            }
+            int end = dayListEnd(link, fullDay, at);
+            if (end < 0) {
+                if (!filler.region(at, text.length()).lookingAt()) {
+                    return false;
+                }
+                end = filler.end();
+            }
+            at = end;
+        }
+        return true;
+    }
+
+    /** @return {@code at} 에서 시작해 'X요일' 로 끝나는 가장 긴 요일 나열의 끝. 그런 나열이 아니면 -1 */
+    private static int dayListEnd(Matcher link, Matcher fullDay, int at) {
+        int end = -1;
+        int next = at;
+        while (true) {
+            if (fullDay.region(next, fullDay.regionEnd()).lookingAt()) {
+                end = fullDay.end();
+            }
+            if (!link.region(next, link.regionEnd()).lookingAt()) {
+                return end;
+            }
+            next = link.end();
+        }
     }
 
     private static void collectLunarDates(String names, String days, Set<LocalDate> dates) {
@@ -705,7 +825,7 @@ public final class OperatingHoursParser {
         if (raw == null) {
             return "";
         }
-        return HTML_TAG.matcher(raw).replaceAll(" ")
+        return blankOut(HTML_TAG, '>', raw)
                 .replace("&nbsp;", " ")
                 // 웹 원문에서 넘어온 non-breaking space 는 정규식 \s 로 잡히지 않아 먼저 치환한다.
                 .replace(' ', ' ')

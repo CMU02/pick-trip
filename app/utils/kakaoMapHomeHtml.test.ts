@@ -751,7 +751,7 @@ describe('답 핀', () => {
 });
 
 describe('고른 곳 핀', () => {
-  it('원래 핀을 숨기고 검은 핀과 이름으로 보여 주며, 해제하면 되돌린다', () => {
+  it('원래 핀을 숨기고 코랄 핀과 이름으로 보여 주며, 해제하면 되돌린다', () => {
     const { run, shown, classes } = runMap([place('1', 35.1), place('2', 35.3)]);
     run(focusPlaceScript({ ...place('1', 35.1), name: '<b>쌍계사' }));
     expect(classes()).toEqual(['pin', 'focus']);

@@ -33,6 +33,7 @@ const reply = (
   missing: [],
   readyToPlan: false,
   conditions: [],
+  step: null,
   companionNote: null,
   surface: parts
     ? {

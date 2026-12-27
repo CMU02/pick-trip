@@ -9,6 +9,7 @@ import {
   type Mock,
   vi,
 } from "vitest";
+import { listTalks } from "@/lib/dami/talkStorage";
 import { ApiError } from "@/lib/errors";
 import {
   MEMBER_HINT_KEY,
@@ -243,8 +244,28 @@ describe("useAuth", () => {
 
   describe("담이 대화", () => {
     const messages = () => useDamiStore.getState().messages;
+    const titles = (owner: string | null) =>
+      listTalks(owner).map((talk) => talk.title);
+    const ask = (text: string) =>
+      useDamiStore.getState().send(text, {
+        request: async () => ({
+          text: "답",
+          mood: "happy",
+          places: [],
+          actions: [],
+          suggestions: [],
+          missing: [],
+          readyToPlan: false,
+          conditions: null,
+          companionNote: null,
+          surface: null,
+        }),
+        isGuest: false,
+      });
 
     beforeEach(() => {
+      localStorage.clear();
+      sessionStorage.clear();
       useDamiStore.getState().release();
       mockPost.mockResolvedValueOnce(
         sessionData({ accessToken: "access-1", user: mockUser }),
@@ -281,6 +302,83 @@ describe("useAuth", () => {
       await renderWithChat("uid-other");
 
       expect(messages()).toEqual([]);
+    });
+
+    it("로그아웃하면 저장된 대화는 남고, 탈퇴하면 함께 지워진다", async () => {
+      const result = await renderWithChat(null);
+      await ask("하동");
+      mockPost.mockResolvedValueOnce({ data: { ok: true } });
+      await act(async () => {
+        await result.current.logout();
+      });
+      expect(messages()).toEqual([]);
+      expect(useDamiStore.getState().talks).toEqual([]);
+      expect(titles(mockUser.uid)).toEqual(["하동"]);
+
+      mockPost
+        .mockResolvedValueOnce(
+          sessionData({ accessToken: "access-1", user: mockUser }),
+        )
+        .mockResolvedValueOnce({ data: { ok: true } });
+      await act(async () => {
+        await result.current.refresh();
+      });
+      expect(useDamiStore.getState().talks).toHaveLength(1);
+      await act(async () => {
+        await result.current.withdraw();
+      });
+      expect(useDamiStore.getState().talks).toEqual([]);
+      expect(titles(mockUser.uid)).toEqual([]);
+      expect(titles(null)).toEqual([]);
+    });
+
+    it.each([
+      ["비로그인으로 확인되면", null],
+      ["확인에 실패하면", new Error("network")],
+    ])("%s 어느 화면에서든 비로그인 대화를 연다", async (_, error) => {
+      await ask("비로그인 대화");
+      useDamiStore.setState(useDamiStore.getInitialState(), true);
+      mockPost.mockReset();
+      if (error) mockPost.mockRejectedValue(error);
+      else {
+        mockPost.mockResolvedValue(
+          sessionData({ accessToken: null, user: null }),
+        );
+      }
+
+      renderHook(() => useAuth(), { wrapper: createWrapper() });
+      expect(useDamiStore.getState().hydrated).toBe(false);
+      await waitFor(() => expect(useDamiStore.getState().hydrated).toBe(true), {
+        timeout: 3000,
+      });
+
+      expect(useDamiStore.getState().owner).toBeNull();
+      expect(messages()).toHaveLength(2);
+    });
+
+    it("세션이 끝나도 보던 대화는 남고, 그 뒤 다른 탭에서 로그아웃하면 비운다", async () => {
+      const result = await renderWithChat(null);
+      await ask("하동");
+      mockPost.mockResolvedValueOnce(
+        sessionData({ accessToken: null, user: null }),
+      );
+      await act(async () => {
+        await result.current.refresh();
+      });
+      await waitFor(() =>
+        expect(result.current.status).toBe("unauthenticated"),
+      );
+      expect(messages()).toHaveLength(3);
+      expect(useDamiStore.getState().owner).toBe(mockUser.uid);
+
+      act(() => {
+        window.dispatchEvent(
+          new StorageEvent("storage", { key: MEMBER_HINT_KEY, newValue: null }),
+        );
+      });
+
+      expect(messages()).toEqual([]);
+      expect(useDamiStore.getState().owner).toBeNull();
     });
 
     it("탈퇴에 성공하면 대화가 비워진다", async () => {

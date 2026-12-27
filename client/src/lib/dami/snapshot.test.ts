@@ -89,6 +89,49 @@ describe("applyStep", () => {
     ).toEqual(["CAR"]);
   });
 
+  it("지역을 비우면 출발 시각도 비우고 바구니는 둔다", () => {
+    const s = snap({ departTime: "09:00" }, [item("a")]);
+    const next = applyStep(s, { kind: "clearRegion" });
+    expect(next.trip).toEqual({ ...s.trip, region: null, departTime: null });
+    expect(next.basket).toEqual(s.basket);
+  });
+
+  it("날짜를 비우면 출발 시각도 비운다", () => {
+    const s = snap({ departTime: "09:00" });
+    expect(applyStep(s, { kind: "clearTripDate" }).trip).toEqual({
+      ...s.trip,
+      tripDate: null,
+      departTime: null,
+    });
+  });
+
+  it("고를 말에 없는 동행을 적어 두고 지운다", () => {
+    const noted = applyStep(snap(), {
+      kind: "companionNote",
+      note: "친구들과",
+    });
+    expect(noted.trip.companionNote).toBe("친구들과");
+    expect(
+      applyStep(noted, { kind: "companionNote", note: null }).trip
+        .companionNote,
+    ).toBeNull();
+  });
+
+  it("동행을 고르거나 빼면 적어 둔 동행도 비운다", () => {
+    const s = snap({ companionNote: "친구들과" });
+    for (const companion of ["WITH_KIDS", null] as const)
+      expect(applyStep(s, { kind: "companion", companion }).trip).toMatchObject(
+        { companion, companionNote: null },
+      );
+  });
+
+  it("동행이 있으면 적어 둘 동행을 받지 않는다", () => {
+    const s = snap({ companion: "WITH_KIDS" });
+    expect(applyStep(s, { kind: "companionNote", note: "친구들과" })).toEqual(
+      s,
+    );
+  });
+
   it("담기는 이미 있는 곳과 겹친 곳을 건너뛴다", () => {
     const next = applyStep(
       snap({}, [item("a")]),
@@ -149,6 +192,7 @@ describe("sameSnapshot", () => {
         basket,
       },
       { trip: { ...trip, departTime: "09:00" }, basket },
+      { trip: { ...trip, companionNote: "친구들과" }, basket },
       { trip, basket: [] },
       { trip, basket: [item("a", { priority: "MUST" })] },
     ])
@@ -200,6 +244,16 @@ describe("diffSnapshots", () => {
       { label: "동행", before: "정하지 않음", after: "아이와 함께" },
       { label: "스타일", before: "정하지 않음", after: "걷기 적게" },
       { label: "이동수단", before: "정하지 않음", after: "자동차" },
+    ]);
+  });
+
+  it("고른 동행이 없으면 적어 둔 동행을 보여 준다", () => {
+    const noted = snap({ companionNote: "친구들과" });
+    expect(diffSnapshots(snap(), noted)).toEqual([
+      { label: "동행", before: "정하지 않음", after: "친구들과" },
+    ]);
+    expect(diffSnapshots(noted, snap({ companion: "WITH_KIDS" }))).toEqual([
+      { label: "동행", before: "친구들과", after: "아이와 함께" },
     ]);
   });
 

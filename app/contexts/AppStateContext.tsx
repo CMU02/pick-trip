@@ -22,6 +22,8 @@ import {
   loadRecentlyViewedIds,
   recordRecentlyViewed as recordRecentlyViewedStorage,
 } from '../services/recentlyViewedStorage';
+import { readTalkOwner } from '../services/talkOwner';
+import { deleteAllTalks } from '../services/talkStorage';
 import { loadTripReminderEnabled, saveTripReminderEnabled } from '../services/tripReminderStorage';
 import { withdrawAccount } from '../services/userService';
 import type { BasketItem } from '../types/basket';
@@ -32,6 +34,7 @@ import type { Priority } from '../types/priority';
 import type { TripDate } from '../types/trip';
 import { type DamiSnapshot, snapshotOf } from '../utils/damiChanges';
 import { restoreStartDate, toDateString, toDurationType } from '../utils/tripDate';
+import { type Decided, type DecidedKey, NOTHING_DECIDED } from '../utils/tripDecided';
 
 export type { TripDate };
 
@@ -89,6 +92,9 @@ interface AppStateValue {
   // 다시 눌러도 제목이 "나만의 여행 일정"으로 바뀌어버리지 않게 한다.
   initialItineraryTitle: string | undefined;
   setInitialItineraryTitle: (value: string | undefined) => void;
+  // 만들 일정에서 동행을 뺄지. 담이에서 시작했는데 동행을 정하지 않은 경우다.
+  skipCompanion: boolean;
+  setSkipCompanion: (value: boolean) => void;
   isBasketLoading: boolean;
   hasBasketItems: boolean;
   selectedIds: string[];
@@ -114,10 +120,17 @@ interface AppStateValue {
   // getDamiEpoch는 ref를 읽어서, 멈춘 렌더 값을 들고 있는 비동기 코드도 최신 값을 본다.
   damiEpoch: number;
   getDamiEpoch: () => number;
-  resetDamiChat: () => void;
+  // 새 세대를 돌려준다.
+  resetDamiChat: () => number;
   // 담이 변경 카드의 "이전·이후" 비교와 되돌리기용. 렌더마다 지금 여행 상태로 만든다.
   damiSnapshot: DamiSnapshot;
-  restoreDamiSnapshot: (s: DamiSnapshot) => Promise<void>;
+  // decided를 주면 정한 값도 함께 되돌린다.
+  restoreDamiSnapshot: (s: DamiSnapshot, decided?: Decided) => Promise<void>;
+  // 이 대화에서 정한 여행 값. 앱을 켜며 되돌린 지난 여행의 값은 정한 것이 아니다.
+  // 화면은 값과 함께 바뀌는 decided를 쓰고, getDecided는 렌더를 기다리지 않은 지금 값을 준다.
+  decided: Decided;
+  getDecided: () => Decided;
+  setDecided: (value: Decided) => void;
   updateConditions: (input: {
     regionId: string | null;
     travelDate: string | null;
@@ -151,12 +164,27 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [initialStops, setInitialStops] = useState<ItineraryStop[] | undefined>(undefined);
   const [initialItineraryId, setInitialItineraryId] = useState<string | undefined>(undefined);
   const [initialItineraryTitle, setInitialItineraryTitle] = useState<string | undefined>(undefined);
+  const [skipCompanion, setSkipCompanion] = useState(false);
   const damiEpochRef = useRef(0);
   const [damiEpoch, setDamiEpoch] = useState(0);
   const getDamiEpoch = () => damiEpochRef.current;
+  const decidedRef = useRef(NOTHING_DECIDED);
+  const [decided, setDecidedState] = useState(NOTHING_DECIDED);
+  const getDecided = () => decidedRef.current;
+  const setDecided = (value: Decided) => {
+    const current = decidedRef.current;
+    if ((Object.keys(value) as DecidedKey[]).every((key) => value[key] === current[key])) return;
+    decidedRef.current = value;
+    setDecidedState(value);
+  };
+  // 사용자가 바꾸는 지점에서만 부른다. 저장된 조건을 되돌릴 때는 원시 setter를 써서 표시하지 않는다.
+  const markDecided = (changed: Partial<Decided>) =>
+    setDecided({ ...decidedRef.current, ...changed });
   const resetDamiChat = () => {
     damiEpochRef.current += 1;
     setDamiEpoch(damiEpochRef.current);
+    setDecided(NOTHING_DECIDED);
+    return damiEpochRef.current;
   };
 
   // 앱을 다시 켰을 때 저장된 토큰으로 로그인 상태를 복원한다.
@@ -391,6 +419,23 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const handleChangeTripDate = (value: TripDate) => {
     setTripDate(value);
     setDayStartTimesByDay({});
+    markDecided({ tripDate: true, departTime: false });
+  };
+
+  const handleChangeCompanion = (value: CompanionType | null) => {
+    setCompanion(value);
+    markDecided({ companion: value !== null });
+  };
+
+  const handleChangeDayStartTimes = (value: Record<number, string>) => {
+    setDayStartTimesByDay(value);
+    markDecided({ departTime: Object.keys(value).length > 0 });
+  };
+
+  // 담은 곳이 있으면 그 지역으로 가려는 것이다.
+  const handleAddItem = (content: Content, priority: Priority) => {
+    markDecided({ region: true });
+    return addItem(content, priority);
   };
 
   const handleToggleContent = async (content: Content) => {
@@ -399,7 +444,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       if (existingItemId) {
         await removeItem(existingItemId);
       } else {
-        await addItem(content, 'good');
+        await handleAddItem(content, 'good');
       }
       return true;
     } catch (error) {
@@ -423,6 +468,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       if (basketItems.length > 0) clearItems().catch(warnOnFailure('바구니 비우기'));
       // 이전 여행에서 지정한 일차별 시작 시각이 새 지역(=새 여행)에 조용히 실리지 않게 한다.
       setDayStartTimesByDay({});
+      markDecided({ region: true, departTime: false });
+    } else if (selectedRegions.length === 1) {
+      markDecided({ region: false });
     }
     setSelectedRegions((prev) =>
       isSelecting ? [...prev, regionId] : prev.filter((id) => id !== regionId),
@@ -434,13 +482,18 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   // 바꾸고(기존 다중 선택은 대체됨), 다른 지역 바구니 아이템과 섞이지 않도록 handleToggleRegion과
   // 같은 규칙으로 바구니를 비운다.
   const handleSelectRegion = (regionId: string) => {
-    if (selectedRegions.includes(regionId)) return;
+    if (selectedRegions.includes(regionId)) {
+      // 지난 여행과 같은 지역을 골라도 정한 것이다.
+      markDecided({ region: true });
+      return;
+    }
     if (basketItems.length > 0) {
       clearItems().catch(warnOnFailure('바구니 비우기'));
     }
     // 이전 여행에서 지정한 일차별 시작 시각이 새 지역(=새 여행)에 조용히 실리지 않게 한다.
     setDayStartTimesByDay({});
     setSelectedRegions([regionId]);
+    markDecided({ region: true, departTime: false });
   };
 
   // handleSelectRegion과 달리 이미 고른 지역이어도 한 곳으로 좁히고, 바구니 비우기를 기다린다 —
@@ -448,11 +501,14 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const setTripRegion = async (regionId: string) => {
     setSelectedRegions([regionId]);
     setDayStartTimesByDay({});
+    markDecided({ region: true, departTime: false });
     if (basketItems.length > 0) await clearItems();
   };
 
   // addItem이 최신 바구니 기준으로 이미 담긴 것을 건너뛴다. 담이가 준 순서대로 담으려고 하나씩 기다린다.
+  // 표시는 저장을 기다리기 전에 한 번만 한다. 담는 사이에 대화가 새로 시작되면 새 대화에 남는다.
   const addPlaces = async (contents: Content[]) => {
+    if (contents.length) markDecided({ region: true });
     for (const content of contents) {
       await addItem(content, 'good');
     }
@@ -483,7 +539,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   // 날짜는 원시 setTripDate로 돌린다 — handleChangeTripDate는 일차별 시작 시각을 비운다.
   // 시작 장소는 바구니를 돌린 뒤에 둔다. 먼저 두면 "바구니에 없는 시작 장소" effect가 지운다.
   // 저장이 실패해도 화면의 바구니는 이미 돌아갔으므로 시작 장소도 함께 돌린다(finally).
-  const restoreDamiSnapshot = async (s: DamiSnapshot) => {
+  const restoreDamiSnapshot = async (s: DamiSnapshot, restored?: Decided) => {
+    if (restored) setDecided(restored);
     setSelectedRegions(s.selectedRegions);
     setTripDate(s.tripDate);
     setDayStartTimesByDay(s.dayStartTimesByDay);
@@ -535,9 +592,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const handleWithdraw = async (): Promise<
     { success: true } | { success: false; message: string }
   > => {
+    // 탈퇴하면 토큰이 지워져 누구의 대화인지 알 수 없으므로 먼저 읽어 둔다.
+    const talkOwner = await readTalkOwner().catch(() => null);
     try {
       await withdrawAccount();
       resetSessionState();
+      if (talkOwner) deleteAllTalks(talkOwner).catch(warnOnFailure('탈퇴 대화 지우기'));
       // 탈퇴 뒤 같은 기기의 다음 사용자에게 바구니가 넘어가지 않게 비운다. 실패해도 탈퇴 결과는 유지한다.
       clearItems().catch((error) => console.warn('[auth] 탈퇴 바구니 초기화 실패', error));
       return { success: true };
@@ -560,7 +620,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     tripDate,
     handleChangeTripDate,
     companion,
-    setCompanion,
+    setCompanion: handleChangeCompanion,
     stylePrefs,
     setStylePrefs,
     handleToggleStylePref,
@@ -571,7 +631,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     startContentId,
     setStartContentId,
     dayStartTimesByDay,
-    setDayStartTimesByDay,
+    setDayStartTimesByDay: handleChangeDayStartTimes,
     itineraryHistory,
     recordSavedItinerary,
     removeSavedItinerary,
@@ -587,6 +647,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setInitialItineraryId,
     initialItineraryTitle,
     setInitialItineraryTitle,
+    skipCompanion,
+    setSkipCompanion,
     isBasketLoading,
     hasBasketItems: basketItems.length > 0,
     selectedIds,
@@ -594,7 +656,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     stayMinutesByContentId,
     itemIdByContentId,
     handleToggleContent,
-    addItem,
+    addItem: handleAddItem,
     removeItem,
     updateItemPriority,
     updateItemStayMinutes,
@@ -608,6 +670,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     resetDamiChat,
     damiSnapshot,
     restoreDamiSnapshot,
+    decided,
+    getDecided,
+    setDecided,
     updateConditions,
     resetSessionState,
     handleLogout,

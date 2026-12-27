@@ -211,6 +211,17 @@ describe('parseDamiSurface', () => {
     });
   });
 
+  it('떠나는 날을 몰라도 0~30박이면 박 수를 남긴다', () => {
+    const parse = (trip: Json) =>
+      parseDamiSurface(surface(withRoot(datePicker('c1')), dataModel({ trip })))?.trip;
+    for (const nights of [0, 1, 30]) {
+      expect(parse({ startDate: null, nights })).toMatchObject({ startDate: null, nights });
+    }
+    for (const nights of [45, -1, 1.5, '1', null]) {
+      expect(parse({ startDate: null, nights })).toMatchObject({ startDate: null, nights: null });
+    }
+  });
+
   it('trip rejects dates that do not exist on the calendar', () => {
     const parse = (startDate: string) =>
       parseDamiSurface(

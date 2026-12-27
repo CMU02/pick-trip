@@ -1,18 +1,11 @@
 "use client";
 
 import {
-  Album02Icon,
-  Bookmark02Icon,
-  Home09Icon,
   Logout01Icon,
-  Message01Icon,
   PencilEdit02Icon,
-  Search01Icon,
-  ShoppingBasket03Icon,
   SidebarLeftIcon,
-  UserIcon,
 } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
+import { HugeiconsIcon } from "@hugeicons/react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -28,70 +21,37 @@ import {
 import { useAuth } from "@/hooks/useAuth";
 import { useBasket } from "@/hooks/useBasket";
 import { useRoutePathname } from "@/hooks/useRoutePathname";
-import { tripRegionOf } from "@/lib/dami/snapshot";
-import { tripTitle } from "@/lib/dami/surfaceRules";
 import { MEMBER_HOME } from "@/lib/memberHint";
 import { useDamiStore } from "@/stores/damiStore";
+import { showNotice } from "@/stores/noticeStore";
 
-const NAV_ITEMS = [
-  {
-    href: MEMBER_HOME,
-    label: "홈",
-    icon: Home09Icon,
-    matchPaths: [MEMBER_HOME],
-  },
-  {
-    href: "/explore",
-    label: "탐색",
-    icon: Search01Icon,
-    matchPaths: ["/explore", "/contents", "/regions"],
-  },
-  {
-    href: "/collection",
-    label: "모아보기",
-    icon: Album02Icon,
-    matchPaths: ["/collection", "/favorites"],
-  },
-  {
-    href: "/basket",
-    label: "바구니",
-    icon: ShoppingBasket03Icon,
-    matchPaths: ["/basket"],
-  },
-  {
-    href: "/itineraries",
-    label: "저장한 일정",
-    icon: Bookmark02Icon,
-    matchPaths: ["/itineraries"],
-  },
-];
+import {
+  BASKET_HREF,
+  isCurrentNav,
+  KEPT_NAV,
+  MAIN_NAV,
+  type MemberNavItem,
+  MY_PAGE_NAV,
+} from "./memberNav";
 
-const isUnder = (pathname: string, path: string) =>
-  pathname === path || pathname.startsWith(`${path}/`);
+const KEPT_HEADING_ID = "sidebar-kept";
 
 interface SidebarLinkProps {
-  href: string;
-  label: string;
-  icon: IconSvgElement;
-  isCurrent: boolean;
+  item: MemberNavItem;
   children?: ReactNode;
 }
 
-function SidebarLink({
-  href,
-  label,
-  icon,
-  isCurrent,
-  children,
-}: SidebarLinkProps) {
+function SidebarLink({ item, children }: SidebarLinkProps) {
   const { setIsMobileOpen } = useSidebar();
+  const pathname = useRoutePathname();
+  const { href, label, icon } = item;
 
   return (
     <li>
       <SidebarButton asChild tooltip={label}>
         <Link
           href={href}
-          aria-current={isCurrent ? "page" : undefined}
+          aria-current={isCurrentNav(item, pathname) ? "page" : undefined}
           onClick={() => setIsMobileOpen(false)}
         >
           <HugeiconsIcon icon={icon} strokeWidth={2} />
@@ -106,16 +66,13 @@ function SidebarLink({
 export function AppSidebar() {
   const { status, user, logout } = useAuth();
   const { items: basket, hydrated: isBasketReady } = useBasket();
-  const messages = useDamiStore((s) => s.messages);
-  const trip = useDamiStore((s) => s.trip);
   const pathname = useRoutePathname();
   const router = useRouter();
   const { isCollapsed, isMobile, setIsMobileOpen, toggleSidebar } =
     useSidebar();
 
-  // 바구니와 대화는 앞 회원의 것일 수 있어 로그인이 확인된 뒤에만 보인다.
+  // 바구니는 앞 회원의 것일 수 있어 로그인이 확인된 뒤에만 보인다.
   const isMember = status === "authenticated";
-  const { title } = tripTitle(trip, tripRegionOf({ trip, basket }));
   const toggleLabel = isCollapsed ? "사이드바 펼치기" : "사이드바 접기";
 
   // 서랍을 연 채 뒤로 가기로 화면이 바뀌면 닫는다.
@@ -125,8 +82,11 @@ export function AppSidebar() {
   }, [pathname]);
 
   function handleNewChat() {
-    useDamiStore.getState().reset();
     setIsMobileOpen(false);
+    if (!useDamiStore.getState().newTalk()) {
+      showNotice("답을 기다리는 중이에요. 답이 오면 새로 시작할 수 있어요.");
+      return;
+    }
     router.push("/chat");
   }
 
@@ -176,57 +136,42 @@ export function AppSidebar() {
         <SidebarLabel>새 대화</SidebarLabel>
       </SidebarButton>
 
-      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
-        <nav aria-label="주요 메뉴">
-          <SidebarMenu>
-            {NAV_ITEMS.map(({ href, label, icon, matchPaths }) => (
-              <SidebarLink
-                key={href}
-                href={href}
-                label={label}
-                icon={icon}
-                isCurrent={matchPaths.some((path) => isUnder(pathname, path))}
-              >
-                {href === "/basket" && isMember && isBasketReady && (
-                  <>
-                    <span className="sr-only">담은 곳 {basket.length}곳</span>
-                    <span
-                      aria-hidden="true"
-                      className="ml-auto flex h-5 min-w-5 flex-none items-center justify-center rounded-full bg-[#0a0a0a] px-[7px] text-xs text-white tabular-nums md:in-data-[sidebar=collapsed]:hidden"
-                    >
-                      {basket.length}
-                    </span>
-                  </>
-                )}
-              </SidebarLink>
-            ))}
-          </SidebarMenu>
-        </nav>
-
-        {isMember && messages.length > 0 && (
-          <div className="mt-6">
-            <p className="mb-1.5 px-[11px] text-xs font-medium whitespace-nowrap text-muted-foreground md:in-data-[sidebar=collapsed]:hidden">
-              지금 대화
-            </p>
-            <SidebarMenu>
-              <SidebarLink
-                href="/chat"
-                label={title}
-                icon={Message01Icon}
-                isCurrent={pathname === "/chat"}
-              />
-            </SidebarMenu>
-          </div>
-        )}
-      </div>
+      <nav
+        aria-label="주요 메뉴"
+        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
+      >
+        <SidebarMenu>
+          {MAIN_NAV.map((item) => (
+            <SidebarLink key={item.href} item={item}>
+              {item.href === BASKET_HREF && isMember && isBasketReady && (
+                <>
+                  <span className="sr-only">담은 곳 {basket.length}곳</span>
+                  <span
+                    aria-hidden="true"
+                    className="ml-auto flex h-5 min-w-5 flex-none items-center justify-center rounded-full bg-[#0a0a0a] px-[7px] text-xs text-white tabular-nums md:in-data-[sidebar=collapsed]:hidden"
+                  >
+                    {basket.length}
+                  </span>
+                </>
+              )}
+            </SidebarLink>
+          ))}
+        </SidebarMenu>
+        <p
+          id={KEPT_HEADING_ID}
+          className="mt-6 mb-1.5 px-[11px] text-xs font-medium whitespace-nowrap text-muted-foreground md:in-data-[sidebar=collapsed]:invisible md:in-data-[sidebar=collapsed]:my-0 md:in-data-[sidebar=collapsed]:h-6 md:in-data-[sidebar=collapsed]:overflow-hidden"
+        >
+          모아 둔 것
+        </p>
+        <SidebarMenu aria-labelledby={KEPT_HEADING_ID}>
+          {KEPT_NAV.map((item) => (
+            <SidebarLink key={item.href} item={item} />
+          ))}
+        </SidebarMenu>
+      </nav>
 
       <SidebarMenu className="flex-none pt-3">
-        <SidebarLink
-          href="/mypage"
-          label="내 정보"
-          icon={UserIcon}
-          isCurrent={isUnder(pathname, "/mypage")}
-        >
+        <SidebarLink item={MY_PAGE_NAV}>
           {isMember && user && (
             <SidebarLabel className="ml-auto shrink-[99] text-[13px] font-normal text-muted-foreground">
               {user.nickname}

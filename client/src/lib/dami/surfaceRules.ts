@@ -1,4 +1,5 @@
 import { parseDateKey } from "@/lib/dami/actions";
+import { companionLabel } from "@/lib/dami/snapshot";
 import { dateToKey } from "@/lib/date";
 import {
   formatDayDate,
@@ -17,10 +18,7 @@ import type {
   TripDate,
 } from "@/types/dami";
 import { REGION_LABELS, type Region } from "@/types/region";
-import {
-  COMPANION_CONDITION_LABELS,
-  COMPANION_CONDITION_TO_SERVER,
-} from "@/types/travel-condition";
+import { COMPANION_CONDITION_TO_SERVER } from "@/types/travel-condition";
 
 const MAX_NIGHTS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -153,7 +151,7 @@ export function tripTitle(
   else if (duration) title = `${duration} 여행`;
   return {
     title,
-    detail: trip.companion ? COMPANION_CONDITION_LABELS[trip.companion] : null,
+    detail: companionLabel(trip),
   };
 }
 
@@ -161,12 +159,14 @@ export function formatMinutes(m: number): string {
   return formatTravelMinutes(m) ?? "0분";
 }
 
-// 받침이 있으면 '을', 없으면 '를'. 한글이 아니면 받침을 알 수 없어 '를'을 쓴다.
-export function withEulReul(word: string): string {
+// 마지막 글자의 받침 번호. 받침이 없으면 0이고, 한글이 아니면 알 수 없어 0으로 본다.
+export function jongseongOf(word: string): number {
   const code = word.charCodeAt(word.length - 1);
-  if (Number.isNaN(code) || code < HANGUL_FIRST || code > HANGUL_LAST)
-    return `${word}를`;
-  return (code - HANGUL_FIRST) % JONGSEONG_COUNT === 0
-    ? `${word}를`
-    : `${word}을`;
+  return code >= HANGUL_FIRST && code <= HANGUL_LAST
+    ? (code - HANGUL_FIRST) % JONGSEONG_COUNT
+    : 0;
+}
+
+export function withEulReul(word: string): string {
+  return jongseongOf(word) === 0 ? `${word}를` : `${word}을`;
 }

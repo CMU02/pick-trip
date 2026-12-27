@@ -37,9 +37,9 @@ const TabButton = styled(TouchableOpacity)<{ $active: boolean }>`
   padding-vertical: 8px;
   padding-horizontal: 14px;
   border-radius: 100px;
-  background-color: ${({ $active }) => ($active ? COLORS.gray900 : COLORS.white)};
+  background-color: ${({ $active }) => ($active ? COLORS.coral600 : COLORS.white)};
   border-width: 1px;
-  border-color: ${({ $active }) => ($active ? COLORS.gray900 : COLORS.gray200)};
+  border-color: ${({ $active }) => ($active ? COLORS.coral600 : COLORS.gray200)};
 `;
 
 const TabButtonLabel = styled(Text)<{ $active: boolean }>`

@@ -43,6 +43,7 @@
 | --- | --- | --- |
 | 홈 | `home` | `home-outline` |
 | 탐색 | `search` | `search-outline` |
+| 대화 | `chatbubble` | `chatbubble-outline` |
 | 바구니 | `bookmark` | `bookmark-outline` |
 | 내 정보 | `person` | `person-outline` |
 
@@ -79,7 +80,7 @@
 
 ---
 
-## 전체 고유 아이콘 이름 (알파벳순, 총 33개)
+## 전체 고유 아이콘 이름 (알파벳순, 총 35개)
 
 ```
 arrow-forward
@@ -88,6 +89,8 @@ bookmark-outline
 briefcase-outline
 bulb-outline
 calendar-outline
+chatbubble
+chatbubble-outline
 checkmark
 chevron-back
 chevron-down-outline

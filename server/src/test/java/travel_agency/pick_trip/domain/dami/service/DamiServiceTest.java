@@ -19,6 +19,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -35,6 +36,7 @@ import travel_agency.pick_trip.domain.content.repository.ContentDetailRepository
 import travel_agency.pick_trip.domain.content.repository.TravelContentRepository;
 import travel_agency.pick_trip.domain.content.service.ContentSummaries;
 import travel_agency.pick_trip.domain.content.service.ContentTraitService;
+import travel_agency.pick_trip.domain.dami.closed.DamiClosedDays;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiBasketItem;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiMapView;
 import travel_agency.pick_trip.domain.dami.dto.request.DamiMessageRequest;
@@ -75,12 +77,13 @@ class DamiServiceTest {
     private final TravelContentRepository contents = mock(TravelContentRepository.class);
     private final DamiUiAssembler uiAssembler = mock(DamiUiAssembler.class);
     private final RecommendationService recommendation = mock(RecommendationService.class);
+    private final DamiClosedDays closedDays = mock(DamiClosedDays.class);
     private DamiService service;
 
     @BeforeEach
     void setUp() {
         service = new DamiService(aiClient, validator, limiter, contents, recommendation,
-                mock(ContentDetailRepository.class), mock(ContentTraitService.class), uiAssembler, true,
+                mock(ContentDetailRepository.class), mock(ContentTraitService.class), uiAssembler, closedDays, true,
                 Duration.ofSeconds(45), CLOCK);
         given(validator.validate(any(), any(), any())).willReturn(List.of());
     }
@@ -117,7 +120,7 @@ class DamiServiceTest {
 
     @Test
     void reply_unknownPlaceIds_droppedFromCards() {
-        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(reply(List.of(
+        given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(reply(List.of(
                 new ModelPlace("2", "둘"), new ModelPlace("fake", "가짜"), new ModelPlace("3", "비활성"),
                 new ModelPlace("1", "하나")), List.of(), List.of()));
         given(contents.findAllById(anyList())).willReturn(List.of(
@@ -141,7 +144,7 @@ class DamiServiceTest {
             }
             found.add(content(String.valueOf(i), DataStatus.ACTIVE));
         }
-        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(reply(places, List.of(), List.of()));
+        given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(reply(places, List.of(), List.of()));
         given(contents.findAllById(anyList())).willReturn(found);
 
         DamiMessageResponse res = service.reply(request(TODAY), USER_ID, null);
@@ -177,7 +180,7 @@ class DamiServiceTest {
 
     @Test
     void reply_userKey_usesUserId() {
-        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(reply(null, null, null));
+        given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(reply(null, null, null));
 
         service.reply(request(TODAY), USER_ID, null);
 
@@ -192,7 +195,7 @@ class DamiServiceTest {
                 List.of("2"), null, null, null));
         var modelActions = List.of(new ModelAction(DamiActionType.ADD_PLACES, null, null, null, null, null, null,
                 List.of("2", "fake"), null, null, null));
-        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(reply(List.of(), modelActions, List.of()));
+        given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(reply(List.of(), modelActions, List.of()));
         given(validator.validate(eq(proposed), any(), eq(TODAY))).willReturn(validated);
 
         DamiMessageResponse res = service.reply(request(TODAY, "1"), USER_ID, null);
@@ -205,7 +208,7 @@ class DamiServiceTest {
 
     @Test
     void reply_trimsSuggestionsToThree() {
-        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(reply(List.of(), List.of(), List.of("a", "b", "c", "d")));
+        given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(reply(List.of(), List.of(), List.of("a", "b", "c", "d")));
 
         assertThat(service.reply(request(TODAY), USER_ID, null).suggestions()).containsExactly("a", "b", "c");
     }
@@ -215,7 +218,7 @@ class DamiServiceTest {
         var modelActions = List.of(
                 new ModelAction(DamiActionType.SET_COMPANION, null, null, null, "FRIENDS", null, null, null, null, null, null),
                 new ModelAction(DamiActionType.SET_TRIP_DATE, null, TODAY.toString(), "1", null, null, null, null, null, null, null));
-        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(reply(List.of(), modelActions, List.of()));
+        given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(reply(List.of(), modelActions, List.of()));
 
         service.reply(request(TODAY), USER_ID, null);
 
@@ -226,20 +229,20 @@ class DamiServiceTest {
     @Test
     void reply_toolsCarryTurnDeadline() {
         service = new DamiService(aiClient, validator, limiter, contents, mock(RecommendationService.class),
-                mock(ContentDetailRepository.class), mock(ContentTraitService.class), uiAssembler, true,
+                mock(ContentDetailRepository.class), mock(ContentTraitService.class), uiAssembler, closedDays, true,
                 Duration.ofSeconds(-1), CLOCK);
-        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(reply(null, null, null));
+        given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(reply(null, null, null));
 
         service.reply(request(TODAY), USER_ID, null);
 
         ArgumentCaptor<DamiTools> tools = ArgumentCaptor.forClass(DamiTools.class);
-        verify(aiClient).reply(any(), tools.capture(), anyBoolean());
+        verify(aiClient).reply(any(), tools.capture(), anyBoolean(), any());
         assertThatThrownBy(() -> tools.getValue().listRegions()).isInstanceOf(DamiTurnTimeoutException.class);
     }
 
     @Test
     void reply_suggestionsStrippedAndDistinct() {
-        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(
+        given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(
                 reply(List.of(), List.of(), List.of(" a ", "a", " ", "b\n", "b", "c", "d")));
 
         assertThat(service.reply(request(TODAY), USER_ID, null).suggestions()).containsExactly("a", "b", "c");
@@ -247,7 +250,7 @@ class DamiServiceTest {
 
     @Test
     void reply_nullCardReason_emptyString() {
-        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(reply(List.of(new ModelPlace("1", null)), List.of(), List.of()));
+        given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(reply(List.of(new ModelPlace("1", null)), List.of(), List.of()));
         given(contents.findAllById(anyList())).willReturn(List.of(content("1", DataStatus.ACTIVE)));
 
         assertThat(service.reply(request(TODAY), USER_ID, null).places()).extracting(p -> p.reason())
@@ -256,7 +259,7 @@ class DamiServiceTest {
 
     @Test
     void reply_nullMood_neutral() {
-        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(new DamiModelReply("네", null, null, null, null));
+        given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(new DamiModelReply("네", null, null, null, null));
 
         DamiMessageResponse res = service.reply(request(TODAY), USER_ID, null);
 
@@ -267,7 +270,7 @@ class DamiServiceTest {
 
     @Test
     void reply_blankText_throwsProviderFailed() {
-        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(new DamiModelReply(" ", DamiMood.happy, null, null, null));
+        given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(new DamiModelReply(" ", DamiMood.happy, null, null, null));
 
         assertThatThrownBy(() -> service.reply(request(TODAY), USER_ID, null))
                 .extracting("errorCode").isEqualTo(ErrorCode.DAMI_PROVIDER_FAILED);
@@ -275,19 +278,19 @@ class DamiServiceTest {
 
     @Test
     void reply_farTodayReplacedWithServerDate() {
-        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(reply(null, null, null));
+        given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(reply(null, null, null));
 
         service.reply(request(LocalDate.of(2020, 1, 1)), USER_ID, null);
 
         ArgumentCaptor<DamiMessageRequest> sent = ArgumentCaptor.forClass(DamiMessageRequest.class);
-        verify(aiClient).reply(sent.capture(), any(), anyBoolean());
+        verify(aiClient).reply(sent.capture(), any(), anyBoolean(), any());
         assertThat(sent.getValue().today()).isEqualTo(TODAY);
         verify(validator).validate(any(), any(), eq(TODAY));
     }
 
     @Test
     void reply_todayWithinOneDay_kept() {
-        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(reply(null, null, null));
+        given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(reply(null, null, null));
         LocalDate tomorrow = TODAY.plusDays(1);
 
         service.reply(request(tomorrow), USER_ID, null);
@@ -297,11 +300,11 @@ class DamiServiceTest {
 
     @Test
     void reply_oldClient_noUiAndAssemblerNotCalled() {
-        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(reply(null, null, List.of("a")));
+        given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(reply(null, null, List.of("a")));
 
         DamiMessageResponse res = service.reply(request(TODAY), USER_ID, null);
 
-        verify(aiClient).reply(any(), any(), eq(false));
+        verify(aiClient).reply(any(), any(), eq(false), any());
         verifyNoInteractions(uiAssembler);
         assertThat(res.a2ui()).isEmpty();
         assertThat(res.suggestions()).containsExactly("a");
@@ -310,14 +313,14 @@ class DamiServiceTest {
     @Test
     void reply_uiDisabled_noSurfaceAndSuggestionsKept() {
         service = new DamiService(aiClient, validator, limiter, contents, mock(RecommendationService.class),
-                mock(ContentDetailRepository.class), mock(ContentTraitService.class), uiAssembler, false,
+                mock(ContentDetailRepository.class), mock(ContentTraitService.class), uiAssembler, closedDays, false,
                 Duration.ofSeconds(45), CLOCK);
-        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(reply(null, null, List.of("a", "b")));
+        given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(reply(null, null, List.of("a", "b")));
 
         DamiMessageResponse res = service.reply(catalogRequest(), USER_ID, null);
 
-        verify(aiClient).reply(any(), any(), eq(false));
-        verify(uiAssembler, never()).assemble(any(), any(), any(DamiTripState.class), any());
+        verify(aiClient).reply(any(), any(), eq(false), any());
+        verify(uiAssembler, never()).assemble(any(), any(), any(DamiTripState.class), any(), any());
         assertThat(res.a2ui()).isEmpty();
         assertThat(res.suggestions()).containsExactly("a", "b");
     }
@@ -325,14 +328,14 @@ class DamiServiceTest {
     @Test
     void reply_supportedClient_passesUiAndReturnsSurface() {
         var blocks = List.of(new ModelUiBlock("DatePicker", null, null, null, null));
-        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(
+        given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(
                 new DamiModelReply("안녕하세요!", DamiMood.happy, null, null, List.of("a"), blocks));
         List<Map<String, Object>> a2ui = List.of(surface("DatePicker"));
-        given(uiAssembler.assemble(eq(blocks), any(), any(DamiTripState.class), any())).willReturn(a2ui);
+        given(uiAssembler.assemble(eq(blocks), any(), any(DamiTripState.class), any(), any())).willReturn(a2ui);
 
         DamiMessageResponse res = service.reply(catalogRequest(), USER_ID, null);
 
-        verify(aiClient).reply(any(), any(), eq(true));
+        verify(aiClient).reply(any(), any(), eq(true), any());
         assertThat(res.a2ui()).isEqualTo(a2ui);
         assertThat(res.suggestions()).containsExactly("a");
     }
@@ -344,11 +347,11 @@ class DamiServiceTest {
                 List.of("1"), null, null, null));
         var validated = List.of(new DamiAction(DamiActionType.ADD_PLACES, null, null, null, null, null, null,
                 List.of("1"), null, null, null));
-        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(new DamiModelReply("안녕하세요!", DamiMood.happy,
+        given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(new DamiModelReply("안녕하세요!", DamiMood.happy,
                 List.of(new ModelPlace("1", "하나")), modelActions, List.of("a"), blocks));
         given(contents.findAllById(anyList())).willReturn(List.of(content("1", DataStatus.ACTIVE)));
         given(validator.validate(any(), any(), any())).willReturn(validated);
-        given(uiAssembler.assemble(any(), any(), any(DamiTripState.class), any())).willReturn(List.of(surface("DatePicker")));
+        given(uiAssembler.assemble(any(), any(), any(DamiTripState.class), any(), any())).willReturn(List.of(surface("DatePicker")));
         DamiMessageRequest req = catalogRequest();
 
         DamiMessageResponse res = service.reply(req, USER_ID, null);
@@ -356,7 +359,7 @@ class DamiServiceTest {
         ArgumentCaptor<List<DamiPlace>> places = ArgumentCaptor.captor();
         ArgumentCaptor<DamiTripState> state = ArgumentCaptor.forClass(DamiTripState.class);
         ArgumentCaptor<DamiReadiness.Result> readiness = ArgumentCaptor.forClass(DamiReadiness.Result.class);
-        verify(uiAssembler).assemble(eq(blocks), places.capture(), state.capture(), readiness.capture());
+        verify(uiAssembler).assemble(eq(blocks), places.capture(), state.capture(), readiness.capture(), any());
         assertThat(res.places()).hasSize(1);
         assertThat(places.getValue()).isEqualTo(res.places());
         assertThat(res.actions()).isEqualTo(validated);
@@ -371,11 +374,11 @@ class DamiServiceTest {
         var validated = List.of(new DamiAction(DamiActionType.ADD_PLACES, null, null, null, null, null, null,
                 List.of("1"), null, null, null));
         var blocks = List.of(new ModelUiBlock("PlaceCompare", null, null, null, null));
-        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(new DamiModelReply("안녕하세요!", DamiMood.happy,
+        given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(new DamiModelReply("안녕하세요!", DamiMood.happy,
                 List.of(new ModelPlace("1", "하나")), List.of(), List.of("a", "b"), blocks));
         given(contents.findAllById(anyList())).willReturn(List.of(content("1", DataStatus.ACTIVE)));
         given(validator.validate(any(), any(), any())).willReturn(validated);
-        given(uiAssembler.assemble(any(), any(), any(DamiTripState.class), any()))
+        given(uiAssembler.assemble(any(), any(), any(DamiTripState.class), any(), any()))
                 .willThrow(new IllegalStateException("db down"));
 
         DamiMessageResponse res = service.reply(catalogRequest(), USER_ID, null);
@@ -384,14 +387,14 @@ class DamiServiceTest {
         assertThat(res.mood()).isEqualTo(DamiMood.happy);
         assertThat(res.places()).extracting(p -> p.content().contentId()).containsExactly("1");
         assertThat(res.actions()).isEqualTo(validated);
-        assertThat(res.suggestions()).containsExactly("a", "b");
+        assertThat(res.suggestions()).containsExactly("다른 곳도 볼래", "a", "b");
         assertThat(res.a2ui()).isEmpty();
     }
 
     @Test
     void reply_assemblerReturnsNull_emptyA2ui() {
-        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(reply(null, null, List.of("a")));
-        given(uiAssembler.assemble(any(), any(), any(DamiTripState.class), any())).willReturn(null);
+        given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(reply(null, null, List.of("a")));
+        given(uiAssembler.assemble(any(), any(), any(DamiTripState.class), any(), any())).willReturn(null);
 
         DamiMessageResponse res = service.reply(catalogRequest(), USER_ID, null);
 
@@ -401,7 +404,7 @@ class DamiServiceTest {
 
     @Test
     void reply_farTodayReplaced_keepsSupportedCatalogIds() {
-        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(reply(null, null, null));
+        given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(reply(null, null, null));
         DamiMessageRequest req = new DamiMessageRequest("안녕", List.of(),
                 new DamiTrip("HADONG", null, null, null, null, null, List.of()), LocalDate.of(2020, 1, 1),
                 List.of(DamiUiAssembler.CATALOG_ID));
@@ -409,20 +412,20 @@ class DamiServiceTest {
         service.reply(req, USER_ID, null);
 
         ArgumentCaptor<DamiMessageRequest> sent = ArgumentCaptor.forClass(DamiMessageRequest.class);
-        verify(aiClient).reply(sent.capture(), any(), eq(true));
+        verify(aiClient).reply(sent.capture(), any(), eq(true), any());
         assertThat(sent.getValue().today()).isEqualTo(TODAY);
         assertThat(sent.getValue().supportedCatalogIds()).containsExactly(DamiUiAssembler.CATALOG_ID);
     }
 
     @Test
     void reply_askDamiSurvives_clearsSuggestions() {
-        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(reply(null, null, List.of("a", "b")));
-        given(uiAssembler.assemble(any(), any(), any(DamiTripState.class), any()))
+        given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(reply(null, null, List.of("a", "b")));
+        given(uiAssembler.assemble(any(), any(), any(DamiTripState.class), any(), any()))
                 .willReturn(List.of(surface("DatePicker", "AskDami")));
 
         assertThat(service.reply(catalogRequest(), USER_ID, null).suggestions()).isEmpty();
 
-        given(uiAssembler.assemble(any(), any(), any(DamiTripState.class), any()))
+        given(uiAssembler.assemble(any(), any(), any(DamiTripState.class), any(), any()))
                 .willReturn(List.of(surface("DatePicker", "PrimaryButton")));
 
         assertThat(service.reply(catalogRequest(), USER_ID, null).suggestions()).containsExactly("a", "b");
@@ -454,9 +457,9 @@ class DamiServiceTest {
                 .map(id -> new RecommendedItem(ContentSummaries.fromEntity(content(id, DataStatus.ACTIVE)).orElseThrow(),
                         Priority.PREFERRED, "이유")).toList());
         willAnswer(inv -> {
-            inv.<DamiTools>getArgument(1).findPlaces(null, null, null, null, null, null, true);
+            inv.<DamiTools>getArgument(1).findPlaces(null, null, null, null, null, null, true, null, null);
             return reply(places, List.of(), List.of());
-        }).given(aiClient).reply(any(), any(), anyBoolean());
+        }).given(aiClient).reply(any(), any(), anyBoolean(), any());
     }
 
     @Test
@@ -485,7 +488,7 @@ class DamiServiceTest {
     @DisplayName("지역이 정해지지 않았거나 답의 장소가 다른 지역이면 REGION을 넣지 않는다.")
     void reply_conditions_regionOnlyWhenPlacesInTripRegion() {
         // given
-        given(aiClient.reply(any(), any(), anyBoolean()))
+        given(aiClient.reply(any(), any(), anyBoolean(), any()))
                 .willReturn(reply(List.of(new ModelPlace("1", "")), List.of(), List.of()));
         given(contents.findAllById(anyList())).willReturn(List.of(content("1", DataStatus.ACTIVE)));
 
@@ -502,7 +505,7 @@ class DamiServiceTest {
     @DisplayName("모델이 고른 조건은 action 적용 뒤 값이 있는 것만 화면 순서로 남긴다.")
     void reply_conditions_keepOnlyThoseWithValue() {
         // given
-        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(noteReply("", ModelCondition.STYLES,
+        given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(noteReply("", ModelCondition.STYLES,
                 ModelCondition.TRAVEL_MODES, null, ModelCondition.COMPANION, ModelCondition.TRIP_DATE,
                 ModelCondition.COMPANION));
         given(contents.findAllById(anyList())).willReturn(List.of(content("1", DataStatus.ACTIVE)));
@@ -533,7 +536,7 @@ class DamiServiceTest {
         // given
         DamiMessageRequest none = mapRequest(tripWith(null, null), null, TODAY);
         DamiMessageRequest child = mapRequest(tripWith(TravelCondition.WITH_CHILD, null), null, TODAY);
-        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(noteReply(" 친구들과 "));
+        given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(noteReply(" 친구들과 "));
 
         // when & then
         assertThat(service.reply(none, USER_ID, null).companionNote()).isEqualTo("친구들과");
@@ -546,7 +549,7 @@ class DamiServiceTest {
 
         given(validator.validate(any(), any(), any())).willReturn(List.of());
         for (String bad : java.util.Arrays.asList(null, "", " ", "친".repeat(21), "친구\n들과")) {
-            given(aiClient.reply(any(), any(), anyBoolean())).willReturn(noteReply(bad));
+            given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(noteReply(bad));
             assertThat(service.reply(none, USER_ID, null).companionNote()).as("note=%s", bad).isNull();
         }
     }
@@ -555,15 +558,15 @@ class DamiServiceTest {
     @DisplayName("이번 답이나 요청에서 알게 된 동행 말을 부품 조립에 넘긴다.")
     void reply_companionNote_reachesAssembler() {
         // given
-        given(uiAssembler.assemble(any(), any(), any(DamiTripState.class), any())).willReturn(List.of());
-        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(noteReply("친구들과"));
+        given(uiAssembler.assemble(any(), any(), any(DamiTripState.class), any(), any())).willReturn(List.of());
+        given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(noteReply("친구들과"));
 
         // when
         service.reply(catalogRequest(), USER_ID, null);
 
         // then
         ArgumentCaptor<DamiTripState> state = ArgumentCaptor.forClass(DamiTripState.class);
-        verify(uiAssembler).assemble(any(), any(), state.capture(), any());
+        verify(uiAssembler).assemble(any(), any(), state.capture(), any(), any());
         assertThat(state.getValue().companionNote()).isEqualTo("친구들과");
     }
 
@@ -571,14 +574,14 @@ class DamiServiceTest {
     @DisplayName("날짜를 서버 날짜로 바꿔도 지도 범위와 동행 말이 그대로 모델에 간다.")
     void reply_farTodayReplaced_keepsMapViewAndCompanionNote() {
         // given
-        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(reply(null, null, null));
+        given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(reply(null, null, null));
 
         // when
         service.reply(mapRequest(tripWith(null, "친구들과"), MAP_VIEW, LocalDate.of(2020, 1, 1)), USER_ID, null);
 
         // then
         ArgumentCaptor<DamiMessageRequest> sent = ArgumentCaptor.forClass(DamiMessageRequest.class);
-        verify(aiClient).reply(sent.capture(), any(), anyBoolean());
+        verify(aiClient).reply(sent.capture(), any(), anyBoolean(), any());
         assertThat(sent.getValue().today()).isEqualTo(TODAY);
         assertThat(sent.getValue().mapView()).isEqualTo(MAP_VIEW);
         assertThat(sent.getValue().trip().companionNote()).isEqualTo("친구들과");
@@ -588,7 +591,7 @@ class DamiServiceTest {
     @DisplayName("쓸 수 없는 지도 범위는 없는 것으로 보고 정상 답한다.")
     void reply_unusableMapView_treatedAsNone() {
         // given
-        given(aiClient.reply(any(), any(), anyBoolean())).willReturn(reply(null, null, null));
+        given(aiClient.reply(any(), any(), anyBoolean(), any())).willReturn(reply(null, null, null));
 
         // when
         DamiMessageResponse res = service.reply(
@@ -597,10 +600,10 @@ class DamiServiceTest {
         // then
         ArgumentCaptor<DamiMessageRequest> sent = ArgumentCaptor.forClass(DamiMessageRequest.class);
         ArgumentCaptor<DamiTools> tools = ArgumentCaptor.forClass(DamiTools.class);
-        verify(aiClient).reply(sent.capture(), tools.capture(), anyBoolean());
+        verify(aiClient).reply(sent.capture(), tools.capture(), anyBoolean(), any());
         assertThat(res.text()).isEqualTo("안녕하세요!");
         assertThat(sent.getValue().mapView()).isNull();
-        assertThat(tools.getValue().findPlaces(null, null, null, null, null, null, true))
+        assertThat(tools.getValue().findPlaces(null, null, null, null, null, null, true, null, null))
                 .isInstanceOf(DamiTools.ToolNotice.class);
         verifyNoInteractions(recommendation);
     }

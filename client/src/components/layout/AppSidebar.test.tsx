@@ -1,11 +1,11 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
-import { EMPTY_TRIP } from "@/lib/dami/snapshot";
 import { useBasketStore } from "@/stores/basketStore";
 import { useDamiStore } from "@/stores/damiStore";
+import { dismissNotice, useNoticeStore } from "@/stores/noticeStore";
 import type { BasketItem } from "@/types/basket";
 
 const { nav, auth } = vi.hoisted(() => ({
@@ -55,6 +55,7 @@ beforeEach(() => {
   auth.user = { nickname: "김여행" };
   useDamiStore.setState(useDamiStore.getInitialState(), true);
   useBasketStore.setState({ items: [basketItem], hydrated: true });
+  dismissNotice();
 });
 
 describe("AppSidebar 메뉴", () => {
@@ -67,10 +68,17 @@ describe("AppSidebar 메뉴", () => {
     ).toEqual([
       "/dashboard",
       "/explore",
-      "/collection",
+      "/chat/history",
       "/basket",
+      "/collection",
       "/itineraries",
     ]);
+    const kept = screen.getByRole("list", { name: "모아 둔 것" });
+    expect(
+      within(kept)
+        .getAllByRole("link")
+        .map((a) => a.textContent?.trim()),
+    ).toEqual(["모아보기", "저장한 일정"]);
     expect(screen.getByRole("link", { name: "PickTrip 홈" })).toHaveAttribute(
       "href",
       "/dashboard",
@@ -81,6 +89,8 @@ describe("AppSidebar 메뉴", () => {
   it.each([
     ["/dashboard", "홈"],
     ["/dashboard/for-you", "홈"],
+    ["/chat", "홈"],
+    ["/chat/history", "대화"],
     ["/explore", "탐색"],
     ["/contents/123", "탐색"],
     ["/regions/hadong", "탐색"],
@@ -98,7 +108,7 @@ describe("AppSidebar 메뉴", () => {
     );
   });
 
-  it.each(["/itinerary", "/select/conditions", "/chat", "/faq"])(
+  it.each(["/itinerary", "/select/conditions", "/faq"])(
     "%s에서는 현재 위치 표시가 없다",
     (pathname) => {
       nav.pathname = pathname;
@@ -112,39 +122,14 @@ describe("AppSidebar 메뉴", () => {
 });
 
 describe("AppSidebar 회원 정보", () => {
-  it("로그인이 확인되기 전에는 바구니 개수·닉네임·지금 대화를 보이지 않는다", () => {
-    startChat();
+  it("로그인이 확인되기 전에는 바구니 개수와 닉네임을 보이지 않는다", () => {
     auth.status = "loading";
     auth.user = null;
     renderSidebar();
 
     expect(screen.getByRole("link", { name: "바구니" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "내 정보" })).toBeInTheDocument();
-    expect(screen.queryByText("지금 대화")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "로그아웃" })).toBeDisabled();
-  });
-
-  it("대화가 있으면 여행 이름으로 채팅에 잇는다", () => {
-    nav.pathname = "/chat";
-    startChat();
-    useDamiStore.setState({
-      trip: {
-        ...EMPTY_TRIP,
-        tripDate: { startDate: "2026-07-01", nights: 1 },
-      },
-    });
-    renderSidebar();
-
-    expect(screen.getByText("지금 대화")).toBeInTheDocument();
-    const chat = screen.getByRole("link", { name: "하동 1박 2일" });
-    expect(chat).toHaveAttribute("href", "/chat");
-    expect(chat).toHaveAttribute("aria-current", "page");
-  });
-
-  it("대화가 없으면 지금 대화를 보이지 않는다", () => {
-    renderSidebar();
-
-    expect(screen.queryByText("지금 대화")).not.toBeInTheDocument();
   });
 });
 
@@ -162,6 +147,20 @@ describe("AppSidebar 동작", () => {
       expect(nav.push).toHaveBeenCalledExactlyOnceWith("/chat");
     },
   );
+
+  it("답을 기다리는 중에 새 대화를 누르면 옮기지 않고 까닭을 알린다", async () => {
+    startChat();
+    useDamiStore.setState({ pending: true, awaitingReply: true });
+    renderSidebar();
+
+    await userEvent.click(screen.getByRole("button", { name: "새 대화" }));
+
+    expect(nav.push).not.toHaveBeenCalled();
+    expect(useDamiStore.getState().messages).toHaveLength(1);
+    expect(useNoticeStore.getState().notice?.text).toBe(
+      "답을 기다리는 중이에요. 답이 오면 새로 시작할 수 있어요.",
+    );
+  });
 
   it("로그아웃이 끝나면 랜딩으로 간다", async () => {
     let finish = () => {};

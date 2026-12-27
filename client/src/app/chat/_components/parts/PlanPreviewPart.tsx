@@ -1,8 +1,7 @@
-import { tripRegionOf } from "@/lib/dami/snapshot";
+import { companionLabel, tripRegionOf } from "@/lib/dami/snapshot";
 import { formatTripRange } from "@/lib/dami/surfaceRules";
 import type { DamiSnapshot } from "@/types/dami";
 import { TRAVEL_MODE_LABELS } from "@/types/itinerary";
-import { COMPANION_CONDITION_LABELS } from "@/types/travel-condition";
 
 const UNDECIDED = "아직 안 정함";
 
@@ -12,7 +11,7 @@ export function PlanPreviewPart({ snapshot }: { snapshot: DamiSnapshot }) {
   const region = tripRegionOf(snapshot);
   const rows = [
     ["날짜", trip.tripDate && formatTripRange(trip.tripDate)],
-    ["동행", trip.companion && COMPANION_CONDITION_LABELS[trip.companion]],
+    ["동행", companionLabel(trip)],
     [
       "이동",
       trip.travelModes.map((mode) => TRAVEL_MODE_LABELS[mode]).join("·"),

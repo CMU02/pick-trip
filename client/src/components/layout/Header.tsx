@@ -2,10 +2,12 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useBasket } from "@/hooks/useBasket";
 import { useRoutePathname } from "@/hooks/useRoutePathname";
+import { mapRouteOf } from "@/lib/mapRoutes";
 import { MEMBER_HOME } from "@/lib/memberHint";
 import { cn } from "@/lib/utils";
 
@@ -44,9 +46,12 @@ function loginNextPath(pathname: string) {
 // 비로그인 화면의 헤더. 세션을 확인하는 동안에도 그려진다(AppShell).
 export function Header() {
   const { status } = useAuth();
+  const router = useRouter();
   const pathname = useRoutePathname();
+  const loginNext = loginNextPath(pathname);
   const { items: basketItems, hydrated: isBasketReady } = useBasket();
-  const isChat = pathname === "/chat";
+  // 화면을 꽉 채우는 지도 화면. 헤더도 폭을 다 쓰고, 스크롤이 없어 고정하지 않는다.
+  const isMapRoute = mapRouteOf(pathname) !== null;
   // 랜딩의 "하루 따라가기"가 화면 맨 위에 붙어 움직이므로, 랜딩에서는 헤더를
   // 고정하지 않는다.
   const isLanding = pathname === "/";
@@ -56,14 +61,14 @@ export function Header() {
       className={cn(
         "z-40 h-16 bg-background",
         isLanding ? "relative md:h-22" : "border-b border-border",
-        isChat ? "relative" : !isLanding && "sticky top-0",
+        isMapRoute ? "relative" : !isLanding && "sticky top-0",
       )}
     >
       <div
         className={cn(
           "mx-auto flex h-full items-center justify-between gap-2 px-4",
-          isChat ? "md:px-5" : "md:px-8",
-          !isChat && (isLanding ? "max-w-[1264px]" : "max-w-[1104px]"),
+          isMapRoute ? "md:px-5" : "md:px-8",
+          !isMapRoute && (isLanding ? "max-w-[1264px]" : "max-w-[1104px]"),
         )}
       >
         <Link
@@ -124,7 +129,17 @@ export function Header() {
           {status === "unauthenticated" && (
             <Button asChild size="sm" variant="outline" className="px-3.5">
               <Link
-                href={`/login?next=${encodeURIComponent(loginNextPath(pathname))}`}
+                href={`/login?next=${encodeURIComponent(loginNext)}`}
+                // 고른 여행 조건은 쿼리에 있다. 렌더할 때 읽으면 모든 화면이 정적으로
+                // 그려지지 않으므로 누를 때 붙인다.
+                onNavigate={(event) => {
+                  const { search } = window.location;
+                  if (loginNext !== pathname || !search) return;
+                  event.preventDefault();
+                  router.push(
+                    `/login?next=${encodeURIComponent(`${loginNext}${search}`)}`,
+                  );
+                }}
               >
                 로그인
               </Link>

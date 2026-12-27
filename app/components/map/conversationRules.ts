@@ -1,7 +1,12 @@
 import { REGIONS } from '../../constants/regions';
-import { type DamiChatMessage, lastRetryBubble, latestChange } from '../../hooks/useDamiChat';
+import {
+  asksForPlaces,
+  type DamiChatMessage,
+  lastRetryBubble,
+  latestChange,
+} from '../../hooks/useDamiChat';
 import type { Content } from '../../types/content';
-import type { DamiMood } from '../../types/dami';
+import type { DamiMood, DamiStepName } from '../../types/dami';
 import { isChangeRow } from '../../utils/damiChanges';
 import { latestReplyIndex } from '../../utils/damiConditions';
 import { withRo } from '../../utils/josa';
@@ -14,6 +19,16 @@ import {
   isMixedRegionGroup,
   replyHeadline,
 } from '../dami/damiCardRules';
+import {
+  cardsOfReply,
+  isRegionChoice,
+  regionButtons,
+  type StepButton,
+  showsReadyPlan,
+  stepButtons,
+} from '../dami/stepButtons';
+
+export { isRegionChoice };
 
 // 지도 위 대화를 어떻게 나눠 띄울지의 판단만 모았다. 컴포넌트는 이 결과를 그리기만 한다.
 
@@ -40,7 +55,8 @@ export function replyDisplays(messages: DamiChatMessage[]): Map<DamiChatMessage,
       following = [];
       continue;
     }
-    const asked = following.at(-1)?.mood === 'thinking';
+    const last = following.at(-1);
+    const asked = last?.mood === 'thinking';
     if (message.role === 'dami-local') {
       const repeated = message.mood === 'thinking' && asked;
       displays.set(message, { bubble: !repeated, cards: false, extras: !repeated });
@@ -53,14 +69,14 @@ export function replyDisplays(messages: DamiChatMessage[]): Map<DamiChatMessage,
     const refuted = bare && following[0]?.mood === 'sad';
     displays.set(message, {
       bubble: !kept && !refuted,
-      cards: !kept && !asked,
+      cards: !kept && (!asked || asksForPlaces(last)),
       extras: !kept,
     });
   }
   return displays;
 }
 
-// 지금 질문의 답이 추천한 곳 가운데 카드로 그려진 것. 모자란 것을 묻는 말풍선이 뜨면 카드는 가려진다.
+// 지금 질문의 답이 추천한 곳 가운데 카드로 그려진 것. 지역이나 날짜를 묻는 말풍선이 뜨면 카드는 가려진다.
 export function cardsDrawn(
   replies: LatestExchange['replies'],
   answer: MapAnswer | null,
@@ -82,8 +98,7 @@ export function hasExtras(
     if (parts.some((part) => part.kind !== 'PlaceCard') || change?.rows.some(isChangeRow)) {
       return true;
     }
-    const isLatest = messages[latestReplyIndex(messages)] === message;
-    return floating && isLatest && reply.readyToPlan && !reply.places.length && !parts.length;
+    return showsReadyPlan(message, messages, { floating });
   }
   if (message === lastRetryBubble(messages)) return true;
   const isLast = message === messages.at(-1);
@@ -95,7 +110,8 @@ export function hasExtras(
 export interface AnswerButton {
   label: string;
   primary: boolean;
-  action: { kind: 'addAll' | 'plan' | 'undo' } | { kind: 'say'; text: string };
+  disabled?: boolean;
+  action: { kind: 'addAll' | 'plan' | 'undo' } | StepButton['action'];
 }
 
 // 이보다 많으면 한꺼번에 담기보다 줄여 달라는 말을 먼저 권한다. 지도 핀이 이름을 숨기는 기준과 같다.
@@ -103,28 +119,25 @@ const MANY_PLACES = 7;
 
 const regionNameOf = (regionId: string) => REGIONS.find((region) => region.id === regionId)?.name;
 
-// 지역을 정하기 전에 여러 지역을 함께 보여 준 답. 담기 대신 지역부터 고르게 한다.
-export const isRegionChoice = (cards: MapAnswer['cards'], ctx: CardContext) =>
-  ctx.regionId === null && isMixedRegionGroup(cards);
-
 export function answerButtons(
   cards: MapAnswer['cards'],
   ctx: CardContext,
-  { showPlan, undoLabel }: { showPlan: boolean; undoLabel: string | null },
+  {
+    showPlan,
+    undoLabel,
+    step,
+  }: { showPlan: boolean; undoLabel: string | null; step?: DamiStepName | null },
 ): AnswerButton[] {
+  // 추천이 없는 장소 단계에도 버튼이 있어 카드보다 단계를 먼저 본다.
+  const own = stepButtons(step, cards, ctx);
+  if (own) return own;
   if (!cards.length) return [];
-  const say = (label: string, primary = false, text = label): AnswerButton => ({
+  const say = (label: string, primary = false): AnswerButton => ({
     label,
     primary,
-    action: { kind: 'say', text },
+    action: { kind: 'say', text: label },
   });
-  if (isRegionChoice(cards, ctx)) {
-    const names = new Set(cards.flatMap(({ content }) => regionNameOf(content.regionId) ?? []));
-    return [...names].map((name, index) => {
-      const text = `${withRo(name)} 볼래`;
-      return say(index === 0 ? text : name, index === 0, text);
-    });
-  }
+  if (isRegionChoice(cards, ctx)) return regionButtons(cards);
   if (isMixedRegionGroup(cards)) return [];
 
   const left = addableCount(cards, ctx);
@@ -186,7 +199,14 @@ export function replyButtons(
     ({ kind }) => kind === 'DatePicker' || kind === 'CompanionPicker',
   );
   if (asking) return [];
+  const { step } = message.reply;
+  if (step) {
+    if (messages[latestReplyIndex(messages)] !== message) return [];
+    // 추천을 가린 답은 추천이 없는 답과 다르다.
+    if (!cards.length && cardsOfReply(message.reply).length) return [];
+  }
   return answerButtons(cards, ctx, {
+    step,
     showPlan: replyLayout(message.reply).showBlockPlanButton,
     undoLabel: regionUndoLabel(message, messages),
   });

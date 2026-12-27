@@ -11,6 +11,8 @@ describe('startNewItinerary', () => {
     const navigate = vi.fn(() => calls.push('navigate'));
 
     startNewItinerary({
+      setSkipCompanion: () => calls.push('skip'),
+      skipCompanion: false,
       setInitialStops,
       setInitialItineraryId,
       setInitialItineraryTitle,
@@ -24,6 +26,25 @@ describe('startNewItinerary', () => {
     expect(resetDamiChat).toHaveBeenCalledTimes(1);
     expect(navigate).toHaveBeenCalledTimes(1);
     expect(calls.at(-1)).toBe('navigate');
-    expect(calls).toHaveLength(5);
+    expect(calls).toHaveLength(6);
   });
+
+  it.each([true, false])(
+    'itineraryCompanion_fromDami: 동행을 뺄지(%s)를 대화를 비우기 전에 남긴다',
+    (skipCompanion) => {
+      const calls: string[] = [];
+      startNewItinerary({
+        setInitialStops: () => {},
+        setInitialItineraryId: () => {},
+        setInitialItineraryTitle: () => {},
+        setSkipCompanion: (value) => calls.push(`skip:${value}`),
+        skipCompanion,
+        resetDamiChat: () => calls.push('dami'),
+        navigate: () => {},
+      });
+
+      // 대화를 비우면 정한 값이 지워지므로 그 전에 남긴다.
+      expect(calls).toEqual([`skip:${skipCompanion}`, 'dami']);
+    },
+  );
 });

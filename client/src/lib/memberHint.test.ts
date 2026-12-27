@@ -10,6 +10,7 @@ import {
   readMemberHint,
   SIDEBAR_KEY,
   saveMemberHint,
+  TALK_CURRENT_KEY,
 } from "./memberHint";
 
 beforeEach(() => {
@@ -139,6 +140,32 @@ describe("PRE_PAINT_SCRIPT", () => {
     localStorage.setItem(SIDEBAR_KEY, "collapsed");
 
     expect(run("/explore").dataset.sidebar).toBe("collapsed");
+  });
+
+  it.each([
+    ["둘 다 비로그인", null, null, true],
+    ["같은 회원", "uid-1", "uid-1", true],
+    ["다른 회원", "uid-1", "uid-2", false],
+    ["회원의 대화인데 지금은 비로그인", "uid-1", null, false],
+    ["비로그인 대화인데 지금은 회원", null, "uid-1", false],
+  ])(
+    "보던 대화의 주인이 지난번에 확인된 회원과 같을 때만 대화 자리를 잡아 둔다: %s",
+    (_, owner, member, isMarked) => {
+      sessionStorage.setItem(
+        TALK_CURRENT_KEY,
+        JSON.stringify({ owner, id: "talk-1", isReopened: false }),
+      );
+      saveMemberHint(member);
+
+      expect("talk" in run("/chat").dataset).toBe(isMarked);
+    },
+  );
+
+  it("보던 대화의 기록이 깨져 있어도 나머지 표시는 붙인다", () => {
+    sessionStorage.setItem(TALK_CURRENT_KEY, "{");
+    localStorage.setItem(MEMBER_HINT_KEY, "uid-1");
+
+    expect(run("/chat").dataset).toEqual({ member: "" });
   });
 
   it("저장소를 쓸 수 없어도 오류를 내지 않는다", () => {

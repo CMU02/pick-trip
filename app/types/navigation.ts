@@ -19,9 +19,11 @@ export type RootStackParamList = {
 };
 
 export type MainTabParamList = {
-  Home: undefined;
+  // 대화 탭의 '지도 보기'가 지도 홈을 열고 지금 대화를 펼쳐 달라고 넘긴다. 처리하면 비운다.
+  Home: { showChat?: boolean } | undefined;
   // 홈 헤더 검색에서 넘어오면 그 검색어로 목록을 거른 채 연다.
   Explore: { query?: string } | undefined;
+  Talk: undefined;
   Basket: undefined;
   Profile: undefined;
 };

@@ -87,9 +87,12 @@
 | [0031](server/0031-ai-call-limits-from-measurement.md) | AI 호출의 effort와 제한 시간을 실측으로 정하고, 일정 생성은 재시도까지 합쳐 45초로 제한 | 2026-12-24 |
 | [0032](server/0032-readd-places-dropped-by-ai.md) | AI가 빠뜨린 장소는 서버가 다시 넣고, 넣지 못하면 이동수단별 `unplaced`로 이유를 알림 | 2026-12-24 |
 | [0033](server/0033-dami-remembers-spoken-conditions.md) | 담이는 말한 조건을 저장하고, 고를 수 없는 동행은 앱이 들고 다니는 말로 기억 | 2026-12-26 |
+| [0034](server/0034-dami-server-decides-step.md) | 담이 대화의 단계는 서버가 정하고, 휴무를 알렸는지는 지난 답의 문구로 판단 | 2026-12-26 |
+| [0035](server/0035-dami-grounds-place-text-in-summary.md) | 담이의 장소 소개는 DB 소개글로만 씀 | 2026-12-27 |
 
 ### client
 
 | 번호 | 결정 | 날짜 |
 | --- | --- | --- |
 | [0001](client/0001-content-detail-without-loading.md) | 콘텐츠 상세는 스켈레톤 없이 한 번에 응답해 없는 콘텐츠를 404로 알림 | 2026-12-23 |
+| [0002](client/0002-one-map-in-app-shell.md) | 이어지는 지도 하나를 `AppShell`에 두고, 화면은 그릴 장면만 알려 줌 | 2026-12-26 |

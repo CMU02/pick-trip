@@ -185,6 +185,26 @@ describe('sendDamiMessage', () => {
     );
   });
 
+  it('keeps a known step, and drops an unknown or missing one', async () => {
+    expect((await replyWith({ step: 'PLACES' })).step).toBe('PLACES');
+    expect((await replyWith({ step: 'LATER' })).step).toBeNull();
+    expect((await replyWith({})).step).toBeNull();
+  });
+
+  it('keeps the keep-closed mark at the head, otherwise the closed notice at the tail', async () => {
+    const keep = `쉬는 곳은 그대로 둘게요.${'가'.repeat(1500)}`;
+    const notice = `${'가'.repeat(1500)}소수박물관은 1월 11일에 쉬어요.`;
+    await sendDamiMessage({
+      message: 'a',
+      history: [keep, notice].map((dami) => ({ user: 'u', dami, places: [] })),
+      trip,
+      today: '2026-12-12',
+    });
+    const { history } = post.mock.calls[0][1];
+    expect(history[0].dami).toBe(keep.slice(0, 1000));
+    expect(history[1].dami).toBe(notice.slice(-1000));
+  });
+
   it('truncatesToServerLimits', async () => {
     const turn = (i: number) => ({
       user: 'u'.repeat(1500),

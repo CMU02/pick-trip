@@ -3,7 +3,12 @@ import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { FONT } from '../../constants/typography';
 import { ActionButton, ActionLabel } from './damiButtons';
-import { FLOATING_BUTTON_SHADOW, FLOATING_PRIMARY_DISABLED, useDamiFloating } from './damiFloating';
+import {
+  FLOATING_BUTTON_SHADOW,
+  FLOATING_PRIMARY_DISABLED,
+  useDamiFloating,
+  useFloatingShadow,
+} from './damiFloating';
 
 interface DamiButtonProps {
   label: string;
@@ -49,6 +54,7 @@ export function DamiButton({
   onPress,
 }: DamiButtonProps) {
   const floating = useDamiFloating();
+  const shadow = useFloatingShadow(FLOATING_BUTTON_SHADOW);
   const pressProps = {
     disabled,
     onPress,
@@ -60,19 +66,22 @@ export function DamiButton({
   };
   if (!floating) {
     return (
-      <ActionButton {...pressProps} $primary={primary} $dimmedByParent={dimmedByParent}>
-        <ActionLabel $primary={primary}>{label}</ActionLabel>
+      <ActionButton
+        {...pressProps}
+        $primary={primary}
+        $dimmedByParent={dimmedByParent}
+        // 큰 글자나 좁은 화면에서 글이 잘리지 않고 버튼이 늘어나게 한다. 보통 글자에서는 40px 그대로다.
+        style={{ height: 'auto', minHeight: 40, paddingVertical: 8 }}
+      >
+        <ActionLabel $primary={primary} style={{ textAlign: 'center' }}>
+          {label}
+        </ActionLabel>
       </ActionButton>
     );
   }
   const dimmed = disabled && !dimmedByParent;
   return (
-    <FloatingButton
-      {...pressProps}
-      $primary={primary}
-      $dimmed={dimmed}
-      style={FLOATING_BUTTON_SHADOW}
-    >
+    <FloatingButton {...pressProps} $primary={primary} $dimmed={dimmed} style={shadow}>
       <FloatingLabel $primary={primary} $dimmed={dimmed}>
         {label}
       </FloatingLabel>

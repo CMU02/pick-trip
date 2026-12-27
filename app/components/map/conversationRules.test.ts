@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { DamiChange, DamiChatMessage } from '../../hooks/useDamiChat';
+import { type DamiChange, type DamiChatMessage, missingBubble } from '../../hooks/useDamiChat';
 import type { Content } from '../../types/content';
-import type { DamiAction, DamiMood, DamiReply } from '../../types/dami';
+import type { DamiAction, DamiMood, DamiReply, DamiStepName } from '../../types/dami';
 import type { DamiPart } from '../../types/damiSurface';
-import { mapAnswerOf } from '../../utils/mapAnswer';
+import { type MapAnswer, mapAnswerOf } from '../../utils/mapAnswer';
+import { showsReadyPlan } from '../dami/stepButtons';
 import {
   answerButtons,
   cardsDrawn,
@@ -56,6 +57,7 @@ const dami = (over: Partial<DamiReply> = {}, change: DamiChange | null = null): 
     missing: [],
     readyToPlan: false,
     conditions: [],
+    step: null,
     companionNote: null,
     surface: null,
     ...over,
@@ -131,6 +133,16 @@ describe('replyDisplays', () => {
     expect(reply).toEqual({ bubble: true, cards: false, extras: true });
   });
 
+  it('장소를 묻는 동안에는 추천 카드를 가리지 않고, 날짜를 물으면 가린다', () => {
+    const answer = dami({ places: places(2) });
+    const asking = missingBubble(['PLACES', 'TRIP_DATE'], answer.reply);
+    expect(show(answer, asking)[0]).toEqual({ bubble: true, cards: true, extras: true });
+    // 추천한 곳을 한 번에 담을 수 없어 버튼이 없는 물음도 같다.
+    expect(show(answer, missingBubble(['PLACES'], null))[0]?.cards).toBe(true);
+    expect(show(answer, missingBubble(['TRIP_DATE'], answer.reply))[0]?.cards).toBe(false);
+    expect(cardsDrawn([answer, asking], mapAnswerOf(answer.reply))).toHaveLength(2);
+  });
+
   it('모자란 것을 두 번 물으면 마지막 것만 남는다', () => {
     const [, first, second] = show(dami(), local('thinking'), local('thinking'));
     expect(first?.bubble).toBe(false);
@@ -178,6 +190,35 @@ describe('hasExtras', () => {
     expect(hasExtras(ready, [ready], floating)).toBe(true);
     expect(hasExtras(ready, [ready], { floating: false })).toBe(false);
     expect(hasExtras(ready, [ready, user], floating)).toBe(false);
+  });
+
+  it('단계가 있으면 일정 단계에서만 일정 만들기가 붙는다', () => {
+    const at = (step: DamiStepName) => {
+      const ready = dami({ readyToPlan: true, step });
+      return hasExtras(ready, [ready], floating);
+    };
+    expect(at('PLAN')).toBe(true);
+    expect(at('PLACES')).toBe(false);
+    expect(at('DATE')).toBe(false);
+  });
+
+  it('일정 단계의 마지막 답에는 부품이 빠져도 일정 만들기가 붙는다', () => {
+    const at = (over: Partial<DamiReply>, changed: DamiChange | null = null) => {
+      const message = dami({ readyToPlan: true, step: 'PLAN', ...over }, changed);
+      return showsReadyPlan(message, [message], { floating: false });
+    };
+    const preview: DamiPart = { kind: 'PlanPreview', id: 'v' };
+    const button: DamiPart = { kind: 'PrimaryButton', id: 'b' };
+    expect(at({})).toBe(true);
+    expect(at(withParts(preview))).toBe(true);
+    expect(at({}, change([{ key: 'basket', before: '2곳' }]))).toBe(true);
+    expect(at(withParts(preview, button))).toBe(false);
+    expect(at({ places: places(2) })).toBe(false);
+    expect(at({ readyToPlan: false })).toBe(false);
+    expect(at({ step: null })).toBe(false);
+    const ready = dami({ readyToPlan: true, step: 'PLAN' });
+    expect(showsReadyPlan(ready, [ready, user], { floating: false })).toBe(false);
+    expect(hasExtras(ready, [ready], { floating: false })).toBe(true);
   });
 
   it('앱이 한 말은 지금 누를 수 있는 버튼이 있을 때만 true다', () => {
@@ -235,7 +276,61 @@ describe('answerButtons', () => {
   });
 });
 
+describe('answerButtons의 단계', () => {
+  const at = (step: DamiStepName | null, cards: MapAnswer['cards'], over: object = {}) =>
+    labels(answerButtons(cards, { ...ctx, ...over }, { ...plan, step }));
+
+  it('장소 단계는 정하기와 더 보기를, 일정 단계와 예전 서버는 지금 버튼을 낸다', () => {
+    const cards = cardsOf(places(3));
+    expect(at('PLACES', cards)).toEqual(['*모두 담고 정하기', '다른 곳도 볼래']);
+    expect(at('PLACES', cards, { selectedIds: ['p0'] })).toEqual([
+      '한 곳 더 고르면 정할 수 있어요',
+      '다른 곳도 볼래',
+    ]);
+    expect(at(null, cards)).toEqual(['*모두 바구니에 담기', '이대로 일정 만들기']);
+    expect(at('PLAN', cards)).toEqual(['*모두 바구니에 담기', '이대로 일정 만들기']);
+  });
+
+  it('추천이 없는 장소 단계에도 버튼이 있다', () => {
+    expect(at('PLACES', [], { selectedIds: ['a', 'b'] })).toEqual([
+      '*고른 2곳으로 정하기',
+      '다른 곳도 볼래',
+    ]);
+  });
+
+  it('지역을 고르는 답은 지금의 지역 버튼을, 날짜와 휴무 단계는 아무것도 내지 않는다', () => {
+    const mixed = cardsOf([place('a'), place('b', 'yeongju')]);
+    expect(at('REGION', mixed, { regionId: null })).toEqual(['*하동으로 볼래', '영주']);
+    expect(at('DATE', cardsOf(places(2)))).toEqual([]);
+    expect(at('CLOSED', cardsOf(places(2)))).toEqual([]);
+  });
+});
+
 describe('replyButtons', () => {
+  it('장소 단계의 버튼은 마지막 답에만 있다', () => {
+    const message = dami({ step: 'PLACES', places: places(2) });
+    const cards = cardsOf(places(2));
+    expect(replyButtons(message, cards, [message], ctx)).toHaveLength(2);
+    expect(replyButtons(message, cards, [message, user], ctx)).toEqual([]);
+  });
+
+  it('추천을 가린 답에는 추천이 없는 답의 버튼을 내지 않는다', () => {
+    const message = dami({ step: 'PLACES', places: places(2) });
+    expect(replyButtons(message, [], [message], { ...ctx, selectedIds: ['a', 'b'] })).toEqual([]);
+    const bare = dami({ step: 'PLACES' });
+    expect(replyButtons(bare, [], [bare], ctx)).toHaveLength(1);
+  });
+
+  it('지역을 바꾼 장소 단계의 답은 되돌리기를 변경 카드에 남긴다', () => {
+    const moved = dami(
+      { step: 'PLACES', places: places(2) },
+      change([{ key: 'region', before: '영주' }]),
+    );
+    const buttons = replyButtons(moved, cardsOf(places(2)), [moved], ctx);
+    expect(labels(buttons)).toEqual(['*모두 담고 정하기', '다른 곳도 볼래']);
+    expect(withoutUndoTwice(moved, buttons)).toBe(moved);
+  });
+
   it('담이가 날짜를 묻는 답에는 담기 버튼을 내지 않는다', () => {
     const message = dami({ places: places(2), ...withParts(datePicker) });
     expect(replyButtons(message, cardsOf(places(2)), [message], ctx)).toEqual([]);

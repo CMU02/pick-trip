@@ -12,6 +12,7 @@ const TRIP: DamiTrip = {
   region: "HADONG",
   tripDate: { startDate: "2027-01-09", nights: 1 },
   companion: "WITH_KIDS",
+  companionNote: null,
   styles: ["INDOOR_NEEDED", "LESS_WALKING"],
   travelModes: [],
   departTime: null,

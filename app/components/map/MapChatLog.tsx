@@ -7,14 +7,19 @@ import { SCREEN_SIDE_PADDING } from '../../constants/layout';
 import { FONT } from '../../constants/typography';
 import type { DamiChatMessage, useDamiChat } from '../../hooks/useDamiChat';
 import type { DamiPlaceActions } from '../../hooks/useDamiPlaceActions';
+import type { DamiStepName } from '../../types/dami';
 import { chipRowSlop } from '../../utils/chipRowSlop';
 import { latestMessageScrollY } from '../../utils/damiChatScroll';
 import { type AnswerPlace, mapAnswerOf } from '../../utils/mapAnswer';
 import { replyLayout } from '../dami/a2ui/surfaceRules';
+import { DamiButton } from '../dami/DamiButton';
 import { DamiMessage } from '../dami/DamiMessage';
 import { SuggestionButton, SuggestionLabel, SuggestionRow } from '../dami/damiButtons';
-import { cardActionState, replyHeadline } from '../dami/damiCardRules';
+import { cardActionState, cardAddMode, GONE_TEXT, replyHeadline } from '../dami/damiCardRules';
+import { Appear, EntranceScope, useEntranceStage } from '../dami/Entrance';
+import { cardWithNext, messageToken, TYPING_TOKEN } from '../dami/entranceRules';
 import { PlaceNumber } from '../dami/PlaceNumber';
+import { cardStepOf, replySuggestions, SWAP_LABEL } from '../dami/stepButtons';
 import {
   hasExtras,
   isRegionChoice,
@@ -32,14 +37,26 @@ interface MapChatLogProps {
   placeActions: DamiPlaceActions;
   // 처음 열 때 맨 위에 둘 말풍선(긴 답의 '더 보기'). 없으면 마지막 말풍선이다.
   startAt?: DamiChatMessage | null;
+  // 대화 위아래에 함께 넘어가는 내용
+  header?: ReactNode;
+  footer?: ReactNode;
+  // 본문 위에 떠 있는 머리·입력창이 가리는 높이
+  topInset?: number;
+  bottomInset?: number;
+  // 답을 기다리는 줄의 말. 기본은 지도에서 찾는다는 말이다.
+  typingText?: string;
+  // 답의 담기·일정 만들기 버튼 줄을 그리지 않는다.
+  hideAnswerButtons?: boolean;
   // 장소를 누르면 지도로 돌아가 간단 정보를 연다. 상세는 거기의 '자세히 보기'로만 간다.
+  // 대화 탭은 상세를 바로 열고, 화면 읽기에 알릴 말(peekHint)도 바꾼다.
   onPeek: (contentId: string) => void;
+  peekHint?: string;
   onSend: (text: string) => void;
   onPlan: () => void;
   onPreviewPlan: () => void;
   onBrowse: () => void;
   onOpenBasket: () => void;
-  onPicked?: (text: string) => void;
+  onPicked: (text: string) => void;
   onPickDate?: () => void;
   onLogin?: () => void;
 }
@@ -47,24 +64,35 @@ interface MapChatLogProps {
 const GAP = 10;
 const MAX_PHOTOS = 4;
 
+// 줄이 한 줄씩 나타나도록 테두리와 바탕은 뒤에 따로 깐다. 안쪽 여백 1px이 테두리 자리다.
 const PlaceList = styled(View)`
+  padding: 1px;
+`;
+
+const ListFrame = styled(Appear)`
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
   border-width: 1px;
   border-color: ${COLORS.line};
   border-radius: 18px;
   background-color: ${COLORS.white};
 `;
 
-const PlaceRow = styled(View)<{ $first: boolean }>`
-  flex-direction: row;
-  align-items: center;
-  gap: 12px;
+// 바꾸기 버튼은 이름을 밀어내지 않게 아래 줄에 둔다($stacked).
+const PlaceRow = styled(View)<{ $first: boolean; $stacked: boolean }>`
+  flex-direction: ${({ $stacked }) => ($stacked ? 'column' : 'row')};
+  align-items: ${({ $stacked }) => ($stacked ? 'stretch' : 'center')};
+  gap: ${({ $stacked }) => ($stacked ? 10 : 12)}px;
   padding: 9px 10px;
   border-top-width: ${({ $first }) => ($first ? 0 : 1)}px;
   border-top-color: ${COLORS.line};
 `;
 
-const PlaceMain = styled(TouchableOpacity)`
-  flex: 1;
+const PlaceMain = styled(TouchableOpacity)<{ $stacked: boolean }>`
+  ${({ $stacked }) => ($stacked ? '' : 'flex: 1;')}
   flex-direction: row;
   align-items: center;
   gap: 12px;
@@ -130,49 +158,71 @@ const PastLabel = styled(Text)`
 interface PlacesProps {
   places: AnswerPlace[];
   placeActions: DamiPlaceActions;
+  // cardStepOf의 단계
+  step: DamiStepName | null;
   // 뒤에 새로 물어본 지난 답. 담기는 막고 장소 정보만 열어 둔다.
   past: boolean;
   pending: boolean;
-  // 장소를 누르면 지도로 돌아가 간단 정보를 연다. 상세는 거기의 '자세히 보기'로만 간다.
   onPeek: (contentId: string) => void;
+  peekHint: string;
 }
 
-function LogPlaces({ places, placeActions, past, pending, onPeek }: PlacesProps) {
-  const { ctx, toggleCard } = placeActions;
+function LogPlaces({ places, placeActions, step, past, pending, onPeek, peekHint }: PlacesProps) {
+  const { ctx, toggleCard, swap } = placeActions;
   const canAdd = !isRegionChoice(places, ctx);
   return (
     <PlaceList>
+      <ListFrame name="places" withNext />
       {places.map(({ content, reason, number }, index) => {
-        const { showAdd, added } = cardActionState(content, ctx);
+        const { showAdd, added, gone } = cardActionState(content, ctx);
+        const addMode = cardAddMode(step, { showAdd: showAdd && canAdd, added });
+        const stacked = addMode === 'swap';
+        const note = gone ? GONE_TEXT : reason;
         return (
-          <PlaceRow key={content.id} $first={index === 0}>
-            <PlaceMain
-              onPress={() => onPeek(content.id)}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-              accessibilityLabel={[number && `${number}번`, content.name, reason]
-                .filter(Boolean)
-                .join(', ')}
-              accessibilityHint="지도에서 간단 정보를 보여요"
-            >
-              <View>
-                <MapPlaceThumb content={content} size={52} radius={12} />
-                {number ? <PlaceNumber number={number} /> : null}
-              </View>
-              <PlaceInfo>
-                <PlaceName numberOfLines={1}>{content.name}</PlaceName>
-                {reason ? <PlaceReason numberOfLines={2}>{reason}</PlaceReason> : null}
-              </PlaceInfo>
-            </PlaceMain>
-            {showAdd && canAdd && (
-              <MapAddButton
-                name={content.name}
-                added={added}
-                disabled={past || pending}
-                onPress={() => toggleCard(content)}
-              />
-            )}
-          </PlaceRow>
+          <Appear
+            key={content.id}
+            name={`place-${content.id}`}
+            withNext={cardWithNext(index, places.length)}
+          >
+            <PlaceRow $first={index === 0} $stacked={stacked}>
+              <PlaceMain
+                $stacked={stacked}
+                onPress={() => onPeek(content.id)}
+                disabled={gone}
+                activeOpacity={0.8}
+                accessibilityRole={gone ? undefined : 'button'}
+                accessibilityLabel={[number && `${number}번`, content.name, note]
+                  .filter(Boolean)
+                  .join(', ')}
+                accessibilityHint={gone ? undefined : peekHint}
+              >
+                <View>
+                  <MapPlaceThumb content={content} size={52} radius={12} />
+                  {number ? <PlaceNumber number={number} /> : null}
+                </View>
+                <PlaceInfo>
+                  <PlaceName numberOfLines={1}>{content.name}</PlaceName>
+                  {note ? <PlaceReason numberOfLines={2}>{note}</PlaceReason> : null}
+                </PlaceInfo>
+              </PlaceMain>
+              {addMode === 'swap' && (
+                <DamiButton
+                  label={SWAP_LABEL}
+                  accessibilityLabel={`${content.name} ${SWAP_LABEL}`}
+                  disabled={past || pending}
+                  onPress={() => swap(content)}
+                />
+              )}
+              {addMode === 'add' && (
+                <MapAddButton
+                  name={content.name}
+                  added={added}
+                  disabled={past || pending}
+                  onPress={() => toggleCard(content)}
+                />
+              )}
+            </PlaceRow>
+          </Appear>
         );
       })}
     </PlaceList>
@@ -250,7 +300,14 @@ export function MapChatLog({
   chat,
   placeActions,
   startAt = null,
+  header,
+  footer,
+  topInset = 0,
+  bottomInset = 0,
+  typingText,
+  hideAnswerButtons = false,
   onPeek,
+  peekHint = '지도에서 간단 정보를 보여요',
   onSend,
   onPlan,
   onPreviewPlan,
@@ -261,9 +318,10 @@ export function MapChatLog({
   onLogin,
 }: MapChatLogProps) {
   const { messages, pending } = chat;
-  const { ctx, addAll, makePlan } = placeActions;
+  const { ctx, addAll, decide, makePlan } = placeActions;
   const displays = replyDisplays(messages);
   const lastQuestion = messages.findLastIndex((message) => message.role === 'user');
+  const stage = useEntranceStage(messages, chat.awaitingReply ? messages.length : -1);
 
   const scrollRef = useRef<ScrollViewInstance>(null);
   const [startCount] = useState(messages.length);
@@ -283,7 +341,7 @@ export function MapChatLog({
     if (!contentHeight.current || !viewHeight.current) return;
     scrollRef.current?.scrollTo({
       y: latestMessageScrollY({
-        messageY,
+        messageY: messageY - topInset,
         contentHeight: contentHeight.current,
         viewHeight: viewHeight.current,
         toEnd: chat.awaitingReply,
@@ -302,15 +360,19 @@ export function MapChatLog({
     const { text, mood } = isReply ? replyHeadline(message) : message;
     const answer = isReply && display.extras ? mapAnswerOf(message.reply) : null;
     const cards = answer?.cards ?? [];
-    const buttons = isReply && !past ? replyButtons(message, cards, messages, ctx) : [];
+    const buttons =
+      isReply && display.extras && !past && !hideAnswerButtons
+        ? replyButtons(message, cards, messages, ctx)
+        : [];
     const shown = withoutUndoTwice(message, buttons);
-    const places = { places: cards, placeActions, past, pending, onPeek };
+    const step = isReply ? cardStepOf(message.reply, messages, ctx).step : null;
+    const places = { places: cards, placeActions, step, past, pending, onPeek, peekHint };
     const suggestions =
       isReply &&
       !past &&
       message.reply === chat.lastReply &&
       replyLayout(message.reply).showSuggestions
-        ? message.reply.suggestions
+        ? replySuggestions(message.reply, ctx)
         : [];
     return (
       <>
@@ -321,6 +383,7 @@ export function MapChatLog({
           disabled={pending}
           floating={false}
           onAddAll={() => addAll(cards.map((card) => card.content))}
+          onDecide={() => decide(cards.map((card) => card.content))}
           onPlan={() => makePlan(onPreviewPlan)}
           onUndo={() => {
             if (!isReply) return;
@@ -333,7 +396,6 @@ export function MapChatLog({
             chat={chat}
             message={shown}
             placeActions={placeActions}
-            animate={false}
             attachmentsOnly
             quickActions
             placeNumbers={
@@ -350,16 +412,25 @@ export function MapChatLog({
             onPreviewPlan={onPreviewPlan}
             onExplore={onBrowse}
             onPressDetail={onPeek}
-            detailHint="지도에서 간단 정보를 보여요"
+            detailHint={peekHint}
             onOpenBasket={onOpenBasket}
             onSend={onSend}
             onPicked={onPicked}
-            onPickDate={onPickDate}
+            // 달력이 대화 끝에 붙어도 보이도록, 직접 넘긴 뒤라도 다시 맞춘다.
+            onPickDate={
+              onPickDate &&
+              (() => {
+                draggedAt.current = null;
+                onPickDate();
+              })
+            }
             onLogin={onLogin}
           />
         )}
         {suggestions.length > 0 && (
-          <LogSuggestions suggestions={suggestions} disabled={pending} onSend={onSend} />
+          <Appear name="suggestions">
+            <LogSuggestions suggestions={suggestions} disabled={pending} onSend={onSend} />
+          </Appear>
         )}
       </>
     );
@@ -373,8 +444,8 @@ export function MapChatLog({
       contentContainerStyle={{
         gap: GAP,
         paddingHorizontal: SCREEN_SIDE_PADDING,
-        paddingTop: 12,
-        paddingBottom: 14,
+        paddingTop: 12 + topInset,
+        paddingBottom: 14 + bottomInset,
       }}
       keyboardShouldPersistTaps="handled"
       onContentSizeChange={(_width, height) => {
@@ -389,6 +460,7 @@ export function MapChatLog({
         draggedAt.current = messages.length;
       }}
     >
+      {header}
       {messages.map((message, index) => {
         const body = renderMessage(message, index);
         if (!body) return null;
@@ -402,11 +474,23 @@ export function MapChatLog({
               if (index === target) align();
             }}
           >
-            {body}
+            <EntranceScope
+              stage={stage}
+              // 지난 답은 펼쳐도 움직이지 않는다.
+              token={index < lastQuestion ? null : messageToken(message, index)}
+              index={index}
+            >
+              {body}
+            </EntranceScope>
           </View>
         );
       })}
-      {chat.awaitingReply && <DamiTyping flat />}
+      {chat.awaitingReply && (
+        <EntranceScope stage={stage} token={TYPING_TOKEN}>
+          <DamiTyping flat text={typingText} />
+        </EntranceScope>
+      )}
+      {footer}
     </ScrollView>
   );
 }

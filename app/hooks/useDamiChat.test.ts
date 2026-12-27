@@ -6,6 +6,7 @@ import type { DamiAction, DamiMapView, DamiReply } from '../types/dami';
 import type { DamiSurface, DamiSurfaceValues } from '../types/damiSurface';
 import { changeCardRows, type DamiSnapshot } from '../utils/damiChanges';
 import type { DamiConditionState } from '../utils/damiConditions';
+import { type Decided, NOTHING_DECIDED } from '../utils/tripDecided';
 import {
   activeSurfaceReply,
   applyConditionActions,
@@ -56,6 +57,7 @@ const reply = (over: Partial<DamiReply> = {}): DamiReply => ({
   missing: [],
   readyToPlan: false,
   conditions: null,
+  step: null,
   companionNote: null,
   surface: null,
   ...over,
@@ -97,6 +99,8 @@ const snap = (over: Partial<DamiSnapshot> = {}): DamiSnapshot => ({
   ...over,
 });
 
+const ALL_DECIDED: Decided = { region: true, tripDate: true, companion: true, departTime: true };
+
 const deps = (over: Partial<DamiApplyDeps> = {}): DamiApplyDeps => ({
   current: { regionId: 'hadong', hasBasketItems: true, tripDate: null },
   confirmRegionChange: vi.fn(async () => true),
@@ -114,6 +118,8 @@ const deps = (over: Partial<DamiApplyDeps> = {}): DamiApplyDeps => ({
   updateItemPriority: vi.fn(async () => {}),
   updateItemStayMinutes: vi.fn(async () => {}),
   getItemIdByContentId: () => ({ x: 'x' }),
+  getDecided: () => ALL_DECIDED,
+  setDecided: vi.fn(),
   ...over,
 });
 
@@ -325,6 +331,16 @@ describe('undoDamiChange', () => {
     expect(h.state().pending).toBe(false);
   });
 
+  it('undo_restoresDecided', async () => {
+    const r = reply();
+    const decided = { decidedBefore: NOTHING_DECIDED, decidedAfter: ALL_DECIDED };
+    const h = harness(withChange(r, change(decided)), snap({ companion: 'whole_family' }));
+
+    await undoDamiChange(r, h.deps);
+
+    expect(h.restore).toHaveBeenCalledWith(change().before, NOTHING_DECIDED);
+  });
+
   it('undo_whenStateChangedAfterCard_refuses', async () => {
     const r = reply();
     // 카드를 본 뒤 바구니 탭에서 손으로 바꿈
@@ -492,34 +508,27 @@ describe('damiErrorBubble', () => {
 });
 
 describe('missingSentence', () => {
-  it('asks only for what is missing', () => {
-    expect(missingSentence(['REGION', 'TRIP_DATE', 'PLACES'])).toBe(
-      '일정을 만들려면 어디로 언제 떠나는지와, 가 볼 곳 두 곳 이상이 필요해요.',
-    );
-    expect(missingSentence(['TRIP_DATE', 'PLACES'])).toBe(
-      '일정을 만들려면 언제 떠나는지와, 가 볼 곳 두 곳 이상이 필요해요.',
-    );
-    expect(missingSentence(['REGION', 'PLACES'])).toBe(
-      '일정을 만들려면 어디로 떠나는지와, 가 볼 곳 두 곳 이상이 필요해요.',
-    );
-    expect(missingSentence(['REGION', 'TRIP_DATE'])).toBe(
-      '어디로 언제 떠나는지만 알려 주시면 돼요.',
-    );
-    expect(missingSentence(['TRIP_DATE'])).toBe('언제 떠나는지만 알려 주시면 돼요.');
-    expect(missingSentence(['PLACES'])).toBe('가 볼 곳을 두 곳 이상 담아 주시면 돼요.');
-    expect(missingSentence(['REGION'])).toBe('어느 지역으로 갈지만 알려 주시면 돼요.');
+  it('지역, 장소, 날짜 가운데 처음 하나만 묻는다', () => {
+    const region = '어느 지역으로 갈지 알려 주세요.';
+    const places = '가 볼 곳을 두 곳 이상 담아 주세요.';
+    expect(missingSentence(['REGION'])).toBe(region);
+    expect(missingSentence(['PLACES'])).toBe(places);
+    expect(missingSentence(['TRIP_DATE'])).toBe('언제 떠나는지 알려 주세요.');
+    expect(missingSentence(['REGION', 'PLACES', 'TRIP_DATE'])).toBe(region);
+    expect(missingSentence(['PLACES', 'TRIP_DATE'])).toBe(places);
   });
 });
 
 describe('missingBubble', () => {
   const place = (id: string, regionId?: string) => ({ content: content(id, regionId), reason: '' });
 
-  it('offers the date and the recommended places', () => {
+  it('지금 묻는 것의 버튼만 준다', () => {
     const last = reply({ places: [place('a'), place('b')] });
-    expect(missingBubble(['TRIP_DATE', 'PLACES'], last).actions).toEqual([
-      { kind: 'pickDate' },
+    expect(missingBubble(['PLACES', 'TRIP_DATE'], last).actions).toEqual([
       { kind: 'addPlaces', contents: [content('a'), content('b')] },
     ]);
+    expect(missingBubble(['TRIP_DATE'], last).actions).toEqual([{ kind: 'pickDate' }]);
+    expect(missingBubble(['REGION', 'PLACES', 'TRIP_DATE'], last).actions).toEqual([]);
   });
 
   it('does not offer places from several regions, or without a recommendation', () => {
@@ -541,11 +550,11 @@ describe('withCurrentMissing', () => {
   });
 
   it('일부만 채웠으면 남은 것만 묻는다', () => {
-    const messages = [user, answer, missingBubble(['TRIP_DATE', 'PLACES'], four)];
+    const messages = [user, answer, missingBubble(['PLACES', 'TRIP_DATE'], four)];
     expect(withCurrentMissing(messages, ['TRIP_DATE'], four).at(-1)).toEqual({
       role: 'dami-local',
       mood: 'thinking',
-      text: '언제 떠나는지만 알려 주시면 돼요.',
+      text: '언제 떠나는지 알려 주세요.',
       actions: [{ kind: 'pickDate' }],
     });
   });
@@ -602,6 +611,7 @@ describe('showPlanPreview', () => {
     expect(after.messages.at(-2)).toEqual({ role: 'user', text: '이대로 일정 만들어 줘' });
     const last = activeSurfaceReply(after.messages);
     expect(last?.surface?.parts.map((part) => part.kind)).toEqual(['PlanPreview', 'PrimaryButton']);
+    expect(last?.step).toBe('PLAN');
     expect(after).toMatchObject({ pending: false, awaitingReply: false, epoch: before.epoch });
   });
 
@@ -1010,6 +1020,94 @@ describe('applyDamiReply changes', () => {
   });
 });
 
+// 앱 상태처럼 적용에 쓰는 setter도 정한 것으로 표시한다.
+const decidedDeps = (start: Decided, over: Partial<DamiApplyDeps> = {}) => {
+  let decided = start;
+  const mark = (changed: Partial<Decided>) => {
+    decided = { ...decided, ...changed };
+  };
+  const setDecided = vi.fn((value: Decided) => {
+    decided = value;
+  });
+  const applyDeps = deps({
+    getDecided: () => decided,
+    setDecided,
+    setTripRegion: vi.fn(async () => mark({ region: true, departTime: false })),
+    handleChangeTripDate: vi.fn(() => mark({ tripDate: true, departTime: false })),
+    ...over,
+  });
+  return { applyDeps, setDecided, mark, decided: () => decided };
+};
+
+describe('applyDamiReply 정한 값', () => {
+  const date = act({ type: 'SET_TRIP_DATE', startDate: '2026-12-20', nights: 1 });
+  const toYeongju = act({ type: 'SET_REGION', region: 'YEONGJU' });
+  const fail = vi.fn(async () => {
+    throw new Error('disk');
+  });
+
+  it('끝까지 적용하면 받은 action으로 한 번 기록한다', async () => {
+    const h = decidedDeps(NOTHING_DECIDED);
+    const result = await applyDamiReply(reply({ actions: [toYeongju, date] }), h.applyDeps);
+    expect(h.setDecided).toHaveBeenCalledTimes(1);
+    expect(h.decided()).toEqual({ ...NOTHING_DECIDED, region: true, tripDate: true });
+    expect(result.newlyDecided).toBe(true);
+    expect(result.landed).toMatchObject({
+      decidedBefore: NOTHING_DECIDED,
+      decidedAfter: h.decided(),
+    });
+  });
+
+  it('이미 정한 값을 바꾸면 새로 정한 것이 아니다', async () => {
+    const h = decidedDeps(ALL_DECIDED);
+    const { newlyDecided } = await applyDamiReply(reply({ actions: [date] }), h.applyDeps);
+    expect(newlyDecided).toBe(false);
+  });
+
+  it('취소하거나 실패하면 적용 전과 같다', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const cancelled = decidedDeps(NOTHING_DECIDED, { confirmRegionChange: async () => false });
+    await applyDamiReply(reply({ actions: [toYeongju] }), cancelled.applyDeps);
+    expect(cancelled.decided()).toEqual(NOTHING_DECIDED);
+
+    const failed = decidedDeps(NOTHING_DECIDED, { removePlaces: fail });
+    const remove = act({ type: 'REMOVE_PLACE', contentIds: ['x'] });
+    await applyDamiReply(reply({ actions: [date, remove] }), failed.applyDeps);
+    expect(failed.applyDeps.handleChangeTripDate).toHaveBeenCalled();
+    expect(failed.decided()).toEqual(NOTHING_DECIDED);
+  });
+
+  it('확인하는 동안 정한 값도 적용 전 값에 담는다', async () => {
+    const h = decidedDeps(NOTHING_DECIDED, {
+      confirmRegionChange: async () => {
+        h.mark({ companion: true });
+        return true;
+      },
+    });
+    const { landed } = await applyDamiReply(reply({ actions: [toYeongju] }), h.applyDeps);
+    expect(landed?.decidedBefore).toEqual({ ...NOTHING_DECIDED, companion: true });
+  });
+
+  it('적용하는 사이에 새 대화가 시작되면 새 대화의 정한 값을 건드리지 않는다', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const rejects of [false, true]) {
+      let live = true;
+      const h = decidedDeps(ALL_DECIDED, {
+        isLive: () => live,
+        removePlaces: async () => {
+          live = false;
+          h.mark(NOTHING_DECIDED);
+          if (rejects) throw new Error('disk');
+        },
+      });
+      const remove = act({ type: 'REMOVE_PLACE', contentIds: ['x'] });
+      await applyDamiReply(reply({ actions: [remove] }), h.applyDeps);
+      expect(h.setDecided).not.toHaveBeenCalled();
+      expect(h.decided()).toEqual(NOTHING_DECIDED);
+    }
+  });
+});
+
 describe('resolveContents', () => {
   it('usesCardsBeforeFetching_keepsOrder', async () => {
     fetchContentSummaries.mockResolvedValue([content('b')]);
@@ -1331,7 +1429,12 @@ describe('runDamiTurn', () => {
   });
 
   describe('a turn that only changes the spoken companion', () => {
-    const landed = { snapshot: snap(), actions: [] };
+    const landed = {
+      snapshot: snap(),
+      actions: [],
+      decidedBefore: ALL_DECIDED,
+      decidedAfter: ALL_DECIDED,
+    };
     const heard = (note: string | null, start: string | null) =>
       harness(
         {
@@ -1385,6 +1488,26 @@ describe('runDamiTurn', () => {
     });
   });
 
+  it('undecidedCompanion_keepsSpokenNote', async () => {
+    // 내 정보의 동행은 '아이와 함께'지만 이 대화에서 정하지 않았다.
+    const last = snap({ companion: 'with_kids' });
+    const { applyDeps } = decidedDeps(NOTHING_DECIDED, { getSnapshot: () => last });
+    const actions = [act({ type: 'SET_TRIP_DATE', startDate: '2026-12-20', nights: 1 })];
+    const r = reply({ actions, companionNote: '친구들과' });
+    const h = harness({
+      request: vi.fn(async () => r),
+      apply: vi.fn((toApply: DamiAction[]) => applyDamiReply({ actions: toApply }, applyDeps)),
+    });
+    await h.send('친구들과 12월 20일에 가');
+    expect(h.state().companionNote).toBe('친구들과');
+    const change = changeOf(h.state(), r);
+    expect(change?.rows).toMatchObject([
+      { key: 'tripDate', before: null },
+      { key: 'companion', before: null, after: '친구들과' },
+    ]);
+    if (change) expect(changeCardRows(change)).toEqual([]);
+  });
+
   it('a cancelled turn forgets the companion it heard', async () => {
     const h = harness({
       request: vi.fn(async () => reply({ companionNote: '친구들과' })),
@@ -1408,7 +1531,12 @@ describe('runDamiTurn', () => {
           after: snap({ companion: 'whole_family' }),
         },
         outcome: 'applied' as const,
-        landed: { snapshot: snap({ companion: 'whole_family' }), actions },
+        landed: {
+          snapshot: snap({ companion: 'whole_family' }),
+          actions,
+          decidedBefore: ALL_DECIDED,
+          decidedAfter: ALL_DECIDED,
+        },
       })),
     });
     await h.send('부모님도 가셔');
@@ -1991,6 +2119,60 @@ describe('applySurfaceActions', () => {
   });
 });
 
+describe('지난 여행과 같은 값 고르기', () => {
+  const harness = (r: DamiReply, start: Decided) => {
+    let s = answered(r);
+    const last = snap({
+      tripDate: { startDate: new Date(2027, 4, 1), durationType: '1night', nights: 1 },
+    });
+    const h = decidedDeps(start, {
+      current: { regionId: 'hadong', hasBasketItems: true, tripDate: last.tripDate },
+      getSnapshot: () => last,
+    });
+    const waitForCommit = vi.fn(async () => {});
+    const surfaceDeps = {
+      getState: () => s,
+      dispatch: (e: DamiChatEvent) => {
+        s = reduceDamiChat(s, e);
+        return s;
+      },
+      apply: (actions: DamiAction[]) => applyDamiReply({ actions }, h.applyDeps),
+      waitForCommit,
+      getSnapshot: () => last,
+      restore: vi.fn(async () => {}),
+    };
+    return { ...h, surfaceDeps, waitForCommit, state: () => s };
+  };
+  const date = act({ type: 'SET_TRIP_DATE', startDate: '2027-05-01', nights: 1 });
+
+  it('sameAsLastTrip_countsAsDecided', async () => {
+    const r = reply({ surface: surface() });
+    const h = harness(r, NOTHING_DECIDED);
+
+    expect(await applySurfaceActions(r, [date], h.surfaceDeps)).toBe(true);
+
+    expect(h.setDecided).toHaveBeenCalledWith({ ...NOTHING_DECIDED, tripDate: true });
+    expect(h.waitForCommit).toHaveBeenCalledTimes(1);
+    const change = changeOf(h.state(), r);
+    expect(change ? changeCardRows(change) : []).toEqual([]);
+  });
+
+  it('이미 정한 날짜를 다시 고르면 아무 일도 없다', async () => {
+    const r = reply({ surface: surface() });
+    const h = harness(r, ALL_DECIDED);
+    expect(await applySurfaceActions(r, [date], h.surfaceDeps)).toBe(false);
+    expect(h.waitForCommit).not.toHaveBeenCalled();
+    expect(changeOf(h.state(), r)).toBeNull();
+  });
+
+  it('조건 칩에서 골라도 정한 값이 화면에 보인 뒤에 이어 간다', async () => {
+    const h = harness(reply(), NOTHING_DECIDED);
+    expect(await applyConditionActions([date], h.surfaceDeps)).toBe(true);
+    expect(h.decided().tripDate).toBe(true);
+    expect(h.waitForCommit).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('createCommitWaiter', () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -2088,5 +2270,35 @@ describe('toSurfaceValues', () => {
       thumbnailUrl: null,
       desiredStayMinutes: null,
     });
+  });
+});
+
+describe('저장한 대화 열기', () => {
+  const talk = {
+    messages: [{ role: 'user' as const, text: '하나' }],
+    turns: [],
+    companionNote: '친구들과',
+    lastReply: null,
+  };
+
+  it('새 세대로 그 대화를 보여 주고, 앞 대화에서 늦게 온 답은 버린다', () => {
+    const waiting = reduceDamiChat(createDamiChatState(), { type: 'send', text: '앞 대화' });
+    const opened = reduceDamiChat(waiting, { type: 'open', epoch: 1, talk });
+    expect(opened).toMatchObject({ ...talk, epoch: 1, pending: false, goneIds: [] });
+    const late = reduceDamiChat(opened, { type: 'reply', epoch: 0, text: '앞', reply: reply() });
+    expect(late).toBe(opened);
+  });
+
+  it('더 새 세대가 시작됐으면 열지 않는다', () => {
+    const reset = reduceDamiChat(createDamiChatState(), { type: 'reset', epoch: 3 });
+    expect(reduceDamiChat(reset, { type: 'open', epoch: 2, talk })).toBe(reset);
+  });
+
+  it('지금은 없는 장소는 그 대화에만 남는다', () => {
+    const opened = reduceDamiChat(createDamiChatState(), { type: 'open', epoch: 1, talk });
+    const marked = reduceDamiChat(opened, { type: 'gone', epoch: 1, ids: ['1'] });
+    expect(marked.goneIds).toEqual(['1']);
+    expect(reduceDamiChat(marked, { type: 'gone', epoch: 0, ids: ['2'] })).toBe(marked);
+    expect(reduceDamiChat(marked, { type: 'reset', epoch: 2 }).goneIds).toEqual([]);
   });
 });

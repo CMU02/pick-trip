@@ -16,15 +16,17 @@ import {
 } from '../../hooks/useDamiChat';
 import type { DamiPlaceActions } from '../../hooks/useDamiPlaceActions';
 import type { DamiAction, DamiReply } from '../../types/dami';
-import type { DamiSurface } from '../../types/damiSurface';
-import { isChangeRow } from '../../utils/damiChanges';
+import type { DamiPart, DamiSurface } from '../../types/damiSurface';
 import { answersTripDate, latestReplyIndex, pickedDateText } from '../../utils/damiConditions';
 import { toDateString } from '../../utils/tripDate';
+import { visibleTrip } from '../../utils/tripDecided';
 import { DamiSurfaceView } from './a2ui/DamiSurfaceView';
 import {
+  askedNightsOf,
   companionTapAction,
   placeCardPlaces,
   replyLayout,
+  sameTripDate,
   surfaceDateAction,
   surfaceValues,
 } from './a2ui/surfaceRules';
@@ -35,13 +37,21 @@ import { DamiPlaceBlock } from './DamiPlaceBlock';
 import { ActionRow, SuggestionButton, SuggestionLabel, SuggestionRow } from './damiButtons';
 import { localButton, replyHeadline } from './damiCardRules';
 import { DamiFloatingContext } from './damiFloating';
+import { Appear } from './Entrance';
+import { StepButtonRow } from './StepButtonRow';
+import {
+  cardStepOf,
+  cardsOfReply,
+  replyStepButtons,
+  replySuggestions,
+  type StepButton,
+  showsReadyPlan,
+} from './stepButtons';
 
 interface DamiMessageProps {
   chat: ReturnType<typeof useDamiChat>;
   message: DamiChatMessage;
   placeActions: DamiPlaceActions;
-  // 이 화면이 열린 뒤 도착한 답의 부품만 차례로 등장시킨다.
-  animate: boolean;
   // 머리·말풍선·장소 목록·제안 칩 없이 답에 딸린 부품·변경 카드·버튼만 그린다.
   // 지도에서는 장소를 번호 카드로, 제안을 입력창 위 칩으로 따로 그린다.
   attachmentsOnly?: boolean;
@@ -65,8 +75,8 @@ interface DamiMessageProps {
   onOpenBasket: () => void;
   // 담이에게 보내는 말을 바깥이 맡는다(지도 범위를 함께 싣는 등). 없으면 chat.send로 보낸다.
   onSend?: (text: string) => void;
-  // 날짜·동행 부품으로 고른 값이 적용된 뒤, 이어서 보낼 말("부모님과 함께")을 준다. 없으면 고르기만 한다.
-  onPicked?: (text: string) => void;
+  // 날짜·동행 부품으로 고른 값이 적용된 뒤, 이어서 보낼 말("부모님과 함께")을 준다. 빠뜨리면 대화가 멈춘다.
+  onPicked: (text: string) => void;
   // 달력에서 떠나는 날만 고른 동안의 날짜. 아니면 null.
   onDateDraft?: (startDate: string | null) => void;
   // '날짜 정하기'·'날짜 다시 고르기'. 없으면 버튼을 그리지 않는다.
@@ -75,13 +85,16 @@ interface DamiMessageProps {
   onLogin?: () => void;
 }
 
-const UserBubble = styled(View)`
+const UserSlot = styled(Appear)`
   align-self: flex-end;
   max-width: 80%;
+`;
+
+const UserBubble = styled(View)`
   padding: 11px 16px;
   border-radius: 20px;
   border-bottom-right-radius: 6px;
-  background-color: ${COLORS.black};
+  background-color: ${COLORS.coral600};
 `;
 
 const UserText = styled(Text)`
@@ -118,7 +131,6 @@ function MessageBody({
   chat,
   message,
   placeActions,
-  animate,
   attachmentsOnly = false,
   floating = false,
   quickActions = floating,
@@ -137,7 +149,8 @@ function MessageBody({
   onLogin,
 }: DamiMessageProps) {
   const app = useAppState();
-  const { ctx, toggleCard, addAll, makePlan } = placeActions;
+  const trip = visibleTrip(app, app.decided);
+  const { ctx, toggleCard, addAll, decide, swap, makePlan } = placeActions;
 
   const send =
     onSend ??
@@ -149,7 +162,7 @@ function MessageBody({
     chat
       .applyParts(reply, [action])
       .then((applied) => {
-        if (applied) onPicked?.(picked);
+        if (applied) onPicked(picked);
       })
       .catch((error) => console.warn('[dami] 부품 적용 실패', error));
   };
@@ -158,19 +171,44 @@ function MessageBody({
   const placeHandlers = {
     ctx,
     onToggle: toggleCard,
+    onSwap: swap,
     onAddAll: addAll,
     onPlan: () => makePlan(onPlan),
     onPressDetail,
   };
 
-  const renderSurface = ({ reply, frozen }: DamiReplyMessage, showBlockPlanButton: boolean) => {
+  // 단계에 맞는 버튼. 지난 답에는 두지 않는다. null이면 단계가 없는 답이라 지금 규칙을 따른다.
+  const stepButtonsOf = (replyMessage: DamiReplyMessage): StepButton[] | null => {
+    const { reply } = replyMessage;
+    if (!reply.step) return null;
+    const isLatest = chat.messages[latestReplyIndex(chat.messages)] === replyMessage;
+    return isLatest ? replyStepButtons(reply, ctx) : [];
+  };
+
+  const pressStepButton = (reply: DamiReply, action: StepButton['action']) => {
+    const contents = cardsOfReply(reply).map((card) => card.content);
+    switch (action.kind) {
+      case 'decide':
+        return decide(contents);
+      case 'addOnly':
+        return addAll(contents);
+      case 'say':
+        return send(action.text);
+    }
+  };
+
+  const renderSurface = (
+    { reply, frozen }: DamiReplyMessage,
+    showBlockPlanButton: boolean,
+    buttonsAt: (part: DamiPart | null) => StepButton[] | null,
+  ) => {
     const surface =
       attachmentsOnly && reply.surface ? withoutPlaceCards(reply.surface) : reply.surface;
     if (!surface?.parts.length) return null;
     const active = activeSurfaceReply(chat.messages) === reply;
     const values = surfaceValues({
       active,
-      live: toSurfaceValues(app),
+      live: toSurfaceValues(trip),
       frozen,
       initial: surface.trip,
     });
@@ -180,7 +218,6 @@ function MessageBody({
         surface={surface}
         active={active}
         pending={chat.pending}
-        animate={animate}
         values={values}
         ctx={ctx}
         placeNumbers={placeNumbers}
@@ -190,15 +227,25 @@ function MessageBody({
             <DamiPlaceBlock
               {...placeHandlers}
               places={placeCardPlaces(surface, part)}
+              step={cardStepOf(reply, chat.messages, ctx).step}
               disabled={disabled}
               dimmedByParent={!active}
               showPlanButton={showBlockPlanButton}
+              buttons={buttonsAt(part)}
+              onPressButton={(action) => pressStepButton(reply, action)}
             />
           </PlaceCardSlot>
         )}
-        onApplyDate={(startDate, nights) =>
-          applyParts(reply, surfaceDateAction(startDate, nights), pickedDateText(startDate, nights))
-        }
+        askedNights={askedNightsOf(reply)}
+        onApplyDate={(startDate, nights) => {
+          const picked = pickedDateText(startDate, nights);
+          // 이미 정한 날짜면 적용할 것이 없다. 고른 말만 보내 대화를 잇는다.
+          if (sameTripDate(values.tripDate, startDate, nights) && !chat.isPending()) {
+            onPicked(picked);
+            return;
+          }
+          applyParts(reply, surfaceDateAction(startDate, nights), picked);
+        }}
         onDateDraft={onDateDraft}
         onTapCompanion={(companion) => {
           const action = companionTapAction(values.companion, companion);
@@ -214,32 +261,23 @@ function MessageBody({
     );
   };
 
-  // 지도에서 조건이 다 찼다는 답인데 장소 카드도 주버튼 부품도 없으면 여기서 일정으로 넘어가게 한다.
+  // 조건이 다 찼다는 답인데 장소 카드도 주버튼 부품도 없으면 여기서 일정으로 넘어가게 한다.
   const renderReadyActions = (replyMessage: DamiReplyMessage) => {
-    const { reply, change } = replyMessage;
-    const parts = reply.surface?.parts ?? [];
-    if (
-      !floating ||
-      !reply.readyToPlan ||
-      reply.places.length > 0 ||
-      parts.length > 0 ||
-      change?.rows.some(isChangeRow) ||
-      chat.messages[latestReplyIndex(chat.messages)] !== replyMessage
-    ) {
-      return null;
-    }
+    if (!showsReadyPlan(replyMessage, chat.messages, { floating })) return null;
     return (
-      <ActionRow>
-        <DamiButton
-          label="이대로 일정 만들기"
-          primary
-          disabled={chat.pending}
-          onPress={() => makePlan(onPreviewPlan)}
-        />
-        {onPickDate && answersTripDate(replyMessage, chat.messages) ? (
-          <DamiButton label="날짜 다시 고르기" disabled={chat.pending} onPress={onPickDate} />
-        ) : null}
-      </ActionRow>
+      <Appear name="ready">
+        <ActionRow>
+          <DamiButton
+            label="이대로 일정 만들기"
+            primary
+            disabled={chat.pending}
+            onPress={() => makePlan(onPreviewPlan)}
+          />
+          {onPickDate && answersTripDate(replyMessage, chat.messages) ? (
+            <DamiButton label="날짜 다시 고르기" disabled={chat.pending} onPress={onPickDate} />
+          ) : null}
+        </ActionRow>
+      </Appear>
     );
   };
 
@@ -247,17 +285,37 @@ function MessageBody({
   const renderAttachments = (replyMessage: DamiReplyMessage) => {
     const { reply, change } = replyMessage;
     const layout = replyLayout(reply);
+    const suggestions = replySuggestions(reply, ctx);
+    const buttons = stepButtonsOf(replyMessage);
+    // 답 하나의 카드가 여러 묶음으로 나뉘어도 버튼 줄은 마지막 묶음 아래에 한 번만 둔다.
+    const lastBlock =
+      reply.surface?.parts.findLast(
+        (part) =>
+          part.kind === 'PlaceCard' &&
+          reply.surface &&
+          placeCardPlaces(reply.surface, part).length > 0,
+      ) ?? null;
+    const buttonsAt = (block: DamiPart | null) => buttons && (block === lastBlock ? buttons : []);
+    const { step, blocked } = cardStepOf(reply, chat.messages, ctx);
+    const pressButton = (action: StepButton['action']) => pressStepButton(reply, action);
     return (
       <>
         {!attachmentsOnly && (
           <DamiPlaceBlock
             {...placeHandlers}
             places={layout.fixedPlaces}
+            step={step}
             disabled={chat.pending}
+            blocked={blocked}
             showPlanButton={layout.showFixedPlanButton}
+            buttons={buttonsAt(null)}
+            onPressButton={pressButton}
           />
         )}
-        {renderSurface(replyMessage, layout.showBlockPlanButton)}
+        {renderSurface(replyMessage, layout.showBlockPlanButton, buttonsAt)}
+        {!attachmentsOnly && buttons && !lastBlock && !layout.fixedPlaces.length && (
+          <StepButtonRow buttons={buttons} disabled={chat.pending} onPress={pressButton} />
+        )}
         {change && (
           <DamiChangeCard
             change={change}
@@ -274,20 +332,22 @@ function MessageBody({
         {!attachmentsOnly &&
           layout.showSuggestions &&
           reply === chat.lastReply &&
-          reply.suggestions.length > 0 && (
-            <SuggestionRow accessibilityLabel="이렇게 말해 보세요">
-              {reply.suggestions.map((suggestion) => (
-                <SuggestionButton
-                  key={suggestion}
-                  disabled={chat.pending}
-                  onPress={() => send(suggestion)}
-                  activeOpacity={0.7}
-                  accessibilityRole="button"
-                >
-                  <SuggestionLabel>{suggestion}</SuggestionLabel>
-                </SuggestionButton>
-              ))}
-            </SuggestionRow>
+          suggestions.length > 0 && (
+            <Appear name="suggestions">
+              <SuggestionRow accessibilityLabel="이렇게 말해 보세요">
+                {suggestions.map((suggestion) => (
+                  <SuggestionButton
+                    key={suggestion}
+                    disabled={chat.pending}
+                    onPress={() => send(suggestion)}
+                    activeOpacity={0.7}
+                    accessibilityRole="button"
+                  >
+                    <SuggestionLabel>{suggestion}</SuggestionLabel>
+                  </SuggestionButton>
+                ))}
+              </SuggestionRow>
+            </Appear>
           )}
       </>
     );
@@ -296,9 +356,11 @@ function MessageBody({
   if (message.role === 'user') {
     if (attachmentsOnly) return null;
     return (
-      <UserBubble>
-        <UserText>{message.text}</UserText>
-      </UserBubble>
+      <UserSlot name="bubble">
+        <UserBubble>
+          <UserText>{message.text}</UserText>
+        </UserBubble>
+      </UserSlot>
     );
   }
 
@@ -341,17 +403,19 @@ function MessageBody({
     return onPress ? [{ ...button, key: `${action.kind}-${button.label}`, onPress }] : [];
   });
   const row = buttons.length > 0 && (
-    <ActionRow>
-      {buttons.map(({ key, label, primary, blocked, onPress }) => (
-        <DamiButton
-          key={key}
-          label={label}
-          primary={primary}
-          disabled={blocked && chat.pending}
-          onPress={onPress}
-        />
-      ))}
-    </ActionRow>
+    <Appear name="actions">
+      <ActionRow>
+        {buttons.map(({ key, label, primary, blocked, onPress }) => (
+          <DamiButton
+            key={key}
+            label={label}
+            primary={primary}
+            disabled={blocked && chat.pending}
+            onPress={onPress}
+          />
+        ))}
+      </ActionRow>
+    </Appear>
   );
   if (attachmentsOnly) return row || null;
   return (

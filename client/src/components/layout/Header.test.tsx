@@ -1,11 +1,16 @@
 import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { RouterContext } from "next/dist/shared/lib/router-context.shared-runtime";
+import type { NextRouter } from "next/router";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockUsePathname = vi.fn(() => "/contents");
+const mockPush = vi.fn();
 vi.mock("next/navigation", () => ({
   usePathname: () => mockUsePathname(),
+  useRouter: () => ({ push: mockPush }),
 }));
 
 const mockUseAuth = vi.fn();
@@ -61,6 +66,25 @@ describe("Header", () => {
       "href",
       `/login?next=${encodeURIComponent("/contents")}`,
     );
+  });
+
+  it("로그인을 누르면 고른 여행 조건까지 next에 담는다", async () => {
+    mockUseAuth.mockReturnValue({ status: "unauthenticated" });
+    window.history.replaceState(null, "", "/contents?regions=YEONGJU&nights=1");
+
+    // 테스트의 next/link는 라우터가 있어야 onNavigate를 부른다.
+    const router = { prefetch: vi.fn(async () => {}) } as unknown as NextRouter;
+    render(
+      <RouterContext.Provider value={router}>
+        <Header />
+      </RouterContext.Provider>,
+    );
+    await userEvent.click(screen.getByRole("link", { name: "로그인" }));
+
+    expect(mockPush).toHaveBeenCalledExactlyOnceWith(
+      `/login?next=${encodeURIComponent("/contents?regions=YEONGJU&nights=1")}`,
+    );
+    window.history.replaceState(null, "", "/");
   });
 
   it.each(["/explore", "/select/conditions", "/itinerary"])(
@@ -195,16 +219,25 @@ describe("Header", () => {
     container.remove();
   });
 
-  it("담이 채팅에서 로그인하면 대화로 돌아온다", () => {
-    mockUsePathname.mockReturnValue("/chat");
-    mockUseAuth.mockReturnValue({ status: "unauthenticated" });
+  it.each([
+    ["/chat", "/login?next=%2Fchat"],
+    ["/chat/history", "/login?next=%2Fchat%2Fhistory"],
+  ])(
+    "%s에서는 화면 폭을 다 쓰고, 로그인하면 보던 화면으로 돌아온다",
+    (pathname, loginHref) => {
+      mockUsePathname.mockReturnValue(pathname);
+      mockUseAuth.mockReturnValue({ status: "unauthenticated" });
 
-    render(<Header />);
+      render(<Header />);
 
-    expect(screen.getByRole("link", { name: "탐색" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "로그인" })).toHaveAttribute(
-      "href",
-      "/login?next=%2Fchat",
-    );
-  });
+      const header = screen.getByRole("banner");
+      expect(header).not.toHaveClass("sticky");
+      expect(header.firstElementChild).not.toHaveClass("max-w-[1104px]");
+      expect(screen.getByRole("link", { name: "탐색" })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "로그인" })).toHaveAttribute(
+        "href",
+        loginHref,
+      );
+    },
+  );
 });

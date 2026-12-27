@@ -1,7 +1,12 @@
 import { dateToKey } from "@/lib/date";
-import { BASKET_PRIORITY_TO_SERVER, type BasketPriority } from "@/types/basket";
+import {
+  BASKET_PRIORITY_TO_SERVER,
+  type BasketItem,
+  type BasketPriority,
+} from "@/types/basket";
 import type {
   DamiAction,
+  DamiChangeRow,
   DamiCompanion,
   DamiStep,
   DamiStyle,
@@ -149,4 +154,54 @@ export function planDamiActions(
   current: { region: Region | null; tripDate: TripDate | null },
 ): DamiStep[] {
   return actions.flatMap((action) => toStep(action, current) ?? []);
+}
+
+// 이 action이 만드는 변경 줄의 이름. diffSnapshots이 붙이는 이름과 같아야 한다.
+function rowLabels(action: DamiAction, basket: BasketItem[]): string[] {
+  const perPlace = (suffix: string) =>
+    basket
+      .filter((item) => action.contentIds?.includes(item.content.id))
+      .map(({ content }) => `${content.name.trim() || content.id} ${suffix}`);
+  switch (action.type) {
+    case "SET_REGION":
+      return ["지역"];
+    case "SET_TRIP_DATE":
+      return ["여행 날짜"];
+    case "SET_COMPANION":
+      return ["동행"];
+    case "SET_STYLES":
+      return ["스타일"];
+    case "SET_TRAVEL_MODES":
+      return ["이동수단"];
+    case "SET_DEPART_TIME":
+      return ["첫째 날 출발"];
+    case "ADD_PLACES":
+    case "REMOVE_PLACE":
+      return ["바구니"];
+    case "SET_PRIORITY":
+      return perPlace("우선순위");
+    case "SET_STAY_MINUTES":
+      return perPlace("머무는 시간");
+  }
+}
+
+/** 서버가 적어 준 이유를 그 action이 만든 줄에 붙인다. actions에는 적용한 것만 넘긴다. */
+export function addReasons(
+  rows: DamiChangeRow[],
+  actions: DamiAction[],
+  basket: BasketItem[],
+): DamiChangeRow[] {
+  const reasons = new Map<string, Set<string>>();
+  for (const action of actions) {
+    const reason = action.reason?.trim();
+    if (!reason) continue;
+    for (const label of rowLabels(action, basket)) {
+      reasons.set(label, (reasons.get(label) ?? new Set()).add(reason));
+    }
+  }
+  // 담기와 빼기는 한 줄이라 두 이유를 잇는다.
+  return rows.map((row) => {
+    const found = reasons.get(row.label);
+    return found ? { ...row, reason: [...found].join(" ") } : row;
+  });
 }

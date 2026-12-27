@@ -19,6 +19,7 @@ import { GlassSurface } from '../components/atoms/GlassSurface';
 import { RoundIconButton } from '../components/atoms/RoundIconButton';
 import { surfaceDateAction } from '../components/dami/a2ui/surfaceRules';
 import { replyHeadline } from '../components/dami/damiCardRules';
+import { cardStepOf } from '../components/dami/stepButtons';
 import {
   cardsDrawn,
   foldedBar,
@@ -44,12 +45,12 @@ import { APP_BAR_HEIGHT, SCREEN_SIDE_PADDING, TAB_BAR_TOTAL } from '../constants
 import { REGIONS } from '../constants/regions';
 import { FONT } from '../constants/typography';
 import { useAppState } from '../contexts/AppStateContext';
+import { useCurrentMissing } from '../hooks/useCurrentMissing';
 import {
   activeSurfaceReply,
   type DamiChatMessage,
   lastRetryBubble,
   type useDamiChat,
-  withCurrentMissing,
 } from '../hooks/useDamiChat';
 import { useDamiPlaceActions } from '../hooks/useDamiPlaceActions';
 import { useHideWhileSearching } from '../hooks/useHideWhileSearching';
@@ -81,6 +82,7 @@ import {
   peekOrigin,
 } from '../utils/mapHomeState';
 import { findPeekPlace, peekBackLabel, peekLeftBehind } from '../utils/placePeek';
+import { visibleTrip } from '../utils/tripDecided';
 
 const WORDMARK = require('../assets/brand/wordmark.png');
 
@@ -207,7 +209,7 @@ const TripLabel = styled(Text)`
 const DdayBadge = styled(View)`
   padding: 5px 9px;
   border-radius: 999px;
-  background-color: ${COLORS.black};
+  background-color: ${COLORS.coral600};
 `;
 
 const DdayLabel = styled(Text)`
@@ -281,6 +283,10 @@ interface MapHomeScreenProps {
   onPressDetail: (contentId: string) => void;
   // 대시보드와 같은 담이 대화. 지도에서 나눈 말도 대시보드의 '담이 대화 이어보기'로 이어진다.
   chat: ReturnType<typeof useDamiChat>;
+  // 대화 탭의 '지도 보기'처럼 지금 대화를 펼쳐 달라는 요청. 펼친 뒤 onChatRequestHandled를 부른다.
+  chatRequested: boolean;
+  onChatRequestHandled: () => void;
+  onNewChat: () => void;
   onPlan: () => void;
   onBrowse: () => void;
   onOpenBasket: () => void;
@@ -309,13 +315,18 @@ export function MapHomeScreen({
   onSearch,
   onPressDetail,
   chat: sharedChat,
+  chatRequested,
+  onChatRequestHandled,
+  onNewChat,
   onPlan,
   onBrowse,
   onOpenBasket,
   onLogin,
 }: MapHomeScreenProps) {
   const insets = useSafeAreaInsets();
-  const { selectedRegions, tripDate, damiEpoch } = useAppState();
+  const app = useAppState();
+  const { damiEpoch } = app;
+  const { selectedRegions, tripDate } = visibleTrip(app, app.decided);
   const { showToast, toast } = useToast(insets.top + APP_BAR_HEIGHT + 8);
   const { width, height } = useWindowDimensions();
   const [home, dispatch] = useReducer(mapHomeReducer, INITIAL_MAP_HOME);
@@ -387,7 +398,11 @@ export function MapHomeScreen({
   // 질문을 쓰는 동안에는 답을 한 줄로 줄이고 카드를 감춰 지도와 핀이 보이게 한다.
   const typing = avoidKeyboard && keyboardVisible;
 
-  // 새 일정·로그아웃으로 대화가 비면 첫 화면으로 돌아간다.
+  // 달력에서 떠나는 날만 고른 동안의 날짜. 대화의 달력과 조건 고치기의 달력은 따로 고른다.
+  const [askedDate, setAskedDate] = useState<string | null>(null);
+  const [editedDate, setEditedDate] = useState<string | null>(null);
+
+  // 새 일정·로그아웃으로 대화가 비거나 다른 대화를 열면 첫 화면으로 돌아간다.
   const seenEpoch = useRef(damiEpoch);
   useEffect(() => {
     if (seenEpoch.current === damiEpoch) return;
@@ -395,10 +410,23 @@ export function MapHomeScreen({
     dispatch({ type: 'reset' });
     // 입력창도 새로 그리므로 포커스가 풀렸다는 신호가 오지 않는다.
     setAskFocused(false);
+    setAskedDate(null);
+    setEditedDate(null);
   }, [damiEpoch]);
 
+  // 위의 reset보다 뒤에 둔다. 같은 렌더에서 돌면 방금 펼친 대화가 지워진다.
+  useEffect(() => {
+    if (!chatRequested) return;
+    Keyboard.dismiss();
+    setSearchQuery('');
+    dispatch({ type: 'search', open: false });
+    dispatch({ type: 'openChat' });
+    onChatRequestHandled();
+  }, [chatRequested, onChatRequestHandled]);
+
   const tripRegion = REGIONS.find((r) => r.id === selectedRegions[0]);
-  const region = mapRegionOf(selectedRegions[0]);
+  // 지도는 정하지 않은 지난 여행의 지역이라도 그곳에서 시작한다.
+  const region = mapRegionOf(app.selectedRegions[0]);
 
   const { contents, isLoading, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
     useMapContents(region.id);
@@ -411,21 +439,10 @@ export function MapHomeScreen({
   const placesReady = !isLoading && !isFetchingNextPage && (enoughPlaces || isError);
   const places: MapHomePlace[] = placesReady ? contents.slice(0, MAX_PLACES).map(toHomePlace) : [];
 
-  const placeActions = useDamiPlaceActions(sharedChat, showToast);
-  // 모자란 것을 묻는 말풍선은 지금 상태로 다시 그린다. 대시보드의 대화는 처음 물은 그대로 둔다.
-  const missingKey = placeActions.missing.join();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: missing은 매 렌더 새 배열이라 내용이 바뀔 때만 다시 만든다
-  const messages = useMemo(
-    () => withCurrentMissing(sharedChat.messages, placeActions.missing, sharedChat.lastReply),
-    [sharedChat.messages, missingKey, sharedChat.lastReply],
-  );
-  const missingFilled = !missingKey && messages !== sharedChat.messages;
-  const { forgetMissing } = sharedChat;
-  useEffect(() => {
-    if (missingFilled) forgetMissing();
-  });
-  const chat = { ...sharedChat, messages };
-  const { awaitingReply } = chat;
+  const placeActions = useDamiPlaceActions(sharedChat, showToast, (text) => send(text));
+  // 대시보드의 대화는 처음 물은 그대로 둔다.
+  const chat = useCurrentMissing(sharedChat, placeActions.missing);
+  const { messages, awaitingReply } = chat;
   const hasChat = messages.length > 0 || chat.pending;
   const view = hasChat ? home.view : 'summary';
   const exchange = useMemo(() => latestExchange(messages), [messages]);
@@ -462,6 +479,13 @@ export function MapHomeScreen({
   const place = home.peek
     ? findPeekPlace(home.peek, answer, [...contents, ...mentioned.values()])
     : null;
+  // 핀으로 열었어도 추천한 곳이면 추천 카드와 같은 버튼을 둔다.
+  const peekRecommended =
+    answer !== null &&
+    [...answer.cards, ...answer.compared].some(({ content }) => content.id === place?.content.id);
+  const peekStep = peekRecommended
+    ? cardStepOf(answer.reply, messages, placeActions.ctx)
+    : { step: null, blocked: false };
   const seenRegion = useRef(region.id);
   // 매 렌더 돌지만 지역이 바뀐 렌더에서만 닫는다. 두면 지도가 앞 지역으로 돌아간다.
   useEffect(() => {
@@ -507,7 +531,7 @@ export function MapHomeScreen({
       bottom: bottomStack ? bottomStack.height + PIN_ROOM : FIT_PADDING_BOTTOM + bottomInset,
     },
     answer,
-    // 모자란 것을 묻는 동안에는 카드가 가려진다. 짝이 되는 카드 없이 핀만 고른 모양으로 남기지 않는다.
+    // 지역이나 날짜를 묻는 동안에는 카드가 가려진다. 짝이 되는 카드 없이 핀만 고른 모양으로 남기지 않는다.
     selectedId: home.peek || drawnCards.length ? home.selectedAnswerId : null,
     focus:
       place && !home.peek?.fromAnswer && onMap(place.content) ? toHomePlace(place.content) : null,
@@ -564,9 +588,6 @@ export function MapHomeScreen({
       .catch((error) => console.warn('[dami] 조건 바꾸기 실패', error));
   };
 
-  // 달력에서 떠나는 날만 고른 동안의 날짜. 대화의 달력과 조건 고치기의 달력은 따로 고른다.
-  const [askedDate, setAskedDate] = useState<string | null>(null);
-  const [editedDate, setEditedDate] = useState<string | null>(null);
   const editingDate = home.editing === 'TRIP_DATE';
   const hasPlaces = Boolean(shownAnswer?.cards.length);
   const pickNights = (startDate: string, nights: number) => {
@@ -630,6 +651,7 @@ export function MapHomeScreen({
     tripDate,
     replies: exchange.replies,
     hasPlaces,
+    ctx: placeActions.ctx,
   }).map(toDockChip);
 
   const pressPlace = (id: string) =>
@@ -865,7 +887,7 @@ export function MapHomeScreen({
             {/* 장소를 봤다 돌아와도 읽던 자리가 남도록 지우지 않고 감춘다. */}
             {view === 'chat' && home.chatSize === 'full' && (
               <View style={fullOpen ? { flex: 1 } : HIDDEN}>
-                <MapChatSheet onShrink={shrink}>
+                <MapChatSheet onShrink={shrink} waiting={chat.pending} onNewChat={onNewChat}>
                   <MapChatLog
                     chat={chat}
                     placeActions={placeActions}
@@ -901,6 +923,8 @@ export function MapHomeScreen({
               {hasChat && (
                 <View style={conversationOpen ? SHRINK : HIDDEN} pointerEvents="box-none">
                   <MapConversation
+                    // 다른 대화를 열면 넘기던 카드와 고르던 날짜를 이어 쓰지 않는다.
+                    key={damiEpoch}
                     chat={chat}
                     exchange={exchange}
                     answer={shownAnswer}
@@ -953,8 +977,11 @@ export function MapHomeScreen({
                         replyBarShown,
                       })}
                       ctx={placeActions.ctx}
-                      disabled={chat.pending && !awaitingReply}
+                      step={peekStep.step}
+                      // 휴무 답에 이어 말한 뒤에는 담이가 바구니를 바꿀 수 있어, 답이 올 때까지 담고 빼지 않는다.
+                      disabled={chat.pending && (peekStep.blocked || !awaitingReply)}
                       onToggle={placeActions.toggleCard}
+                      onSwap={placeActions.swap}
                       onPressDetail={onPressDetail}
                       onStep={(id) => dispatch({ type: 'stepPlace', id })}
                       onClose={() => dispatch({ type: 'closePeek' })}

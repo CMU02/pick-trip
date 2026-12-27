@@ -13,10 +13,15 @@ import { COLORS } from '../../constants/colors';
 import { SCREEN_SIDE_PADDING } from '../../constants/layout';
 import { FONT } from '../../constants/typography';
 import type { Content } from '../../types/content';
+import type { DamiStepName } from '../../types/dami';
 import type { AnswerPlace } from '../../utils/mapAnswer';
-import { type CardContext, cardActionState } from '../dami/damiCardRules';
+import { DamiButton } from '../dami/DamiButton';
+import { type CardContext, cardActionState, cardAddMode, GONE_TEXT } from '../dami/damiCardRules';
 import { FLOATING_BUTTON_SHADOW } from '../dami/damiFloating';
+import { Appear, RaisedView } from '../dami/Entrance';
+import { cardWithNext } from '../dami/entranceRules';
 import { PlaceNumber } from '../dami/PlaceNumber';
+import { SWAP_LABEL } from '../dami/stepButtons';
 import { carouselMove, carouselOffsets, isRegionChoice, nearestIndex } from './conversationRules';
 import { MapAddButton } from './MapAddButton';
 import { MapPlaceThumb } from './MapPlaceThumb';
@@ -24,6 +29,8 @@ import { MapPlaceThumb } from './MapPlaceThumb';
 interface MapPlaceCarouselProps {
   cards: AnswerPlace[];
   ctx: CardContext;
+  // cardStepOf의 단계
+  step: DamiStepName | null;
   disabled: boolean;
   // 접어 숨긴 동안에는 false
   visible: boolean;
@@ -31,6 +38,7 @@ interface MapPlaceCarouselProps {
   // 카드를 넘겨 다른 장소가 가운데에 왔을 때, 넘겨 둔 카드가 고른 장소 없이 다시 보일 때
   onSelect: (contentId: string, source: 'swipe') => void;
   onToggle: (content: Content) => void;
+  onSwap: (content: Content) => void;
   // 사진과 이름을 눌렀을 때
   onPeek: (contentId: string) => void;
 }
@@ -39,20 +47,22 @@ const CARD_WIDTH = 276;
 const CARD_GAP = 8;
 const CARD_STEP = CARD_WIDTH + CARD_GAP;
 
-const Card = styled(View)<{ $selected: boolean }>`
+// 옆 카드와 높이를 맞추도록 바깥 자리를 채운다. 바꾸기 버튼은 이름을 밀어내지 않게 아래 줄에 둔다($stacked).
+const Card = styled(RaisedView)<{ $selected: boolean; $stacked: boolean }>`
+  flex-grow: 1;
   min-height: 84px;
   border-radius: 18px;
   border-width: ${({ $selected }) => ($selected ? 2 : 1)}px;
   border-color: ${({ $selected }) => ($selected ? COLORS.coral500 : COLORS.line)};
   background-color: ${COLORS.white};
   padding: ${({ $selected }) => ($selected ? 10 : 11)}px;
-  flex-direction: row;
-  align-items: center;
+  flex-direction: ${({ $stacked }) => ($stacked ? 'column' : 'row')};
+  align-items: ${({ $stacked }) => ($stacked ? 'stretch' : 'center')};
   gap: 11px;
 `;
 
-const Detail = styled(TouchableOpacity)`
-  flex: 1;
+const Detail = styled(TouchableOpacity)<{ $stacked: boolean }>`
+  ${({ $stacked }) => ($stacked ? 'flex-grow: 1;' : 'flex: 1;')}
   flex-direction: row;
   align-items: center;
   gap: 11px;
@@ -82,11 +92,13 @@ const Reason = styled(Text)`
 export function MapPlaceCarousel({
   cards,
   ctx,
+  step,
   disabled,
   visible,
   selectedId,
   onSelect,
   onToggle,
+  onSwap,
   onPeek,
 }: MapPlaceCarouselProps) {
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -159,46 +171,61 @@ export function MapPlaceCarousel({
         paddingRight: sideRoom,
       }}
     >
-      {cards.map(({ content, reason, number }) => {
-        const { showAdd, added } = cardActionState(content, ctx);
+      {cards.map(({ content, reason, number }, index) => {
+        const { showAdd, added, gone } = cardActionState(content, ctx);
+        const addMode = cardAddMode(step, { showAdd: showAdd && canAdd, added });
+        const stacked = addMode === 'swap';
         const selected = content.id === selectedId;
         const category = CATEGORIES.find((c) => c.id === content.category);
-        const detail =
+        const known =
           number === null ? '위치를 몰라 지도에는 없어요' : reason || category?.label || '';
+        const detail = gone ? GONE_TEXT : known;
         return (
-          <Card
+          <Appear
             key={content.id}
-            $selected={selected}
-            style={[{ width: cardWidth }, FLOATING_BUTTON_SHADOW]}
+            name={`place-${content.id}`}
+            withNext={cardWithNext(index, cards.length)}
+            style={{ width: cardWidth }}
           >
-            <Detail
-              onPress={() => onPeek(content.id)}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-              accessibilityLabel={[number && `${number}번`, content.name, detail]
-                .filter(Boolean)
-                .join(', ')}
-              accessibilityHint="간단 정보를 보여요"
-              accessibilityState={{ selected }}
-            >
-              <View>
-                <MapPlaceThumb content={content} size={60} radius={12} />
-                {number ? <PlaceNumber number={number} /> : null}
-              </View>
-              <Info>
-                <Name numberOfLines={1}>{content.name}</Name>
-                {detail ? <Reason numberOfLines={2}>{detail}</Reason> : null}
-              </Info>
-            </Detail>
-            {showAdd && canAdd && (
-              <MapAddButton
-                name={content.name}
-                added={added}
-                disabled={disabled}
-                onPress={() => onToggle(content)}
-              />
-            )}
-          </Card>
+            <Card $selected={selected} $stacked={stacked} shadow={FLOATING_BUTTON_SHADOW}>
+              <Detail
+                $stacked={stacked}
+                onPress={() => onPeek(content.id)}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel={[number && `${number}번`, content.name, detail]
+                  .filter(Boolean)
+                  .join(', ')}
+                accessibilityHint="간단 정보를 보여요"
+                accessibilityState={{ selected }}
+              >
+                <View>
+                  <MapPlaceThumb content={content} size={60} radius={12} />
+                  {number ? <PlaceNumber number={number} /> : null}
+                </View>
+                <Info>
+                  <Name numberOfLines={1}>{content.name}</Name>
+                  {detail ? <Reason numberOfLines={2}>{detail}</Reason> : null}
+                </Info>
+              </Detail>
+              {addMode === 'swap' && (
+                <DamiButton
+                  label={SWAP_LABEL}
+                  accessibilityLabel={`${content.name} ${SWAP_LABEL}`}
+                  disabled={disabled}
+                  onPress={() => onSwap(content)}
+                />
+              )}
+              {addMode === 'add' && (
+                <MapAddButton
+                  name={content.name}
+                  added={added}
+                  disabled={disabled}
+                  onPress={() => onToggle(content)}
+                />
+              )}
+            </Card>
+          </Appear>
         );
       })}
     </ScrollView>
