@@ -159,9 +159,11 @@ export function formatMinutes(m: number): string {
   return formatTravelMinutes(m) ?? "0분";
 }
 
-// 마지막 글자의 받침 번호. 받침이 없으면 0이고, 한글이 아니면 알 수 없어 0으로 본다.
+// 마지막 글자의 받침 번호. "부석사 [유네스코 세계유산]"처럼 괄호나 문장부호로 끝나면 그
+// 앞 글자를 본다. 받침이 없으면 0이고, 한글이 아니면 알 수 없어 0으로 본다.
 export function jongseongOf(word: string): number {
-  const code = word.charCodeAt(word.length - 1);
+  const spoken = word.replace(/[\p{P}\s]+$/u, "");
+  const code = spoken.charCodeAt(spoken.length - 1);
   return code >= HANGUL_FIRST && code <= HANGUL_LAST
     ? (code - HANGUL_FIRST) % JONGSEONG_COUNT
     : 0;

@@ -10,7 +10,6 @@ import { minutesToTime, timeToMinutes } from "@/lib/itinerary";
 
 // 서버가 시작 시각을 안 받았을 때 쓰는 기본값과 같다(09:00).
 const DEFAULT_START_MINUTES = 9 * 60;
-const VISIT_MINUTES = 90;
 const TRAVEL_MINUTES = 15;
 const DAY_END_MINUTES = 24 * 60;
 
@@ -25,25 +24,25 @@ export interface PreviewTimeRange {
  *
  * - dayStartTimes가 없을 때(사용자가 시작 시각을 아예 안 건드림). 이때까지
  *   가짜 시각을 지어내면 진짜 AI 결과와 구분이 안 된다.
- * - 스톱이 자정을 넘길 때. 되감으면(% 24) 같은 일차 안에서 앞 스톱보다 이른
- *   시각이 찍혀 시간이 거꾸로 흐르는 것처럼 보인다.
+ * - 스톱이 자정을 넘길 때와 그 뒤의 스톱. 되감거나(% 24) 짧은 스톱을 그 자리에
+ *   끼우면 같은 일차 안에서 시간이 거꾸로 흐르는 것처럼 보인다.
  */
 export function createLoginPreviewScheduler(
   dayStartTimes?: (string | null)[],
-): (dayIndex: number) => PreviewTimeRange | null {
+): (dayIndex: number, visitMinutes: number) => PreviewTimeRange | null {
   const clockMinutesByDay = new Map<number, number>();
 
-  return (dayIndex) => {
+  return (dayIndex, visitMinutes) => {
     if (!dayStartTimes) return null;
 
     const start =
       clockMinutesByDay.get(dayIndex) ??
       timeToMinutes(dayStartTimes[dayIndex]) ??
       DEFAULT_START_MINUTES;
-    const end = start + VISIT_MINUTES;
+    const end = start + visitMinutes;
+    clockMinutesByDay.set(dayIndex, end + TRAVEL_MINUTES);
     if (end >= DAY_END_MINUTES) return null;
 
-    clockMinutesByDay.set(dayIndex, end + TRAVEL_MINUTES);
     return { startTime: minutesToTime(start), endTime: minutesToTime(end) };
   };
 }

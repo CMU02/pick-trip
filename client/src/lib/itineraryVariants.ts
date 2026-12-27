@@ -1,4 +1,5 @@
 import { createLoginPreviewScheduler } from "@/app/itinerary/_lib/loginPreviewSchedule";
+import { shownStay } from "@/lib/basketEdit";
 import { swapItems } from "@/lib/itineraryEdit";
 import type { BasketItem } from "@/types/basket";
 import type {
@@ -76,7 +77,7 @@ export function openSuggestions(
   });
 }
 
-/** 로그인하지 않은 사람에게 보일 예시. 담은 순서대로 날마다 나눠 놓는다. */
+/** 로그인하지 않은 사람에게 보일 예시. 담은 순서대로 앞날부터 고르게 나눠 놓는다. */
 export function buildLoginPreviewItinerary(
   items: BasketItem[],
   region: Region,
@@ -97,9 +98,15 @@ export function buildLoginPreviewItinerary(
   const nextTimeRange = createLoginPreviewScheduler(dayStartTimes);
 
   items.forEach((item, index) => {
-    const dayIndex = index % dayCount;
+    // 3곳 2일이면 1·2번 / 3번이다. 날보다 적게 담았으면 앞날부터 한 곳씩 놓는다.
+    const dayIndex = Math.floor(
+      (index * dayCount) / Math.max(items.length, dayCount),
+    );
     const day = days[dayIndex];
-    const timeRange = nextTimeRange(dayIndex);
+    const timeRange = nextTimeRange(
+      dayIndex,
+      shownStay(item, item.content.defaultStayMinutes),
+    );
     day.items.push({
       itemId: `preview-item-${index}`,
       contentId: item.content.id,

@@ -33,6 +33,7 @@ const METHODS = ["get", "post", "put", "patch", "delete"] as const;
 const GENERATE = "post /api/v1/itineraries/generate";
 const SAVE = "post /api/v1/itineraries";
 const MODIFY = "patch /api/v1/itineraries/itinerary-1";
+const SUMMARIES = "post /api/v1/contents/summaries";
 
 const user = (uid: string) => ({
   uid,
@@ -336,13 +337,62 @@ describe("useGenerateItinerary", () => {
       answers["post /auth/session"] = () => GUEST;
       const { hook } = await setup("unauthenticated");
 
-      act(() => hook().generate(request));
+      await act(async () => hook().generate(request));
 
       expect(draft().phase.status).toBe("loginPreview");
       expect(placeIds()).toEqual([["a", "b"]]);
       expect(calls).toEqual([]);
       expect(sessionStorage).toHaveLength(0);
       expect(basketIds()).toEqual(["a", "b"]);
+    });
+
+    const timed = {
+      ...request,
+      options: { ...request.options, dayStartTimes: ["09:30"] },
+    };
+    const times = () =>
+      draftDays(draft())[0].items.map((i) => [i.startTime, i.endTime]);
+
+    it("바구니에 기본 머무는 시간이 없는 곳은 물어서 바구니와 같게 보인다", async () => {
+      answers["post /auth/session"] = () => GUEST;
+      answers[SUMMARIES] = () => ({
+        items: [{ contentId: "b", region: "HADONG", defaultStayMinutes: 120 }],
+      });
+      const known = item("a");
+      const { hook } = await setup("unauthenticated");
+
+      act(() =>
+        hook().generate({
+          ...timed,
+          items: [
+            { ...known, content: { ...known.content, defaultStayMinutes: 30 } },
+            item("b"),
+          ],
+        }),
+      );
+
+      await waitFor(() => expect(draft().phase.status).toBe("loginPreview"));
+      expect(calls.map(({ key, body }) => [key, body])).toEqual([
+        [SUMMARIES, { contentIds: ["b"] }],
+      ]);
+      expect(times()).toEqual([
+        ["09:30", "10:00"],
+        ["10:15", "12:15"],
+      ]);
+    });
+
+    it("기본 머무는 시간을 받지 못해도 바구니처럼 1시간으로 예시를 보인다", async () => {
+      answers["post /auth/session"] = () => GUEST;
+      answers[SUMMARIES] = fail("", 503);
+      const { hook } = await setup("unauthenticated");
+
+      act(() => hook().generate(timed));
+
+      await waitFor(() => expect(draft().phase.status).toBe("loginPreview"));
+      expect(times()).toEqual([
+        ["09:30", "10:30"],
+        ["10:45", "11:45"],
+      ]);
     });
 
     // 토큰이 만료되면 서버는 AUTH_EXPIRED_TOKEN을, 아예 없으면 AUTH_REQUIRED를 준다.

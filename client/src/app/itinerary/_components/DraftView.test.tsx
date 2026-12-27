@@ -801,7 +801,7 @@ describe("DraftView", () => {
     expect(screen.queryByRole("button", { name: "공유하기" })).toBeNull();
     await move("장소 a", "아래로 옮기기");
 
-    expect(shownDay().map(([, title]) => title)).toEqual(["장소 c", "장소 a"]);
+    expect(shownDay().map(([, title]) => title)).toEqual(["장소 b", "장소 a"]);
     expect(useItineraryDraftStore.getState().phase.status).toBe("loginPreview");
   });
 });

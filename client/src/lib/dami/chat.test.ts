@@ -5,6 +5,7 @@ import { ApiError } from "@/lib/errors";
 import type {
   DamiChange,
   DamiMessage,
+  DamiMissing,
   DamiPlace,
   DamiReply,
   DamiReplyMessage,
@@ -14,6 +15,7 @@ import type { Region } from "@/types/region";
 import {
   activeReply,
   errorMessage,
+  hasSpokenNights,
   historyPlaces,
   latestChange,
   missingSentence,
@@ -335,8 +337,67 @@ describe("errorMessage", () => {
   });
 });
 
-it("모자란 조건을 한 문장으로 묻는다", () => {
-  expect(missingSentence(["REGION", "PLACES"])).toBe(
-    "일정을 만들려면 어느 지역으로 갈지, 가 볼 곳 두 곳 이상만 알려 주세요.",
+describe("missingSentence", () => {
+  const nothing = {
+    isNightsKnown: false,
+    placeCount: 0,
+    recommendedCount: 0,
+  };
+
+  it.each([
+    [["REGION"], {}, "어느 지역으로 갈지 알려 주세요."],
+    [["TRIP_DATE"], {}, "언제, 며칠 갈지 알려 주세요."],
+    [["TRIP_DATE"], { isNightsKnown: true }, "언제 떠나는지 알려 주세요."],
+    [["PLACES"], {}, "가 볼 곳을 두 곳 이상 담아 주세요."],
+    [
+      ["PLACES"],
+      { recommendedCount: 3 },
+      "추천한 곳에서 두 곳 이상 담아 주세요.",
+    ],
+    [
+      ["PLACES"],
+      { placeCount: 1, recommendedCount: 1 },
+      "추천한 곳에서 한 곳 더 담아 주세요.",
+    ],
+    // 추천한 곳을 다 담아도 모자라면 추천에서 담으라고 하지 않는다.
+    [["PLACES"], { recommendedCount: 1 }, "가 볼 곳을 두 곳 이상 담아 주세요."],
+    [
+      ["TRIP_DATE", "PLACES"],
+      { isNightsKnown: true, recommendedCount: 3 },
+      "추천한 곳에서 두 곳 이상 담고, 언제 떠나는지 알려 주세요.",
+    ],
+    [
+      ["REGION", "TRIP_DATE", "PLACES"],
+      {},
+      "가 볼 곳을 두 곳 이상 담고, 어느 지역으로 갈지, 언제, 며칠 갈지 알려 주세요.",
+    ],
+  ] satisfies [DamiMissing[], Partial<typeof nothing>, string][])(
+    "%j 가운데 모르는 것만 묻는다 %j",
+    (missing, known, expected) => {
+      expect(missingSentence(missing, { ...nothing, ...known })).toBe(
+        `일정을 만들려면 ${expected}`,
+      );
+    },
   );
+});
+
+describe("hasSpokenNights", () => {
+  it.each([
+    [["영주 1박 2일, 부모님과"], true],
+    [["하동 당일치기, 아이와 함께"], true],
+    [["2 박으로 갈래", "부모님과 갈 만한 곳"], true],
+    [["영주 갈래"], false],
+    [["제1박물관 근처"], false],
+    // 정하지 않은 말이면 다시 묻는다.
+    [["1박 2일이나 2박 3일"], false],
+    [["1박 2일은 싫어"], false],
+    [["1박 2일", "2박 말고 다르게"], false],
+    [[], false],
+  ])("%j → %s", (texts, expected) => {
+    expect(
+      hasSpokenNights(
+        texts.map((text, i) => ({ id: String(i), role: "user", text })),
+      ),
+    ).toBe(expected);
+  });
 });

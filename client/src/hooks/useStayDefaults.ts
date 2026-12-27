@@ -32,15 +32,25 @@ interface StayDefaults {
 const combineAnswers = (results: UseQueryResult<Content[]>[]) =>
   results.map(({ status, data }) => ({ status, contents: data ?? [] }));
 
+/** 기본 머무는 시간을 물어야 하는 곳. */
+export const unknownStayIds = (items: BasketItem[]) =>
+  items
+    .filter((item) => item.content.defaultStayMinutes === undefined)
+    .map((item) => item.content.id);
+
+export const stayDefaultsQuery = (ids: string[]) => ({
+  queryKey: [QUERY_KEY, ids],
+  queryFn: () => getContentSummaries(ids),
+  staleTime: 1000 * 60 * 30,
+});
+
 /**
  * 담은 장소의 기본 머무는 시간. 상세와 주변에서 담은 장소에는 없어 그런 곳만 한 번에
  * 묻고, 함께 오는 좌표와 분류도 채운다.
  */
 export function useStayDefaults(items: BasketItem[]): StayDefaults {
   const queryClient = useQueryClient();
-  const unknownIds = items
-    .filter((item) => item.content.defaultStayMinutes === undefined)
-    .map((item) => item.content.id);
+  const unknownIds = unknownStayIds(items);
 
   // 한 번 물은 곳은 다시 묻지 않는다. 뒤에 담은 곳을 묻지 못해도 앞서 받은 값은 남는다.
   const [batches, setBatches] = useState<string[][]>([]);
@@ -49,11 +59,7 @@ export function useStayDefaults(items: BasketItem[]): StayDefaults {
   if (newIds.length > 0) setBatches([...batches, newIds]);
 
   const answers = useQueries({
-    queries: batches.map((ids) => ({
-      queryKey: [QUERY_KEY, ids],
-      queryFn: () => getContentSummaries(ids),
-      staleTime: 1000 * 60 * 30,
-    })),
+    queries: batches.map(stayDefaultsQuery),
     combine: combineAnswers,
   });
 

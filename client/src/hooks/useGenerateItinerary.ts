@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { useAuth } from "@/hooks/useAuth";
+import { stayDefaultsQuery, unknownStayIds } from "@/hooks/useStayDefaults";
 import { syncBasket } from "@/lib/basketSync";
 import { type ParsedApiError, parseApiError } from "@/lib/errors";
 import { toSaveDays } from "@/lib/itinerary";
@@ -22,11 +23,16 @@ import {
   useItineraryDraftStore,
 } from "@/stores/itineraryDraftStore";
 import { useSavedItinerariesStore } from "@/stores/savedItinerariesStore";
+import type { BasketItem } from "@/types/basket";
+import type { Content } from "@/types/content";
 import type { ItineraryResponse } from "@/types/itinerary";
 import { COMPANION_CONDITION_TO_SERVER } from "@/types/travel-condition";
 
 // 새 토큰도 받지 못해 여기까지 온 코드.
 const AUTH_FAILED = ["AUTH_REQUIRED", "AUTH_EXPIRED_TOKEN"];
+
+// 예시는 서버가 없어도 보여야 하므로 기본 머무는 시간을 이만큼만 기다린다.
+const STAY_WAIT_MS = 3000;
 
 const draft = () => useItineraryDraftStore.getState();
 
@@ -34,8 +40,11 @@ function assertCurrent(turn: number) {
   if (draft().turn !== turn) throw new Error("그만둔 요청");
 }
 
-function loginPreviewOf(request: DraftRequest): DraftPhase {
-  const { items, region, startDate, nights, options } = request;
+function loginPreviewOf(
+  request: DraftRequest,
+  items: BasketItem[],
+): DraftPhase {
+  const { region, startDate, nights, options } = request;
   return {
     status: "loginPreview",
     data: buildLoginPreviewItinerary(
@@ -104,11 +113,46 @@ export function useGenerateItinerary() {
     return AUTH_FAILED.includes(code) && !session?.user;
   }
 
+  // 예시의 머무는 시간이 바구니에서 본 것과 같게 한다. 바구니가 받아 둔 값이 있으면 다시
+  // 묻지 않고, 받지 못하면 바구니처럼 1시간으로 둔다. 시각이 없는 예시에는 쓰이지 않는다.
+  async function withStayDefaults({
+    items,
+    options,
+  }: DraftRequest): Promise<BasketItem[]> {
+    const ids = unknownStayIds(items);
+    if (!options.dayStartTimes || ids.length === 0) return items;
+    const contents = await Promise.race([
+      queryClient.fetchQuery(stayDefaultsQuery(ids)).catch(() => []),
+      new Promise<Content[]>((resolve) =>
+        setTimeout(resolve, STAY_WAIT_MS, []),
+      ),
+    ]);
+    const defaults = new Map(
+      contents.map(({ id, defaultStayMinutes }) => [id, defaultStayMinutes]),
+    );
+    return items.map((item) =>
+      defaults.has(item.content.id)
+        ? {
+            ...item,
+            content: {
+              ...item.content,
+              defaultStayMinutes: defaults.get(item.content.id),
+            },
+          }
+        : item,
+    );
+  }
+
+  async function finishAsPreview(current: number, request: DraftRequest) {
+    const items = await withStayDefaults(request);
+    draft().finish(current, loginPreviewOf(request, items));
+  }
+
   async function run(request: DraftRequest) {
     const { region, startDate, nights, companions, options, items } = request;
     const current = draft().start(request);
     if (status === "unauthenticated") {
-      draft().finish(current, loginPreviewOf(request));
+      await finishAsPreview(current, request);
       return;
     }
     try {
@@ -129,12 +173,8 @@ export function useGenerateItinerary() {
       draft().finish(current, { status: "preview", data });
     } catch (err) {
       const error = parseApiError(err);
-      draft().finish(
-        current,
-        isLoginLost(error)
-          ? loginPreviewOf(request)
-          : { status: "error", error },
-      );
+      if (isLoginLost(error)) await finishAsPreview(current, request);
+      else draft().finish(current, { status: "error", error });
     }
   }
 

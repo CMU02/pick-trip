@@ -157,12 +157,59 @@ describe("buildLoginPreviewItinerary", () => {
     expect(
       data.days.map((d) => [d.dayIndex, d.items.map((i) => i.contentId)]),
     ).toEqual([
-      [1, ["a", "c"]],
-      [2, ["b"]],
+      [1, ["a", "b"]],
+      [2, ["c"]],
     ]);
     expect(data.days[0].items.map((i) => i.pinned)).toEqual([true, false]);
     expect(data.variants).toHaveLength(1);
     expect(data.variants[0].days).toBe(data.days);
+  });
+
+  it.each([
+    [1, 0, [1]],
+    [2, 2, [1, 1, 0]],
+    [4, 2, [2, 1, 1]],
+    [5, 1, [3, 2]],
+    [7, 2, [3, 2, 2]],
+    [20, 2, [7, 7, 6]],
+  ])("%i곳을 %i박에 순서를 지켜 고르게 나눈다", (count, nights, sizes) => {
+    const ids = Array.from({ length: count }, (_, i) => String(i));
+    const { days } = buildLoginPreviewItinerary(
+      ids.map((id) => item(id)),
+      "HADONG",
+      "2026-08-01",
+      nights,
+    );
+
+    expect(days.map((d) => d.items.length)).toEqual(sizes);
+    expect(days.flatMap((d) => d.items.map((i) => i.contentId))).toEqual(ids);
+  });
+
+  it("머무는 시간은 정한 값, 장소의 기본값, 1시간 순으로 바구니와 같게 쓴다", () => {
+    const withDefault = (id: string, minutes: number, rest = {}) => {
+      const { content } = item(id);
+      return item(id, {
+        content: { ...content, defaultStayMinutes: minutes },
+        ...rest,
+      });
+    };
+    const { days } = buildLoginPreviewItinerary(
+      [
+        withDefault("a", 120, { desiredStayMinutes: 40 }),
+        withDefault("b", 120),
+        item("c"),
+      ],
+      "HADONG",
+      "2026-08-01",
+      0,
+      ["09:30"],
+    );
+
+    expect(days[0].items.map((i) => [i.startTime, i.endTime])).toEqual([
+      ["09:30", "10:10"],
+      ["10:25", "12:25"],
+      ["12:40", "13:40"],
+    ]);
   });
 
   it("출발 시각을 정했을 때만 시각을 붙인다", () => {

@@ -123,4 +123,8 @@ it("withRo는 받침에 따라 로와 으로를 고른다", () => {
   expect(withRo("1박 2일")).toBe("1박 2일로");
   expect(withRo("대중교통")).toBe("대중교통으로");
   expect(withRo("AI")).toBe("AI로");
+  expect(withRo("부석사 [유네스코 세계유산]")).toBe(
+    "부석사 [유네스코 세계유산]으로",
+  );
+  expect(withRo("덕산서원(영주)")).toBe("덕산서원(영주)로");
 });
