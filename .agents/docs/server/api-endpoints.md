@@ -69,6 +69,8 @@
 | GET   | `/api/v1/contents/{id}/nearby` | X       | 해당 콘텐츠 좌표 기준 반경 내 주변 콘텐츠 조회 (거리순) |
 | POST  | `/api/v1/contents/summaries`  | X        | 콘텐츠 카드 DB 일괄 조회 (바구니·담이 카드, TourAPI 미호출) |
 
+목록·상세는 TourAPI를 실시간으로 부르고, 실패하면 DB에 수집한 장소로 같은 구조의 응답을 만든다. DB에도 없으면 `CONTENT_PROVIDER_FAILED`(502)를 낸다(ADR 0039).
+
 목록·상세 응답의 각 콘텐츠에는 관광객수 지표 `visitorStats` 가 붙는다 (없으면 `null`).
 
 - `totalVisitors` — 기간 누적 방문자수. 자체 프록시일 때는 그 콘텐츠가 바구니에 담긴 횟수.

@@ -91,6 +91,7 @@
 | [0035](server/0035-dami-grounds-place-text-in-summary.md) | 담이의 장소 소개는 DB 소개글로만 씀 | 2026-12-27 |
 | [0036](server/0036-dami-prepared-regions-and-place-intros.md) | 담이의 지원 지역은 지시문에 적고, 카드 한 줄 소개는 미리 써 둔 문장을 서버가 붙임 | 2026-12-27 |
 | [0037](server/0037-dami-retries-within-request-timeout.md) | 담이는 일찍 실패한 모델 요청을 요청당 제한 시간 안에서 다시 보냄 | 2026-12-27 |
+| [0039](server/0039-stored-contents-when-tour-api-fails.md) | 관광공사 API가 막히면 저장된 장소로 목록과 상세를 보여 줌 | 2026-12-27 |
 
 ### client
 
