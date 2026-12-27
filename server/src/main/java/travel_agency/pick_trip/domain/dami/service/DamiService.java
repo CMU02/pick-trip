@@ -9,7 +9,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -82,6 +81,7 @@ public class DamiService {
     private final ContentTraitService traitService;
     private final DamiUiAssembler uiAssembler;
     private final DamiClosedDays closedDays;
+    private final DamiPlaceIntros intros;
     private final boolean uiEnabled;
     private final Duration turnTimeout;
     private final Clock clock;
@@ -90,16 +90,17 @@ public class DamiService {
     public DamiService(DamiAiClient aiClient, DamiActionValidator validator, DamiUsageLimiter limiter,
                        TravelContentRepository contentRepository, RecommendationService recommendationService,
                        ContentDetailRepository detailRepository, ContentTraitService traitService,
-                       DamiUiAssembler uiAssembler, DamiClosedDays closedDays, DamiProperties properties) {
+                       DamiUiAssembler uiAssembler, DamiClosedDays closedDays, DamiPlaceIntros intros,
+                       DamiProperties properties) {
         this(aiClient, validator, limiter, contentRepository, recommendationService, detailRepository, traitService,
-                uiAssembler, closedDays, properties.uiEnabled(), properties.turnTimeout(), Clock.system(SEOUL));
+                uiAssembler, closedDays, intros, properties.uiEnabled(), properties.turnTimeout(), Clock.system(SEOUL));
     }
 
     public DamiService(DamiAiClient aiClient, DamiActionValidator validator, DamiUsageLimiter limiter,
                        TravelContentRepository contentRepository, RecommendationService recommendationService,
                        ContentDetailRepository detailRepository, ContentTraitService traitService,
-                       DamiUiAssembler uiAssembler, DamiClosedDays closedDays, boolean uiEnabled,
-                       Duration turnTimeout, Clock clock) {
+                       DamiUiAssembler uiAssembler, DamiClosedDays closedDays, DamiPlaceIntros intros,
+                       boolean uiEnabled, Duration turnTimeout, Clock clock) {
         this.aiClient = aiClient;
         this.validator = validator;
         this.limiter = limiter;
@@ -109,6 +110,7 @@ public class DamiService {
         this.traitService = traitService;
         this.uiAssembler = uiAssembler;
         this.closedDays = closedDays;
+        this.intros = intros;
         this.uiEnabled = uiEnabled;
         this.turnTimeout = turnTimeout;
         this.clock = clock;
@@ -370,28 +372,22 @@ public class DamiService {
                 mapUsable ? request.mapView() : null);
     }
 
-    /** 모델이 고른 순서·이유를 지키되, DB에 있고 활성이며 카드로 만들 수 있는 장소만 남긴다. */
+    /** 모델이 고른 순서를 지키되, DB에 있고 활성이며 카드로 만들 수 있는 장소만 남긴다. 한 줄 소개는 서버가 붙인다. */
     private List<DamiPlace> toCards(List<ModelPlace> modelPlaces) {
         if (modelPlaces == null) {
             return List.of();
         }
-        Map<String, String> reasons = new LinkedHashMap<>();
-        for (ModelPlace p : modelPlaces) {
-            if (p != null && StringUtils.hasText(p.contentId())) {
-                reasons.putIfAbsent(p.contentId().strip(), p.reason() == null ? "" : p.reason());
-            }
-        }
-        if (reasons.isEmpty()) {
+        List<String> ids = modelPlaces.stream().filter(Objects::nonNull).map(ModelPlace::contentId)
+                .filter(StringUtils::hasText).map(String::strip).distinct().toList();
+        if (ids.isEmpty()) {
             return List.of();
         }
-        Map<String, TravelContent> byId = contentRepository.findAllById(List.copyOf(reasons.keySet())).stream()
+        Map<String, TravelContent> byId = contentRepository.findAllById(ids).stream()
                 .collect(Collectors.toMap(TravelContent::getSourceContentId, Function.identity(), (a, b) -> a));
-        return reasons.entrySet().stream()
-                .map(e -> Optional.ofNullable(byId.get(e.getKey()))
-                        .filter(c -> c.getDataStatus() == DataStatus.ACTIVE)
-                        .flatMap(ContentSummaries::fromEntity)
-                        .map(summary -> new DamiPlace(summary, e.getValue())))
-                .flatMap(Optional::stream)
+        return ids.stream().map(byId::get)
+                .filter(content -> content != null && content.getDataStatus() == DataStatus.ACTIVE)
+                .flatMap(content -> ContentSummaries.fromEntity(content)
+                        .map(summary -> new DamiPlace(summary, intros.of(content))).stream())
                 .limit(MAX_PLACES)
                 .toList();
     }

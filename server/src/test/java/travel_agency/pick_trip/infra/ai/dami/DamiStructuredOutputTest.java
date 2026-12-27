@@ -107,8 +107,8 @@ class DamiStructuredOutputTest {
                    "mood": {"type": "string", "enum": ["neutral", "happy", "thinking", "surprised", "sad", "cheer"]},
                    "places": {"type": "array", "items": {
                      "type": "object",
-                     "properties": {"reason": {"type": "string"}, "contentId": {"type": "string"}},
-                     "required": ["reason", "contentId"],
+                     "properties": {"contentId": {"type": "string"}},
+                     "required": ["contentId"],
                      "additionalProperties": false}},
                    "suggestions": {"type": "array", "items": {"type": "string"}},
                    "text": {"type": "string"}%s},
@@ -166,7 +166,7 @@ class DamiStructuredOutputTest {
     }
 
     private static String toolUse(String id) {
-        return message("tool_use", "{\"type\":\"tool_use\",\"id\":\"%s\",\"name\":\"listRegions\",\"input\":{}}".formatted(id));
+        return message("tool_use", "{\"type\":\"tool_use\",\"id\":\"%s\",\"name\":\"getPlaceDetail\",\"input\":{\"contentId\":\"1\"}}".formatted(id));
     }
 
     private static String text(String stopReason, String text) {
@@ -178,8 +178,12 @@ class DamiStructuredOutputTest {
     }
 
     private ClaudeDamiClient client() {
+        return client(Duration.ofSeconds(17));
+    }
+
+    private ClaudeDamiClient client(Duration timeout) {
         return new ClaudeDamiClient(new DamiAiConfig().damiChatClient(new DamiProperties(baseUrl(), "sk-ant-test", "gw-test",
-                "claude-haiku-5-5", 8000, Duration.ofSeconds(17), Duration.ofSeconds(45), 1, 1, 1, 1, true, null)));
+                "claude-haiku-5-5", 8000, timeout, Duration.ofSeconds(45), 1, 1, 1, 1, true, null)));
     }
 
     private static DamiTools tools() {
@@ -199,7 +203,7 @@ class DamiStructuredOutputTest {
     }
 
     @Test
-    @DisplayName("action 은 type 부터, 추천 장소는 짧은 contentId 를 마지막에 쓰게 한다.")
+    @DisplayName("action 과 부품은 종류부터 쓰게 하고, 추천 장소는 contentId 만 쓰게 한다.")
     void schemaPropertyOrder() {
         // Claude 는 스키마 순서대로 쓴다. type 이 마지막이면 종류를 정하기 전에 값을 쓰고,
         // 항목의 마지막 필드가 긴 문장이면 배열이 첫 항목에서 끝날 수 있다.
@@ -207,7 +211,7 @@ class DamiStructuredOutputTest {
 
         assertThat(List.copyOf(properties.at("/actions/items/properties").propertyNames()))
                 .startsWith("type", "reason").endsWith("departTime");
-        assertThat(List.copyOf(properties.at("/places/items/properties").propertyNames())).containsExactly("reason", "contentId");
+        assertThat(List.copyOf(properties.at("/places/items/properties").propertyNames())).containsExactly("contentId");
         assertThat(properties.at("/ui/items/properties").propertyNames().iterator().next()).isEqualTo("component");
     }
 
@@ -263,8 +267,8 @@ class DamiStructuredOutputTest {
             assertThat(body.at("/system/0/text").asString()).isEqualTo(schemaClient.systemPrompt(withUi));
             assertThat(body.at("/system/0/cache_control/type").asString()).isEqualTo("ephemeral");
             assertThat(body.get("tools").valueStream().map(t -> t.get("name").asString()))
-                    .containsExactlyInAnyOrder("listRegions", "findPlaces", "getPlaceDetail");
-            assertThat(body.get("tools").get(2).at("/cache_control/type").asString()).isEqualTo("ephemeral");
+                    .containsExactlyInAnyOrder("findPlaces", "getPlaceDetail");
+            assertThat(body.get("tools").get(1).at("/cache_control/type").asString()).isEqualTo("ephemeral");
             // strict 도구는 스키마와 한도를 나눠 쓴다.
             assertThat(body.get("tools").valueStream().filter(t -> t.path("strict").asBoolean(false))).isEmpty();
             assertThat(body.get("messages").toString()).doesNotContain("json_schema", "additionalProperties");
@@ -285,12 +289,12 @@ class DamiStructuredOutputTest {
     @Test
     @DisplayName("스키마를 실어도 SDK 재시도는 꺼져 있다.")
     void retriesStayOff() {
-        // given
+        // given: 상한이 1초면 DamiRetryInterceptor 는 다시 보내지 않으므로, 두 번 이상 가면 SDK 가 보낸 것이다.
         status = 529;
         responses.add("{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"busy\"}}");
 
         // when & then
-        assertThatThrownBy(() -> client().reply(request, tools(), true, ClosedInfo.none()))
+        assertThatThrownBy(() -> client(Duration.ofSeconds(1)).reply(request, tools(), true, ClosedInfo.none()))
                 .extracting("errorCode").isEqualTo(ErrorCode.DAMI_PROVIDER_FAILED);
         assertThat(bodies).hasSize(1);
     }

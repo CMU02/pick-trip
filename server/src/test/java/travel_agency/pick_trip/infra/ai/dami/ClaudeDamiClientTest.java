@@ -27,6 +27,7 @@ import travel_agency.pick_trip.domain.dami.dto.request.DamiTripDate;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiActionType;
 import travel_agency.pick_trip.domain.dami.dto.response.DamiMood;
 import travel_agency.pick_trip.domain.itinerary.scheduling.TravelMode;
+import travel_agency.pick_trip.domain.region.Region;
 import travel_agency.pick_trip.gloal.error.ErrorCode;
 import travel_agency.pick_trip.gloal.error.exception.DamiException;
 import travel_agency.pick_trip.infra.ai.dami.DamiAiClient.ClosedInfo;
@@ -446,9 +447,19 @@ class ClaudeDamiClientTest {
     }
 
     @Test
+    @DisplayName("지원 지역은 도구로 묻지 않게 지시문에 모두 적는다.")
+    void systemPrompt_listsEveryRegion() {
+        assertThat(ClaudeDamiClient.SYSTEM_PROMPT)
+                .contains("\n  HADONG: 하동, 경상남도, " + Region.HADONG.getIntro() + "\n")
+                .doesNotContain("%s", "listRegions");
+        assertThat(Region.values()).allSatisfy(r -> assertThat(ClaudeDamiClient.SYSTEM_PROMPT)
+                .contains("\n  " + r.name() + ": " + r.getName() + ", " + r.getProvinceName() + ", " + r.getIntro()));
+    }
+
+    @Test
     @DisplayName("장소 설명은 도구가 준 소개글로만 쓰고, 소개글이 없으면 짐작하지 않게 한다.")
     void systemPrompt_groundsPlaceDescriptions() {
-        assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("도구 결과의 about에서 사실 하나를", "about에 있는 것만 말합니다",
+        assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("장소 소개는 도구 결과의 about에 있는 것만 말합니다",
                 "about이 없는 곳은 종류와 위치만", "걷는 부담은 도구 결과의 값대로");
     }
 
