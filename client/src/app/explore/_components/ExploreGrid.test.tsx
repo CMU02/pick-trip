@@ -276,10 +276,8 @@ describe("ExploreGrid", () => {
     expect(screen.queryByText("쌍계사")).not.toBeInTheDocument();
     expect(screen.queryByText("화개장터")).not.toBeInTheDocument();
 
-    // 결과 헤더는 카테고리 정적 총계(음식 전 지역 112개)와 화면에 보여준 수를 함께 보여준다.
-    await waitFor(() =>
-      expect(screen.getByText("음식 112개 중 3개 표시 중")).toBeInTheDocument(),
-    );
+    // 결과 수도 실제로 찾은 수와 같다.
+    expect(screen.getByRole("status")).toHaveTextContent(/^3개 결과$/);
   });
 
   it("URL의 ?cat= 로 진입하면 그 카테고리 필터가 적용된 채로 뜬다", () => {
@@ -311,7 +309,86 @@ describe("ExploreGrid", () => {
     expect(replaceState).toHaveBeenCalledWith(null, "", "?cat=CULTURE");
   });
 
-  it("검색어가 있으면 정적 총계 대신 기존 '불러온 N개 중 M개' 문구를 쓴다", async () => {
+  it("남은 페이지를 찾는 동안에는 수나 결과 없음 대신 찾는 중이라고 하고, 끝나면 결과 수만 알린다", async () => {
+    const finish: (() => void)[] = [];
+    mockGetContents.mockImplementation(
+      ({ page }) =>
+        new Promise((resolve) => {
+          finish.push(() =>
+            resolve({
+              contents: [
+                makeContent({ id: `p${page}`, name: `부석사${page}` }),
+              ],
+              total: 3,
+            }),
+          );
+        }),
+    );
+    renderExploreGrid({
+      initialContents: [makeContent({ id: "1", name: "쌍계사" })],
+      initialTotal: 3,
+    });
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent(/^3개 결과$/);
+
+    await userEvent.type(screen.getByRole("searchbox"), "부석사");
+    expect(status).toHaveTextContent(/^찾는 중이에요$/);
+    expect(
+      screen.queryByText("조건에 맞는 곳이 없어요"),
+    ).not.toBeInTheDocument();
+
+    // 한 묶음을 더 받아도 안내가 바뀌지 않아 낭독이 되풀이되지 않는다.
+    finish[0]();
+    expect(await screen.findByText("부석사1")).toBeInTheDocument();
+    expect(status).toHaveTextContent(/^찾는 중이에요$/);
+
+    await waitFor(() => expect(finish).toHaveLength(2));
+    finish[1]();
+    await waitFor(() => expect(status).toHaveTextContent(/^2개 결과$/));
+  });
+
+  it("찾는 동안에는 더보기 옆에 아직 모르는 전체 수를 적지 않는다", async () => {
+    mockGetContents.mockReturnValue(new Promise(() => {}));
+    renderExploreGrid({
+      initialContents: Array.from({ length: 21 }, (_, i) =>
+        makeContent({ id: `f${i}`, name: `재첩국${i}`, category: "FOOD" }),
+      ),
+      initialTotal: 30,
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: "음식" }));
+
+    expect(screen.getByRole("button", { name: /더보기/ })).toBeInTheDocument();
+    expect(screen.queryByText("20 / 21")).not.toBeInTheDocument();
+  });
+
+  it("찾다가 실패하면 지금까지 찾은 수만 알리고 모두 확인했다고 하지 않는다", async () => {
+    mockGetContents.mockRejectedValue(new Error("offline"));
+    renderExploreGrid({
+      initialContents: [makeContent({ category: "FOOD" })],
+      initialTotal: 3,
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: "음식" }));
+
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /^지금까지 찾은 곳 1개$/,
+    );
+    expect(screen.queryByText(/모두 확인했어요/)).not.toBeInTheDocument();
+  });
+
+  it("고른 지역을 불러오는 동안 0개라고 하지 않는다", async () => {
+    mockGetContents.mockReturnValue(new Promise(() => {}));
+    renderExploreGrid({ initialContents: [makeContent()] });
+
+    await userEvent.click(screen.getByRole("button", { name: /지역 선택/ }));
+    await userEvent.click(screen.getByRole("option", { name: "영주" }));
+
+    expect(screen.getByRole("status")).toHaveTextContent(/^불러오는 중이에요$/);
+  });
+
+  it("검색이 끝나면 결과 수만 보인다", async () => {
     renderExploreGrid({
       initialContents: [
         makeContent({ id: "1", name: "재첩국", category: "FOOD" }),
@@ -322,7 +399,7 @@ describe("ExploreGrid", () => {
 
     await userEvent.type(screen.getByRole("searchbox"), "재첩");
 
-    expect(screen.getByText("불러온 2개 중 1개")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/^1개 결과$/);
   });
 
   it("필터링된 개수가 한 페이지 분량을 넘으면 더보기가 그 개수만큼만 늘고 중복 없이 끝난다", async () => {
@@ -370,7 +447,8 @@ describe("ExploreGrid", () => {
   });
 
   it("URL의 ?ids= 로 진입하면 그 콘텐츠만 id 목록 순서대로 표시한다", () => {
-    window.history.replaceState(null, "", "?ids=3,1");
+    // 없어진 장소(9)가 섞여 있어도 "3곳 중 2개"로 남지 않는다.
+    window.history.replaceState(null, "", "?ids=3,9,1");
     renderExploreGrid({
       initialContents: [
         makeContent({ id: "1", name: "쌍계사" }),
@@ -385,7 +463,7 @@ describe("ExploreGrid", () => {
       .map((h) => h.textContent);
     expect(names).toEqual(["최참판댁", "쌍계사"]);
     expect(screen.queryByText("화개장터")).not.toBeInTheDocument();
-    expect(screen.getByText("선택한 2곳 중 2개 표시 중")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/^2개 결과$/);
   });
 
   it("?ids= 진입 후 '테마 선택' 해제 pill을 누르면 전체가 다시 보인다", async () => {

@@ -35,7 +35,6 @@ import {
   CONTENT_CATEGORIES,
   type Content,
   type ContentCategory,
-  categoryCountFor,
 } from "@/types/content";
 import { REGION_LABELS, REGIONS, type Region } from "@/types/region";
 
@@ -291,13 +290,15 @@ export function ContentBrowser({
     ? filtered.slice(0, visibleCount)
     : filtered;
 
-  // 카테고리만 걸렸을 때(검색어 없음)는 백엔드에 category 파라미터가 없어
-  // "이 카테고리 전체 N개"를 실시간으로 셀 수 없다. 대신 지역×카테고리 정적
-  // 실측치(categoryCountFor)를 총계로 쓰고, 화면에 펼쳐 보여준 수를 함께 보여준다.
-  const categoryTotal =
-    selectedCategories.length > 0 && q === ""
-      ? categoryCountFor(selectedCategories, effectiveRegions)
-      : null;
+  // 종류와 검색어는 받은 목록에서 골라내므로 끝까지 받아야 수를 안다. 그 전에는 수를
+  // 적지 않는다. 받는 동안 문구가 그대로라 스크린 리더도 되풀이해 읽지 않는다.
+  let summary: string;
+  if (errorMessage && loadedContents.length === 0) summary = "";
+  else if (isLoading) summary = "불러오는 중이에요";
+  else if (!hasClientFilter) summary = `${total}개 결과`;
+  else if (!hasMore) summary = `${filtered.length}개 결과`;
+  else if (errorMessage) summary = `지금까지 찾은 곳 ${filtered.length}개`;
+  else summary = "찾는 중이에요";
 
   function resetFilters() {
     setSelectedRegion("ALL");
@@ -335,12 +336,7 @@ export function ContentBrowser({
           />
 
           <ResultHeader
-            total={total}
-            loadedCount={loadedContents.length}
-            filteredCount={filtered.length}
-            shownCount={visibleFiltered.length}
-            categoryTotal={categoryTotal}
-            hasClientFilter={hasClientFilter}
+            summary={summary}
             selectedRegion={selectedRegion}
             selectedCategories={selectedCategories}
             keyword={keyword}
@@ -390,6 +386,7 @@ export function ContentBrowser({
             <FilteredMoreZone
               visibleCount={visibleFiltered.length}
               filteredTotal={filtered.length}
+              isComplete={!hasMore}
               backgroundLoading={backgroundLoading && !errorMessage}
               onReveal={() => setVisibleCount((v) => v + CONTENT_PAGE_SIZE)}
             />
@@ -440,12 +437,7 @@ function EmptyNote({ isFiltered }: { isFiltered: boolean }) {
 }
 
 function ResultHeader({
-  total,
-  loadedCount,
-  filteredCount,
-  shownCount,
-  categoryTotal,
-  hasClientFilter,
+  summary,
   selectedRegion,
   selectedCategories,
   keyword,
@@ -456,12 +448,7 @@ function ResultHeader({
   onClearIdFilter,
   onResetAll,
 }: {
-  total: number;
-  loadedCount: number;
-  filteredCount: number;
-  shownCount: number;
-  categoryTotal: number | null;
-  hasClientFilter: boolean;
+  summary: string;
   selectedRegion: Region | "ALL";
   selectedCategories: ContentCategory[];
   keyword: string;
@@ -477,15 +464,6 @@ function ResultHeader({
     selectedCategories.length > 0 ||
     keyword.trim() !== "" ||
     idFilterCount > 0;
-
-  const summary =
-    idFilterCount > 0
-      ? `선택한 ${idFilterCount}곳 중 ${shownCount}개 표시 중`
-      : categoryTotal !== null
-        ? `${selectedCategories.map((c) => CATEGORY_LABELS[c]).join("·")} ${categoryTotal}개 중 ${shownCount}개 표시 중`
-        : hasClientFilter
-          ? `불러온 ${loadedCount}개 중 ${filteredCount}개`
-          : `${total}개 결과`;
 
   return (
     <div className="flex min-h-7 flex-wrap items-center gap-2">
@@ -590,14 +568,17 @@ function MoreZone({
 // 카테고리/검색어 필터가 걸려있을 때의 더보기 — 서버가 아니라 이미 불러온
 // filtered 배열을 client-side로 끊어 보여준다. 라벨/진행바가 그 필터의
 // 실제 개수(filteredTotal) 기준이라 여러 카테고리가 섞여 늘어나는 일이 없다.
+// 끝까지 받지 못했으면(isComplete=false) filteredTotal을 전체 수로 적지 않는다.
 function FilteredMoreZone({
   visibleCount,
   filteredTotal,
+  isComplete,
   backgroundLoading,
   onReveal,
 }: {
   visibleCount: number;
   filteredTotal: number;
+  isComplete: boolean;
   backgroundLoading: boolean;
   onReveal: () => void;
 }) {
@@ -611,7 +592,7 @@ function FilteredMoreZone({
         label={`${nextCount}개 더보기`}
         onClick={onReveal}
         count={visibleCount}
-        total={filteredTotal}
+        total={isComplete ? filteredTotal : null}
       />
     );
   }
@@ -624,7 +605,7 @@ function FilteredMoreZone({
     );
   }
 
-  if (filteredTotal > 0) {
+  if (isComplete && filteredTotal > 0) {
     return (
       <p className="py-6 text-center text-sm text-muted-foreground">
         {filteredTotal}개를 모두 확인했어요
@@ -646,16 +627,19 @@ function MoreButton({
   disabled?: boolean;
   onClick: () => void;
   count: number;
-  total: number;
+  /** 전체 수를 아직 모르면 null. */
+  total: number | null;
 }) {
   return (
     <div className="flex flex-col items-center gap-2 py-6">
       <Button variant="outline" onClick={onClick} disabled={disabled}>
         {label}
       </Button>
-      <span className="text-[13px] text-muted-foreground tabular-nums">
-        {count} / {total}
-      </span>
+      {total !== null && (
+        <span className="text-[13px] text-muted-foreground tabular-nums">
+          {count} / {total}
+        </span>
+      )}
     </div>
   );
 }
