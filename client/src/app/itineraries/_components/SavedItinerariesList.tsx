@@ -6,6 +6,7 @@ import { useState } from "react";
 import { ItineraryResult } from "@/app/itinerary/_components/ItineraryResult";
 import { ShareButton } from "@/app/itinerary/_components/ShareButton";
 import { DamiFace } from "@/components/DamiFace";
+import { LoginPrompt } from "@/components/LoginPrompt";
 import {
   CARD_CLASS,
   FOCUS_CLASS,
@@ -118,8 +119,16 @@ export function SavedItinerariesList() {
     );
   }
 
+  if (items.length === 0 && status === "unauthenticated") {
+    return (
+      <LoginPrompt
+        text="로그인하면 이 브라우저에서 저장한 일정이 보여요"
+        next="/itineraries"
+      />
+    );
+  }
+
   if (items.length === 0) {
-    const isGuest = status === "unauthenticated";
     return (
       <div
         className={cn(
@@ -129,15 +138,10 @@ export function SavedItinerariesList() {
       >
         <DamiFace className="size-20 rounded-full" />
         <p className="text-[15px] text-muted-foreground">
-          {isGuest
-            ? "로그인하면 저장한 일정이 보여요"
-            : "아직 저장한 일정이 없어요"}
+          아직 저장한 일정이 없어요
         </p>
-        <Link
-          href={isGuest ? "/login?next=/itineraries" : "/explore"}
-          className={SMALL_BUTTON_CLASS}
-        >
-          {isGuest ? "로그인하기" : "콘텐츠 둘러보기"}
+        <Link href="/explore" className={SMALL_BUTTON_CLASS}>
+          콘텐츠 둘러보기
         </Link>
       </div>
     );
