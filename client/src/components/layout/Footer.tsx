@@ -1,7 +1,10 @@
+"use client";
+
 import Image from "next/image";
 import Link from "next/link";
 
 import { Icon } from "@/components/ui/icon";
+import { useRoutePathname } from "@/hooks/useRoutePathname";
 import { regionPath } from "@/lib/regionPages";
 import { regionNames } from "@/lib/regions";
 import { CONTACT_EMAIL } from "@/lib/site";
@@ -47,9 +50,18 @@ const NAV_LINK_CLASS =
   "inline-flex items-center text-[13px] text-muted-foreground transition-colors hover:text-foreground max-md:min-h-11";
 
 export function Footer() {
+  // 첫 화면은 헤더와 본문이 다른 화면보다 넓다(Header, landing.module.css).
+  const widthClass =
+    useRoutePathname() === "/" ? "max-w-[1264px]" : "max-w-[1104px]";
+
   return (
     <footer className="border-t border-border bg-sidebar">
-      <div className="mx-auto grid max-w-[1104px] grid-cols-2 gap-8 px-4 pt-12 pb-8 md:px-8 sm:grid-cols-[1.55fr_0.9fr_0.9fr_1.05fr]">
+      <div
+        className={cn(
+          "mx-auto grid grid-cols-2 gap-8 px-4 pt-12 pb-8 md:px-8 sm:grid-cols-[1.55fr_0.9fr_0.9fr_1.05fr]",
+          widthClass,
+        )}
+      >
         <div className="max-sm:col-span-2">
           <Image
             src="/wordmark.png"
@@ -146,7 +158,12 @@ export function Footer() {
       </div>
 
       <div className="border-t border-border py-4">
-        <div className="mx-auto flex max-w-[1104px] flex-col gap-3 px-4 md:px-8 sm:flex-row sm:items-center sm:justify-between">
+        <div
+          className={cn(
+            "mx-auto flex flex-col gap-3 px-4 md:px-8 sm:flex-row sm:items-center sm:justify-between",
+            widthClass,
+          )}
+        >
           <p className="text-xs text-muted-foreground">
             © 2026 PickTrip. All rights reserved.
           </p>

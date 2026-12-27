@@ -1,9 +1,31 @@
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mockUsePathname = vi.fn(() => "/explore");
+vi.mock("next/navigation", () => ({
+  usePathname: () => mockUsePathname(),
+}));
 
 import { Footer } from "./Footer";
 
 describe("Footer", () => {
+  beforeEach(() => {
+    mockUsePathname.mockReturnValue("/explore");
+  });
+
+  it.each([
+    ["/", "max-w-[1264px]"],
+    ["/explore", "max-w-[1104px]"],
+  ])("%s에서는 두 영역의 폭을 헤더와 같은 %s로 맞춘다", (pathname, width) => {
+    mockUsePathname.mockReturnValue(pathname);
+
+    render(<Footer />);
+
+    const footer = screen.getByRole("contentinfo");
+    expect(footer.firstElementChild).toHaveClass(width);
+    expect(footer.lastElementChild?.firstElementChild).toHaveClass(width);
+  });
+
   it("서비스 메뉴 링크를 올바른 href로 보여준다", () => {
     render(<Footer />);
 
