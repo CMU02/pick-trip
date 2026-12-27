@@ -20,7 +20,11 @@ import { useContentCoordinates } from "@/hooks/useContentCoordinates";
 import { useDamiChat } from "@/hooks/useDamiChat";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useRegionPlaces } from "@/hooks/useRegionPlaces";
-import { missingSentence, numberedPlaces } from "@/lib/dami/chat";
+import {
+  hasSpokenNights,
+  missingSentence,
+  numberedPlaces,
+} from "@/lib/dami/chat";
 import type { ConditionChange } from "@/lib/dami/conditionEdit";
 import { loginHref, planHref, planOptions } from "@/lib/dami/plan";
 import { missingForPlan, tripRegionOf } from "@/lib/dami/snapshot";
@@ -197,8 +201,18 @@ export function ChatClient() {
     const region = tripRegionOf(snapshot);
     const href = planHref(snapshot);
     if (missing.length > 0 || !region || !href) {
+      const placedIds = snapshot.basket
+        .filter(({ content }) => content.region === region)
+        .map(({ content }) => content.id);
       chat.say({
-        text: missingSentence(missing),
+        text: missingSentence(missing, {
+          isNightsKnown: hasSpokenNights(messages),
+          placeCount: placedIds.length,
+          recommendedCount: recommended.filter(
+            ({ content }) =>
+              content.region === region && !placedIds.includes(content.id),
+          ).length,
+        }),
         mood: "thinking",
         actions: [],
       });

@@ -746,10 +746,31 @@ describe("ChatClient", () => {
     await click("이대로 일정 만들기");
     expect(chat.say).toHaveBeenCalledWith(
       expect.objectContaining({
-        text: "일정을 만들려면 언제, 며칠 갈지만 알려 주세요.",
+        text: "일정을 만들려면 언제, 며칠 갈지 알려 주세요.",
       }),
     );
     expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("말한 기간은 다시 묻지 않고, 담지 않은 추천이 있으면 담으라고 한다", async () => {
+    const trip = { ...READY_TRIP, tripDate: null };
+    const messages = [user("1", "하동 1박 2일, 부모님과"), dami("2")];
+    const chat = setup({ messages, snapshot: { trip, basket: [] } });
+    await click("이대로 일정 만들기");
+    expect(chat.say).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        text: "일정을 만들려면 추천한 곳에서 두 곳 이상 담고, 언제 떠나는지 알려 주세요.",
+      }),
+    );
+    expect(chat.addAll).not.toHaveBeenCalled();
+
+    chat.update({ snapshot: { trip, basket: [item("p1")] } });
+    await click("이대로 일정 만들기");
+    expect(chat.say).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        text: "일정을 만들려면 추천한 곳에서 한 곳 더 담고, 언제 떠나는지 알려 주세요.",
+      }),
+    );
   });
 });
 
