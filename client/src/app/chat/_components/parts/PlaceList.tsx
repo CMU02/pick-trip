@@ -60,6 +60,7 @@ export function PlaceList({
   // 바구니 일정은 한 지역만 만들 수 있어, 지역이 섞인 목록은 한 번에 담지 않는다.
   const isMixedRegion = new Set(places.map((p) => p.content.region)).size > 1;
   const showAddAll = addable.length > 0 && !isMixedRegion;
+  const isAllAdded = addable.every((content) => basketIds.has(content.id));
 
   return (
     <div className="flex flex-col gap-2">
@@ -132,11 +133,12 @@ export function PlaceList({
           {showAddAll && (
             <Button
               type="button"
-              disabled={disabled}
+              variant={isAllAdded ? "secondary" : "default"}
+              disabled={disabled || isAllAdded}
               className="flex-1 rounded-lg disabled:opacity-100"
               onClick={() => onAddAll(addable)}
             >
-              모두 바구니에 담기
+              {isAllAdded ? "모두 담았어요" : "모두 바구니에 담기"}
             </Button>
           )}
           {showPlanButton && (

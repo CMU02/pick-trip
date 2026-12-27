@@ -14,12 +14,7 @@ import {
   type DamiSendOptions,
   useDamiStore,
 } from "@/stores/damiStore";
-import type {
-  DamiAction,
-  DamiMapView,
-  DamiMessage,
-  DamiSnapshot,
-} from "@/types/dami";
+import type { DamiMapView, DamiMessage, DamiSnapshot } from "@/types/dami";
 import type { TalkSummary } from "@/types/talk";
 
 const NO_MESSAGES: DamiMessage[] = [];
@@ -120,9 +115,7 @@ export function useDamiChat() {
         void chat.retry(messageId, createRequester(runAuthed, isGuest));
     },
     undo: chat.undo,
-    applyAction: (messageId: string, action: DamiAction) => {
-      void chat.applyAction(messageId, action);
-    },
+    applyAction: chat.applyAction,
     changeConditions: chat.changeConditions,
     // 조건을 바꾸고 담이에게 다시 골라 달라고 한다. 바꾸지 않았으면 묻지도 않는다.
     applyCondition: async (

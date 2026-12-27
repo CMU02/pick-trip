@@ -135,7 +135,7 @@ function makeChat(over: Record<string, unknown> = {}) {
     send: vi.fn(),
     retry: vi.fn(),
     undo: vi.fn(),
-    applyAction: vi.fn(),
+    applyAction: vi.fn(async () => true),
     applyCondition: vi.fn(async () => {}),
     changeConditions: vi.fn(async () => true),
     toggleBasket: vi.fn(async () => "장소 p1을 바구니에 담았어요"),
@@ -440,8 +440,59 @@ describe("ChatClient", () => {
         companion: "WITH_PARENTS",
       }),
     );
+    // 고른 값을 말로도 보내야 담이가 이어 간다.
+    expect(chat.send).toHaveBeenCalledWith("부모님과 함께");
     await click(/주차는 어때\?/);
     expect(chat.send).toHaveBeenCalledWith("주차는 어때?");
+  });
+
+  const datePicker = {
+    places: [],
+    surface: {
+      surfaceId: "s",
+      parts: [{ kind: "DatePicker" as const, id: "d" }],
+      places: {},
+      compareFacts: {},
+    },
+  };
+  const pickDays = async () => {
+    for (const day of ["11", "12"]) {
+      await userEvent.click(
+        within(log()).getByText(day, { selector: "button, button *" }),
+      );
+    }
+  };
+
+  it("달력에서 고른 날짜를 담이에게 보낸다", async () => {
+    const snapshot = {
+      trip: { ...READY_TRIP, tripDate: { startDate: "2099-01-05", nights: 0 } },
+      basket: [],
+    };
+    const chat = setup({
+      snapshot,
+      messages: [user("1"), dami("2", datePicker)],
+    });
+    await pickDays();
+    expect(chat.applyAction).toHaveBeenCalledWith(
+      "2",
+      expect.objectContaining({ startDate: "2099-01-11", nights: 1 }),
+    );
+    expect(chat.send).toHaveBeenCalledExactlyOnceWith("1월 11일부터 1박 2일");
+  });
+
+  it("고른 날짜를 적용하지 못하면 보내지 않는다", async () => {
+    const snapshot = {
+      trip: { ...READY_TRIP, tripDate: { startDate: "2099-01-05", nights: 0 } },
+      basket: [],
+    };
+    const chat = setup({
+      snapshot,
+      messages: [user("1"), dami("2", datePicker)],
+      applyAction: vi.fn(async () => false),
+    });
+    await pickDays();
+    expect(chat.applyAction).toHaveBeenCalledOnce();
+    expect(chat.send).not.toHaveBeenCalled();
   });
 
   it("대화를 접었다 펴도 쓰던 문장이 남고, 접은 채 물으면 다시 열린다", async () => {
