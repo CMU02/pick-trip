@@ -124,6 +124,24 @@ describe("BrowseMap", () => {
     expect(getContentById).not.toHaveBeenCalled();
   });
 
+  it("매장은 흐린 점으로 다른 핀 아래에 두고, 담으면 번호로 그린다", async () => {
+    const store = place("s", 0.1, { everydayStore: true });
+    const { update } = setup([place("a"), store]);
+    await waitFor(() => expect(pins()).toHaveLength(2));
+
+    const [normal, faint] = pins();
+    expect(normal).not.toHaveAttribute("data-store");
+    expect(faint).toHaveAttribute("data-store");
+    const zIndexes = instances.overlays.map(
+      ({ options }) => (options as { zIndex?: number }).zIndex ?? 0,
+    );
+    expect(zIndexes[1]).toBeLessThan(zIndexes[0]);
+
+    update([place("a"), store], [store]);
+    await waitFor(() => expect(pins().at(-1)).toHaveTextContent("1"));
+    expect(pins().at(-1)).not.toHaveAttribute("data-store");
+  });
+
   it("핀을 누르면 상세로 가고, 새 탭으로 여는 클릭은 그대로 둔다", async () => {
     setup([place("a")]);
     await waitFor(() => expect(pins()).toHaveLength(1));

@@ -38,6 +38,7 @@ interface RawContentItem {
   category?: ContentCategory;
   summary?: string | null;
   indoor?: boolean;
+  everydayStore?: boolean;
   latitude?: number | null;
   longitude?: number | null;
   // v2: 없으면 null(지표 조회 실패 또는 지역 통계·프록시 모두 없음).
@@ -60,6 +61,7 @@ function toContent(item: RawContentItem, region: Region): Content {
     address: item.address,
     summary: item.summary ?? undefined,
     indoor: item.indoor,
+    everydayStore: item.everydayStore,
     latitude: item.latitude ?? undefined,
     longitude: item.longitude ?? undefined,
     visitorStats: item.visitorStats,

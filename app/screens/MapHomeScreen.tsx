@@ -40,7 +40,7 @@ import { MapAskDock, type MapChip } from '../components/molecules/MapAskDock';
 import { MapSummaryCard } from '../components/molecules/MapSummaryCard';
 import { CircularReveal, type RevealPhase } from '../components/organisms/CircularReveal';
 import { COLORS } from '../constants/colors';
-import { HOME_THEME } from '../constants/homeTheme';
+import { HOME_THEME, MAP_SHEET_SHADOW } from '../constants/homeTheme';
 import { APP_BAR_HEIGHT, SCREEN_SIDE_PADDING, TAB_BAR_TOTAL } from '../constants/layout';
 import { REGIONS } from '../constants/regions';
 import { FONT } from '../constants/typography';
@@ -257,11 +257,6 @@ const SheetBackdrop = styled(View)`
   border-top-left-radius: 26px;
   border-top-right-radius: 26px;
   background-color: ${COLORS.white};
-  shadow-color: #000;
-  shadow-opacity: 0.14;
-  shadow-radius: 24px;
-  shadow-offset: 0px -6px;
-  elevation: 6;
 `;
 
 // 유리(iOS 26 이상): 여행 일정 알약을 유리로 그린다. 크기·여백은 지금 값과 같다.
@@ -296,12 +291,20 @@ interface MapHomeScreenProps {
 const HIDDEN = { display: 'none' } as const;
 const SHRINK = { flexShrink: 1 } as const;
 
-const toHomePlace = ({ id, name, category, latitude, longitude }: Content): MapHomePlace => ({
+const toHomePlace = ({
   id,
   name,
   category,
   latitude,
   longitude,
+  everydayStore,
+}: Content): MapHomePlace => ({
+  id,
+  name,
+  category,
+  latitude,
+  longitude,
+  everydayStore,
 });
 
 // 홈 탭 안에서 대시보드 위에 펼치는 "지도 홈". 여행 지역의 장소를 지도에 올리고, 지도 기준으로 담이에게 묻는다.
@@ -878,7 +881,7 @@ export function MapHomeScreen({
           pointerEvents="box-none"
           style={{ top: bottomAreaTop }}
         >
-          {fullOpen && <SheetBackdrop />}
+          {fullOpen && <SheetBackdrop style={MAP_SHEET_SHADOW} />}
           <BottomStack
             style={fullOpen && { flex: 1 }}
             pointerEvents="box-none"

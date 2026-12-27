@@ -44,9 +44,11 @@ const CATEGORY_TURNS: (ContentCategory | undefined)[] = [
   undefined,
 ];
 
-// 사진이 있는 곳만, 같은 종류가 몰리지 않게 한 종류씩 돌아가며 고른다.
+// 매장은 빼고 사진이 있는 곳만, 같은 종류가 몰리지 않게 한 종류씩 돌아가며 고른다.
 export function pickWeekContents(contents: Content[]): Content[] {
-  const withPhoto = contents.filter((content) => content.imageUrl);
+  const withPhoto = contents.filter(
+    (content) => content.imageUrl && !content.everydayStore,
+  );
   const queues = CATEGORY_TURNS.map((category) =>
     withPhoto.filter((content) => content.category === category),
   );

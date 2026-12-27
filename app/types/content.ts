@@ -42,4 +42,6 @@ export interface Content {
   // 축제가 열리는 기간('YYYY-MM-DD'). 상세 조회에서만 내려오고, 축제가 아니면 null이다.
   eventStartDate: string | null;
   eventEndDate: string | null;
+  // 대형마트처럼 여행지로 보기 어려운 매장. 목록 조회에서만 내려온다. 추천에서 빼고 지도에서 흐리게 그린다.
+  everydayStore?: boolean;
 }
