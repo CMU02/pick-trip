@@ -88,26 +88,9 @@ public-data-portal:
 private String serviceKey;
 ```
 
-### OpenFeign 인터셉터
+### OpenFeign 설정
 
-인증키는 **RequestInterceptor**를 구현해 모든 요청의 쿼리 파라미터에 공통으로 주입한다.
-
-```java
-@Component
-public class PublicDataPortalRequestInterceptor implements RequestInterceptor {
-
-    @Value("${public-data-portal.key.encode}")
-    private String serviceKey;
-
-    @Override
-    public void apply(RequestTemplate template) {
-        template.query("serviceKey", serviceKey);
-        template.query("MobileOS", "ETC");
-        template.query("MobileApp", "PickTrip");
-        template.query("_type", "json");
-    }
-}
-```
+공통 파라미터는 `TourApiRequestInterceptor`가, 인증키는 전송 직전에 `ServiceKeyClient`가 붙인다(`docs/adr/server/0040-service-key-at-send-time.md`). 새 공공데이터 포털 클라이언트는 `TourApiFeignConfig`나 `VisitorStatsFeignConfig`를 재사용한다.
 
 - `serviceKey`는 쿼리 파라미터로 주입한다. 헤더가 아님에 주의한다.
 - `MobileOS`, `MobileApp`, `_type`은 TourAPI 공통 필수 파라미터이므로 인터셉터에서 함께 처리한다.

@@ -32,23 +32,17 @@ PickTrip은 OAuth 토큰, 사용자 일정, 외부 API 데이터, AI 생성 결�
 
 ```java
 // TourAPI 인증키는 헤더가 아닌 쿼리 파라미터로 주입
-// RequestInterceptor를 사용해 serviceKey를 자동 첨부
-@Component
-public class TourApiAuthInterceptor implements RequestInterceptor {
-    @Override
-    public void apply(RequestTemplate template) {
-        template.query("serviceKey", apiKey);
-        template.query("MobileOS", "ETC");
-        template.query("MobileApp", "PickTrip");
-        template.query("_type", "json");
-    }
+// RequestInterceptor가 아니라 전송 직전의 Client가 serviceKey를 붙인다 (docs/adr/server/0040)
+@Bean
+public Client tourApiHttpClient(@Value("${tour-api.service-key}") String serviceKey) {
+    return new ServiceKeyClient(new DefaultClient(null, null), serviceKey);
 }
 ```
 
 - Feign 클라이언트는 쓰는 도메인의 `client` 패키지(예: `domain/content/client`)에 위치시킨다.
 - **OpenFeign 타임아웃을 명시적으로 설정**한다. 미설정 시 장애가 서버 전체로 전파된다.
 - 외부 API 장애는 `502 Bad Gateway`로 구분해 응답한다. (→ [[picktrip-error-handling]])
-- **인증키, API 원문 응답, 쿼리 파라미터 전문은 로그에 남기지 않는다**.
+- **인증키, API 원문 응답, 쿼리 파라미터 전문은 로그에 남기지 않는다**. 실패 로그는 대상과 `ExternalApiFailure.summarize(e)`(예외 종류, 상태)로 남긴다.
 
 ## 5. 입력값 검증
 
