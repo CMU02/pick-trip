@@ -64,6 +64,9 @@ export function DamiChat({
     return () => clearTimeout(timer);
   }, [notice]);
   const placeActions = useDamiPlaceActions(chat, (text) => setNotice({ text }));
+  const send = (text: string) => {
+    chat.send(text).catch((error) => console.warn('[dami] 전송 실패', error));
+  };
   const scrollRef = useRef<ScrollViewInstance>(null);
   const stage = useEntranceStage(chat.messages, chat.awaitingReply ? chat.messages.length : -1);
 
@@ -98,6 +101,7 @@ export function DamiChat({
                 onExplore={onExplore}
                 onPressDetail={onPressDetail}
                 onOpenBasket={onOpenBasket}
+                onPicked={send}
               />
             </EntranceScope>
           </View>

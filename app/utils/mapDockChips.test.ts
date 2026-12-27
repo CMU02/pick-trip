@@ -116,6 +116,17 @@ describe('대화할 때', () => {
     ]);
   });
 
+  it('달력 안에 박 수 칩이 있으면 입력창 위에 또 두지 않는다', () => {
+    const message = reply(['다음 달'], 'DatePicker');
+    if (message.role === 'dami') {
+      Object.assign(message.reply, {
+        step: 'DATE',
+        surface: { parts: [{ kind: 'DatePicker' }], places: {}, trip: { nights: 1 } },
+      });
+    }
+    expect(labels({ replies: [message], dateDraft: '2027-01-09' })).toEqual(['다음 달']);
+  });
+
   it('장소 단계에서는 버튼과 겹치는 말을 빼고, 버튼이 없으면 남긴다', () => {
     const at = (step: string, suggestions: string[], ...regions: string[]) => {
       const message = reply(suggestions);

@@ -52,7 +52,7 @@ interface MapConversationProps {
   onPreviewPlan: () => void;
   onBrowse: () => void;
   onOpenBasket: () => void;
-  onPicked?: (text: string) => void;
+  onPicked: (text: string) => void;
   onDateDraft?: (startDate: string | null) => void;
   onPickDate?: () => void;
   onLogin?: () => void;

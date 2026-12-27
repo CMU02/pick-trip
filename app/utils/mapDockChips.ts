@@ -1,4 +1,4 @@
-import { replyLayout } from '../components/dami/a2ui/surfaceRules';
+import { askedNightsOf, replyLayout } from '../components/dami/a2ui/surfaceRules';
 import type { CardContext } from '../components/dami/damiCardRules';
 import { replySuggestions } from '../components/dami/stepButtons';
 import { REGIONS } from '../constants/regions';
@@ -121,7 +121,10 @@ function replyChips(input: MapDockChipsInput, questions: MapDockChip[]): MapDock
     const asks = (kind: string) => reply.surface?.parts.some((part) => part.kind === kind);
     if (asks('DatePicker')) {
       // 다른 조건을 고치는 동안에는 달력이 가려져 있어, 고르던 날짜에 박 수를 묻지 않는다.
-      if (dateDraft && !input.editing) return nightChips(dateDraft);
+      // 달력 안에 박 수 칩이 있으면 같은 칩을 또 두지 않는다.
+      if (dateDraft && !input.editing && askedNightsOf(reply) === null) {
+        return nightChips(dateDraft);
+      }
       return suggestions.length ? suggestions : DATE_ANSWERS;
     }
     if (asks('CompanionPicker')) return suggestions.length ? suggestions : COMPANION_ANSWERS;
