@@ -79,6 +79,7 @@ export function ItineraryClient(trip: TripParams) {
 
   const viewRef = useRef<HTMLDivElement>(null);
   const hasFocusRef = useRef(false);
+  const wasSavingRef = useRef(false);
 
   /** 지금 만들면 일정을 잃기만 하는 때면 까닭을 알리고 false를 준다. */
   function canStart(next: DraftRequest): boolean {
@@ -140,6 +141,12 @@ export function ItineraryClient(trip: TripParams) {
     if (hasFocusRef.current && document.activeElement === document.body) {
       viewRef.current?.focus({ preventScroll: true });
     }
+  }, [phase.status]);
+
+  // 저장했다는 말과 공유 버튼은 맨 위에 있다. 시간표를 보다 저장하면 보이지 않는다.
+  useEffect(() => {
+    if (phase.status === "saved" && wasSavingRef.current) window.scrollTo(0, 0);
+    wasSavingRef.current = phase.status === "saving";
   }, [phase.status]);
 
   const isWaiting = isEntering || phase.status === "idle" || !request;

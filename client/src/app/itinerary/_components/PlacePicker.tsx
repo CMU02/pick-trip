@@ -133,7 +133,7 @@ export function PlacePicker({
             event.preventDefault();
             if (opener instanceof HTMLElement) opener.focus();
           }}
-          className="fixed inset-x-0 bottom-0 z-50 mx-auto flex h-[70dvh] w-full max-w-xl flex-col rounded-t-xl bg-background outline-none motion-safe:animate-in motion-safe:duration-200 motion-safe:slide-in-from-bottom-4"
+          className="fixed inset-x-0 bottom-0 z-50 mx-auto flex h-[70dvh] w-full max-w-xl flex-col rounded-t-xl bg-background outline-none motion-safe:animate-in motion-safe:duration-200 motion-safe:slide-in-from-bottom-4 md:inset-y-0 md:my-auto md:rounded-xl"
         >
           <div className="flex-none border-b border-border pb-3">
             <div className="flex items-center justify-between py-2 pr-2 pl-5">

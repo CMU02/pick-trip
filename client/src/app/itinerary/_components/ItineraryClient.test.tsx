@@ -344,6 +344,20 @@ describe("ItineraryClient", () => {
     useDamiStore.setState({ claim, newTalk });
   });
 
+  it("저장하면 저장했다는 말과 공유 버튼이 있는 맨 위를 보인다", async () => {
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    savePendingGenerateOptions(OPTIONS);
+    open();
+    await findDay();
+    await userEvent.click(screen.getByRole("button", { name: "저장하기" }));
+    expect(scrollTo).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "저장하기" }));
+
+    await screen.findByText(/순서를 바꾸거나 다른 곳으로/);
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0);
+    scrollTo.mockRestore();
+  });
+
   it("다른 탭에서 바구니의 출발지를 뺐으면 출발지 없이 만든다", async () => {
     savePendingGenerateOptions({ ...OPTIONS, startContentId: "gone" });
     open();
