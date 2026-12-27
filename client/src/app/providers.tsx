@@ -14,6 +14,15 @@ import { AuthProvider } from "@/hooks/useAuth";
 const CONTENTS_CACHE_MAX_AGE = 24 * 60 * 60 * 1000; // 하루 — 콘텐츠 동기화 배치가 주 1회라 넉넉함
 const CONTENTS_CACHE_BUSTER = "contents-cache-v1"; // 캐시 스키마가 바뀌면 이 값을 올려 이전 캐시를 무효화한다
 
+// 쿠키를 모두 막은 브라우저에서는 읽기만 해도 예외가 난다. 목록을 남기지 못할 뿐이다.
+function readableStorage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
 // React Query와 인증 컨텍스트를 클라이언트 경계에서 한 번에 배선한다.
 export function Providers({ children }: { children: React.ReactNode }) {
   // 렌더마다 QueryClient가 재생성되지 않도록 최초 1회만 초기화한다.
@@ -27,9 +36,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
     // SSR에는 window/localStorage가 없다. 이 초기화 콜백은 서버 렌더 중에도
     // 한 번 실행되므로(그 결과는 버려지고 클라이언트 하이드레이션 때 다시
     // 실행됨) 방어적으로 가드한다.
-    if (typeof window !== "undefined") {
+    const storage = typeof window === "undefined" ? null : readableStorage();
+    if (storage) {
       const contentsPersister = experimental_createQueryPersister({
-        storage: window.localStorage,
+        storage,
         maxAge: CONTENTS_CACHE_MAX_AGE,
         buster: CONTENTS_CACHE_BUSTER,
       });
