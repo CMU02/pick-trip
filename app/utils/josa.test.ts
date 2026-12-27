@@ -40,3 +40,21 @@ it('withEunNeun은 받침이 있으면 은, 없으면 는을 붙인다', () => {
   expect(withEunNeun('하동')).toBe('하동은');
   expect(withEunNeun('영주')).toBe('영주는');
 });
+
+describe('이름이 괄호나 문장부호로 끝나면 그 앞 글자를 본다', () => {
+  it.each([
+    ['부석사 [유네스코 세계유산]', '을', '으로', '은'],
+    ['덕산서원(영주)', '를', '로', '는'],
+    ['소수서원 (영주) ', '를', '로', '는'],
+    ['카페 “봄”', '을', '으로', '은'],
+    ['전망대(서울)', '을', '로', '은'],
+    ['찻집, 산.', '을', '으로', '은'],
+    ['카페(B)', '를', '로', '는'],
+    ['카페 24', '를', '로', '는'],
+    ['[]', '를', '로', '는'],
+  ])('%s', (name, eulReul, ro, eunNeun) => {
+    expect(withEulReul(name)).toBe(`${name}${eulReul}`);
+    expect(withRo(name)).toBe(`${name}${ro}`);
+    expect(withEunNeun(name)).toBe(`${name}${eunNeun}`);
+  });
+});
