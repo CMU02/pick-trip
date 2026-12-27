@@ -1,4 +1,5 @@
 import type { ItineraryStop } from '../types/itinerary';
+import { generateItinerary } from './generateItinerary';
 import { addStop, moveStop, removeStop, swapStops } from './scheduleActions';
 
 function makeStops(): ItineraryStop[] {
@@ -112,6 +113,35 @@ describe('swapStops', () => {
     expect(b).toMatchObject({ startTime: '07:00', endTime: '09:00' });
     // a는 b 뒤로 밀리되, a 자신의 체류시간(30분)은 그대로다.
     expect(a).toMatchObject({ startTime: '09:00', endTime: '09:30' });
+  });
+});
+
+describe('자정을 넘기는 날', () => {
+  const lateStops = () =>
+    generateItinerary({
+      selectedIds: ['a', 'b', 'c'],
+      priorities: {},
+      totalDays: 1,
+      stayMinutes: { a: 180, b: 180, c: 30 },
+      dayStartTimes: { 1: '20:00' },
+    }).stops;
+  const timesOf = (stops: ItineraryStop[]) =>
+    stops.map((stop) => [stop.contentId, stop.startTime, stop.endTime]);
+
+  it('순서를 바꿔도 시각이 되감기지 않는다', () => {
+    expect(timesOf(moveStop(lateStops(), 'c', 'up'))).toEqual([
+      ['a', '20:00', '23:00'],
+      ['c', '23:00', '23:30'],
+      ['b', '23:30', ''],
+    ]);
+  });
+
+  it('시각이 비었던 장소도 앞으로 오면 머무는 시간이 그대로다', () => {
+    const once = moveStop(lateStops(), 'c', 'up');
+    expect(timesOf(removeStop(once, 'a'))).toEqual([
+      ['c', '20:00', '20:30'],
+      ['b', '20:30', '23:30'],
+    ]);
   });
 });
 
