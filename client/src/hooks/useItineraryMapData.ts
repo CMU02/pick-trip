@@ -4,8 +4,9 @@ import { useMemo } from "react";
 
 import { useContentCoordinates } from "@/hooks/useContentCoordinates";
 import { useItineraryRoutes } from "@/hooks/useItineraryRoute";
+import { toRoutePoints } from "@/lib/routePoints";
 import type { Day } from "@/types/itinerary";
-import type { ItineraryMapData, RoutePoint } from "@/types/map";
+import type { ItineraryMapData } from "@/types/map";
 
 // 일정 days → 지도 데이터. contentId 를 좌표로 해석해 일차별 마커 목록을 만들고,
 // 일차마다 Kakao 길찾기로 실제 도로 경로를 붙인다. 길찾기가 없거나 실패하면
@@ -14,14 +15,10 @@ export function useItineraryMapData(days: Day[]): ItineraryMapData {
   const allContentIds = days.flatMap((d) => d.items.map((it) => it.contentId));
   const { coords, isLoading, isError } = useContentCoordinates(allContentIds);
 
-  const daysPoints = days.map((d) => {
-    const points: RoutePoint[] = [];
-    for (const it of d.items) {
-      const c = coords.get(it.contentId);
-      if (c) points.push({ ...c, contentId: it.contentId, title: it.title });
-    }
-    return { dayIndex: d.dayIndex, points };
-  });
+  const daysPoints = days.map((d) => ({
+    dayIndex: d.dayIndex,
+    points: toRoutePoints(d.items, (id) => coords.get(id)),
+  }));
 
   const routes = useItineraryRoutes(daysPoints);
 

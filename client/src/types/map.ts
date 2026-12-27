@@ -10,6 +10,10 @@ export interface LatLng {
 export interface RoutePoint extends LatLng {
   contentId: string;
   title: string;
+  // 그 날의 몇 번째 장소인지(1부터). 좌표가 없어 빠진 곳도 번호는 차지해, 시간표의
+  // 번호와 어긋나지 않는다. 이 값 없이 저장된 스냅샷은 빠진 곳이 없으므로(coversDays)
+  // 배열 순서가 곧 번호다.
+  number?: number;
 }
 
 // 연속한 두 장소 사이 한 구간(leg).

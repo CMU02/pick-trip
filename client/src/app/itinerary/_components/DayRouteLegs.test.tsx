@@ -30,6 +30,24 @@ describe("DayRouteLegs", () => {
     expect(rows[0]).toHaveTextContent("9분 · 4.8km");
   });
 
+  it("좌표가 없어 빠진 장소가 있으면 시간표의 번호를 그대로 쓴다", () => {
+    const [first, second, third] = points;
+    render(
+      <DayRouteLegs
+        points={[
+          { ...first, number: 1 },
+          { ...second, number: 3 },
+          { ...third, number: 4 },
+        ]}
+        route={route}
+      />,
+    );
+
+    const rows = screen.getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent("1→3");
+    expect(rows[1]).toHaveTextContent("3→4");
+  });
+
   it("route가 없으면 아무것도 렌더하지 않는다", () => {
     const { container } = render(<DayRouteLegs points={points} route={null} />);
 

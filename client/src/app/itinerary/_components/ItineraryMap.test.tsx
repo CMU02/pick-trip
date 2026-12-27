@@ -107,6 +107,34 @@ describe("ItineraryMap", () => {
     expect(hasLabel(instances.overlays[0].options.content)).toBe(false);
   });
 
+  it.each([
+    ["day", ["1", "3"]],
+    ["overview", ["2-1", "2-3"]],
+  ] as const)(
+    "%s 뷰: 좌표가 없어 빠진 장소가 있으면 시간표의 번호를 그대로 쓴다",
+    async (variant, numbers) => {
+      const day = mapDay(2, 2);
+      render(
+        <ItineraryMap
+          variant={variant}
+          days={[
+            {
+              ...day,
+              points: day.points.map((p, i) => ({ ...p, number: [1, 3][i] })),
+            },
+          ]}
+        />,
+      );
+
+      await waitFor(() => expect(instances.overlays).toHaveLength(2));
+      numbers.forEach((n, i) => {
+        expect(String(instances.overlays[i].options.content)).toContain(
+          `>${n}</div>`,
+        );
+      });
+    },
+  );
+
   it("day 뷰: 화면상 가까운 마커는 라벨을 숨긴다", async () => {
     const day: ItineraryMapDay = {
       dayIndex: 1,

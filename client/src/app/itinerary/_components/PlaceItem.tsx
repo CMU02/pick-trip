@@ -24,6 +24,9 @@ import type { ItemPlace } from "../_lib/useItemPlaces";
 
 interface PlaceItemProps {
   item: Item;
+  // 그 날의 몇 번째 장소인지(1부터). item.order는 서버가 1부터, 웹의 편집이 0부터
+  // 매겨 기준이 섞이므로 표시에는 쓰지 않는다.
+  number: number;
   // 사진과 분류. 아직 모르거나 조회하지 못하면 없다.
   place?: ItemPlace;
   // 다음 장소까지의 이동("차로 20분 · 4.8km").
@@ -57,6 +60,7 @@ function Badge({ children }: { children: ReactNode }) {
 // 이동도 같은 줄 안에 두어 세로선이 끊기지 않게 한다.
 export function PlaceItem({
   item,
+  number,
   place,
   leg,
   isFirst,
@@ -118,7 +122,7 @@ export function PlaceItem({
           />
         )}
         <span className="relative flex size-[22px] items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground ring-3 ring-background">
-          {item.order + 1}
+          {number}
         </span>
       </div>
 

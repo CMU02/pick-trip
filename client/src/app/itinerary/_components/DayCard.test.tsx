@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Day } from "@/types/itinerary";
@@ -130,6 +130,30 @@ describe("DayCard", () => {
 
     expect(screen.getByText("쌍계사")).toBeInTheDocument();
     expect(screen.getByText("화개장터")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["서버가 1부터 매긴 순서", [1, 2]],
+    ["편집하며 0부터 다시 매긴 순서", [0, 1]],
+  ])("%s 모두 장소 번호를 1부터 매긴다", (_, orders) => {
+    render(
+      <DayCard
+        day={makeDay({
+          items: orders.map((order) => ({
+            itemId: `item-${order}`,
+            contentId: `content-${order}`,
+            title: `장소 ${order}`,
+            order,
+            reason: "",
+            pinned: false,
+          })),
+        })}
+      />,
+    );
+
+    const rows = screen.getAllByRole("listitem");
+    expect(within(rows[0]).getByText("1")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("2")).toBeInTheDocument();
   });
 
   it("첫 항목은 위로 이동 버튼이, 마지막 항목은 아래로 이동 버튼이 비활성화된다", () => {

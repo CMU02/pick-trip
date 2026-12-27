@@ -46,7 +46,8 @@ const day = (dayIndex: number, contentIds: string[]): Day => ({
     itemId: `item-${dayIndex}-${i}`,
     contentId,
     title: `장소 ${contentId}`,
-    order: i,
+    // 서버는 order를 1부터 매긴다.
+    order: i + 1,
     reason: "",
     pinned: false,
   })),
@@ -81,6 +82,29 @@ describe("useItineraryMapData", () => {
       title: "장소 a1",
     });
     expect(result.current.days[0].route).toBeNull();
+  });
+
+  it("좌표가 없어 빠지는 장소도 번호는 차지한다", async () => {
+    mockGetContentById.mockImplementation((id: string) =>
+      Promise.resolve(
+        id === "bad"
+          ? detail({ id, latitude: 0, longitude: 0 })
+          : detail({ id, latitude: 36.8, longitude: 128.6 }),
+      ),
+    );
+
+    const { result } = renderHook(
+      () => useItineraryMapData([day(1, ["a", "bad", "b"])]),
+      { wrapper },
+    );
+
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    expect(
+      result.current.days[0].points.map((p) => [p.contentId, p.number]),
+    ).toEqual([
+      ["a", 1],
+      ["b", 3],
+    ]);
   });
 
   it("무효 좌표(0/0)인 장소는 points에서 제외한다", async () => {

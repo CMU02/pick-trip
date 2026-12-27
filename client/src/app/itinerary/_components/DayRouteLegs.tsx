@@ -38,7 +38,7 @@ export function DayRouteLegs({
             className="flex items-center gap-3 py-2.5 text-[13px] leading-5 text-muted-foreground"
           >
             <span className="flex-none font-medium text-foreground tabular-nums">
-              {i + 1}→{i + 2}
+              {from.number ?? i + 1}→{to.number ?? i + 2}
             </span>
             <span className="min-w-0 flex-1 truncate">
               {from.title} → {to.title}
