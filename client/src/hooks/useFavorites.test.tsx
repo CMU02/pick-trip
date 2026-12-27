@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/errors";
 import { FAVORITES_QUERY_KEY } from "@/lib/queryKeys";
+import { useNoticeStore } from "@/stores/noticeStore";
 import type { Content } from "@/types/content";
 import type { FavoriteResponse } from "@/types/favorite";
 import { useFavorites } from "./useFavorites";
@@ -82,6 +83,7 @@ function createWrapperWithClient() {
 
 describe("useFavorites", () => {
   beforeEach(() => {
+    useNoticeStore.setState({ notice: null });
     vi.clearAllMocks();
     mockFavoriteToContent.mockImplementation((fav) => ({
       id: fav.contentId,
@@ -188,6 +190,11 @@ describe("useFavorites", () => {
     // 관찰하기 어려워, 최종적으로 롤백됐는지만 확인한다.
     await waitFor(() => expect(result.current.items).toHaveLength(0));
     expect(mockAddFavorite).toHaveBeenCalled();
+    await waitFor(() =>
+      expect(useNoticeStore.getState().notice?.text).toBe(
+        "찜을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.",
+      ),
+    );
   });
 
   it("add 실패가 FAVORITE_DUPLICATE면 낙관적 업데이트를 유지한다", async () => {
@@ -248,6 +255,11 @@ describe("useFavorites", () => {
     // 관찰하기 어려워, 최종적으로 롤백됐는지만 확인한다.
     await waitFor(() => expect(result.current.items).toHaveLength(1));
     expect(mockRemoveFavorite).toHaveBeenCalled();
+    await waitFor(() =>
+      expect(useNoticeStore.getState().notice?.text).toBe(
+        "찜을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.",
+      ),
+    );
   });
 
   it("remove 실패가 FAVORITE_NOT_FOUND면 낙관적 업데이트를 유지한다", async () => {
