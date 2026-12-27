@@ -31,7 +31,9 @@ export function useFavoriteHeart(content: Content) {
 
   function toggle() {
     if (!authed) {
-      router.push(`/login?next=${encodeURIComponent(pathname)}`);
+      // 고른 지역·날짜·동행은 쿼리에 있다. 버리면 로그인하고 돌아와 다시 골라야 한다.
+      const next = `${pathname}${window.location.search}`;
+      router.push(`/login?next=${encodeURIComponent(next)}`);
       return;
     }
     if (pending) return;

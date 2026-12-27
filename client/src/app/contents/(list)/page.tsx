@@ -105,7 +105,7 @@ export default async function ContentsPage({
         conditionLine={
           hasConditions
             ? formatConditionLine(regions, startDate, nights)
-            : "전체 지역 · 여행 조건 미선택"
+            : "여행 조건 미선택"
         }
       />
     </main>
