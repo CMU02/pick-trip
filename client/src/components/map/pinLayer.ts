@@ -1,4 +1,4 @@
-import type { ScenePin } from "@/types/mapScene";
+import { pinKey, type ScenePin } from "@/types/mapScene";
 
 import styles from "./map-stage.module.css";
 
@@ -13,13 +13,14 @@ interface PinEntry {
   isNameCovered: boolean;
 }
 
+// 핀을 가리키는 값은 모두 pinKey다. 한 장소가 두 번 나올 수 있다.
 export interface PinLayer {
   /** 늘거나 줄거나 바뀐 핀만 고친다. */
   update(pins: ScenePin[]): void;
-  highlight(hotId: string | null, selectedId: string | null): void;
+  highlight(hotKey: string | null, selectedKey: string | null): void;
   /** 확대·축소하면 핀 사이 거리가 달라지므로 이름표를 다시 가린다. */
   layoutNames(mapWidth: number): void;
-  focus(id: string): void;
+  focus(key: string): void;
 }
 
 const Z_SMALL = 1;
@@ -34,8 +35,8 @@ const nameWidth = ({ content }: ScenePin) =>
 
 const dotRadius = ({ number }: ScenePin) => (number === null ? 7 : 14);
 
-function pinLabel({ content, number, isInBasket }: ScenePin): string {
-  const state = isInBasket ? "바구니에 담음" : "담이 추천";
+function pinLabel({ content, number, isInBasket, status }: ScenePin): string {
+  const state = status ?? (isInBasket ? "바구니에 담음" : "담이 추천");
   return `${number} ${content.name}, ${state}`;
 }
 
@@ -43,8 +44,8 @@ export function createPinLayer(
   maps: typeof kakao.maps,
   map: kakao.maps.Map,
   handlers: {
-    onSelect(id: string): void;
-    onHover(id: string | null): void;
+    onSelect(key: string): void;
+    onHover(key: string | null): void;
   },
 ): PinLayer {
   const entries = new Map<string, PinEntry>();
@@ -75,8 +76,9 @@ export function createPinLayer(
 
   function emphasize(entry: PinEntry): void {
     const { overlay, button, name, pin } = entry;
-    const isSelected = pin.content.id === selected;
-    const isRaised = isSelected || pin.content.id === hot;
+    const key = pinKey(pin);
+    const isSelected = key === selected;
+    const isRaised = isSelected || key === hot;
     button.toggleAttribute("data-raised", isRaised);
     button.toggleAttribute("data-selected", isSelected);
     name.hidden = !isRaised && (pin.number === null || entry.isNameCovered);
@@ -96,9 +98,9 @@ export function createPinLayer(
   }
 
   // 누르는 자리는 원보다 넓어 옆 핀의 원까지 덮는다. 누른 곳에서 가장 가까운 핀을 고른다.
-  function pressedId(event: MouseEvent, own: PinEntry): string {
+  function pressedKey(event: MouseEvent, own: PinEntry): string {
     const isKeyboard = event.detail === 0;
-    if (isKeyboard || event.target === own.name) return own.pin.content.id;
+    if (isKeyboard || event.target === own.name) return pinKey(own.pin);
     const distanceTo = ({ dot }: PinEntry) => {
       const { left, right, top, bottom } = dot.getBoundingClientRect();
       return Math.hypot(
@@ -116,7 +118,7 @@ export function createPinLayer(
         shortest = distance;
       }
     }
-    return nearest.pin.content.id;
+    return pinKey(nearest.pin);
   }
 
   function create(pin: ScenePin): PinEntry {
@@ -150,7 +152,7 @@ export function createPinLayer(
       zIndex,
       isNameCovered: true,
     };
-    button.onclick = (event) => handlers.onSelect(pressedId(event, entry));
+    button.onclick = (event) => handlers.onSelect(pressedKey(event, entry));
     // 간단 정보를 닫으면 작은 핀도 포커스를 돌려받는다. 그동안에는 낭독기가 읽게 한다.
     button.onfocus = () => {
       button.removeAttribute("aria-hidden");
@@ -159,7 +161,7 @@ export function createPinLayer(
       }
     };
     button.onblur = () => paint(entry);
-    button.onpointerenter = () => handlers.onHover(pin.content.id);
+    button.onpointerenter = () => handlers.onHover(pinKey(pin));
     button.onpointerleave = () => handlers.onHover(null);
     paint(entry);
     emphasize(entry);
@@ -205,19 +207,42 @@ export function createPinLayer(
     all.forEach(emphasize);
   }
 
+  // 핀은 지도에 붙인 차례대로 문서에 놓이고 키보드도 그 차례로 지난다. 번호의 차례와
+  // 어긋난 핀부터 다시 붙인다. entries의 차례는 늘 문서의 차례와 같다.
+  function alignOrder(pins: ScenePin[]): void {
+    const isNumbered = ({ number }: ScenePin) => number !== null;
+    const wanted = [...new Set(pins.filter(isNumbered).map(pinKey))];
+    const placed = [...entries.values()].map(({ pin }) => pin);
+    const current = placed.filter(isNumbered).map(pinKey);
+    const from = wanted.findIndex((key, i) => key !== current[i]);
+    if (from === -1) return;
+
+    const focused = document.activeElement;
+    for (const key of wanted.slice(from)) {
+      const entry = entries.get(key);
+      if (!entry) continue;
+      entry.overlay.setMap(null);
+      entry.overlay.setMap(map);
+      entries.delete(key);
+      entries.set(key, entry);
+      // 문서에서 떼면 포커스를 잃는다.
+      if (entry.button === focused) entry.button.focus({ preventScroll: true });
+    }
+  }
+
   return {
     update(pins) {
-      const ids = new Set(pins.map((pin) => pin.content.id));
-      for (const [id, { overlay }] of entries) {
-        if (ids.has(id)) continue;
+      const keys = new Set(pins.map(pinKey));
+      for (const [key, { overlay }] of entries) {
+        if (keys.has(key)) continue;
         overlay.setMap(null);
-        entries.delete(id);
+        entries.delete(key);
       }
       for (const pin of pins) {
-        const { id } = pin.content;
-        const entry = entries.get(id);
+        const key = pinKey(pin);
+        const entry = entries.get(key);
         if (!entry) {
-          entries.set(id, create(pin));
+          entries.set(key, create(pin));
           continue;
         }
         const before = entry.pin;
@@ -228,19 +253,21 @@ export function createPinLayer(
         if (
           before.number !== pin.number ||
           before.isInBasket !== pin.isInBasket ||
+          before.status !== pin.status ||
           before.content.name !== pin.content.name
         ) {
           paint(entry);
         }
       }
+      alignOrder(pins);
     },
 
-    highlight(hotId, selectedId) {
-      const changed = new Set([hot, selected, hotId, selectedId]);
-      hot = hotId;
-      selected = selectedId;
-      for (const id of changed) {
-        const entry = id === null ? undefined : entries.get(id);
+    highlight(hotKey, selectedKey) {
+      const changed = new Set([hot, selected, hotKey, selectedKey]);
+      hot = hotKey;
+      selected = selectedKey;
+      for (const key of changed) {
+        const entry = key === null ? undefined : entries.get(key);
         if (entry) emphasize(entry);
       }
     },
@@ -248,6 +275,6 @@ export function createPinLayer(
     layoutNames,
 
     // 지도 상자가 스크롤되면 핀 자리가 어긋난다.
-    focus: (id) => entries.get(id)?.button.focus({ preventScroll: true }),
+    focus: (key) => entries.get(key)?.button.focus({ preventScroll: true }),
   };
 }

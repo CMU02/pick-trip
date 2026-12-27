@@ -16,10 +16,11 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useKakaoMap } from "@/hooks/useKakaoMap";
 import { useIsMobile } from "@/hooks/useMediaQuery";
+import { lineColor } from "@/lib/mapLine";
 import { useMapStageStore } from "@/stores/mapStageStore";
 import type { DamiMapView } from "@/types/dami";
 import type { LatLng } from "@/types/map";
-import type { MapScene, ScenePin } from "@/types/mapScene";
+import { type MapScene, pinKey, type ScenePin } from "@/types/mapScene";
 
 import styles from "./map-stage.module.css";
 import { PlacePeek } from "./PlacePeek";
@@ -36,6 +37,8 @@ interface View {
   level: number;
 }
 
+type SceneLine = NonNullable<MapScene["line"]>;
+
 interface Memory {
   // 마지막으로 그린 크기. 감췄거나 자리가 없으면 null이다.
   size: { width: number; height: number } | null;
@@ -43,6 +46,8 @@ interface Memory {
   // 지금 구도를 정한 장면.
   applied: { owner: MapScene["owner"]; key: string | null } | null;
   byOwner: Partial<Record<MapScene["owner"], View & { key: string | null }>>;
+  // 지금 그려 둔 길.
+  line: (SceneLine & { polyline: kakao.maps.Polyline }) | null;
   // 장면에 맞췄거나 사용자가 옮겼다. 그 전의 처음 구도는 누가 고른 곳이 아니다.
   isAimed: boolean;
   isSyncing: boolean;
@@ -145,6 +150,38 @@ function applyFit(
   memory.applied = { owner, key };
 }
 
+function isSameLine(a: SceneLine, b: SceneLine): boolean {
+  if (a.isRoad !== b.isRoad || a.path.length !== b.path.length) return false;
+  return a.path.every(
+    ({ lat, lng }, i) => lat === b.path[i].lat && lng === b.path[i].lng,
+  );
+}
+
+// 화면은 장면을 놓을 때마다 새 배열을 준다. 내용이 같은 길을 다시 그리면 깜박인다.
+function drawLine(
+  { maps, map }: Stage,
+  memory: Memory,
+  next: MapScene["line"],
+): void {
+  const line = next && next.path.length > 1 ? next : null;
+  const drawn = memory.line;
+  if (line && drawn && isSameLine(line, drawn)) return;
+  drawn?.polyline.setMap(null);
+  memory.line = null;
+  if (!line) return;
+
+  const { path, isRoad } = line;
+  const polyline = new maps.Polyline({
+    path: path.map(({ lat, lng }) => new maps.LatLng(lat, lng)),
+    strokeWeight: 5,
+    strokeColor: lineColor(),
+    strokeOpacity: 0.9,
+    strokeStyle: isRoad ? "solid" : "shortdash",
+  });
+  polyline.setMap(map);
+  memory.line = { path, isRoad, polyline };
+}
+
 function readBounds({ map }: Stage): DamiMapView | null {
   try {
     const bounds = map.getBounds();
@@ -176,6 +213,9 @@ function reportBounds(stage: Stage, { isAimed }: Memory): void {
   if (!isSame) setBounds(next);
 }
 
+// 이보다 낮은 지도에서는 아래에 붙은 간단 정보가 오른쪽 위의 확대 버튼까지 올라온다.
+const CONTROLS_MIN_HEIGHT = 320;
+
 const CONTROL_CLASS =
   "flex size-11 items-center justify-center text-foreground outline-none hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground disabled:opacity-40";
 
@@ -197,18 +237,21 @@ export function MapStage({ isVisible }: MapStageProps): ReactElement {
 
   const [stage, setStage] = useState<Stage | null>(null);
   const [isRetrying, setIsRetrying] = useState(false);
+  const [isLow, setIsLow] = useState(false);
+  const [isAtBottom, setIsAtBottom] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
   const memoryRef = useRef<Memory>({
     size: null,
     view: null,
     applied: null,
     byOwner: {},
+    line: null,
     isAimed: false,
     isSyncing: false,
   });
 
   const isFloating = scene?.owner === "chat" && panel === "floating";
-  const selectedPin = scene?.pins.find((pin) => pin.content.id === selectedId);
+  const selectedPin = scene?.pins.find((pin) => pinKey(pin) === selectedId);
   const isSelectionGone =
     scene !== null && selectedId !== null && selectedPin === undefined;
 
@@ -254,6 +297,10 @@ export function MapStage({ isVisible }: MapStageProps): ReactElement {
       if (scene) applyFit(stage, memory, scene, size, isFloating);
     });
     remember(stage, memory);
+    setIsLow(size.height < CONTROLS_MIN_HEIGHT);
+    // 하단 탭이 있으면 닿지 않는다. 그때는 탭이 안전 영역을 맡는다.
+    setIsAtBottom(box.getBoundingClientRect().bottom >= window.innerHeight - 1);
+    drawLine(stage, memory, scene?.line);
     pins.update(scene?.pins ?? []);
     pins.layoutNames(size.width);
     reportBounds(stage, memory);
@@ -330,11 +377,12 @@ export function MapStage({ isVisible }: MapStageProps): ReactElement {
 
   const peek = selectedPin && (
     <PlacePeek
-      key={selectedPin.content.id}
+      key={pinKey(selectedPin)}
       pin={selectedPin}
       onClose={closePeek}
     />
   );
+  const isDocked = peek !== undefined && isMobile;
 
   // 핀과 간단 정보 어디에 포커스가 있어도 Esc로 닫는다.
   return (
@@ -342,6 +390,7 @@ export function MapStage({ isVisible }: MapStageProps): ReactElement {
       aria-label="지도"
       data-slot="map-stage"
       data-floating={isFloating || undefined}
+      data-at-bottom={isFloating || isAtBottom || undefined}
       hidden={!isVisible}
       className={`${styles.stage} relative isolate h-full w-full overflow-hidden bg-muted`}
       onKeyDown={(event) => {
@@ -367,7 +416,7 @@ export function MapStage({ isVisible }: MapStageProps): ReactElement {
           </Button>
         </div>
       )}
-      {stage && (
+      {stage && !(isDocked && isLow) && (
         <div className="absolute top-4 right-4 z-10 flex flex-col overflow-hidden rounded-[10px] border border-border bg-background shadow-sm max-md:top-3 max-md:right-3">
           <button
             type="button"
@@ -396,7 +445,7 @@ export function MapStage({ isVisible }: MapStageProps): ReactElement {
           </button>
         </div>
       )}
-      {peek && isMobile && (
+      {isDocked && (
         <div data-slot="docked-peek" className={styles.dockedPeek}>
           {peek}
         </div>
@@ -404,7 +453,7 @@ export function MapStage({ isVisible }: MapStageProps): ReactElement {
       {peek && !isMobile && stage && (
         <FloatingPeek
           // 크기가 같은 카드로 바뀌면 관찰자가 알리지 않으므로 핀마다 새로 띄운다.
-          key={selectedPin.content.id}
+          key={pinKey(selectedPin)}
           stage={stage}
           boxRef={boxRef}
           pin={selectedPin}
@@ -523,6 +572,9 @@ function FloatingPeek({
     const card = cardRef.current;
     if (box && card) keepInView(stage, box, card, topInset, isFloating);
   });
+  // 핀은 그대로인데 장소만 바뀌면 자리가 옮겨진다. 카드의 크기가 같으면 관찰자가 알리지
+  // 않으므로 다시 만들어 자리를 재게 한다.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 좌표는 값을 읽지 않고 다시 재는 계기로만 쓴다
   useEffect(() => {
     const box = boxRef.current;
     const card = cardRef.current;
@@ -531,7 +583,7 @@ function FloatingPeek({
     observer.observe(card);
     observer.observe(box);
     return () => observer.disconnect();
-  }, [boxRef]);
+  }, [boxRef, lat, lng]);
 
   return createPortal(
     <div
