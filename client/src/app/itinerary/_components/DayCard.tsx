@@ -123,6 +123,7 @@ export function DayCard({
               <PlaceItem
                 key={item.itemId}
                 item={item}
+                number={index + 1}
                 place={places?.[item.contentId]}
                 leg={
                   segment &&
