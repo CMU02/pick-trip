@@ -17,7 +17,7 @@ import {
   type numberedPlaces,
   retryableMessageId,
 } from "@/lib/dami/chat";
-import type { ConditionChange } from "@/lib/dami/conditionEdit";
+import { type ConditionChange, pickedDateText } from "@/lib/dami/conditionEdit";
 import { conditionChips } from "@/lib/dami/conditions";
 import {
   companionAction,
@@ -30,10 +30,12 @@ import { useMapStageStore } from "@/stores/mapStageStore";
 import type { BasketItem } from "@/types/basket";
 import type { Content } from "@/types/content";
 import type {
+  DamiAction,
   DamiLocalMessage,
   DamiMessage,
   DamiReplyMessage,
 } from "@/types/dami";
+import { COMPANION_CONDITION_LABELS } from "@/types/travel-condition";
 
 import { loginHref } from "../_lib/plan";
 import { ChangeCard } from "./ChangeCard";
@@ -141,6 +143,11 @@ export function MessageList({
       ?.scrollIntoView?.({ block: "nearest" });
   }, [selectedId, isShown]);
 
+  // 달력이나 동행을 누르면 고른 값을 말로도 보내 담이가 다음 단계로 이어 가게 한다.
+  async function handlePick(id: string, action: DamiAction, text: string) {
+    if (await chat.applyAction(id, action)) onSend(text);
+  }
+
   function renderReply(message: DamiReplyMessage) {
     const { id, reply, changes } = message;
     const layout = replyLayout(reply);
@@ -200,9 +207,15 @@ export function MessageList({
             numbers={shownNumbers}
             showPlanButton={layout.showBlockPlanButton}
             today={today}
-            onDate={(tripDate) => chat.applyAction(id, dateAction(tripDate))}
+            onDate={(tripDate) =>
+              handlePick(id, dateAction(tripDate), pickedDateText(tripDate))
+            }
             onCompanion={(companion) =>
-              chat.applyAction(id, companionAction(companion))
+              handlePick(
+                id,
+                companionAction(companion),
+                COMPANION_CONDITION_LABELS[companion],
+              )
             }
             onToggle={onToggle}
             onAddAll={onAddAll}
