@@ -15,7 +15,6 @@ interface BasketState {
   add: (content: Content) => void;
   remove: (contentId: string) => void;
   setPriority: (contentId: string, priority: BasketPriority | null) => void;
-  setStayMinutes: (contentId: string, minutes: number | null) => void;
   isInBasket: (contentId: string) => boolean;
   clear: () => void;
   // 로그인한 회원의 바구니로 삼는다. 비회원이 담은 것은 그대로 이어받고,
@@ -90,14 +89,6 @@ export const useBasketStore = create<BasketState>((set, get) => ({
   setPriority: (contentId, priority) => {
     const next = get().items.map((i) =>
       i.content.id === contentId ? { ...i, priority } : i,
-    );
-    persist(next);
-    set({ items: next });
-  },
-
-  setStayMinutes: (contentId, minutes) => {
-    const next = get().items.map((i) =>
-      i.content.id === contentId ? { ...i, desiredStayMinutes: minutes } : i,
     );
     persist(next);
     set({ items: next });

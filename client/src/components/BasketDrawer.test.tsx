@@ -29,8 +29,6 @@ const defaultProps = {
   onRemove: vi.fn(),
   onSetPriority: vi.fn(),
   onClear: vi.fn(),
-  canGenerate: false,
-  onGenerate: vi.fn(),
 };
 
 describe("BasketDrawer", () => {
@@ -99,29 +97,11 @@ describe("BasketDrawer", () => {
     expect(onClear).toHaveBeenCalledOnce();
   });
 
-  it("canGenerate=false이면 AI 일정 생성 버튼이 비활성화된다", () => {
-    render(
-      <BasketDrawer {...defaultProps} isOpen={true} canGenerate={false} />,
+  it("담은 수와 상관없이 바구니로 가는 링크를 둔다", () => {
+    render(<BasketDrawer {...defaultProps} isOpen={true} />);
+    expect(screen.getByRole("link", { name: "바구니 보기" })).toHaveAttribute(
+      "href",
+      "/basket",
     );
-    expect(screen.getByRole("button", { name: "AI 일정 생성" })).toBeDisabled();
-  });
-
-  it("canGenerate=true이면 AI 일정 생성 버튼이 활성화된다", () => {
-    render(<BasketDrawer {...defaultProps} isOpen={true} canGenerate={true} />);
-    expect(screen.getByRole("button", { name: "AI 일정 생성" })).toBeEnabled();
-  });
-
-  it("AI 일정 생성 버튼 클릭 시 onGenerate를 호출한다", async () => {
-    const onGenerate = vi.fn();
-    render(
-      <BasketDrawer
-        {...defaultProps}
-        isOpen={true}
-        canGenerate={true}
-        onGenerate={onGenerate}
-      />,
-    );
-    await userEvent.click(screen.getByRole("button", { name: "AI 일정 생성" }));
-    expect(onGenerate).toHaveBeenCalledOnce();
   });
 });

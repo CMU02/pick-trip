@@ -30,8 +30,6 @@ const defaultProps = {
   onRemove: vi.fn(),
   onSetPriority: vi.fn(),
   onClear: vi.fn(),
-  canGenerate: false,
-  onGenerate: vi.fn(),
 };
 
 describe("BasketPanel", () => {
@@ -78,8 +76,6 @@ describe("BasketPanel", () => {
         onRemove={onRemove}
         onSetPriority={vi.fn()}
         onClear={vi.fn()}
-        canGenerate={false}
-        onGenerate={vi.fn()}
       />,
     );
     await userEvent.click(screen.getByRole("button", { name: /삭제/ }));
@@ -114,8 +110,6 @@ describe("BasketPanel", () => {
         onRemove={vi.fn()}
         onSetPriority={onSetPriority}
         onClear={vi.fn()}
-        canGenerate={false}
-        onGenerate={vi.fn()}
       />,
     );
     await userEvent.click(screen.getByRole("button", { name: "꼭 가기" }));
@@ -131,8 +125,6 @@ describe("BasketPanel", () => {
         onRemove={vi.fn()}
         onSetPriority={onSetPriority}
         onClear={vi.fn()}
-        canGenerate={false}
-        onGenerate={vi.fn()}
       />,
     );
     await userEvent.click(screen.getByRole("button", { name: "꼭 가기" }));
@@ -163,8 +155,6 @@ describe("BasketPanel", () => {
         onRemove={vi.fn()}
         onSetPriority={vi.fn()}
         onClear={onClear}
-        canGenerate={false}
-        onGenerate={vi.fn()}
       />,
     );
     await userEvent.click(screen.getByRole("button", { name: "전체 비우기" }));
@@ -190,38 +180,11 @@ describe("BasketPanel", () => {
     );
   });
 
-  it("onGenerate가 없으면 담은 수와 상관없이 바구니로 가는 링크를 둔다", () => {
-    render(<BasketPanel items={[]} {...defaultProps} onGenerate={undefined} />);
+  it("담은 수와 상관없이 바구니로 가는 링크를 둔다", () => {
+    render(<BasketPanel items={[]} {...defaultProps} />);
     expect(screen.getByRole("link", { name: "바구니 보기" })).toHaveAttribute(
       "href",
       "/basket",
     );
-    expect(
-      screen.queryByRole("button", { name: "AI 일정 생성" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("canGenerate=false이면 AI 일정 생성 버튼이 비활성화된다", () => {
-    render(<BasketPanel items={[]} {...defaultProps} canGenerate={false} />);
-    expect(screen.getByRole("button", { name: "AI 일정 생성" })).toBeDisabled();
-  });
-
-  it("canGenerate=true이면 AI 일정 생성 버튼이 활성화된다", () => {
-    render(<BasketPanel items={[]} {...defaultProps} canGenerate={true} />);
-    expect(screen.getByRole("button", { name: "AI 일정 생성" })).toBeEnabled();
-  });
-
-  it("AI 일정 생성 버튼 클릭 시 onGenerate를 호출한다", async () => {
-    const onGenerate = vi.fn();
-    render(
-      <BasketPanel
-        items={[]}
-        {...defaultProps}
-        canGenerate={true}
-        onGenerate={onGenerate}
-      />,
-    );
-    await userEvent.click(screen.getByRole("button", { name: "AI 일정 생성" }));
-    expect(onGenerate).toHaveBeenCalledOnce();
   });
 });

@@ -1,26 +1,9 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { PAGE_CLASS } from "@/components/PageHeading";
+export const metadata: Metadata = { robots: { index: false } };
 
-import { TravelDateForm } from "./_components/TravelDateForm";
-
-export const metadata: Metadata = {
-  title: "여행 조건 설정",
-  robots: { index: false },
-};
-
-interface ConditionsPageProps {
-  searchParams: Promise<{ regions?: string }>;
-}
-
-export default async function ConditionsPage({
-  searchParams,
-}: ConditionsPageProps) {
-  const { regions = "" } = await searchParams;
-
-  return (
-    <main className={PAGE_CLASS}>
-      <TravelDateForm regions={regions} />
-    </main>
-  );
+// 여행 조건은 바구니 화면에서 정한다. 남아 있는 옛 주소만 이어 준다.
+export default function ConditionsPage() {
+  redirect("/basket");
 }

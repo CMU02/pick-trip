@@ -115,35 +115,15 @@ export function ClearButton({ onClear }: { onClear: () => void }) {
   );
 }
 
-interface BasketActionProps {
-  canGenerate: boolean;
-  /** 없으면 일정을 만드는 대신 바구니 화면으로 보낸다. */
-  onGenerate?: () => void;
-}
-
-/** 바구니의 주된 버튼. */
-export function BasketAction({ canGenerate, onGenerate }: BasketActionProps) {
-  if (!onGenerate) {
-    return (
-      <Button asChild className="w-full">
-        <Link href="/basket">
-          바구니 보기
-          <LinkPendingSpinner />
-        </Link>
-      </Button>
-    );
-  }
+/** 바구니의 주된 버튼. 여행 조건과 일정 만들기는 바구니 화면에서 이어 간다. */
+export function BasketAction() {
   return (
-    <>
-      <Button className="w-full" disabled={!canGenerate} onClick={onGenerate}>
-        AI 일정 생성
-      </Button>
-      {!canGenerate && (
-        <p className="mt-2 text-center text-[13px] leading-[18px] text-muted-foreground">
-          2곳 이상 담으면 일정을 만들 수 있어요
-        </p>
-      )}
-    </>
+    <Button asChild className="w-full">
+      <Link href="/basket">
+        바구니 보기
+        <LinkPendingSpinner />
+      </Link>
+    </Button>
   );
 }
 

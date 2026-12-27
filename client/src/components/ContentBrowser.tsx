@@ -53,8 +53,6 @@ interface ContentBrowserProps {
   actions?: ReactNode;
   /** hasRegion은 여러 지역이 섞여 있어 카드에 지역 이름이 필요한지다. */
   renderCard: (content: Content, hasRegion: boolean) => ReactNode;
-  /** 바구니에서 일정을 만들러 갈 주소. 없으면 바구니 화면으로 보낸다. */
-  generateHref?: string;
 }
 
 interface UrlFilter {
@@ -114,7 +112,6 @@ export function ContentBrowser({
   description,
   actions,
   renderCard,
-  generateHref,
 }: ContentBrowserProps) {
   const allowedRegions = REGIONS.filter((r) => queryParams.regions.includes(r));
 
@@ -328,7 +325,7 @@ export function ContentBrowser({
         )}
       </PageHeading>
 
-      <BasketLayout generateHref={generateHref} places={visibleFiltered}>
+      <BasketLayout places={visibleFiltered}>
         <div className="flex flex-col gap-4">
           <ContentFilter
             selectedCategories={selectedCategories}

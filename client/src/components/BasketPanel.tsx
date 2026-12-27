@@ -18,9 +18,6 @@ interface BasketPanelProps {
   onRemove: (contentId: string) => void;
   onSetPriority: (contentId: string, priority: BasketPriority | null) => void;
   onClear: () => void;
-  canGenerate: boolean;
-  /** 없으면 주된 버튼이 "바구니 보기"가 된다. */
-  onGenerate?: () => void;
   /** 바구니 위에 붙는 지도. */
   map?: ReactNode;
 }
@@ -30,8 +27,6 @@ export function BasketPanel({
   onRemove,
   onSetPriority,
   onClear,
-  canGenerate,
-  onGenerate,
   map,
 }: BasketPanelProps) {
   return (
@@ -65,7 +60,7 @@ export function BasketPanel({
       )}
 
       <div className="mt-2 flex-none border-t border-border bg-sidebar px-6 py-4">
-        <BasketAction canGenerate={canGenerate} onGenerate={onGenerate} />
+        <BasketAction />
       </div>
     </div>
   );

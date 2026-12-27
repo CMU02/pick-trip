@@ -16,7 +16,6 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useFavorites } from "@/hooks/useFavorites";
 import { sortByRecentlyFavorited } from "@/lib/favorites";
-import { ALL_REGIONS_QUERY } from "@/types/region";
 
 // 비로그인 직접 접근 가드. DashboardClient/ForYouClient와 동일한 리다이렉트 패턴이다.
 export function FavoritesClient() {
@@ -50,9 +49,7 @@ export function FavoritesClient() {
             : `마음에 들어 찜해 둔 곳이 ${items.length}곳 있어요.`
         }
       />
-      <BasketLayout
-        generateHref={`/select/conditions?regions=${ALL_REGIONS_QUERY}`}
-      >
+      <BasketLayout>
         <h2 className="sr-only">장소 목록</h2>
         {isLoading ? (
           <div data-testid="favorites-loading" className={PLACE_GRID_CLASS}>

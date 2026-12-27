@@ -14,7 +14,7 @@ import { REGION_LABELS, REGIONS } from "@/types/region";
 const SITE_NAV = [
   { href: "/", label: "홈" },
   { href: "/explore", label: "콘텐츠 탐색" },
-  { href: "/select/conditions", label: "AI 일정 만들기" },
+  { href: "/basket", label: "AI 일정 만들기" },
   // 로그인이 필요한 페이지지만, 비로그인 상태에서 눌리면 기존 가드가
   // 로그인으로 보내주므로 푸터에서 따로 감추지 않는다.
   { href: "/itineraries", label: "내 일정" },

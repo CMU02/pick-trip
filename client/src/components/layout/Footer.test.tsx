@@ -47,7 +47,7 @@ describe("Footer", () => {
     );
     expect(
       screen.getByRole("link", { name: "AI 일정 만들기" }),
-    ).toHaveAttribute("href", "/select/conditions");
+    ).toHaveAttribute("href", "/basket");
     expect(screen.getByRole("link", { name: "내 일정" })).toHaveAttribute(
       "href",
       "/itineraries",
