@@ -116,7 +116,7 @@ const Avatar = styled(View)`
   width: 56px;
   height: 56px;
   border-radius: 28px;
-  background-color: ${COLORS.black};
+  background-color: ${COLORS.coral600};
   align-items: center;
   justify-content: center;
 `;

@@ -13,14 +13,14 @@ import { FONT } from '../constants/typography';
 // 시안 토스트의 표시 시간
 const VISIBLE_MS = 2200;
 
-// 앱 바 바로 아래 가운데에 잠깐 떴다 사라지는 검은 알약 안내.
+// 앱 바 바로 아래 가운데에 잠깐 떴다 사라지는 코랄 알약 안내.
 const Pill = styled(Animated.View)`
   position: absolute;
   align-self: center;
   z-index: 50;
   padding: 9px 16px;
   border-radius: 999px;
-  background-color: ${COLORS.black};
+  background-color: ${COLORS.coral600};
   shadow-color: #000;
   shadow-opacity: 0.22;
   shadow-radius: 12px;

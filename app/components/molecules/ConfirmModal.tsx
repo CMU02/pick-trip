@@ -70,7 +70,7 @@ const ConfirmButton = styled(TouchableOpacity)<{ $destructive: boolean }>`
   border-radius: 12px;
   padding-vertical: 14px;
   align-items: center;
-  background-color: ${({ $destructive }) => ($destructive ? COLORS.coral500 : COLORS.gray900)};
+  background-color: ${({ $destructive }) => ($destructive ? COLORS.coral500 : COLORS.coral600)};
 `;
 
 const ConfirmButtonLabel = styled(Text)`

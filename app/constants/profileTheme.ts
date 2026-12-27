@@ -28,7 +28,7 @@ export const PROFILE_CARD_SHADOW = Platform.select({
   default: { elevation: 1 },
 });
 
-// 다가오는 여행(검정 카드) 그림자 0 6px 20px rgba(0,0,0,0.10)
+// 다가오는 여행(코랄 카드) 그림자 0 6px 20px rgba(0,0,0,0.10)
 export const PROFILE_TRIP_CARD_SHADOW = Platform.select({
   ios: {
     shadowColor: '#000000',

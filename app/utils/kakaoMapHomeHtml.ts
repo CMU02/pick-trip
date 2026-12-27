@@ -1,3 +1,4 @@
+import { COLORS } from '../constants/colors';
 import type { ContentCategory } from '../types/content';
 
 // 지도 홈 전체 화면 지도. buildKakaoMapHtml(상세 화면 마커 하나)과 같은 방식으로 카카오맵 JS SDK를
@@ -128,7 +129,7 @@ export function buildKakaoMapHomeHtml(params: {
     .num.selected .circle { font-size: 17px; }
     .num.other .circle { background: #fff; color: #da4339; border-color: #da4339; }
     .focus { --r: 23px; width: 46px; height: 46px; }
-    .focus .circle { background: #111; color: #fff; border: 3px solid #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3); }
+    .focus .circle { background: ${COLORS.coral600}; color: #fff; border: 3px solid #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3); }
     .focus svg { width: 20px; height: 20px; }
     .focus.small { --r: 20px; }
     .focus.small svg { width: 18px; height: 18px; }
@@ -654,7 +655,7 @@ export function selectAnswerScript(
 
 export const CLEAR_ANSWER_SCRIPT = mapHomeScript('clearAnswer()');
 
-// 추천이 아닌 고른 곳을 검은 핀으로 키운다. 목록에 없는 장소여도 되고, null이면 해제한다. pan은 selectAnswerScript와 같다.
+// 추천이 아닌 고른 곳을 코랄 아이콘 핀으로 키운다. 목록에 없는 장소여도 되고, null이면 해제한다. pan은 selectAnswerScript와 같다.
 export function focusPlaceScript(
   place: MapHomePlace | null,
   { pan = true }: { pan?: boolean } = {},
