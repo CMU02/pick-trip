@@ -21,6 +21,7 @@ import travel_agency.pick_trip.domain.itinerary.scheduling.GeoDistance;
 import travel_agency.pick_trip.domain.itinerary.scheduling.SchedulingPlace;
 import travel_agency.pick_trip.domain.itinerary.scheduling.SchedulingPolicy;
 import travel_agency.pick_trip.domain.itinerary.scheduling.TravelMatrix;
+import travel_agency.pick_trip.gloal.error.ExternalApiFailure;
 
 /**
  * 일정에 들어갈 장소들 사이의 실제 자동차 도로 거리·소요 시간 행렬을 Kakao Mobility 길찾기로 만든다.
@@ -172,7 +173,7 @@ public class RoadMatrixResolver {
                     } catch (RuntimeException e) {
                         if (failed.compareAndSet(false, true)) {
                             log.warn("[일정] Kakao Mobility 단건 길찾기 실패 - 남은 먼 구간은 직선거리로 폴백: {}",
-                                    e.getMessage());
+                                    ExternalApiFailure.summarize(e));
                         }
                     }
                 });
@@ -211,7 +212,7 @@ public class RoadMatrixResolver {
             KakaoMultiDestResponse response = kakaoMobilityClient.getMultiDestinationDirections(request);
             return (response == null || response.routes() == null) ? null : response;
         } catch (RuntimeException e) {
-            log.warn("[일정] Kakao Mobility 길찾기 실패 - 직선거리로 폴백: {}", e.getMessage());
+            log.warn("[일정] Kakao Mobility 길찾기 실패 - 직선거리로 폴백: {}", ExternalApiFailure.summarize(e));
             return null;
         }
     }

@@ -15,6 +15,7 @@ import travel_agency.pick_trip.domain.region.entity.AreaCode;
 import travel_agency.pick_trip.domain.region.entity.LdongCode;
 import travel_agency.pick_trip.domain.region.repository.AreaCodeRepository;
 import travel_agency.pick_trip.domain.region.repository.LdongCodeRepository;
+import travel_agency.pick_trip.gloal.error.ExternalApiFailure;
 
 /**
  * TourAPI 코드 seed (수집 2·3단계). {@code /areaCode2}, {@code /ldongCode2}, {@code /categoryCode2},
@@ -79,7 +80,7 @@ public class CodeSeedService {
                 }
             }
         } catch (FeignException e) {
-            log.warn("지역 코드(/areaCode2) seed 실패 - 기존 데이터 유지: {}", e.getMessage());
+            log.warn("지역 코드(/areaCode2) seed 실패 - 기존 데이터 유지: {}", ExternalApiFailure.summarize(e));
         }
     }
 
@@ -103,7 +104,7 @@ public class CodeSeedService {
                 }
             }
         } catch (FeignException e) {
-            log.warn("법정동 코드(/ldongCode2) seed 실패 - 기존 데이터 유지: {}", e.getMessage());
+            log.warn("법정동 코드(/ldongCode2) seed 실패 - 기존 데이터 유지: {}", ExternalApiFailure.summarize(e));
         }
     }
 
@@ -130,7 +131,7 @@ public class CodeSeedService {
                 }
             }
         } catch (FeignException e) {
-            log.warn("분류 코드(/categoryCode2) seed 실패 - 기존 데이터 유지: {}", e.getMessage());
+            log.warn("분류 코드(/categoryCode2) seed 실패 - 기존 데이터 유지: {}", ExternalApiFailure.summarize(e));
         }
     }
 
@@ -157,7 +158,7 @@ public class CodeSeedService {
                 }
             }
         } catch (FeignException e) {
-            log.warn("신분류체계 코드(/lclsSystmCode2) seed 실패 - 기존 데이터 유지: {}", e.getMessage());
+            log.warn("신분류체계 코드(/lclsSystmCode2) seed 실패 - 기존 데이터 유지: {}", ExternalApiFailure.summarize(e));
         }
     }
 

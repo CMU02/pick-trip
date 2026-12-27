@@ -23,6 +23,7 @@ import travel_agency.pick_trip.domain.content.dto.response.VisitorStatsResponse;
 import travel_agency.pick_trip.domain.content.entity.RegionVisitorStats;
 import travel_agency.pick_trip.domain.content.repository.RegionVisitorStatsRepository;
 import travel_agency.pick_trip.domain.region.Region;
+import travel_agency.pick_trip.gloal.error.ExternalApiFailure;
 
 /**
  * 지역 방문자수 수집과 콘텐츠 응답용 {@link VisitorStatsResponse} 조립 (#73).
@@ -81,13 +82,12 @@ public class VisitorStatsService {
             try {
                 response = visitorStatsClient.getLocalRegionVisitors(startYmd, endYmd, page, PAGE_SIZE);
             } catch (RuntimeException e) {
-                log.warn("[방문자수] {} {}페이지 조회 실패 - 건너뜀: {}", month, page, e.getMessage());
+                log.warn("[방문자수] {} {}페이지 조회 실패 - 건너뜀: {}", month, page, ExternalApiFailure.summarize(e));
                 return Map.of();
             }
             if (response == null || response.isError()) {
-                log.warn("[방문자수] {} {}페이지 오류 응답 code={} msg={} - 건너뜀", month, page,
-                        response == null ? null : response.resultCode(),
-                        response == null ? null : response.resultMsg());
+                log.warn("[방문자수] {} {}페이지 오류 응답 code={} - 건너뜀", month, page,
+                        response == null ? null : response.resultCode());
                 return Map.of();
             }
 

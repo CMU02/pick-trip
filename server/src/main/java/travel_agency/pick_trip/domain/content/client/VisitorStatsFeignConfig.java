@@ -2,6 +2,8 @@ package travel_agency.pick_trip.domain.content.client;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import feign.Client;
+import feign.DefaultClient;
 import feign.Request;
 import feign.RequestInterceptor;
 import feign.Retryer;
@@ -13,14 +15,18 @@ import org.springframework.context.annotation.Bean;
 
 /**
  * 지역별 방문자수 API 전용 Feign 설정. 공공데이터포털 공통 쿼리 파라미터가 TourAPI 와 같아
- * {@link TourApiRequestInterceptor}와 인증키({@code tour-api.service-key}) 를 그대로 재사용한다.
+ * {@link TourApiRequestInterceptor}, {@link ServiceKeyClient}와 인증키({@code tour-api.service-key})를 그대로 재사용한다.
  */
 public class VisitorStatsFeignConfig {
 
     @Bean
-    public RequestInterceptor visitorStatsRequestInterceptor(
-            @Value("${tour-api.service-key}") String serviceKey) {
-        return new TourApiRequestInterceptor(serviceKey);
+    public RequestInterceptor visitorStatsRequestInterceptor() {
+        return new TourApiRequestInterceptor();
+    }
+
+    @Bean
+    public Client visitorStatsHttpClient(@Value("${tour-api.service-key}") String serviceKey) {
+        return new ServiceKeyClient(new DefaultClient(null, null), serviceKey);
     }
 
     /** 결과가 없을 때 items 를 빈 문자열("")로 내려주는 공공데이터포털 관례를 그대로 흡수한다. */

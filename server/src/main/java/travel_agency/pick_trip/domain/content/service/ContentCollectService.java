@@ -21,6 +21,7 @@ import travel_agency.pick_trip.domain.content.entity.DataStatus;
 import travel_agency.pick_trip.domain.content.entity.TravelContent;
 import travel_agency.pick_trip.domain.content.repository.TravelContentRepository;
 import travel_agency.pick_trip.domain.region.Region;
+import travel_agency.pick_trip.gloal.error.ExternalApiFailure;
 
 /**
  * TourAPI 콘텐츠 수집 (수집 4단계). {@code /areaBasedList2}로 후보를 모으고
@@ -81,12 +82,12 @@ public class ContentCollectService {
                         region.getLDongRegnCd(), region.getLDongSignguCd(), contentTypeId, pageNo, PAGE_SIZE);
             } catch (FeignException e) {
                 log.warn("[수집] 목록 조회 실패 region={} type={} page={} - 건너뜀: {}",
-                        region, contentTypeId, pageNo, e.getMessage());
+                        region, contentTypeId, pageNo, ExternalApiFailure.summarize(e));
                 break;
             }
             if (response != null && response.isError()) {
-                log.warn("[수집] 목록 TourAPI 오류 응답 region={} type={} page={} code={} msg={} - 건너뜀",
-                        region, contentTypeId, pageNo, response.resultCode(), response.resultMsg());
+                log.warn("[수집] 목록 TourAPI 오류 응답 region={} type={} page={} code={} - 건너뜀",
+                        region, contentTypeId, pageNo, response.resultCode());
                 break;
             }
 
@@ -138,9 +139,9 @@ public class ContentCollectService {
                 // 재시도로 논리 호출 1회가 HTTP 요청 여러 번이 될 수 있어, 상한을 지키려 남은 상세 호출을 멈춘다.
                 budget.exhaust();
                 log.warn("[수집] 콘텐츠 {} 상세 호출 재시도 실패 - 이번 실행의 남은 상세 호출 중단: {}",
-                        contentId, e.getMessage());
+                        contentId, ExternalApiFailure.summarize(e));
             } catch (FeignException e) {
-                log.warn("[수집] 콘텐츠 {} 상세 보강 실패 - 건너뜀: {}", contentId, e.getMessage());
+                log.warn("[수집] 콘텐츠 {} 상세 보강 실패 - 건너뜀: {}", contentId, ExternalApiFailure.summarize(e));
             } catch (RuntimeException e) {
                 // 저장 실패(제약 위반 등)가 지역의 남은 콘텐츠 수집을 막지 않게 한다.
                 log.error("[수집] 콘텐츠 {} 저장 실패 - 건너뜀", contentId, e);
@@ -205,8 +206,8 @@ public class ContentCollectService {
         if (response == null || !response.isError()) {
             return false;
         }
-        log.warn("[수집] 콘텐츠 {} {} 정보 TourAPI 오류 응답 code={} msg={} - 건너뜀",
-                contentId, detailName, response.resultCode(), response.resultMsg());
+        log.warn("[수집] 콘텐츠 {} {} 정보 TourAPI 오류 응답 code={} - 건너뜀",
+                contentId, detailName, response.resultCode());
         return true;
     }
 

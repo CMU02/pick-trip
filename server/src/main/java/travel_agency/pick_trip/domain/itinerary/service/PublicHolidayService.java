@@ -14,6 +14,7 @@ import travel_agency.pick_trip.domain.itinerary.client.PublicHolidayClient;
 import travel_agency.pick_trip.domain.itinerary.client.dto.PublicHolidayResponse;
 import travel_agency.pick_trip.domain.itinerary.entity.PublicHoliday;
 import travel_agency.pick_trip.domain.itinerary.repository.PublicHolidayRepository;
+import travel_agency.pick_trip.gloal.error.ExternalApiFailure;
 
 /** 공휴일 수집과 조회. 일정 생성은 저장된 공휴일만 읽으므로 외부 API 가 멈춰도 영향을 받지 않는다. */
 @Slf4j
@@ -46,8 +47,7 @@ public class PublicHolidayService {
                             LocalDate.parse(item.locdate(), DateTimeFormatter.BASIC_ISO_DATE), item.dateName()))
                     .collect(Collectors.toMap(PublicHoliday::getHolidayDate, holiday -> holiday, (first, same) -> first));
         } catch (RuntimeException e) {
-            // Feign 예외 메시지에는 인증키가 든 요청 주소가 들어 있어 종류만 남긴다.
-            log.warn("[공휴일] {}년 조회 실패 - 건너뜀: {}", year, e.getClass().getSimpleName());
+            log.warn("[공휴일] {}년 조회 실패 - 건너뜀: {}", year, ExternalApiFailure.summarize(e));
             return;
         }
         if (fetched.isEmpty()) {

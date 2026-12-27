@@ -14,6 +14,7 @@ import travel_agency.pick_trip.domain.content.entity.DataStatus;
 import travel_agency.pick_trip.domain.content.entity.TravelContent;
 import travel_agency.pick_trip.domain.content.repository.TravelContentRepository;
 import travel_agency.pick_trip.domain.region.Region;
+import travel_agency.pick_trip.gloal.error.ExternalApiFailure;
 
 /**
  * TourAPI 축제 수집 (수집 5단계). {@code /searchFestival2}로 여행 날짜 기준 축제를 모아
@@ -53,15 +54,15 @@ public class FestivalCollectService {
                         eventStartDate, region.getLDongRegnCd(), region.getLDongSignguCd(), pageNo, PAGE_SIZE);
             } catch (FeignException e) {
                 log.warn("[수집] 축제 조회 실패 region={} from={} page={} - 건너뜀: {}",
-                        region, eventStartDate, pageNo, e.getMessage());
+                        region, eventStartDate, pageNo, ExternalApiFailure.summarize(e));
                 break;
             }
             if (response == null) {
                 break;
             }
             if (response.isError()) {
-                log.warn("[수집] 축제 TourAPI 오류 응답 region={} page={} code={} msg={} - 건너뜀",
-                        region, pageNo, response.resultCode(), response.resultMsg());
+                log.warn("[수집] 축제 TourAPI 오류 응답 region={} page={} code={} - 건너뜀",
+                        region, pageNo, response.resultCode());
                 break;
             }
 

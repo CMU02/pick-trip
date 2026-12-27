@@ -13,6 +13,7 @@ import travel_agency.pick_trip.domain.content.entity.ImageSource;
 import travel_agency.pick_trip.domain.content.entity.TravelContent;
 import travel_agency.pick_trip.domain.content.repository.TravelContentRepository;
 import travel_agency.pick_trip.domain.region.Region;
+import travel_agency.pick_trip.gloal.error.ExternalApiFailure;
 
 /**
  * TourAPI 이미지 보강 (수집 6단계). {@code /detailImage2}로 이미지가 채워지지 않은 콘텐츠에 대해
@@ -67,8 +68,8 @@ public class ImageEnrichService {
                 return false;
             }
             if (response.isError()) {
-                log.warn("[보강] 콘텐츠 {} 갤러리 TourAPI 오류 응답 code={} msg={} - 건너뜀",
-                        target.contentId(), response.resultCode(), response.resultMsg());
+                log.warn("[보강] 콘텐츠 {} 갤러리 TourAPI 오류 응답 code={} - 건너뜀",
+                        target.contentId(), response.resultCode());
                 return false;
             }
             List<TourApiPhotoResponse.Item> photos = response.usablePhotos();
@@ -95,7 +96,7 @@ public class ImageEnrichService {
             }));
         } catch (FeignException e) {
             log.warn("[보강] 콘텐츠 {} 이미지 보강 실패 - 건너뜀: {}",
-                    target.contentId(), e.getMessage());
+                    target.contentId(), ExternalApiFailure.summarize(e));
             return false;
         }
     }

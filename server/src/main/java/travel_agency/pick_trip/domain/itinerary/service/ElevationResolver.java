@@ -12,6 +12,7 @@ import travel_agency.pick_trip.domain.itinerary.client.ElevationClient;
 import travel_agency.pick_trip.domain.itinerary.client.dto.ElevationResponse;
 import travel_agency.pick_trip.domain.itinerary.scheduling.ElevationProfile;
 import travel_agency.pick_trip.domain.itinerary.scheduling.SchedulingPlace;
+import travel_agency.pick_trip.gloal.error.ExternalApiFailure;
 
 /**
  * 일정에 포함된 장소들의 해발고도를 1콜로 조회해 {@link ElevationProfile}로 만든다.
@@ -91,7 +92,7 @@ public class ElevationResolver {
             return response.results();
         } catch (RuntimeException e) {
             // 호출 실패·타임아웃·base-url 미설정 모두 여기로 떨어진다. 재시도 없이 경사 0으로 진행한다.
-            log.warn("[고도] 조회 실패 - 고도 미상으로 폴백: {}", e.getMessage());
+            log.warn("[고도] 조회 실패 - 고도 미상으로 폴백: {}", ExternalApiFailure.summarize(e));
             return List.of();
         }
     }

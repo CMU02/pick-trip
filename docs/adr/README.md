@@ -93,6 +93,7 @@
 | [0037](server/0037-dami-retries-within-request-timeout.md) | 담이는 일찍 실패한 모델 요청을 요청당 제한 시간 안에서 다시 보냄 | 2026-12-27 |
 | [0038](server/0038-everyday-stores-only-when-asked.md) | 여행지로 보기 어려운 매장은 파일로 골라 두고, 사용자가 찾을 때만 추천 | 2026-12-27 |
 | [0039](server/0039-stored-contents-when-tour-api-fails.md) | 관광공사 API가 막히면 저장된 장소로 목록과 상세를 보여 줌 | 2026-12-27 |
+| [0040](server/0040-service-key-at-send-time.md) | 인증키는 보낼 때 붙이고, 외부 API 실패 로그는 예외 종류와 상태로 통일 | 2026-12-27 |
 
 ### client
 

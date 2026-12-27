@@ -11,6 +11,7 @@ import travel_agency.pick_trip.domain.content.client.dto.TourApiSyncResponse;
 import travel_agency.pick_trip.domain.content.entity.DataStatus;
 import travel_agency.pick_trip.domain.content.repository.TravelContentRepository;
 import travel_agency.pick_trip.domain.region.Region;
+import travel_agency.pick_trip.gloal.error.ExternalApiFailure;
 
 /**
  * TourAPI 콘텐츠 동기화 (수집 7단계). {@code /areaBasedSyncList2}로 변경분을 감지해
@@ -40,12 +41,12 @@ public class ContentSyncService {
             response = tourApiClient.getAreaBasedSyncList(
                     region.getLDongRegnCd(), region.getLDongSignguCd(), null, null, 1, PAGE_SIZE);
         } catch (FeignException e) {
-            log.warn("[동기화] {} 조회 실패 - 건너뜀: {}", region, e.getMessage());
+            log.warn("[동기화] {} 조회 실패 - 건너뜀: {}", region, ExternalApiFailure.summarize(e));
             return 0;
         }
         if (response != null && response.isError()) {
-            log.warn("[동기화] {} TourAPI 오류 응답 code={} msg={} - 건너뜀",
-                    region, response.resultCode(), response.resultMsg());
+            log.warn("[동기화] {} TourAPI 오류 응답 code={} - 건너뜀",
+                    region, response.resultCode());
             return 0;
         }
 
