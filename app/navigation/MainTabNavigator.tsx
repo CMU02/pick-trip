@@ -71,14 +71,22 @@ function CustomTabBar({ state, navigation }: BottomTabBarProps) {
 
 // 새 일정을 만들러 일정 화면으로 간다.
 function useStartItinerary() {
-  const { setInitialStops, setInitialItineraryId, setInitialItineraryTitle, resetDamiChat } =
-    useAppState();
+  const {
+    setInitialStops,
+    setInitialItineraryId,
+    setInitialItineraryTitle,
+    setSkipCompanion,
+    getDecided,
+    resetDamiChat,
+  } = useAppState();
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>();
-  return () =>
+  return (from: 'dami' | 'basket') =>
     startNewItinerary({
       setInitialStops,
       setInitialItineraryId,
       setInitialItineraryTitle,
+      setSkipCompanion,
+      skipCompanion: from === 'dami' && !getDecided().companion,
       resetDamiChat,
       navigate: () => navigation.navigate('Itinerary'),
     });
@@ -129,7 +137,8 @@ function HomeTabScreen() {
     navigation.navigate('ContentDetail', { contentId });
   const handleBrowse = () => navigation.navigate('Explore');
   const handleOpenBasket = () => navigation.navigate('Basket');
-  const handlePlan = useStartItinerary();
+  const startItinerary = useStartItinerary();
+  const handlePlan = () => startItinerary('dami');
   // 지도가 덮는 동안(닫히는 중 제외) 아래 대시보드를 보조 기술에서 숨긴다.
   const mapCovers = mapMode === 'opening' || mapMode === 'open';
 
@@ -233,7 +242,8 @@ function BasketTabScreen() {
     handleToggleFavorite,
   } = useAppState();
   const navigation = useNavigation<StackNavigationProp<RootStackParamList & MainTabParamList>>();
-  const handleContinue = useStartItinerary();
+  const startItinerary = useStartItinerary();
+  const handleContinue = () => startItinerary('basket');
   // 이번에 바구니에서 뺀 장소. 바꾸기(↻) 추천에 다시 나오지 않게 한다(기기에 저장하지 않음).
   const removedThisSession = useRef<string[]>([]);
   // 로그아웃·지역 변경으로 바구니가 새로 시작되면 이전 기록을 비운다.
@@ -320,7 +330,8 @@ function BasketTabScreen() {
 
 function TalkTabScreen() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList & MainTabParamList>>();
-  const handlePlan = useStartItinerary();
+  const startItinerary = useStartItinerary();
+  const handlePlan = () => startItinerary('dami');
 
   return (
     <TalkScreen
