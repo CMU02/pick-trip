@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Content } from '../../types/content';
 import type { DamiReply } from '../../types/dami';
 import { createDamiChange, type DamiChange, type DamiSnapshot } from '../../utils/damiChanges';
@@ -7,6 +7,7 @@ import {
   addNotice,
   BASKET_LIMIT,
   cardActionState,
+  cardAddMode,
   changeCardUndoArea,
   isMixedRegionGroup,
   localButton,
@@ -14,6 +15,8 @@ import {
   planAdd,
   replyHeadline,
 } from './damiCardRules';
+
+vi.mock('../../services/apiClient', () => ({ apiClient: {} }));
 
 const card = (id: string, regionId: string) => ({ id, regionId }) as Content;
 const place = (id: string, regionId: string) => ({ content: card(id, regionId), reason: '' });
@@ -77,6 +80,21 @@ describe('cardActionState', () => {
     });
 
     expect(state.showAdd).toBe(false);
+  });
+});
+
+describe('cardAddMode', () => {
+  it('휴무 단계에서는 담지 않은 곳만 바꿀 수 있다', () => {
+    expect(cardAddMode('CLOSED', { showAdd: true, added: false })).toBe('swap');
+    expect(cardAddMode('CLOSED', { showAdd: true, added: true })).toBe('none');
+    // 없어진 곳
+    expect(cardAddMode('CLOSED', { showAdd: false, added: false })).toBe('none');
+  });
+
+  it.each([null, 'REGION', 'PLACES', 'DATE', 'PLAN'] as const)('%s는 지금과 같다', (step) => {
+    expect(cardAddMode(step, { showAdd: true, added: false })).toBe('add');
+    expect(cardAddMode(step, { showAdd: true, added: true })).toBe('add');
+    expect(cardAddMode(step, { showAdd: false, added: false })).toBe('none');
   });
 });
 
@@ -191,8 +209,16 @@ describe('missingForPlan', () => {
 
   it('missingForPlan_basketChangedAfterReply_reportsCurrentGaps', () => {
     expect(missingForPlan({ hasRegion: true, hasTripDate: false, basketCount: 1 })).toEqual([
-      'TRIP_DATE',
       'PLACES',
+      'TRIP_DATE',
+    ]);
+  });
+
+  it('missingForPlan_nothingYet_regionThenPlacesThenDate', () => {
+    expect(missingForPlan({ hasRegion: false, hasTripDate: false, basketCount: 0 })).toEqual([
+      'REGION',
+      'PLACES',
+      'TRIP_DATE',
     ]);
   });
 

@@ -30,6 +30,8 @@ interface DamiSurfaceViewProps {
   // 장소카드 자리는 채팅의 장소 블록을 그대로 쓴다. 지난 답의 흐림은 이 화면이 바깥에서 주므로
   // 그리는 쪽(DamiChat)이 지난 답이면 장소 블록 버튼 자체 흐림을 끈다.
   renderPlaceCard: (part: PlaceCardPart, disabled: boolean) => ReactNode;
+  // 달력에 미리 골라 둘 박 수(askedNightsOf)
+  askedNights: number | null;
   onApplyDate: (startDate: string, nights: number) => void;
   // 달력에서 떠나는 날만 고른 동안의 날짜(DatePickerPart)
   onDateDraft?: (startDate: string | null) => void;
@@ -91,6 +93,7 @@ function renderPart(
           today={props.today}
           disabled={disabled}
           dimmedByParent={dimmedByParent}
+          askedNights={props.askedNights}
           onApply={props.onApplyDate}
           onDraftChange={props.onDateDraft}
         />

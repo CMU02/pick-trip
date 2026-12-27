@@ -29,6 +29,7 @@ const reply = (over: Partial<DamiReply> = {}): DamiReply => ({
   missing: [],
   readyToPlan: false,
   conditions: null,
+  step: null,
   companionNote: null,
   surface: null,
   ...over,

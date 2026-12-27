@@ -1,4 +1,5 @@
 import type { DamiChatMessage } from '../hooks/useDamiChat';
+import type { CompanionType } from './companion';
 import type { Content } from './content';
 import type { DamiHistoryTurn } from './dami';
 
@@ -16,10 +17,20 @@ export interface TalkSummary {
   updatedAt: number;
 }
 
+// 대화에서 정한 여행 값. 정한 것만 들어 있다. 날짜는 yyyy-MM-dd.
+export interface DecidedValues {
+  region?: string;
+  tripDate?: { startDate: string; nights: number };
+  companion?: CompanionType;
+  departTimes?: Record<number, string>;
+}
+
 export interface TalkRecord extends TalkSummary {
   messages: DamiChatMessage[];
   turns: DamiHistoryTurn[];
   companionNote: string | null;
+  // 예전에 저장한 대화에는 없다.
+  decided?: DecidedValues;
 }
 
 // talks는 최근에 나눈 것부터. currentId는 홈에서 이어 가는 대화다.

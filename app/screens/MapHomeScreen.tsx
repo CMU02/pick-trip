@@ -19,6 +19,7 @@ import { GlassSurface } from '../components/atoms/GlassSurface';
 import { RoundIconButton } from '../components/atoms/RoundIconButton';
 import { surfaceDateAction } from '../components/dami/a2ui/surfaceRules';
 import { replyHeadline } from '../components/dami/damiCardRules';
+import { cardStepOf } from '../components/dami/stepButtons';
 import {
   cardsDrawn,
   foldedBar,
@@ -81,6 +82,7 @@ import {
   peekOrigin,
 } from '../utils/mapHomeState';
 import { findPeekPlace, peekBackLabel, peekLeftBehind } from '../utils/placePeek';
+import { visibleTrip } from '../utils/tripDecided';
 
 const WORDMARK = require('../assets/brand/wordmark.png');
 
@@ -322,7 +324,9 @@ export function MapHomeScreen({
   onLogin,
 }: MapHomeScreenProps) {
   const insets = useSafeAreaInsets();
-  const { selectedRegions, tripDate, damiEpoch } = useAppState();
+  const app = useAppState();
+  const { damiEpoch } = app;
+  const { selectedRegions, tripDate } = visibleTrip(app, app.decided);
   const { showToast, toast } = useToast(insets.top + APP_BAR_HEIGHT + 8);
   const { width, height } = useWindowDimensions();
   const [home, dispatch] = useReducer(mapHomeReducer, INITIAL_MAP_HOME);
@@ -421,7 +425,8 @@ export function MapHomeScreen({
   }, [chatRequested, onChatRequestHandled]);
 
   const tripRegion = REGIONS.find((r) => r.id === selectedRegions[0]);
-  const region = mapRegionOf(selectedRegions[0]);
+  // 지도는 정하지 않은 지난 여행의 지역이라도 그곳에서 시작한다.
+  const region = mapRegionOf(app.selectedRegions[0]);
 
   const { contents, isLoading, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
     useMapContents(region.id);
@@ -434,7 +439,7 @@ export function MapHomeScreen({
   const placesReady = !isLoading && !isFetchingNextPage && (enoughPlaces || isError);
   const places: MapHomePlace[] = placesReady ? contents.slice(0, MAX_PLACES).map(toHomePlace) : [];
 
-  const placeActions = useDamiPlaceActions(sharedChat, showToast);
+  const placeActions = useDamiPlaceActions(sharedChat, showToast, (text) => send(text));
   // 대시보드의 대화는 처음 물은 그대로 둔다.
   const chat = useCurrentMissing(sharedChat, placeActions.missing);
   const { messages, awaitingReply } = chat;
@@ -474,6 +479,13 @@ export function MapHomeScreen({
   const place = home.peek
     ? findPeekPlace(home.peek, answer, [...contents, ...mentioned.values()])
     : null;
+  // 핀으로 열었어도 추천한 곳이면 추천 카드와 같은 버튼을 둔다.
+  const peekRecommended =
+    answer !== null &&
+    [...answer.cards, ...answer.compared].some(({ content }) => content.id === place?.content.id);
+  const peekStep = peekRecommended
+    ? cardStepOf(answer.reply, messages, placeActions.ctx)
+    : { step: null, blocked: false };
   const seenRegion = useRef(region.id);
   // 매 렌더 돌지만 지역이 바뀐 렌더에서만 닫는다. 두면 지도가 앞 지역으로 돌아간다.
   useEffect(() => {
@@ -519,7 +531,7 @@ export function MapHomeScreen({
       bottom: bottomStack ? bottomStack.height + PIN_ROOM : FIT_PADDING_BOTTOM + bottomInset,
     },
     answer,
-    // 모자란 것을 묻는 동안에는 카드가 가려진다. 짝이 되는 카드 없이 핀만 고른 모양으로 남기지 않는다.
+    // 지역이나 날짜를 묻는 동안에는 카드가 가려진다. 짝이 되는 카드 없이 핀만 고른 모양으로 남기지 않는다.
     selectedId: home.peek || drawnCards.length ? home.selectedAnswerId : null,
     focus:
       place && !home.peek?.fromAnswer && onMap(place.content) ? toHomePlace(place.content) : null,
@@ -639,6 +651,7 @@ export function MapHomeScreen({
     tripDate,
     replies: exchange.replies,
     hasPlaces,
+    ctx: placeActions.ctx,
   }).map(toDockChip);
 
   const pressPlace = (id: string) =>
@@ -964,8 +977,11 @@ export function MapHomeScreen({
                         replyBarShown,
                       })}
                       ctx={placeActions.ctx}
-                      disabled={chat.pending && !awaitingReply}
+                      step={peekStep.step}
+                      // 휴무 답에 이어 말한 뒤에는 담이가 바구니를 바꿀 수 있어, 답이 올 때까지 담고 빼지 않는다.
+                      disabled={chat.pending && (peekStep.blocked || !awaitingReply)}
                       onToggle={placeActions.toggleCard}
+                      onSwap={placeActions.swap}
                       onPressDetail={onPressDetail}
                       onStep={(id) => dispatch({ type: 'stepPlace', id })}
                       onClose={() => dispatch({ type: 'closePeek' })}

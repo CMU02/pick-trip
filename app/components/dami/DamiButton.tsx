@@ -66,8 +66,16 @@ export function DamiButton({
   };
   if (!floating) {
     return (
-      <ActionButton {...pressProps} $primary={primary} $dimmedByParent={dimmedByParent}>
-        <ActionLabel $primary={primary}>{label}</ActionLabel>
+      <ActionButton
+        {...pressProps}
+        $primary={primary}
+        $dimmedByParent={dimmedByParent}
+        // 큰 글자나 좁은 화면에서 글이 잘리지 않고 버튼이 늘어나게 한다. 보통 글자에서는 40px 그대로다.
+        style={{ height: 'auto', minHeight: 40, paddingVertical: 8 }}
+      >
+        <ActionLabel $primary={primary} style={{ textAlign: 'center' }}>
+          {label}
+        </ActionLabel>
       </ActionButton>
     );
   }

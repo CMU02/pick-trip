@@ -1,6 +1,6 @@
 import type { DamiChatMessage } from '../hooks/useDamiChat';
 import type { DamiHistoryTurn } from '../types/dami';
-import type { TalkIndex, TalkRecord, TalkSummary } from '../types/talk';
+import type { DecidedValues, TalkIndex, TalkRecord, TalkSummary } from '../types/talk';
 import { putTalks, summarizeTalk } from '../utils/talks';
 import { GUEST_OWNER } from './talkOwner';
 
@@ -11,6 +11,7 @@ export interface ChatSnapshot {
   messages: DamiChatMessage[];
   turns: DamiHistoryTurn[];
   companionNote: string | null;
+  decided: DecidedValues;
 }
 
 export interface TalkBookState {
@@ -119,7 +120,9 @@ export function createTalkBook(deps: TalkBookDeps) {
       return;
     }
     const sameTalk =
-      active?.messages === chat.messages && active.companionNote === chat.companionNote;
+      active?.messages === chat.messages &&
+      active.companionNote === chat.companionNote &&
+      JSON.stringify(active.decided) === JSON.stringify(chat.decided);
     if (sameTalk && active?.owner === owner) return;
     const now = deps.now();
     // 카드를 되돌리는 것처럼 말이 늘지 않은 변화로는 목록 순서를 바꾸지 않는다.
@@ -128,6 +131,7 @@ export function createTalkBook(deps: TalkBookDeps) {
       epoch: chat.epoch,
       messages: chat.messages,
       companionNote: chat.companionNote,
+      decided: chat.decided,
       id: active?.id ?? deps.newId(),
       createdAt: active?.createdAt ?? now,
       updatedAt: active && !spoke ? active.updatedAt : now,
@@ -144,6 +148,7 @@ export function createTalkBook(deps: TalkBookDeps) {
         messages: chat.messages,
         turns: chat.turns,
         companionNote: chat.companionNote,
+        decided: chat.decided,
       },
       dropped,
     );
@@ -190,8 +195,8 @@ export function createTalkBook(deps: TalkBookDeps) {
   const adopt = (talk: TalkSummary, chat: ChatSnapshot) => {
     if (!owner) return;
     const { id, createdAt, updatedAt } = talk;
-    const { epoch, messages, companionNote } = chat;
-    active = { epoch, messages, companionNote, id, createdAt, updatedAt, owner };
+    const { epoch, messages, companionNote, decided } = chat;
+    active = { epoch, messages, companionNote, decided, id, createdAt, updatedAt, owner };
     set({ currentId: id });
     storage.saveTalkIndex(owner, indexOf()).catch(warn('목록 저장'));
   };

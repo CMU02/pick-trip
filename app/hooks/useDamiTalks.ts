@@ -4,7 +4,7 @@ import { useAppState } from '../contexts/AppStateContext';
 import { createTalkBook } from '../services/talkBook';
 import { readTalkOwner } from '../services/talkOwner';
 import * as talkStorage from '../services/talkStorage';
-import { restoreTalk } from '../utils/talks';
+import { decidedFrom, decidedValuesOf, restoreTalk } from '../utils/talks';
 import type { useDamiChat } from './useDamiChat';
 
 const NEW_TALK = '새 대화예요. 앞 대화는 대화 탭에 있어요';
@@ -36,9 +36,12 @@ export function useDamiTalks(chat: ReturnType<typeof useDamiChat>, notify: (text
   const state = useSyncExternalStore(book.subscribe, book.getState);
 
   const { epoch, messages, turns, companionNote } = chat;
+  // 렌더마다 새 객체라 문자열로 비교한다.
+  const decidedKey = JSON.stringify(decidedValuesOf(app.damiSnapshot, app.decided));
   useEffect(() => {
-    book.record({ epoch, messages, turns, companionNote });
-  }, [book, epoch, messages, turns, companionNote]);
+    const decided = JSON.parse(decidedKey);
+    book.record({ epoch, messages, turns, companionNote, decided });
+  }, [book, epoch, messages, turns, companionNote, decidedKey]);
 
   // 연 대화의 세대를 돌려준다. 열지 못하면 null.
   const openSeq = useRef(0);
@@ -68,8 +71,16 @@ export function useDamiTalks(chat: ReturnType<typeof useDamiChat>, notify: (text
         return null;
       }
       const restored = restoreTalk(record, latest.selectedRegions[0] ?? null);
+      const decided = decidedFrom(record.decided, latest.damiSnapshot);
       const next = latest.resetDamiChat();
-      book.adopt(record, { epoch: next, ...restored });
+      // 초기화가 정한 값을 비우므로 그 뒤에 되돌린다.
+      latest.setDecided(decided);
+      // 저장본이 아니라 되돌린 결과를 넘겨야 연 것만으로 다시 저장하지 않는다.
+      book.adopt(record, {
+        epoch: next,
+        ...restored,
+        decided: decidedValuesOf(latest.damiSnapshot, decided),
+      });
       // 이미 본 말이라 새 답처럼 하나씩 나타나지 않게 한다.
       markDrawn(restored.messages);
       current.open(next, restored);

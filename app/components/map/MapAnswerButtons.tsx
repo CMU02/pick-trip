@@ -9,6 +9,7 @@ interface MapAnswerButtonsProps {
   disabled: boolean;
   floating: boolean;
   onAddAll: () => void;
+  onDecide: () => void;
   onPlan: () => void;
   onUndo: () => void;
   onSend: (text: string) => void;
@@ -20,6 +21,7 @@ export function MapAnswerButtons({
   disabled,
   floating,
   onAddAll,
+  onDecide,
   onPlan,
   onUndo,
   onSend,
@@ -28,7 +30,10 @@ export function MapAnswerButtons({
   const run = (action: AnswerButton['action']) => {
     switch (action.kind) {
       case 'addAll':
+      case 'addOnly':
         return onAddAll();
+      case 'decide':
+        return onDecide();
       case 'plan':
         return onPlan();
       case 'undo':
@@ -41,12 +46,12 @@ export function MapAnswerButtons({
     <DamiFloatingContext.Provider value={floating}>
       <Appear name="buttons">
         <ActionRow>
-          {buttons.map(({ label, primary, action }) => (
+          {buttons.map(({ label, primary, disabled: blocked = false, action }) => (
             <DamiButton
               key={label}
               label={label}
               primary={primary}
-              disabled={disabled}
+              disabled={disabled || blocked}
               onPress={() => run(action)}
             />
           ))}

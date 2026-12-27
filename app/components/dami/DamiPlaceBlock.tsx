@@ -2,22 +2,37 @@ import { View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import type { Content } from '../../types/content';
-import type { DamiReply } from '../../types/dami';
+import type { DamiReply, DamiStepName } from '../../types/dami';
 import { DamiPlaceCard } from './DamiPlaceCard';
 import { ActionButton, ActionLabel, ActionRow } from './damiButtons';
-import { type CardContext, cardActionState, isMixedRegionGroup } from './damiCardRules';
+import {
+  type CardContext,
+  cardActionState,
+  cardAddMode,
+  isMixedRegionGroup,
+} from './damiCardRules';
 import { Appear } from './Entrance';
 import { cardWithNext } from './entranceRules';
+import { StepButtonRow } from './StepButtonRow';
+import type { StepButton } from './stepButtons';
 
 interface DamiPlaceBlockProps {
   places: DamiReply['places'];
   ctx: CardContext;
+  // cardStepOf의 단계
+  step: DamiStepName | null;
   disabled: boolean;
+  // 지난 휴무 답이라 막은 카드(cardStepOf). 바깥이 흐리지 않은 자리에서만 준다.
+  blocked?: boolean;
   // 지난 답 부품 자리처럼 바깥이 이미 흐리면 버튼 자체 흐림을 끈다(damiButtons)
   dimmedByParent?: boolean;
   // 같은 답에 주버튼 부품이 있으면 "이대로 일정 만들기"를 숨긴다.
   showPlanButton: boolean;
+  // 단계에 맞는 버튼. null이면 모두 담기·일정 만들기를 지금 규칙대로 그린다.
+  buttons: StepButton[] | null;
+  onPressButton: (action: StepButton['action']) => void;
   onToggle: (content: Content) => void;
+  onSwap: (content: Content) => void;
   onAddAll: (contents: Content[]) => void;
   onPlan: () => void;
   onPressDetail: (contentId: string) => void;
@@ -42,14 +57,19 @@ const ListFrame = styled(Appear)`
   background-color: ${COLORS.white};
 `;
 
-// 담이가 보여 준 장소 카드 목록과 그 아래 모두 담기·일정 만들기 버튼.
+// 담이가 보여 준 장소 카드 목록과 그 아래 버튼 줄.
 export function DamiPlaceBlock({
   places,
   ctx,
+  step,
   disabled,
+  blocked = false,
   dimmedByParent = false,
   showPlanButton,
+  buttons,
+  onPressButton,
   onToggle,
+  onSwap,
   onAddAll,
   onPlan,
   onPressDetail,
@@ -74,18 +94,21 @@ export function DamiPlaceBlock({
                 content={content}
                 reason={reason}
                 first={index === 0}
-                showAdd={state.showAdd}
+                addMode={cardAddMode(step, state)}
                 added={state.added}
                 gone={state.gone}
-                disabled={disabled}
+                disabled={disabled || blocked}
+                dimmed={blocked}
                 onPress={() => onPressDetail(content.id)}
                 onToggle={() => onToggle(content)}
+                onSwap={() => onSwap(content)}
               />
             </Appear>
           );
         })}
       </PlaceList>
-      {(showAddAll || showPlanButton) && (
+      {buttons && <StepButtonRow buttons={buttons} disabled={disabled} onPress={onPressButton} />}
+      {!buttons && (showAddAll || showPlanButton) && (
         <Appear name="place-actions">
           <ActionRow>
             {showAddAll && (

@@ -2,8 +2,11 @@ import { REGIONS } from '../constants/regions';
 import type { DamiChatMessage } from '../hooks/useDamiChat';
 import type { Content } from '../types/content';
 import type { DamiHistoryTurn, DamiReply } from '../types/dami';
-import type { TalkRecord, TalkSummary } from '../types/talk';
+import type { DecidedValues, TalkRecord, TalkSummary } from '../types/talk';
+import type { DamiSnapshot } from './damiChanges';
 import { mentionedPlaces } from './mapAnswer';
+import { toDateString } from './tripDate';
+import type { Decided } from './tripDecided';
 
 // 지난 대화를 저장하고 다시 열 때의 판단만 모았다.
 
@@ -52,6 +55,39 @@ export function putTalks(
   return {
     talks: sorted.slice(0, MAX_TALKS),
     dropped: sorted.slice(MAX_TALKS).map((talk) => talk.id),
+  };
+}
+
+// 대화에 함께 저장할 정한 값
+export function decidedValuesOf(s: DamiSnapshot, decided: Decided): DecidedValues {
+  const [region] = s.selectedRegions;
+  const { tripDate, companion, dayStartTimesByDay: times } = s;
+  return {
+    ...(decided.region && region ? { region } : {}),
+    ...(decided.tripDate && tripDate
+      ? { tripDate: { startDate: toDateString(tripDate.startDate), nights: tripDate.nights } }
+      : {}),
+    ...(decided.companion && companion ? { companion } : {}),
+    ...(decided.departTime && Object.keys(times).length ? { departTimes: times } : {}),
+  };
+}
+
+// 다시 연 대화에서 정한 값. 그 뒤로 바뀐 값은 정한 것으로 보지 않는다.
+export function decidedFrom(saved: DecidedValues | undefined, now: DamiSnapshot): Decided {
+  const current = decidedValuesOf(now, {
+    region: true,
+    tripDate: true,
+    companion: true,
+    departTime: true,
+  });
+  // 저장본이 깨졌어도 다르다고만 본다.
+  const same = (key: keyof DecidedValues) =>
+    current[key] !== undefined && JSON.stringify(saved?.[key]) === JSON.stringify(current[key]);
+  return {
+    region: same('region'),
+    tripDate: same('tripDate'),
+    companion: same('companion'),
+    departTime: same('departTimes'),
   };
 }
 

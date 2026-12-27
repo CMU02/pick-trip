@@ -17,6 +17,7 @@ import { floatingDockBottom, floatingDockScrollBottom } from '../../utils/glassL
 import { withRo } from '../../utils/josa';
 import { otherTalkRegion, regionNameOf, talkStartLabel } from '../../utils/talks';
 import { toDateString } from '../../utils/tripDate';
+import { visibleTrip } from '../../utils/tripDecided';
 import { GlassBottomFade } from '../atoms/GlassBottomFade';
 import { DatePickerPart } from '../dami/a2ui/DatePickerPart';
 import { surfaceDateAction } from '../dami/a2ui/surfaceRules';
@@ -80,28 +81,29 @@ export function TalkConversation({
   // 자식이 등장 여부를 정하기 전에 적어야 해서 첫 렌더에서 한 번 부른다.
   useState(() => markDrawn(sharedChat.messages));
   const app = useAppState();
+  const trip = visibleTrip(app, app.decided);
   const focused = useIsFocused();
-  const placeActions = useDamiPlaceActions(sharedChat, notify);
+  const send = (text: string) => {
+    Keyboard.dismiss();
+    sharedChat.send(text).catch((error) => console.warn('[dami] 전송 실패', error));
+  };
+  const placeActions = useDamiPlaceActions(sharedChat, notify, send);
   const chat = useCurrentMissing(sharedChat, placeActions.missing);
   const { messages } = chat;
 
-  const send = (text: string) => {
-    Keyboard.dismiss();
-    chat.send(text).catch((error) => console.warn('[dami] 전송 실패', error));
-  };
   const previewPlan = () => {
     Keyboard.dismiss();
     chat.previewPlan();
   };
 
-  const tripRegionId = app.selectedRegions[0] ?? null;
+  const tripRegionId = trip.selectedRegions[0] ?? null;
   const tripRegionName = regionNameOf(tripRegionId);
   const other = otherTalkRegion(messages, tripRegionId);
   const notice =
     other && tripRegionName
       ? otherRegionNotice(other.name, {
           regionName: tripRegionName,
-          nights: app.tripDate?.nights ?? null,
+          nights: trip.tripDate?.nights ?? null,
         })
       : null;
 
@@ -133,7 +135,7 @@ export function TalkConversation({
 
   // 물음 바로 아래에 달력을 편다. 뒤에 말이 붙거나 날짜가 정해지면 저절로 접힌다.
   const [dateAskedAt, setDateAskedAt] = useState<number | null>(null);
-  const pickingDate = dateAskedAt === messages.length && !app.tripDate;
+  const pickingDate = dateAskedAt === messages.length && !trip.tripDate;
   const pickDate = (startDate: string, nights: number) => {
     chat
       .applyConditions([surfaceDateAction(startDate, nights)])
@@ -199,7 +201,7 @@ export function TalkConversation({
               <>
                 <DamiSpeech mood="happy" text="언제 떠나세요?" flat />
                 <DatePickerPart
-                  values={toSurfaceValues(app)}
+                  values={toSurfaceValues(trip)}
                   today={toDateString(new Date())}
                   disabled={chat.pending}
                   onApply={pickDate}

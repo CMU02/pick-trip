@@ -6,7 +6,10 @@ import { COLORS } from '../../../constants/colors';
 import { FONT } from '../../../constants/typography';
 import { useIosAnnouncement } from '../../../hooks/useIosAnnouncement';
 import type { DamiSurfaceValues } from '../../../types/damiSurface';
-import { useDamiFloating } from '../damiFloating';
+import { formatNights } from '../../../utils/damiConditions';
+import { DamiButton } from '../DamiButton';
+import { ActionRow } from '../damiButtons';
+import { DamiFloatingContext, useDamiFloating } from '../damiFloating';
 import {
   calendarWeeks,
   DAY_SIZE,
@@ -19,7 +22,13 @@ import {
   shiftMonth,
 } from './calendarMonth';
 import { PartCaption, PartCard, PartHint, usePartSubColor } from './partStyles';
-import { formatDamiTripRange, nextDateSelection } from './surfaceRules';
+import {
+  chosenNightsOf,
+  formatDamiTripRange,
+  nextDateSelection,
+  nextNightsSelection,
+  nightOptions,
+} from './surfaceRules';
 
 interface DatePickerPartProps {
   values: DamiSurfaceValues;
@@ -27,6 +36,8 @@ interface DatePickerPartProps {
   disabled: boolean;
   // 지난 답이라 바깥이 이미 흐리면 달 넘김 버튼의 막힘 흐림을 끈다
   dimmedByParent?: boolean;
+  // 미리 골라 둘 박 수. 있으면 박 수 칩을 두고 떠나는 날만 누르게 한다.
+  askedNights?: number | null;
   onApply: (startDate: string, nights: number) => void;
   // 떠나는 날만 고른 동안 그 날짜, 아니면 null. 지도 입력창 위 칩('1박 2일' 등)이 쓴다.
   onDraftChange?: (startDate: string | null) => void;
@@ -107,7 +118,8 @@ const WeekdayHead = styled(Text)`
   line-height: 16px;
 `;
 
-function dateHint(pendingStart: string | null, tooLong: boolean): string {
+function dateHint(pendingStart: string | null, tooLong: boolean, nights: number | null): string {
+  if (nights !== null) return `떠나는 날을 눌러 주세요 · ${formatNights(nights)}`;
   if (!pendingStart) return '떠나는 날을 눌러 주세요';
   return tooLong
     ? '30박까지만 고를 수 있어요. 끝나는 날을 다시 눌러 주세요'
@@ -115,11 +127,13 @@ function dateHint(pendingStart: string | null, tooLong: boolean): string {
 }
 
 // 첫 탭은 시작일만 임시로 잡고, 두 번째 탭에서 범위를 한 번 적용한다(nextDateSelection).
+// 박 수를 골라 두었으면 첫 탭에서 바로 적용한다.
 export function DatePickerPart({
   values,
   today,
   disabled,
   dimmedByParent = false,
+  askedNights = null,
   onApply,
   onDraftChange,
 }: DatePickerPartProps) {
@@ -129,9 +143,10 @@ export function DatePickerPart({
   const [month, setMonth] = useState(() => monthStart(tripDate?.startDate ?? today));
   const [pendingStart, setPendingStart] = useState<string | null>(null);
   const [tooLong, setTooLong] = useState(false);
+  const [chosenNights, setChosenNights] = useState(() => chosenNightsOf(askedNights, tripDate));
   const [gridWidth, setGridWidth] = useState(0);
   const sideSlop = daySideSlop(gridWidth / WEEKDAY_HEADS.length);
-  const hint = dateHint(pendingStart, tooLong);
+  const hint = dateHint(pendingStart, tooLong, chosenNights);
   useIosAnnouncement(hint);
 
   // 새 답이 와서 달력이 내려가도 고르던 날짜가 바깥에 남지 않게 비운다.
@@ -160,14 +175,24 @@ export function DatePickerPart({
     setSeen({ disabled, startDate, nights, today });
     setPendingStart(null);
     setTooLong(false);
+    if (dateChanged) setChosenNights(chosenNightsOf(askedNights, tripDate));
     if (dateChanged && startDate !== null) setMonth(monthStart(startDate));
   }
 
   const handleTapDay = (date: string) => {
     if (disabled) return;
-    const next = nextDateSelection(pendingStart, date, today);
+    const next = nextDateSelection(pendingStart, date, today, chosenNights);
     setPendingStart(next.pendingStart);
     setTooLong(next.tooLong);
+    if (next.apply) onApply(next.apply.startDate, next.apply.nights);
+  };
+
+  const handleTapNights = (tapped: number) => {
+    if (disabled) return;
+    const next = nextNightsSelection(chosenNights, tapped, pendingStart, today);
+    setChosenNights(next.nights);
+    setPendingStart(null);
+    setTooLong(false);
     if (next.apply) onApply(next.apply.startDate, next.apply.nights);
   };
 
@@ -188,6 +213,24 @@ export function DatePickerPart({
             <RangeTitle>{formatDamiTripRange(tripDate.startDate, tripDate.nights)}</RangeTitle>
           ) : null}
         </View>
+      )}
+      {askedNights === null ? null : (
+        // 이미 떠 있는 달력 카드 안이라 칩에는 그림자를 주지 않는다.
+        <DamiFloatingContext.Provider value={false}>
+          <ActionRow accessibilityLabel="며칠 여행인가요?">
+            {nightOptions(askedNights, tripDate).map((option) => (
+              <DamiButton
+                key={option}
+                label={formatNights(option)}
+                primary={option === chosenNights}
+                selected={option === chosenNights}
+                disabled={disabled}
+                dimmedByParent={dimmedByParent}
+                onPress={() => handleTapNights(option)}
+              />
+            ))}
+          </ActionRow>
+        </DamiFloatingContext.Provider>
       )}
       <View onLayout={(event) => setGridWidth(event.nativeEvent.layout.width)}>
         <MonthRow>

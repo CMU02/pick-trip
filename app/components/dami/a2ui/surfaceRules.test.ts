@@ -3,12 +3,17 @@ import type { Content } from '../../../types/content';
 import type { DamiReply } from '../../../types/dami';
 import type { DamiPart, DamiSurface, DamiSurfaceValues } from '../../../types/damiSurface';
 import {
+  askedNightsOf,
+  chosenNightsOf,
   companionTapAction,
   formatDamiTripRange,
   nextDateSelection,
+  nextNightsSelection,
+  nightOptions,
   placeCardPlaces,
   planPreviewLines,
   replyLayout,
+  sameTripDate,
   stayLabel,
   surfaceDateAction,
   surfaceValues,
@@ -49,6 +54,7 @@ const reply = (places: string[], s: DamiSurface | null): DamiReply => ({
   missing: [],
   readyToPlan: false,
   conditions: null,
+  step: null,
   companionNote: null,
   surface: s,
 });
@@ -122,6 +128,18 @@ describe('replyLayout', () => {
   it('keeps the fixed plan button when the PlaceCard part renders no place', () => {
     const r = reply(['1', '2'], surface([placeCardPart(['9'])], ['1']));
     expect(replyLayout(r).showFixedPlanButton).toBe(true);
+  });
+
+  it('shows plan buttons only at the PLAN step when the reply has a step', () => {
+    const at = (step: DamiReply['step'], s: DamiSurface | null) => {
+      const layout = replyLayout({ ...reply(['1'], s), step });
+      return [layout.showBlockPlanButton, layout.showFixedPlanButton];
+    };
+    for (const s of [null, surface([placeCardPart(['9'])], ['1'])]) {
+      expect(at('PLAN', s)).toEqual([true, true]);
+      expect(at('PLACES', s)).toEqual([false, false]);
+      expect(at('CLOSED', s)).toEqual([false, false]);
+    }
   });
 
   it('keeps the fixed plan button without a surface', () => {
@@ -236,6 +254,76 @@ describe('nextDateSelection', () => {
   });
 });
 
+describe('박 수가 정해진 달력', () => {
+  const today = '2027-01-10';
+
+  it('떠나는 날을 한 번 누르면 바로 적용한다', () => {
+    const applied = (startDate: string, nights: number) => ({
+      pendingStart: null,
+      apply: { startDate, nights },
+      tooLong: false,
+    });
+    expect(nextDateSelection(null, '2027-01-11', today, 1)).toEqual(applied('2027-01-11', 1));
+    expect(nextDateSelection(null, today, today, 0)).toEqual(applied(today, 0));
+    // 달을 넘기는 여행도 한 번이면 된다.
+    expect(nextDateSelection(null, '2027-01-31', today, 2)).toEqual(applied('2027-01-31', 2));
+  });
+
+  it('지난 날은 적용하지 않고, 박 수가 없으면 두 번 눌러 고른다', () => {
+    const nothing = { pendingStart: null, apply: null, tooLong: false };
+    expect(nextDateSelection(null, '2027-01-09', today, 1)).toEqual(nothing);
+    expect(nextDateSelection(null, '2027-01-11', today, null)).toEqual({
+      ...nothing,
+      pendingStart: '2027-01-11',
+    });
+  });
+
+  it('고른 칩을 다시 누르면 풀리고, 다른 칩을 누르면 옮겨 간다', () => {
+    expect(nextNightsSelection(1, 1, null, today)).toEqual({ nights: null, apply: null });
+    expect(nextNightsSelection(1, 2, null, today)).toEqual({ nights: 2, apply: null });
+  });
+
+  it('떠나는 날을 먼저 골랐으면 칩을 누를 때 적용한다', () => {
+    expect(nextNightsSelection(null, 2, '2027-01-11', today)).toEqual({
+      nights: 2,
+      apply: { startDate: '2027-01-11', nights: 2 },
+    });
+    expect(nextNightsSelection(null, 2, '2027-01-09', today)).toEqual({ nights: 2, apply: null });
+  });
+
+  it('여행 날짜가 있으면 그 박 수를, 없으면 받은 박 수를 골라 둔다', () => {
+    const tripDate = { startDate: '2027-01-11', nights: 3 };
+    expect(chosenNightsOf(1, null)).toBe(1);
+    expect(chosenNightsOf(0, null)).toBe(0);
+    expect(chosenNightsOf(1, tripDate)).toBe(3);
+    // 받은 박 수가 없는 달력은 칩을 두지 않는다.
+    expect(chosenNightsOf(null, tripDate)).toBeNull();
+  });
+
+  it('칩은 셋이고, 받은 값이나 지금 박 수가 셋에 없으면 더한다', () => {
+    expect(nightOptions(1, null)).toEqual([0, 1, 2]);
+    expect(nightOptions(4, null)).toEqual([0, 1, 2, 4]);
+    expect(nightOptions(5, { startDate: '2027-01-11', nights: 3 })).toEqual([0, 1, 2, 3, 5]);
+    expect(nightOptions(null, null)).toEqual([]);
+  });
+
+  it('단계를 보내지 않는 답의 달력은 박 수를 쓰지 않는다', () => {
+    const asked = surface([{ kind: 'DatePicker', id: 'c1' }]);
+    asked.trip.nights = 1;
+    expect(askedNightsOf({ step: 'DATE', surface: asked })).toBe(1);
+    expect(askedNightsOf({ step: null, surface: asked })).toBeNull();
+    expect(askedNightsOf({ step: 'DATE', surface: null })).toBeNull();
+  });
+
+  it('이미 정한 날짜와 같은지 떠나는 날과 박 수를 함께 본다', () => {
+    const tripDate = { startDate: '2027-01-11', nights: 1 };
+    expect(sameTripDate(tripDate, '2027-01-11', 1)).toBe(true);
+    expect(sameTripDate(tripDate, '2027-01-11', 2)).toBe(false);
+    expect(sameTripDate(tripDate, '2027-01-12', 1)).toBe(false);
+    expect(sameTripDate(null, '2027-01-11', 1)).toBe(false);
+  });
+});
+
 describe('formatDamiTripRange', () => {
   it('formats an overnight range', () => {
     expect(formatDamiTripRange('2027-05-01', 1)).toBe('5월 1일(토) → 2일(일) · 1박 2일');
@@ -300,6 +388,13 @@ describe('surfaceValues', () => {
       initial: { startDate: '2027-05-01', nights: null, companion: null, travelModes: [] },
     });
     expect(values.tripDate).toBeNull();
+  });
+});
+
+describe('surfaceValues의 박 수', () => {
+  it('떠나는 날이 없으면 박 수가 있어도 날짜로 보지 않는다', () => {
+    const initial = { ...surface([]).trip, nights: 1 };
+    expect(surfaceValues({ active: false, live: emptyValues, initial }).tripDate).toBeNull();
   });
 });
 
