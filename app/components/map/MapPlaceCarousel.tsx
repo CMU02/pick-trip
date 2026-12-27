@@ -14,7 +14,7 @@ import { SCREEN_SIDE_PADDING } from '../../constants/layout';
 import { FONT } from '../../constants/typography';
 import type { Content } from '../../types/content';
 import type { AnswerPlace } from '../../utils/mapAnswer';
-import { type CardContext, cardActionState } from '../dami/damiCardRules';
+import { type CardContext, cardActionState, GONE_TEXT } from '../dami/damiCardRules';
 import { FLOATING_BUTTON_SHADOW } from '../dami/damiFloating';
 import { Appear, RaisedView } from '../dami/Entrance';
 import { cardWithNext } from '../dami/entranceRules';
@@ -164,11 +164,12 @@ export function MapPlaceCarousel({
       }}
     >
       {cards.map(({ content, reason, number }, index) => {
-        const { showAdd, added } = cardActionState(content, ctx);
+        const { showAdd, added, gone } = cardActionState(content, ctx);
         const selected = content.id === selectedId;
         const category = CATEGORIES.find((c) => c.id === content.category);
-        const detail =
+        const known =
           number === null ? '위치를 몰라 지도에는 없어요' : reason || category?.label || '';
+        const detail = gone ? GONE_TEXT : known;
         return (
           <Appear
             key={content.id}

@@ -5,6 +5,7 @@ import { CATEGORIES } from '../../constants/categories';
 import { COLORS } from '../../constants/colors';
 import { FONT } from '../../constants/typography';
 import type { Content } from '../../types/content';
+import { GONE_TEXT } from './damiCardRules';
 
 interface DamiPlaceCardProps {
   content: Content;
@@ -12,6 +13,7 @@ interface DamiPlaceCardProps {
   first: boolean;
   showAdd: boolean;
   added: boolean;
+  gone: boolean;
   disabled: boolean;
   onPress: () => void;
   onToggle: () => void;
@@ -84,25 +86,28 @@ export function DamiPlaceCard({
   first,
   showAdd,
   added,
+  gone,
   disabled,
   onPress,
   onToggle,
 }: DamiPlaceCardProps) {
   const category = CATEGORIES.find((c) => c.id === content.category);
+  const note = gone ? GONE_TEXT : reason;
   const meta = [category?.label, content.address].filter(Boolean).join(' · ');
   return (
     <Row $first={first}>
       <Main
         onPress={onPress}
+        disabled={gone}
         activeOpacity={0.8}
-        accessibilityRole="button"
-        accessibilityHint="장소 상세를 열어요"
+        accessibilityRole={gone ? undefined : 'button'}
+        accessibilityHint={gone ? undefined : '장소 상세를 열어요'}
       >
         <Photo source={content.imageUrl ? { uri: content.imageUrl } : undefined} />
         <Info>
           <Name numberOfLines={1}>{content.name}</Name>
           {meta ? <Meta numberOfLines={1}>{meta}</Meta> : null}
-          {reason ? <Reason numberOfLines={1}>{reason}</Reason> : null}
+          {note ? <Reason numberOfLines={1}>{note}</Reason> : null}
         </Info>
       </Main>
       {showAdd && (

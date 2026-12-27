@@ -76,6 +76,7 @@ export function DamiPlaceBlock({
                 first={index === 0}
                 showAdd={state.showAdd}
                 added={state.added}
+                gone={state.gone}
                 disabled={disabled}
                 onPress={() => onPressDetail(content.id)}
                 onToggle={() => onToggle(content)}

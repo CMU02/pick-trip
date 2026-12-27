@@ -22,6 +22,7 @@ import { GlassBottomFade } from '../components/atoms/GlassBottomFade';
 import { RoundIconButton } from '../components/atoms/RoundIconButton';
 import { DamiChat } from '../components/dami/DamiChat';
 import { HomeDock } from '../components/dami/HomeDock';
+import { NewTalkButton } from '../components/dami/TalkHeadButtons';
 import { FloatingAppBar } from '../components/molecules/FloatingAppBar';
 import { HeaderSearch } from '../components/molecules/HeaderSearch';
 import { CATEGORIES } from '../constants/categories';
@@ -68,6 +69,8 @@ interface HomeContentProps {
   onSelectRegion: (regionId: string) => void;
   // 홈 화면 수준에서 한 번만 만든 대화 상태. 홈 본문으로 돌아가도 대화가 남는다.
   chat: ReturnType<typeof useDamiChat>;
+  // 채팅 머리의 '새 대화'. 대화가 비면 홈 본문으로 돌아온다.
+  onNewChat: () => void;
   onPlan: () => void;
 }
 
@@ -302,6 +305,7 @@ export function HomeContent({
   onOpenBasket,
   onSelectRegion,
   chat,
+  onNewChat,
   onPlan,
 }: HomeContentProps) {
   const insets = useSafeAreaInsets();
@@ -328,15 +332,6 @@ export function HomeContent({
   const { showToast, toast } = useToast(insets.top + APP_BAR_HEIGHT + 8);
   const { style: wordmarkStyle, a11yProps: wordmarkA11y } = useHideWhileSearching(searchOpen);
 
-  // 지도를 덮기 전에 펼친 검색을 접고 키보드를 내린다. 남아 있으면 지도 입력창이 그 키보드 위로 뜬다.
-  // 채팅 모드도 풀어 둔다 — 리셋된 대화가 지도에서 다시 시작되면 가려진 대시보드가 채팅으로 바뀐다.
-  const openMap = () => {
-    setSearchOpen(false);
-    setChatOpen(false);
-    Keyboard.dismiss();
-    onOpenMap();
-  };
-
   const handleSearch = (query: string) => {
     setSearchOpen(false);
     setSearchQuery('');
@@ -345,6 +340,22 @@ export function HomeContent({
   // 보내거나 칩을 누르면 같은 화면 안에서 채팅으로 바뀐다. 대화가 리셋되면(로그아웃·새 일정) 홈 본문으로 돌아온다.
   const [chatOpen, setChatOpen] = useState(false);
   const showChat = chatOpen && (chat.messages.length > 0 || chat.pending);
+  // 지도가 덮이면 펼친 검색을 접고 키보드를 내린다. 남아 있으면 지도 입력창이 그 키보드 위로 뜬다.
+  // 채팅 모드도 풀어 둔다. 지도는 헤더 버튼으로도, 대화 탭의 '지도 보기'로도 열린다.
+  useEffect(() => {
+    if (!covered) return;
+    setSearchOpen(false);
+    setChatOpen(false);
+    Keyboard.dismiss();
+  }, [covered]);
+  // 새 대화를 시작하거나 지난 대화를 열면 홈 본문으로 돌아온다. 남겨 두면 다른 곳에서 말이 붙는 순간
+  // 대시보드가 저절로 채팅이 된다. 보내기는 세대를 바꾸지 않아 첫 말에는 닫히지 않는다.
+  const seenEpoch = useRef(chat.epoch);
+  useEffect(() => {
+    if (seenEpoch.current === chat.epoch) return;
+    seenEpoch.current = chat.epoch;
+    setChatOpen(false);
+  }, [chat.epoch]);
 
   // 안드로이드 뒤로 가기도 ‹와 같이 홈 본문으로 돌아가고, 본문에서는 펼친 검색을 먼저 접는다.
   // 홈 탭이 보일 때만 가로챈다.
@@ -433,21 +444,26 @@ export function HomeContent({
         {/* 유리일 때 앱 바의 빈 곳은 터치를 본문으로 넘겨 거기서 시작한 드래그로도 스크롤된다. */}
         <AppBar $topInset={barTopInset} pointerEvents={LIQUID_GLASS ? 'box-none' : undefined}>
           {showChat ? (
-            <ChatHead>
-              <ChatBack
-                onPress={() => setChatOpen(false)}
-                accessibilityRole="button"
-                accessibilityLabel="홈으로 돌아가기"
-                activeOpacity={0.6}
-              >
-                <Ionicons
-                  name={Platform.OS === 'android' ? 'arrow-back' : 'chevron-back'}
-                  size={22}
-                  color={COLORS.black}
-                />
-              </ChatBack>
-              <ChatTitle accessibilityRole="header">담이</ChatTitle>
-            </ChatHead>
+            <>
+              <ChatHead>
+                <ChatBack
+                  onPress={() => setChatOpen(false)}
+                  accessibilityRole="button"
+                  accessibilityLabel="홈으로 돌아가기"
+                  activeOpacity={0.6}
+                >
+                  <Ionicons
+                    name={Platform.OS === 'android' ? 'arrow-back' : 'chevron-back'}
+                    size={22}
+                    color={COLORS.black}
+                  />
+                </ChatBack>
+                <ChatTitle accessibilityRole="header">담이</ChatTitle>
+              </ChatHead>
+              <BarActions>
+                <NewTalkButton waiting={chat.pending} onPress={onNewChat} />
+              </BarActions>
+            </>
           ) : (
             <>
               <Wordmark
@@ -482,7 +498,7 @@ export function HomeContent({
                       key="map"
                       icon="map-outline"
                       accessibilityLabel="지도로 보기"
-                      onPress={openMap}
+                      onPress={onOpenMap}
                     />,
                   ]}
                 />

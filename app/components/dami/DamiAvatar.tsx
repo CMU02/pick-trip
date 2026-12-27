@@ -15,14 +15,22 @@ const AVATARS = new Map<string, ImageSourcePropType>([
   ['cheer', require('../../assets/dami/dami-cheer.png')],
 ] satisfies [DamiMood, ImageSourcePropType][]);
 
-const Avatar = styled(Image)`
-  width: 32px;
-  height: 32px;
-  border-radius: 16px;
+const Avatar = styled(Image)<{ $size: number; $radius: number }>`
+  width: ${({ $size }) => $size}px;
+  height: ${({ $size }) => $size}px;
+  border-radius: ${({ $radius }) => $radius}px;
   background-color: ${COLORS.damiAvatarBg};
 `;
 
 // 서버가 모르는 표정을 보내도 빈 이미지가 되지 않게 기본 표정으로 그린다.
-export function DamiAvatar({ mood }: { mood: string }) {
-  return <Avatar source={AVATARS.get(mood) ?? NEUTRAL} />;
+export function DamiAvatar({
+  mood,
+  size = 32,
+  radius = size / 2,
+}: {
+  mood: string;
+  size?: number;
+  radius?: number;
+}) {
+  return <Avatar source={AVATARS.get(mood) ?? NEUTRAL} $size={size} $radius={radius} />;
 }

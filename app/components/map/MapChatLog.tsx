@@ -13,7 +13,7 @@ import { type AnswerPlace, mapAnswerOf } from '../../utils/mapAnswer';
 import { replyLayout } from '../dami/a2ui/surfaceRules';
 import { DamiMessage } from '../dami/DamiMessage';
 import { SuggestionButton, SuggestionLabel, SuggestionRow } from '../dami/damiButtons';
-import { cardActionState, replyHeadline } from '../dami/damiCardRules';
+import { cardActionState, GONE_TEXT, replyHeadline } from '../dami/damiCardRules';
 import { Appear, EntranceScope, useEntranceStage } from '../dami/Entrance';
 import { cardWithNext, messageToken, TYPING_TOKEN } from '../dami/entranceRules';
 import { PlaceNumber } from '../dami/PlaceNumber';
@@ -34,8 +34,20 @@ interface MapChatLogProps {
   placeActions: DamiPlaceActions;
   // 처음 열 때 맨 위에 둘 말풍선(긴 답의 '더 보기'). 없으면 마지막 말풍선이다.
   startAt?: DamiChatMessage | null;
+  // 대화 위아래에 함께 넘어가는 내용
+  header?: ReactNode;
+  footer?: ReactNode;
+  // 본문 위에 떠 있는 머리·입력창이 가리는 높이
+  topInset?: number;
+  bottomInset?: number;
+  // 답을 기다리는 줄의 말. 기본은 지도에서 찾는다는 말이다.
+  typingText?: string;
+  // 답의 담기·일정 만들기 버튼 줄을 그리지 않는다.
+  hideAnswerButtons?: boolean;
   // 장소를 누르면 지도로 돌아가 간단 정보를 연다. 상세는 거기의 '자세히 보기'로만 간다.
+  // 대화 탭은 상세를 바로 열고, 화면 읽기에 알릴 말(peekHint)도 바꾼다.
   onPeek: (contentId: string) => void;
+  peekHint?: string;
   onSend: (text: string) => void;
   onPlan: () => void;
   onPreviewPlan: () => void;
@@ -145,18 +157,19 @@ interface PlacesProps {
   // 뒤에 새로 물어본 지난 답. 담기는 막고 장소 정보만 열어 둔다.
   past: boolean;
   pending: boolean;
-  // 장소를 누르면 지도로 돌아가 간단 정보를 연다. 상세는 거기의 '자세히 보기'로만 간다.
   onPeek: (contentId: string) => void;
+  peekHint: string;
 }
 
-function LogPlaces({ places, placeActions, past, pending, onPeek }: PlacesProps) {
+function LogPlaces({ places, placeActions, past, pending, onPeek, peekHint }: PlacesProps) {
   const { ctx, toggleCard } = placeActions;
   const canAdd = !isRegionChoice(places, ctx);
   return (
     <PlaceList>
       <ListFrame name="places" withNext />
       {places.map(({ content, reason, number }, index) => {
-        const { showAdd, added } = cardActionState(content, ctx);
+        const { showAdd, added, gone } = cardActionState(content, ctx);
+        const note = gone ? GONE_TEXT : reason;
         return (
           <Appear
             key={content.id}
@@ -166,12 +179,13 @@ function LogPlaces({ places, placeActions, past, pending, onPeek }: PlacesProps)
             <PlaceRow $first={index === 0}>
               <PlaceMain
                 onPress={() => onPeek(content.id)}
+                disabled={gone}
                 activeOpacity={0.8}
-                accessibilityRole="button"
-                accessibilityLabel={[number && `${number}번`, content.name, reason]
+                accessibilityRole={gone ? undefined : 'button'}
+                accessibilityLabel={[number && `${number}번`, content.name, note]
                   .filter(Boolean)
                   .join(', ')}
-                accessibilityHint="지도에서 간단 정보를 보여요"
+                accessibilityHint={gone ? undefined : peekHint}
               >
                 <View>
                   <MapPlaceThumb content={content} size={52} radius={12} />
@@ -179,7 +193,7 @@ function LogPlaces({ places, placeActions, past, pending, onPeek }: PlacesProps)
                 </View>
                 <PlaceInfo>
                   <PlaceName numberOfLines={1}>{content.name}</PlaceName>
-                  {reason ? <PlaceReason numberOfLines={2}>{reason}</PlaceReason> : null}
+                  {note ? <PlaceReason numberOfLines={2}>{note}</PlaceReason> : null}
                 </PlaceInfo>
               </PlaceMain>
               {showAdd && canAdd && (
@@ -269,7 +283,14 @@ export function MapChatLog({
   chat,
   placeActions,
   startAt = null,
+  header,
+  footer,
+  topInset = 0,
+  bottomInset = 0,
+  typingText,
+  hideAnswerButtons = false,
   onPeek,
+  peekHint = '지도에서 간단 정보를 보여요',
   onSend,
   onPlan,
   onPreviewPlan,
@@ -303,7 +324,7 @@ export function MapChatLog({
     if (!contentHeight.current || !viewHeight.current) return;
     scrollRef.current?.scrollTo({
       y: latestMessageScrollY({
-        messageY,
+        messageY: messageY - topInset,
         contentHeight: contentHeight.current,
         viewHeight: viewHeight.current,
         toEnd: chat.awaitingReply,
@@ -322,9 +343,10 @@ export function MapChatLog({
     const { text, mood } = isReply ? replyHeadline(message) : message;
     const answer = isReply && display.extras ? mapAnswerOf(message.reply) : null;
     const cards = answer?.cards ?? [];
-    const buttons = isReply && !past ? replyButtons(message, cards, messages, ctx) : [];
+    const buttons =
+      isReply && !past && !hideAnswerButtons ? replyButtons(message, cards, messages, ctx) : [];
     const shown = withoutUndoTwice(message, buttons);
-    const places = { places: cards, placeActions, past, pending, onPeek };
+    const places = { places: cards, placeActions, past, pending, onPeek, peekHint };
     const suggestions =
       isReply &&
       !past &&
@@ -369,11 +391,18 @@ export function MapChatLog({
             onPreviewPlan={onPreviewPlan}
             onExplore={onBrowse}
             onPressDetail={onPeek}
-            detailHint="지도에서 간단 정보를 보여요"
+            detailHint={peekHint}
             onOpenBasket={onOpenBasket}
             onSend={onSend}
             onPicked={onPicked}
-            onPickDate={onPickDate}
+            // 달력이 대화 끝에 붙어도 보이도록, 직접 넘긴 뒤라도 다시 맞춘다.
+            onPickDate={
+              onPickDate &&
+              (() => {
+                draggedAt.current = null;
+                onPickDate();
+              })
+            }
             onLogin={onLogin}
           />
         )}
@@ -394,8 +423,8 @@ export function MapChatLog({
       contentContainerStyle={{
         gap: GAP,
         paddingHorizontal: SCREEN_SIDE_PADDING,
-        paddingTop: 12,
-        paddingBottom: 14,
+        paddingTop: 12 + topInset,
+        paddingBottom: 14 + bottomInset,
       }}
       keyboardShouldPersistTaps="handled"
       onContentSizeChange={(_width, height) => {
@@ -410,6 +439,7 @@ export function MapChatLog({
         draggedAt.current = messages.length;
       }}
     >
+      {header}
       {messages.map((message, index) => {
         const body = renderMessage(message, index);
         if (!body) return null;
@@ -436,9 +466,10 @@ export function MapChatLog({
       })}
       {chat.awaitingReply && (
         <EntranceScope stage={stage} token={TYPING_TOKEN}>
-          <DamiTyping flat />
+          <DamiTyping flat text={typingText} />
         </EntranceScope>
       )}
+      {footer}
     </ScrollView>
   );
 }

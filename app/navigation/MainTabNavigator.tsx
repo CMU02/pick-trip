@@ -19,13 +19,14 @@ import { ConfirmModal } from '../components/molecules/ConfirmModal';
 import { TabBar } from '../components/molecules/TabBar';
 import { COLORS } from '../constants/colors';
 import { useAppState } from '../contexts/AppStateContext';
-import { useDamiChat } from '../hooks/useDamiChat';
+import { useDamiTalk } from '../contexts/DamiChatContext';
 import { useOpenSavedItinerary } from '../hooks/useOpenSavedItinerary';
 import { BasketRefineContent } from '../screens/BasketRefineContent';
 import { ContentExploreScreen } from '../screens/ContentExploreScreen';
 import { HomeContent } from '../screens/HomeContent';
 import { MapHomeScreen } from '../screens/MapHomeScreen';
 import { ProfileContent } from '../screens/ProfileContent';
+import { TalkScreen } from '../screens/TalkScreen';
 import { LIQUID_GLASS } from '../services/liquidGlass';
 import { fetchRecommendations } from '../services/recommendationService';
 import { startNewItinerary } from '../services/startNewItinerary';
@@ -68,16 +69,23 @@ function CustomTabBar({ state, navigation }: BottomTabBarProps) {
   );
 }
 
+// 새 일정을 만들러 일정 화면으로 간다.
+function useStartItinerary() {
+  const { setInitialStops, setInitialItineraryId, setInitialItineraryTitle, resetDamiChat } =
+    useAppState();
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>();
+  return () =>
+    startNewItinerary({
+      setInitialStops,
+      setInitialItineraryId,
+      setInitialItineraryTitle,
+      resetDamiChat,
+      navigate: () => navigation.navigate('Itinerary'),
+    });
+}
+
 function HomeTabScreen() {
-  const {
-    selectedRegions,
-    selectedIds,
-    handleSelectRegion,
-    setInitialStops,
-    setInitialItineraryId,
-    setInitialItineraryTitle,
-    resetDamiChat,
-  } = useAppState();
+  const { selectedRegions, selectedIds, handleSelectRegion } = useAppState();
   const navigation =
     useNavigation<
       CompositeNavigationProp<
@@ -85,8 +93,10 @@ function HomeTabScreen() {
         StackNavigationProp<RootStackParamList>
       >
     >();
-  // 홈 탭 수준에서 한 번만 만든다. 채팅에서 홈 본문으로 돌아가거나 다른 탭에 다녀와도 대화가 남는다.
-  const chat = useDamiChat();
+  // 대화 탭과 같은 대화다(DamiChatProvider). 홈 본문으로 돌아가거나 다른 탭에 다녀와도 남는다.
+  const { chat, talks } = useDamiTalk();
+  const route = useRoute<RouteProp<MainTabParamList, 'Home'>>();
+  const chatRequested = route.params?.showChat === true;
 
   // 대시보드 위에 원형으로 펼치는 지도 홈. 홈 탭 안의 모드라 하단 탭은 그대로 남고,
   // 다른 탭에 다녀와도 보던 지도가 남는다(탭 화면은 내려가지 않는다).
@@ -106,19 +116,20 @@ function HomeTabScreen() {
       }),
     [navigation],
   );
+  // 닫히는 중에는 다 닫힌 뒤에 다시 연다. 대화를 펼치는 일은 지도가 맡고, 끝나면 요청을 비운다.
+  useEffect(() => {
+    if (chatRequested && mapMode === 'closed') openMap();
+  }, [chatRequested, mapMode, openMap]);
+  const handleChatRequestHandled = useCallback(
+    () => navigation.setParams({ showChat: undefined }),
+    [navigation],
+  );
   const handleSearch = (query: string) => navigation.navigate('Explore', { query });
   const handlePressDetail = (contentId: string) =>
     navigation.navigate('ContentDetail', { contentId });
   const handleBrowse = () => navigation.navigate('Explore');
   const handleOpenBasket = () => navigation.navigate('Basket');
-  const handlePlan = () =>
-    startNewItinerary({
-      setInitialStops,
-      setInitialItineraryId,
-      setInitialItineraryTitle,
-      resetDamiChat,
-      navigate: () => navigation.navigate('Itinerary'),
-    });
+  const handlePlan = useStartItinerary();
   // 지도가 덮는 동안(닫히는 중 제외) 아래 대시보드를 보조 기술에서 숨긴다.
   const mapCovers = mapMode === 'opening' || mapMode === 'open';
 
@@ -140,6 +151,7 @@ function HomeTabScreen() {
           onOpenBasket={handleOpenBasket}
           onSelectRegion={handleSelectRegion}
           chat={chat}
+          onNewChat={talks.startNew}
           onPlan={handlePlan}
         />
       </View>
@@ -152,6 +164,9 @@ function HomeTabScreen() {
             onSearch={handleSearch}
             onPressDetail={handlePressDetail}
             chat={chat}
+            chatRequested={chatRequested && mapMode !== 'closing'}
+            onChatRequestHandled={handleChatRequestHandled}
+            onNewChat={talks.startNew}
             onPlan={handlePlan}
             onBrowse={handleBrowse}
             onOpenBasket={handleOpenBasket}
@@ -216,12 +231,9 @@ function BasketTabScreen() {
     handleToggleContent,
     favoriteIds,
     handleToggleFavorite,
-    setInitialStops,
-    setInitialItineraryId,
-    setInitialItineraryTitle,
-    resetDamiChat,
   } = useAppState();
   const navigation = useNavigation<StackNavigationProp<RootStackParamList & MainTabParamList>>();
+  const handleContinue = useStartItinerary();
   // 이번에 바구니에서 뺀 장소. 바꾸기(↻) 추천에 다시 나오지 않게 한다(기기에 저장하지 않음).
   const removedThisSession = useRef<string[]>([]);
   // 로그아웃·지역 변경으로 바구니가 새로 시작되면 이전 기록을 비운다.
@@ -301,15 +313,24 @@ function BasketTabScreen() {
       onPressDetail={(contentId) => navigation.navigate('ContentDetail', { contentId })}
       favoriteIds={favoriteIds}
       onToggleFavorite={handleToggleFavorite}
-      onContinue={() =>
-        startNewItinerary({
-          setInitialStops,
-          setInitialItineraryId,
-          setInitialItineraryTitle,
-          resetDamiChat,
-          navigate: () => navigation.navigate('Itinerary'),
-        })
-      }
+      onContinue={handleContinue}
+    />
+  );
+}
+
+function TalkTabScreen() {
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList & MainTabParamList>>();
+  const handlePlan = useStartItinerary();
+
+  return (
+    <TalkScreen
+      onStartNew={() => navigation.navigate('Home')}
+      onShowMap={() => navigation.navigate('Home', { showChat: true })}
+      onPlan={handlePlan}
+      onBrowse={() => navigation.navigate('Explore')}
+      onOpenBasket={() => navigation.navigate('Basket')}
+      onLogin={() => navigation.navigate('Login')}
+      onPressDetail={(contentId) => navigation.navigate('ContentDetail', { contentId })}
     />
   );
 }
@@ -427,6 +448,7 @@ function withTabBarInsets(Screen: ComponentType) {
 
 const NativeHomeScreen = withTabBarInsets(HomeTabScreen);
 const NativeExploreScreen = withTabBarInsets(ExploreTabScreen);
+const NativeTalkScreen = withTabBarInsets(TalkTabScreen);
 const NativeBasketScreen = withTabBarInsets(BasketTabScreen);
 const NativeProfileScreen = withTabBarInsets(ProfileTabScreen);
 
@@ -454,6 +476,11 @@ function NativeTabNavigator() {
         name="Explore"
         component={NativeExploreScreen}
         options={{ title: '탐색', tabBarIcon: sfSymbolIcon('magnifyingglass') }}
+      />
+      <NativeTab.Screen
+        name="Talk"
+        component={NativeTalkScreen}
+        options={{ title: '대화', tabBarIcon: sfSymbolIcon('bubble.left', 'bubble.left.fill') }}
       />
       <NativeTab.Screen
         name="Basket"
@@ -484,6 +511,7 @@ export function MainTabNavigator() {
       >
         <Tab.Screen name="Home" component={HomeTabScreen} />
         <Tab.Screen name="Explore" component={ExploreTabScreen} />
+        <Tab.Screen name="Talk" component={TalkTabScreen} />
         <Tab.Screen name="Basket" component={BasketTabScreen} />
         <Tab.Screen name="Profile" component={ProfileTabScreen} />
       </Tab.Navigator>

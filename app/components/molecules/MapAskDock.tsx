@@ -27,12 +27,15 @@ interface MapAskDockProps {
   // 담이의 답을 기다리는 중
   awaiting: boolean;
   bottomInset: number;
+  // 돌아가며 보여 줄 예시 문구와 화면 읽기 이름. 기본은 지도에서 묻는 말이다.
+  hints?: readonly string[];
+  inputLabel?: string;
   // 입력창 포커스가 바뀔 때. 지도 홈은 이 입력창이 띄운 키보드에만 하단을 올린다.
   onFocusChange?: (focused: boolean) => void;
 }
 
 const PLACEHOLDER = '지도에 보이는 곳에 대해 물어보세요';
-const HINTS = [
+const MAP_HINTS = [
   PLACEHOLDER,
   '이 근처 아이랑 갈 만한 곳 있어?',
   '비 오는 날 갈 만한 실내 장소는?',
@@ -139,6 +142,8 @@ export function MapAskDock({
   pending,
   awaiting,
   bottomInset,
+  hints = MAP_HINTS,
+  inputLabel = '지도에 보이는 곳에 대해 질문',
   onFocusChange,
 }: MapAskDockProps) {
   const [text, setText] = useState('');
@@ -146,7 +151,7 @@ export function MapAskDock({
   // 장소 상세 등 다른 화면이 위에 올라와 지도 홈이 안 보일 때는 예시 문구를 돌리지 않는다(HomeDock과 같다).
   const screenFocused = useIsFocused();
   const hint = useRotatingPlaceholder(
-    HINTS,
+    hints,
     !screenFocused || focused || awaiting || text.length > 0,
   );
   const placeholder = awaiting ? WAITING : hint;
@@ -204,7 +209,7 @@ export function MapAskDock({
           onFocusChange?.(false);
         }}
         placeholder={placeholder}
-        accessibilityLabel="지도에 보이는 곳에 대해 질문"
+        accessibilityLabel={inputLabel}
         // 서버 검증(message 500자)과 맞춘다(HomeDock과 같다).
         maxLength={500}
         returnKeyType="send"

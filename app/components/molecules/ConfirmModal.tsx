@@ -94,16 +94,21 @@ export function ConfirmModal({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
       {/* 배경(카드 바깥) 탭하면 취소. 카드 자체도 터치 가능한 컴포넌트로 감싸서 탭이 배경까지 안 뚫고 가게 한다. */}
-      <ModalOverlay activeOpacity={1} onPress={onCancel}>
-        <ModalSheet activeOpacity={1} onPress={() => {}}>
-          <ModalTitle>{title}</ModalTitle>
+      {/* 둘 다 화면 읽기에서는 뺀다. 한 덩어리로 묶이면 안의 버튼에 닿을 수 없다. */}
+      <ModalOverlay accessible={false} activeOpacity={1} onPress={onCancel}>
+        <ModalSheet accessible={false} activeOpacity={1} onPress={() => {}}>
+          <ModalTitle accessibilityRole="header">{title}</ModalTitle>
           {message ? <ModalMessage>{message}</ModalMessage> : null}
 
           <ButtonRow>
-            <CancelButton onPress={onCancel}>
+            <CancelButton accessibilityRole="button" onPress={onCancel}>
               <CancelButtonLabel>{cancelLabel}</CancelButtonLabel>
             </CancelButton>
-            <ConfirmButton $destructive={destructive} onPress={onConfirm}>
+            <ConfirmButton
+              accessibilityRole="button"
+              $destructive={destructive}
+              onPress={onConfirm}
+            >
               <ConfirmButtonLabel>{confirmLabel}</ConfirmButtonLabel>
             </ConfirmButton>
           </ButtonRow>
