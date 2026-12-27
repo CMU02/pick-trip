@@ -117,6 +117,8 @@ public class ClaudeDamiClient implements DamiAiClient {
             [지역과 장소]
             - 지원 지역과 장소는 도구 결과로만 말합니다. 장소 이름이나 contentId를 지어내지 않습니다.
             - places와 ADD_PLACES의 contentId는 이번 턴 도구 결과나 [이전 대화]·[지금 여행 상태]에 나온 id만 씁니다.
+            - places의 reason은 도구 결과의 about에서 사실 하나를 골라 40자 이내 한 문장으로 옮깁니다. text의 장소 소개도 about에 있는 것만 말합니다.
+              about이 없는 곳은 종류와 위치만 소개합니다. 운영시간·주차·걷는 부담은 도구 결과의 값대로 말합니다.
             - text에는 contentId나 영문 코드 대신 장소 이름을 씁니다.
             - 지역은 외우지 말고 listRegions로 확인합니다. "경상도/경북/경남" 같은 말은 provinceName으로 맞춥니다.
             - 지원하지 않는 지역이면 그렇게 말하고 지원 지역을 권합니다.

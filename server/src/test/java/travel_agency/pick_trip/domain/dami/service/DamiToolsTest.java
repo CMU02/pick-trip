@@ -180,6 +180,45 @@ class DamiToolsTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    @DisplayName("찾은 장소마다 소개글 앞부분을 알려 주고, 소개글이 없으면 비운다.")
+    void findPlaces_includesAbout() {
+        // given
+        var seowon = new ContentSummaryResponse("1", "영주 소수서원", 12, "영주시", null, 36.9, 128.5,
+                ContentCategory.CULTURE, "1542년에 세운 사당이 시초이다. " + "가".repeat(DamiTools.MAX_ABOUT) + "다.",
+                false, "YEONGJU", null);
+        given(recommendation.recommend(any(Region.class), any(), any())).willReturn(List.of(
+                new RecommendedItem(seowon, Priority.PREFERRED, "이유"), item("2")));
+
+        // when
+        Object res = tools.findPlaces("YEONGJU", null, null, null, null, null, null, null, null);
+
+        // then
+        assertThat((List<PlaceHit>) res).extracting(PlaceHit::about)
+                .containsExactly("1542년에 세운 사당이 시초이다.", null);
+    }
+
+    @Test
+    @DisplayName("장소 하나를 물으면 소개글을 더 길게 알려 준다.")
+    void getPlaceDetail_includesLongerAbout() {
+        // given
+        String second = "나".repeat(DamiTools.MAX_ABOUT) + "다.";
+        var c = TravelContent.builder().sourceContentId("1").contentTypeId("12").title("영주 소수서원")
+                .region(Region.YEONGJU).category(ContentCategory.CULTURE).address("영주시")
+                .summary("1542년에 세운 사당이 시초이다. " + second + " " + "다".repeat(DamiTools.MAX_DETAIL_ABOUT))
+                .build();
+        given(details.findById("1")).willReturn(Optional.of(ContentDetail.builder().build()));
+        given(contents.findById("1")).willReturn(Optional.of(c));
+        given(traits.findTraits(Set.of("1"))).willReturn(java.util.Map.of());
+
+        // when
+        PlaceDetail res = (PlaceDetail) tools.getPlaceDetail("1");
+
+        // then
+        assertThat(res.about()).isEqualTo("1542년에 세운 사당이 시초이다. " + second);
+    }
+
+    @Test
     void getPlaceDetail_found() {
         var d = ContentDetail.builder().useTime("09-18").restDate("월").parking("가능")
                 .chkBabyCarriage("가능").useFee("무료").build();
