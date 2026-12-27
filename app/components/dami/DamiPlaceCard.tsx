@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image, Text, TouchableOpacity, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
 import styled from 'styled-components';
 import { CATEGORIES } from '../../constants/categories';
 import { COLORS } from '../../constants/colors';
 import { FONT } from '../../constants/typography';
 import type { Content } from '../../types/content';
+import { PlacePhoto } from '../atoms/PlacePhoto';
 import { DamiButton } from './DamiButton';
 import { type cardAddMode, GONE_TEXT } from './damiCardRules';
 import { SWAP_LABEL } from './stepButtons';
@@ -40,13 +41,6 @@ const Main = styled(TouchableOpacity)<{ $stacked: boolean }>`
   flex-direction: row;
   align-items: center;
   gap: 12px;
-`;
-
-const Photo = styled(Image)`
-  width: 56px;
-  height: 56px;
-  border-radius: 12px;
-  background-color: ${COLORS.bgSoft};
 `;
 
 const Info = styled(View)`
@@ -114,7 +108,13 @@ export function DamiPlaceCard({
         accessibilityRole={gone ? undefined : 'button'}
         accessibilityHint={gone ? undefined : '장소 상세를 열어요'}
       >
-        <Photo source={content.imageUrl ? { uri: content.imageUrl } : undefined} />
+        <PlacePhoto
+          uri={content.imageUrl}
+          category={content.category}
+          width={56}
+          height={56}
+          radius={12}
+        />
         <Info>
           <Name numberOfLines={1}>{content.name}</Name>
           {meta ? <Meta numberOfLines={1}>{meta}</Meta> : null}

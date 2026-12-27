@@ -1,5 +1,8 @@
 package travel_agency.pick_trip.domain.basket.service;
 
+import travel_agency.pick_trip.domain.content.service.RepresentativeImages;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -24,6 +27,7 @@ import travel_agency.pick_trip.gloal.error.exception.BasketException;
 public class BasketService {
 
     private final BasketRepository basketRepository;
+    private final RepresentativeImages representativeImages;
 
     /**
      * 사용자 바구니를 조회한다. 바구니가 없으면 빈 바구니를 반환한다.
@@ -31,7 +35,7 @@ public class BasketService {
     @Transactional(readOnly = true)
     public BasketResponse getBasket(UUID userId) {
         return basketRepository.findByUserId(userId)
-                .map(BasketResponse::from)
+                .map(this::toResponse)
                 .orElseGet(BasketResponse::empty);
     }
 
@@ -47,7 +51,7 @@ public class BasketService {
                 request.duration(),
                 request.companions()
         );
-        return BasketResponse.from(basket);
+        return toResponse(basket);
     }
 
     /**
@@ -68,7 +72,7 @@ public class BasketService {
                 .desiredStayMinutes(request.desiredStayMinutes())
                 .build();
         basket.addItem(item);
-        return BasketItemResponse.from(item);
+        return toResponse(item);
     }
 
     /**
@@ -87,7 +91,7 @@ public class BasketService {
         if (request.desiredStayMinutes() != null) {
             item.changeDesiredStayMinutes(request.desiredStayMinutes());
         }
-        return BasketItemResponse.from(item);
+        return toResponse(item);
     }
 
     /**
@@ -99,6 +103,22 @@ public class BasketService {
         BasketItem item = basket.findItem(itemId)
                 .orElseThrow(() -> new BasketException(ErrorCode.BASKET_ITEM_NOT_FOUND));
         basket.removeItem(item);
+    }
+
+    private BasketResponse toResponse(Basket basket) {
+        return BasketResponse.from(basket, findMissingImages(basket.getItems()));
+    }
+
+    private BasketItemResponse toResponse(BasketItem item) {
+        return BasketItemResponse.from(item,
+                findMissingImages(List.of(item)).getOrDefault(item.getContentId(), item.getThumbnailUrl()));
+    }
+
+    private Map<String, String> findMissingImages(List<BasketItem> items) {
+        return representativeImages.findByContentIds(items.stream()
+                .filter(item -> RepresentativeImages.isBlank(item.getThumbnailUrl()))
+                .map(BasketItem::getContentId)
+                .toList());
     }
 
     private Basket getOrCreateBasket(UUID userId) {

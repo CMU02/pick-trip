@@ -1,6 +1,8 @@
 package travel_agency.pick_trip.domain.favorite.service;
 
+import travel_agency.pick_trip.domain.content.service.RepresentativeImages;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -22,11 +24,18 @@ import travel_agency.pick_trip.gloal.error.exception.FavoriteException;
 public class FavoriteService {
 
     private final FavoriteRepository favoriteRepository;
+    private final RepresentativeImages representativeImages;
 
     @Transactional(readOnly = true)
     public FavoritesResponse getFavorites(UUID userId) {
-        List<FavoriteResponse> items = favoriteRepository.findAllByUserIdOrderByCreatedAtDesc(userId).stream()
-                .map(FavoriteResponse::from)
+        List<Favorite> favorites = favoriteRepository.findAllByUserIdOrderByCreatedAtDesc(userId);
+        Map<String, String> images = representativeImages.findByContentIds(favorites.stream()
+                .filter(favorite -> RepresentativeImages.isBlank(favorite.getFirstImage()))
+                .map(Favorite::getContentId)
+                .toList());
+        List<FavoriteResponse> items = favorites.stream()
+                .map(favorite -> FavoriteResponse.from(favorite,
+                        images.getOrDefault(favorite.getContentId(), favorite.getFirstImage())))
                 .toList();
         return new FavoritesResponse(items);
     }
@@ -48,7 +57,13 @@ public class FavoriteService {
                 .region(request.region())
                 .build();
         try {
-            return FavoriteResponse.from(favoriteRepository.saveAndFlush(favorite));
+            Favorite saved = favoriteRepository.saveAndFlush(favorite);
+            String image = saved.getFirstImage();
+            if (RepresentativeImages.isBlank(image)) {
+                image = representativeImages.findByContentIds(List.of(saved.getContentId()))
+                        .getOrDefault(saved.getContentId(), image);
+            }
+            return FavoriteResponse.from(saved, image);
         } catch (DataIntegrityViolationException e) {
             throw new FavoriteException(ErrorCode.FAVORITE_DUPLICATE);
         }

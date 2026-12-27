@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image, Text, TouchableOpacity, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
 import styled from 'styled-components';
 import { CATEGORIES } from '../../constants/categories';
 import { COLORS } from '../../constants/colors';
 import { REGIONS } from '../../constants/regions';
 import { FONT } from '../../constants/typography';
 import type { Content } from '../../types/content';
+import { PlacePhoto } from '../atoms/PlacePhoto';
 
 interface ContentCardProps {
   content: Content;
@@ -30,19 +31,6 @@ const Card = styled(View)<{ $selected: boolean }>`
 `;
 
 const PHOTO_HEIGHT = 220;
-
-const Thumbnail = styled(View)<{ $color: string }>`
-  height: ${PHOTO_HEIGHT}px;
-  background-color: ${({ $color }) => `${$color}33`};
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-`;
-
-const ThumbnailImage = styled(Image)`
-  height: ${PHOTO_HEIGHT}px;
-  width: 100%;
-`;
 
 // 사진 위 좌상단에 나란히 얹는 카테고리·지역 뱃지.
 const TopLeftRow = styled(View)`
@@ -188,22 +176,16 @@ export function ContentCard({
 }: ContentCardProps) {
   const category = CATEGORIES.find((c) => c.id === content.category);
   const region = showRegion ? REGIONS.find((r) => r.id === content.regionId) : undefined;
-  const accentColor = category?.color ?? COLORS.gray400;
 
   return (
     <Card $selected={selected}>
       <TouchableOpacity onPress={onPress} activeOpacity={0.8} accessibilityRole="button">
-        {content.imageUrl ? (
-          <ThumbnailImage source={{ uri: content.imageUrl }} resizeMode="cover" />
-        ) : (
-          <Thumbnail $color={accentColor}>
-            <Ionicons
-              name={category?.icon ?? 'location-outline'}
-              size={48}
-              color={COLORS.gray500}
-            />
-          </Thumbnail>
-        )}
+        <PlacePhoto
+          uri={content.imageUrl}
+          category={content.category}
+          width="100%"
+          height={PHOTO_HEIGHT}
+        />
         <TopLeftRow>
           <PhotoCategoryBadge>
             <PhotoCategoryLabel>{category?.label ?? content.category}</PhotoCategoryLabel>

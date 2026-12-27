@@ -1,5 +1,6 @@
 package travel_agency.pick_trip.domain.favorite.dto.response;
 
+import travel_agency.pick_trip.domain.content.PhotoUrls;
 import java.time.LocalDateTime;
 import java.util.UUID;
 import travel_agency.pick_trip.domain.content.entity.ContentCategory;
@@ -23,13 +24,21 @@ public record FavoriteResponse(
         LocalDateTime createdAt
 ) {
 
+    public FavoriteResponse {
+        firstImage = PhotoUrls.secure(firstImage);
+    }
+
     public static FavoriteResponse from(Favorite favorite) {
+        return from(favorite, favorite.getFirstImage());
+    }
+
+    public static FavoriteResponse from(Favorite favorite, String firstImage) {
         return new FavoriteResponse(
                 favorite.getId(),
                 favorite.getContentId(),
                 favorite.getTitle(),
                 favorite.getAddress(),
-                favorite.getFirstImage(),
+                firstImage,
                 favorite.getCategory(),
                 favorite.getSummary(),
                 favorite.getIndoor(),

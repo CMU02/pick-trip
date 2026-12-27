@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
-import { ActivityIndicator, Image, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { FONT } from '../../constants/typography';
 import type { SavedItinerarySummary } from '../../services/itineraryHistoryStorage';
 import { formatItinerarySub, getTripBadge } from '../../utils/itineraryHistory';
+import { PlacePhoto } from '../atoms/PlacePhoto';
 
 interface SavedTripCardProps {
   item: SavedItinerarySummary;
@@ -29,22 +30,12 @@ const Card = styled(View)`
   overflow: hidden;
 `;
 
+const PHOTO_HEIGHT = 130;
+
 const PhotoWrap = styled(View)`
   width: 100%;
-  height: 130px;
+  height: ${PHOTO_HEIGHT}px;
   background-color: ${COLORS.gray100};
-`;
-
-const PhotoImage = styled(Image)`
-  width: 100%;
-  height: 100%;
-`;
-
-const PhotoPlaceholder = styled(View)`
-  width: 100%;
-  height: 100%;
-  align-items: center;
-  justify-content: center;
 `;
 
 const Badge = styled(View)<{ $tone: 'upcoming' | 'past' }>`
@@ -136,13 +127,7 @@ export function SavedTripCard({
   return (
     <Card>
       <PhotoWrap>
-        {photoUrl ? (
-          <PhotoImage source={{ uri: photoUrl }} resizeMode="cover" />
-        ) : (
-          <PhotoPlaceholder>
-            <Ionicons name="image-outline" size={28} color={COLORS.gray400} />
-          </PhotoPlaceholder>
-        )}
+        <PlacePhoto uri={photoUrl} width="100%" height={PHOTO_HEIGHT} />
         {badge && (
           <Badge $tone={badge.tone}>
             <BadgeLabel>{badge.label}</BadgeLabel>

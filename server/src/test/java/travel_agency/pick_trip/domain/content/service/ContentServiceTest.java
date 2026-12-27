@@ -50,6 +50,7 @@ class ContentServiceTest {
     @Mock private ContentDetailRepository contentDetailRepository;
     @Mock private RoadDistanceResolver roadDistanceResolver;
     @Mock private VisitorStatsService visitorStatsService;
+    @Mock private RepresentativeImages representativeImages;
     @InjectMocks private ContentService contentService;
 
     @Nested
@@ -525,6 +526,70 @@ class ContentServiceTest {
             // then
             assertThat(result.items()).allSatisfy(item -> assertThat(item.visitorStats()).isEqualTo(STATS));
             verify(visitorStatsService).findByContentIds(Region.HADONG, List.of("c1", "c2"));
+        }
+    }
+
+    @Nested
+    @DisplayName("대표 사진")
+    class RepresentativeImage {
+
+        private final ContentListRequest request = new ContentListRequest("HADONG", null, null, null, null, 0, 20);
+
+        private ContentSummaryResponse item(String contentId, String firstImage) {
+            return new ContentSummaryResponse(contentId, "장소", 12, "하동", firstImage, 35.0, 127.5,
+                    ContentCategory.ATTRACTION, null, false, "HADONG", null);
+        }
+
+        @Test
+        @DisplayName("목록에서 사진이 빈 항목만 한 번에 모아 채운다")
+        void fillsBlankListImages() {
+            // given
+            given(adapter.fetchList(request, Region.HADONG)).willReturn(new ContentListResponse(3, 0, 20,
+                    List.of(item("1", ""), item("2", "http://tong.visitkorea.or.kr/2.jpg"), item("3", null))));
+            given(representativeImages.findByContentIds(List.of("1", "3")))
+                    .willReturn(Map.of("1", "http://tong.visitkorea.or.kr/1.jpg"));
+
+            // when
+            ContentListResponse result = contentService.getContents(request);
+
+            // then
+            assertThat(result.items()).extracting(ContentSummaryResponse::firstImage).containsExactly(
+                    "https://tong.visitkorea.or.kr/1.jpg", "https://tong.visitkorea.or.kr/2.jpg", null);
+        }
+
+        @Test
+        @DisplayName("대표 사진 조회가 실패해도 목록은 그대로 내려 준다")
+        void lookupFailureKeepsList() {
+            // given
+            given(adapter.fetchList(request, Region.HADONG))
+                    .willReturn(new ContentListResponse(1, 0, 20, List.of(item("1", ""))));
+            given(representativeImages.findByContentIds(List.of("1")))
+                    .willThrow(new IllegalStateException("db"));
+
+            // when
+            ContentListResponse result = contentService.getContents(request);
+
+            // then
+            assertThat(result.items()).extracting(ContentSummaryResponse::firstImage).containsExactly("");
+        }
+
+        @Test
+        @DisplayName("실시간 상세에 사진이 없으면 저장된 대표 사진을 내려 준다")
+        void fillsEmptyDetailImages() {
+            // given
+            ContentDetailResponse detail = new ContentDetailResponse("1", "장소", 12, "하동", null, null, 35.0,
+                    127.5, null, null, null, null, null, null, null, null, null, "TourAPI", List.of(),
+                    ContentCategory.ATTRACTION, false, "HADONG", null);
+            given(adapter.fetchDetail("1")).willReturn(detail);
+            given(representativeImages.findByContentIds(List.of("1")))
+                    .willReturn(Map.of("1", "http://tong.visitkorea.or.kr/1.jpg"));
+
+            // when
+            ContentDetailResponse result = contentService.getContentDetail("1");
+
+            // then
+            assertThat(result.images()).containsExactly(
+                    new ContentDetailResponse.ImageItem("https://tong.visitkorea.or.kr/1.jpg", null));
         }
     }
 }

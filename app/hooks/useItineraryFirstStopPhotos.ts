@@ -72,11 +72,16 @@ export function useItineraryFirstStopPhotos(
     imageUrlByContentId[contentId] = result?.data?.imageUrl;
     // 성공/실패 어느 쪽이든 응답이 왔으면 "로딩 끝"으로 본다 — 실패했으면 이 후보는
     // 사진을 못 구한 걸로 치고 다음 후보로 넘어간다.
-    isLoadedContentId[contentId] = result ? !result.isLoading : false;
+    isLoadedContentId[contentId] = result ? !result.isPending : false;
   });
 
   const photoByItinerary: Record<string, string | null | undefined> = {};
-  itineraryIds.forEach((id) => {
+  itineraryIds.forEach((id, index) => {
+    // 방문지를 아직 모르면 사진이 없는 것이 아니라 받는 중이다.
+    if (planResults[index]?.isPending) {
+      photoByItinerary[id] = undefined;
+      return;
+    }
     const candidates = candidateContentIdsByItinerary[id] ?? [];
     // 앞쪽 방문지부터 순서대로 사진이 있는 콘텐츠를 찾는다. 아직 응답 안 온 후보를
     // 만나면(그 후보가 사진을 갖고 있을 수도 있으므로) 그 시점에서 "로딩 중"으로 멈춘다 —
