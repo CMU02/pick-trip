@@ -7,6 +7,7 @@ import { useIosAnnouncement } from '../../hooks/useIosAnnouncement';
 import { changeCardRows, type DamiChangeRow } from '../../utils/damiChanges';
 import { changeCardUndoArea } from './damiCardRules';
 import { FLOATING_CARD_SHADOW, useDamiFloating } from './damiFloating';
+import { Appear, RaisedView } from './Entrance';
 
 interface DamiChangeCardProps {
   change: DamiChange;
@@ -28,7 +29,7 @@ const UNDO_NOTES = {
 const LABEL_WIDTH = 66;
 const LABEL_GAP = 12;
 
-const Card = styled(View)<{ $floating: boolean }>`
+const Card = styled(RaisedView)<{ $floating: boolean }>`
   padding: 14px 16px;
   border-width: ${({ $floating }) => ($floating ? 0 : 1)}px;
   border-color: ${COLORS.lineCard};
@@ -150,48 +151,50 @@ export function DamiChangeCard({
   if (!rows.length) return null;
   const undoDisabled = area === 'button-disabled';
   return (
-    <Card $floating={floating} style={floating && FLOATING_CARD_SHADOW}>
-      {rows.map((row, index) => (
-        <Row key={row.key} $first={index === 0} accessible accessibilityLabel={rowLabel(row)}>
-          <Values>
-            <RowLabel>{row.label}</RowLabel>
-            <RowValue>
-              {row.before === null ? null : (
-                <>
-                  <Before>{row.before}</Before>
-                  {' → '}
-                </>
-              )}
-              {row.after}
-            </RowValue>
-          </Values>
-          {row.reason ? <Reason>{row.reason}</Reason> : null}
-        </Row>
-      ))}
-      {note ? <Note accessibilityLiveRegion="polite">{note}</Note> : null}
-      <Actions>
-        <Button
-          accessibilityRole="button"
-          onPress={onOpenBasket}
-          activeOpacity={0.8}
-          hitSlop={{ top: 1, bottom: 1 }}
-        >
-          <ButtonLabel>바구니에서 보기</ButtonLabel>
-        </Button>
-        {area === 'button' || undoDisabled ? (
+    <Appear name="change">
+      <Card $floating={floating} shadow={floating && FLOATING_CARD_SHADOW}>
+        {rows.map((row, index) => (
+          <Row key={row.key} $first={index === 0} accessible accessibilityLabel={rowLabel(row)}>
+            <Values>
+              <RowLabel>{row.label}</RowLabel>
+              <RowValue>
+                {row.before === null ? null : (
+                  <>
+                    <Before>{row.before}</Before>
+                    {' → '}
+                  </>
+                )}
+                {row.after}
+              </RowValue>
+            </Values>
+            {row.reason ? <Reason>{row.reason}</Reason> : null}
+          </Row>
+        ))}
+        {note ? <Note accessibilityLiveRegion="polite">{note}</Note> : null}
+        <Actions>
           <Button
             accessibilityRole="button"
-            accessibilityState={{ disabled: undoDisabled }}
-            disabled={undoDisabled}
-            onPress={onUndo}
+            onPress={onOpenBasket}
             activeOpacity={0.8}
             hitSlop={{ top: 1, bottom: 1 }}
           >
-            <ButtonLabel $muted={undoDisabled}>되돌리기</ButtonLabel>
+            <ButtonLabel>바구니에서 보기</ButtonLabel>
           </Button>
-        ) : null}
-        {undone ? <Undone accessibilityLiveRegion="polite">{UNDONE}</Undone> : null}
-      </Actions>
-    </Card>
+          {area === 'button' || undoDisabled ? (
+            <Button
+              accessibilityRole="button"
+              accessibilityState={{ disabled: undoDisabled }}
+              disabled={undoDisabled}
+              onPress={onUndo}
+              activeOpacity={0.8}
+              hitSlop={{ top: 1, bottom: 1 }}
+            >
+              <ButtonLabel $muted={undoDisabled}>되돌리기</ButtonLabel>
+            </Button>
+          ) : null}
+          {undone ? <Undone accessibilityLiveRegion="polite">{UNDONE}</Undone> : null}
+        </Actions>
+      </Card>
+    </Appear>
   );
 }

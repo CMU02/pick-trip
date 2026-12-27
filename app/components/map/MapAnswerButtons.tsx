@@ -1,6 +1,7 @@
 import { DamiButton } from '../dami/DamiButton';
 import { ActionRow } from '../dami/damiButtons';
 import { DamiFloatingContext } from '../dami/damiFloating';
+import { Appear } from '../dami/Entrance';
 import type { AnswerButton } from './conversationRules';
 
 interface MapAnswerButtonsProps {
@@ -38,17 +39,19 @@ export function MapAnswerButtons({
   };
   return (
     <DamiFloatingContext.Provider value={floating}>
-      <ActionRow>
-        {buttons.map(({ label, primary, action }) => (
-          <DamiButton
-            key={label}
-            label={label}
-            primary={primary}
-            disabled={disabled}
-            onPress={() => run(action)}
-          />
-        ))}
-      </ActionRow>
+      <Appear name="buttons">
+        <ActionRow>
+          {buttons.map(({ label, primary, action }) => (
+            <DamiButton
+              key={label}
+              label={label}
+              primary={primary}
+              disabled={disabled}
+              onPress={() => run(action)}
+            />
+          ))}
+        </ActionRow>
+      </Appear>
     </DamiFloatingContext.Provider>
   );
 }
