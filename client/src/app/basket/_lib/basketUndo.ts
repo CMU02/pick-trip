@@ -44,13 +44,13 @@ function readMoment(): Moment {
 
 // 그사이 로그아웃했으면 앞 회원의 바구니가 되살아난다. 바구니가 빈 뒤에 여행 지역이
 // 바뀌었으면 되돌린 곳이 그 여행과 어긋난다.
-function canRestore(items: BasketItem[], then: Moment): boolean {
+function canRestore(items: BasketItem[], moment: Moment): boolean {
   const { owner, region } = readMoment();
-  if (owner !== then.owner) return false;
+  if (owner !== moment.owner) return false;
   return (
     latestBasketItems().length > 0 ||
     region === null ||
-    region === then.region ||
+    region === moment.region ||
     items.every((item) => item.content.region === region)
   );
 }
@@ -58,10 +58,10 @@ function canRestore(items: BasketItem[], then: Moment): boolean {
 // 누른 "되돌리기"는 알림과 함께 사라지므로 되돌아온 줄로 포커스를 옮긴다.
 function restore(
   items: BasketItem[],
-  then: Moment,
+  moment: Moment,
   change: BasketChange,
 ): void {
-  const isAllowed = canRestore(items, then);
+  const isAllowed = canRestore(items, moment);
   const isEdited = isAllowed && flushSync(() => editBasket(change));
   const ids = new Set(latestBasketItems().map((item) => item.content.id));
   const restored = items.filter((item) => ids.has(item.content.id));
@@ -95,7 +95,7 @@ function undoRemoval(
 // 알림은 하나뿐이라, 되돌릴 수 있는 동안 이어서 뺀 곳은 한 묶음으로 되돌린다.
 let group: {
   notice: Notice | null;
-  then: Moment;
+  moment: Moment;
   removals: Removal[];
 } | null = null;
 
@@ -117,10 +117,10 @@ export function removePlace(id: string): void {
   const earlier =
     group &&
     group.notice === useNoticeStore.getState().notice &&
-    group.then.owner === now.owner
+    group.moment.owner === now.owner
       ? group
       : null;
-  const then = earlier?.then ?? now;
+  const moment = earlier?.moment ?? now;
   const removals = [
     ...(earlier?.removals ?? []),
     { item, index, leftIds: idsOf(left) },
@@ -134,35 +134,44 @@ export function removePlace(id: string): void {
       onAction: () =>
         restore(
           removals.map((removal) => removal.item),
-          then,
-          (items) => removals.reduceRight(undoRemoval, items),
+          moment,
+          (items) =>
+            removals.reduceRight(
+              (current, removal) => undoRemoval(current, removal),
+              items,
+            ),
         ),
     },
   );
-  group = { notice: useNoticeStore.getState().notice, then, removals };
+  group = { notice: useNoticeStore.getState().notice, moment, removals };
 }
 
 export function clearBasket(): void {
   const removed = latestBasketItems();
-  const then = readMoment();
+  const moment = readMoment();
   if (!flushSync(() => editBasket(() => []))) return;
   focusBasket();
   showNotice("바구니를 비웠어요", {
     label: "되돌리기",
     onAction: () =>
-      restore(removed, then, (items) =>
+      restore(removed, moment, (items) =>
         // 비어 있으면 통째로 되돌린다. 하나씩 되돌리면 섞여 있던 다른 지역이 빠진다.
-        items.length === 0 ? removed : removed.reduce(putBack, items),
+        items.length === 0
+          ? removed
+          : removed.reduce(
+              (current, item, index) => putBack(current, item, index),
+              items,
+            ),
       ),
   });
 }
 
 export function tellSwapped(old: BasketItem, next: Content): void {
-  const then = readMoment();
+  const moment = readMoment();
   showNotice("비슷한 곳으로 바꿨어요", {
     label: "되돌리기",
     onAction: () =>
-      restore([old], then, (items) => {
+      restore([old], moment, (items) => {
         const undone = undoSwap(items, next.id, old);
         if (undone !== items) rememberRemoved(next);
         return undone;

@@ -121,7 +121,9 @@ function StartRow({ day, dateText, time, isFaded, onTime }: StartRowProps) {
   // 버튼으로 옮긴 시각. 담이가 바꾼 것까지 읽지 않게 누른 것만 적어 둔다.
   const [steppedTo, setSteppedTo] = useState<string | null>(null);
   // 담이는 30분에 맞지 않는 시각도 정한다.
-  const options = OPTIONS.includes(time) ? OPTIONS : [...OPTIONS, time].sort();
+  const options = OPTIONS.includes(time)
+    ? OPTIONS
+    : [...OPTIONS, time].sort((a, b) => a.localeCompare(b));
 
   function step(next: string) {
     if (next === time) return;

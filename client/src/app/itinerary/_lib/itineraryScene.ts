@@ -17,7 +17,8 @@ interface DaySceneInput {
 }
 
 // 순서와 무관하게 같은 장소들이면 같은 값이다.
-const sameSet = (ids: string[]) => [...ids].sort().join(",");
+const sameSet = (ids: string[]) =>
+  [...ids].sort((a, b) => a.localeCompare(b)).join(",");
 
 function lineOf(mapDay: ItineraryMapDay | undefined): MapScene["line"] {
   if (!mapDay || mapDay.points.length < 2) return null;

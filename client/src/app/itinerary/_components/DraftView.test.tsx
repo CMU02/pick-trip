@@ -1,11 +1,4 @@
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -542,7 +535,7 @@ describe("DraftView", () => {
       settle();
       act(() => input.focus());
       resize(445);
-      fireEvent.click(screen.getByRole("button", { name: "취소" }));
+      act(() => screen.getByRole("button", { name: "취소" }).click());
       settle();
       resize(838);
       resize(445);
