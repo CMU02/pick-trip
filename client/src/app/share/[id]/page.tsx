@@ -14,6 +14,7 @@ import { toLatLng } from "@/lib/geo";
 import { formatDayDate } from "@/lib/itinerary";
 import { fetchKakaoDirections } from "@/lib/kakaoDirections";
 import { OPEN_GRAPH } from "@/lib/openGraph";
+import { toRoutePoints } from "@/lib/routePoints";
 import { cn } from "@/lib/utils";
 import { getContentById } from "@/services/contentService";
 import { getSharedItinerary } from "@/services/shareService";
@@ -58,10 +59,9 @@ const resolveShareMapData = cache(
 
     const mapDays = await Promise.all(
       days.map(async (d) => {
-        const points = d.items.flatMap((it) => {
-          const detail = details.get(it.contentId);
-          const c = detail && toLatLng(detail.latitude, detail.longitude);
-          return c ? [{ ...c, contentId: it.contentId, title: it.title }] : [];
+        const points = toRoutePoints(d.items, (id) => {
+          const detail = details.get(id);
+          return detail && toLatLng(detail.latitude, detail.longitude);
         });
         const route =
           points.length >= 2 ? await fetchKakaoDirections(points) : null;

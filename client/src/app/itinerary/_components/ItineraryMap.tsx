@@ -245,8 +245,9 @@ export function ItineraryMap({
 
       day.points.forEach((p, i) => {
         const pos = new kakaoNs.LatLng(p.lat, p.lng);
+        const number = p.number ?? i + 1;
         const n =
-          variant === "overview" ? `${day.dayIndex}-${i + 1}` : `${i + 1}`;
+          variant === "overview" ? `${day.dayIndex}-${number}` : `${number}`;
         const overlay = new kakaoNs.CustomOverlay({
           position: pos,
           xAnchor: 0,
