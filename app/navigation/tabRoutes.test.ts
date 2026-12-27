@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { TABS } from '../utils/tabBarLayout';
 import { routeNameToTabKey, TAB_ROUTE_PAIRS, tabKeyToRouteName } from './tabRoutes';
 
 describe('탭 라우트 매핑', () => {
@@ -12,6 +13,10 @@ describe('탭 라우트 매핑', () => {
     for (const [, tabKey] of TAB_ROUTE_PAIRS) {
       expect(routeNameToTabKey(tabKeyToRouteName(tabKey))).toBe(tabKey);
     }
+  });
+
+  it('탭 순서는 탭 바의 순서와 같다', () => {
+    expect(TAB_ROUTE_PAIRS.map(([, key]) => key)).toEqual(TABS.map((tab) => tab.key));
   });
 
   // 매핑에 없는 값이 들어와도 탭바가 빈 상태가 되지 않도록 홈으로 떨어뜨린다.

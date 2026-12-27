@@ -36,7 +36,8 @@ export interface DamiChangeRow {
 export type DamiReasons = Record<string, string>;
 
 // 한 답이 바꾼 여행 상태. undo: available 되돌릴 수 있음, stayLimit 머무는 시간 제약으로 불가,
-// undone 되돌림, changed 그 뒤로 상태가 바뀌어 거절, failed 복원 실패.
+// undone 되돌림, changed 그 뒤로 상태가 바뀌어 거절, failed 복원 실패,
+// expired 저장했다가 다시 연 대화라 되돌리지 않음.
 export interface DamiChange {
   rows: DamiChangeRow[];
   // 담이가 준 이유(행 key별). 같은 답에서 또 바뀌어 카드를 합칠 때 다시 쓴다.
@@ -46,7 +47,7 @@ export interface DamiChange {
   // 고를 말에 없는 동행. 여행 상태 밖의 값이라 따로 둔다.
   noteBefore: string | null;
   noteAfter: string | null;
-  undo: 'available' | 'stayLimit' | 'undone' | 'changed' | 'failed';
+  undo: 'available' | 'stayLimit' | 'undone' | 'changed' | 'failed' | 'expired';
 }
 
 export const isChangeRow = (row: DamiChangeRow) => row.before !== null;
@@ -504,7 +505,7 @@ export function createDamiChange(input: {
 // 같은 답에서 또 바뀌면 카드를 쌓지 않고 한 장으로 합친다. 처음 상태로 돌아왔으면 null이다.
 // 되돌렸거나 그사이 다른 곳에서 바꾼 것이 있으면 합치지 않는다. 합치면 되돌리기가 그것까지 덮는다.
 export function mergeDamiChange(prev: DamiChange | null, next: DamiChange): DamiChange | null {
-  if (!prev || prev.undo === 'undone') return next;
+  if (!prev || prev.undo === 'undone' || prev.undo === 'expired') return next;
   if (!sameSnapshot(prev.after, next.before) || prev.noteAfter !== next.noteBefore) return next;
   // 이번에 값이 그대로인 행만 앞 이유를 이어 쓴다. 값이 바뀌었으면 앞 이유는 이미 틀린 말이다.
   const touched = new Set(valueRows(next.before, next.after, next).map((row) => row.key));

@@ -2,7 +2,7 @@ interface StartNewItineraryDeps {
   setInitialStops: (value: undefined) => void;
   setInitialItineraryId: (value: undefined) => void;
   setInitialItineraryTitle: (value: undefined) => void;
-  resetDamiChat: () => void;
+  resetDamiChat: () => unknown;
   navigate: () => void;
 }
 

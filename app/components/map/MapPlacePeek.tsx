@@ -10,7 +10,7 @@ import { type PlacePeekInfo, usePlacePeek } from '../../hooks/usePlacePeek';
 import type { Content } from '../../types/content';
 import { type PeekPlace, type PeekSteps, peekMeta } from '../../utils/placePeek';
 import { SkeletonBox } from '../dami/a2ui/SkeletonBox';
-import { type CardContext, cardActionState } from '../dami/damiCardRules';
+import { type CardContext, cardActionState, GONE_TEXT } from '../dami/damiCardRules';
 import { MapCard, MapCardActions, MapCardButton, MapCardClose } from './MapCard';
 
 interface MapPlacePeekProps {
@@ -265,8 +265,8 @@ export function MapPlacePeek({
 }: MapPlacePeekProps) {
   const { content, number, reason, steps } = place;
   const info = usePlacePeek(content);
-  useIosAnnouncement(info.factsState === 'error' ? FACTS_FAILED : null);
-  const { showAdd, added } = cardActionState(content, ctx);
+  const { showAdd, added, gone } = cardActionState(content, ctx);
+  useIosAnnouncement(info.factsState === 'error' && !gone ? FACTS_FAILED : null);
   const category = CATEGORIES.find(({ id }) => id === content.category);
   const meta = peekMeta(content);
   const description = reason ?? info.summary;
@@ -341,26 +341,34 @@ export function MapPlacePeek({
           <MapCardClose accessibilityLabel="장소 정보 닫기" onPress={onClose} />
         ) : null}
       </Main>
-      <Facts info={info} />
-      <MapCardActions>
-        {showAdd ? (
-          <MapCardButton
-            label={added ? '담았어요' : '바구니에 담기'}
-            icon={added ? 'checkmark' : undefined}
-            primary={!added}
-            disabled={disabled}
-            selected={added}
-            accessibilityLabel={`${name} ${added ? '바구니에서 빼기' : '바구니에 담기'}`}
-            onPress={() => onToggle(content)}
-          />
-        ) : null}
-        <MapCardButton
-          label="자세히 보기"
-          accessibilityLabel={`${name} 자세히 보기`}
-          accessibilityHint="장소 상세를 열어요"
-          onPress={() => onPressDetail(id)}
-        />
-      </MapCardActions>
+      {gone ? (
+        <FactArea>
+          <FactNotice>{GONE_TEXT}</FactNotice>
+        </FactArea>
+      ) : (
+        <>
+          <Facts info={info} />
+          <MapCardActions>
+            {showAdd ? (
+              <MapCardButton
+                label={added ? '담았어요' : '바구니에 담기'}
+                icon={added ? 'checkmark' : undefined}
+                primary={!added}
+                disabled={disabled}
+                selected={added}
+                accessibilityLabel={`${name} ${added ? '바구니에서 빼기' : '바구니에 담기'}`}
+                onPress={() => onToggle(content)}
+              />
+            ) : null}
+            <MapCardButton
+              label="자세히 보기"
+              accessibilityLabel={`${name} 자세히 보기`}
+              accessibilityHint="장소 상세를 열어요"
+              onPress={() => onPressDetail(id)}
+            />
+          </MapCardActions>
+        </>
+      )}
     </MapCard>
   );
 }

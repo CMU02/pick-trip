@@ -1,28 +1,24 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Platform, Text, TouchableOpacity, View } from 'react-native';
+import { Platform, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { TAB_BAR_BOTTOM, TAB_BAR_HEIGHT } from '../../constants/layout';
 import { FONT } from '../../constants/typography';
-import { type TabKey, tabBarIcon } from '../../utils/tabBarLayout';
+import {
+  CAPSULE_MAX_FONT_SCALE,
+  capsuleSpacing,
+  TABS,
+  type TabKey,
+  tabBarIcon,
+} from '../../utils/tabBarLayout';
 import { MaterialTabBar } from './MaterialTabBar';
 
 export type { TabKey };
 
-interface Tab {
-  key: TabKey;
-  label: string;
-}
+type Tab = (typeof TABS)[number];
 
 // 시안은 활성·비활성 모두 같은 선 아이콘을 쓰고 색과 알약 배경으로만 구분한다.
-const TABS: Tab[] = [
-  { key: 'home', label: '홈' },
-  { key: 'explore', label: '탐색' },
-  { key: 'basket', label: '바구니' },
-  { key: 'profile', label: '내 정보' },
-];
-
 const FADE_DURATION = 200;
 
 interface TabBarProps {
@@ -42,11 +38,11 @@ const Dock = styled(View)`
   align-items: center;
 `;
 
-const Bar = styled(View)`
+const Bar = styled(View)<{ $gap: number }>`
   height: ${TAB_BAR_HEIGHT}px;
   flex-direction: row;
   align-items: center;
-  gap: 8px;
+  gap: ${({ $gap }) => $gap}px;
   padding: 6px;
   border-radius: 34px;
   border-width: 1px;
@@ -59,9 +55,9 @@ const Bar = styled(View)`
   elevation: 8;
 `;
 
-const TabButton = styled(TouchableOpacity)<{ $active: boolean }>`
+const TabButton = styled(TouchableOpacity)<{ $padding: number }>`
   height: 49px;
-  padding-horizontal: ${({ $active }) => ($active ? 18 : 16)}px;
+  padding-horizontal: ${({ $padding }) => $padding}px;
   align-items: center;
   justify-content: center;
   gap: 3px;
@@ -118,17 +114,18 @@ interface TabItemProps {
   tab: Tab;
   active: boolean;
   badgeCount: number;
+  padding: number;
   onPress: () => void;
 }
 
-function TabItem({ tab, active, badgeCount, onPress }: TabItemProps) {
+function TabItem({ tab, active, badgeCount, padding, onPress }: TabItemProps) {
   const pillStyle = useAnimatedStyle(() => ({
     opacity: withTiming(active ? 1 : 0, { duration: FADE_DURATION }),
   }));
 
   return (
     <TabButton
-      $active={active}
+      $padding={padding}
       onPress={onPress}
       activeOpacity={0.7}
       accessibilityRole="tab"
@@ -144,11 +141,12 @@ function TabItem({ tab, active, badgeCount, onPress }: TabItemProps) {
         />
         {badgeCount > 0 && (
           <CountBadge>
-            <CountBadgeLabel>{badgeCount}</CountBadgeLabel>
+            {/* 배지는 높이 18 고정이라 큰 글씨 설정에서도 키우지 않는다(숫자는 라벨이 읽어 준다). */}
+            <CountBadgeLabel allowFontScaling={false}>{badgeCount}</CountBadgeLabel>
           </CountBadge>
         )}
       </IconWrapper>
-      <Label $active={active} numberOfLines={1}>
+      <Label $active={active} numberOfLines={1} maxFontSizeMultiplier={CAPSULE_MAX_FONT_SCALE}>
         {tab.label}
       </Label>
     </TabButton>
@@ -157,18 +155,20 @@ function TabItem({ tab, active, badgeCount, onPress }: TabItemProps) {
 
 // iOS(26 미만)는 떠 있는 캡슐, Android는 Material 3 하단 내비게이션 바를 그린다.
 export function TabBar({ active, onChange, basketCount }: TabBarProps) {
+  const spacing = capsuleSpacing(useWindowDimensions().width);
   if (Platform.OS === 'android') {
     return <MaterialTabBar active={active} onChange={onChange} basketCount={basketCount} />;
   }
   return (
     <Dock pointerEvents="box-none">
-      <Bar accessibilityRole="tablist">
+      <Bar $gap={spacing.gap} accessibilityRole="tablist">
         {TABS.map((tab) => (
           <TabItem
             key={tab.key}
             tab={tab}
             active={active === tab.key}
             badgeCount={tab.key === 'basket' ? basketCount : 0}
+            padding={active === tab.key ? spacing.activePadding : spacing.padding}
             onPress={() => onChange(tab.key)}
           />
         ))}

@@ -5,19 +5,12 @@ import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { TAB_BAR_HEIGHT } from '../../constants/layout';
 import { FONT } from '../../constants/typography';
-import { type TabKey, tabBarIcon } from '../../utils/tabBarLayout';
+import { TABS, type TabKey, tabBarIcon } from '../../utils/tabBarLayout';
 
 // Android 전용 Material 3 하단 내비게이션 바.
 // 폭 전체를 쓰고 화면 바닥(시스템 버튼 영역 바로 위)에 붙는다. 시스템 버튼 영역도 같은 바탕이라
 // (MainTabNavigator의 ScreenContainer) 둘이 한 덩어리로 보인다.
 // 고른 탭은 아이콘 뒤 64×32 알약(코랄 50) + 속이 찬 코랄 아이콘 + 굵은 코랄 글자다.
-
-const TABS: { key: TabKey; label: string }[] = [
-  { key: 'home', label: '홈' },
-  { key: 'explore', label: '탐색' },
-  { key: 'basket', label: '바구니' },
-  { key: 'profile', label: '내 정보' },
-];
 
 const INDICATOR_WIDTH = 64;
 const INDICATOR_HEIGHT = 32;

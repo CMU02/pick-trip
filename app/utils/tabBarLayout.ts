@@ -1,6 +1,26 @@
 import type { IoniconName } from '../types/icon';
 
-export type TabKey = 'home' | 'explore' | 'basket' | 'profile';
+export type TabKey = 'home' | 'explore' | 'talk' | 'basket' | 'profile';
+
+// 캡슐 탭 바와 Material 바가 같은 순서·이름을 쓴다.
+export const TABS: { key: TabKey; label: string }[] = [
+  { key: 'home', label: '홈' },
+  { key: 'explore', label: '탐색' },
+  { key: 'talk', label: '대화' },
+  { key: 'basket', label: '바구니' },
+  { key: 'profile', label: '내 정보' },
+];
+
+// 캡슐은 높이(63)가 정해져 있고 폭은 내용만큼이라, 글자는 이 배율까지만 키운다.
+export const CAPSULE_MAX_FONT_SCALE = 1.2;
+
+// 다섯 탭을 넓은 여백으로 놓으면 최대 배율에서 약 338이라, 360보다 좁으면 좁혀야 화면 안에 든다.
+// 좁혀도 탭 폭은 44(아이콘 20 + 12×2) 아래로 내려가지 않는다.
+export function capsuleSpacing(windowWidth: number) {
+  return windowWidth < 360
+    ? { padding: 12, activePadding: 14, gap: 4 }
+    : { padding: 16, activePadding: 18, gap: 8 };
+}
 
 export interface TabBarMetrics {
   // 탭 바 자체 높이
@@ -19,6 +39,7 @@ export function tabBarMetrics(os: string): TabBarMetrics {
 const OUTLINE_ICON: Record<TabKey, IoniconName> = {
   home: 'home-outline',
   explore: 'search-outline',
+  talk: 'chatbubble-outline',
   basket: 'basket-outline',
   profile: 'person-outline',
 };
@@ -26,6 +47,7 @@ const OUTLINE_ICON: Record<TabKey, IoniconName> = {
 const FILLED_ICON: Record<TabKey, IoniconName> = {
   home: 'home',
   explore: 'search',
+  talk: 'chatbubble',
   basket: 'basket',
   profile: 'person',
 };

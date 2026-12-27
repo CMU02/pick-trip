@@ -41,6 +41,7 @@ import {
 } from '../utils/damiConditions';
 import { withEulReul, withEunNeun, withRo } from '../utils/josa';
 import { mentionedPlaces } from '../utils/mapAnswer';
+import type { RestoredTalk } from '../utils/talks';
 import { toDateString, toDurationType } from '../utils/tripDate';
 
 const MAX_TURNS = 20;
@@ -101,6 +102,8 @@ export interface DamiChatState {
   companionNote: string | null;
   // 로그아웃·새 일정으로 대화를 비울 때마다 1씩 오른다. 그 전에 보낸 요청의 답은 버린다.
   epoch: number;
+  // 다시 연 대화의 추천 가운데 지금은 없는 장소
+  goneIds: string[];
 }
 
 export type DamiChatEvent =
@@ -120,7 +123,10 @@ export type DamiChatEvent =
   | { type: 'undo-start' }
   | { type: 'surface-start' }
   | { type: 'settle'; epoch: number }
-  | { type: 'reset'; epoch: number };
+  | { type: 'gone'; epoch: number; ids: string[] }
+  | { type: 'reset'; epoch: number }
+  // 저장해 둔 대화로 바꾼다. reset처럼 새 세대로 시작한다.
+  | { type: 'open'; epoch: number; talk: RestoredTalk };
 
 export const createDamiChatState = (): DamiChatState => ({
   messages: [],
@@ -130,6 +136,7 @@ export const createDamiChatState = (): DamiChatState => ({
   lastReply: null,
   companionNote: null,
   epoch: 0,
+  goneIds: [],
 });
 
 const retryOf = (message: DamiLocalMessage) => message.actions.find((a) => a.kind === 'retry');
@@ -201,7 +208,8 @@ function historyPlaces(reply: DamiReply): DamiHistoryTurn['places'] {
 // 'send'·'retry'가 상태를 바꾸지 않으면(같은 객체) 보내지 않는다. 답을 기다리는 중의 두 번째 전송을 막는다.
 // 'reply'·'local'·'settle'은 보낸 때의 epoch를 싣는다. 그사이 대화가 리셋됐으면 버린다.
 export function reduceDamiChat(state: DamiChatState, event: DamiChatEvent): DamiChatState {
-  if ('epoch' in event && event.type !== 'reset' && event.epoch !== state.epoch) return state;
+  const startsOver = event.type === 'reset' || event.type === 'open';
+  if ('epoch' in event && !startsOver && event.epoch !== state.epoch) return state;
   switch (event.type) {
     // 보내는 순간 직전 활성 surface와 조건 칩을 그때 앱 상태로 동결한다. 이미 동결된 값은 덮지 않는다.
     case 'send': {
@@ -294,8 +302,15 @@ export function reduceDamiChat(state: DamiChatState, event: DamiChatEvent): Dami
       return state.pending ? state : { ...state, pending: true };
     case 'settle':
       return { ...state, pending: false, awaitingReply: false };
+    case 'gone':
+      return { ...state, goneIds: event.ids };
     case 'reset':
       return { ...createDamiChatState(), epoch: event.epoch };
+    case 'open':
+      // 그사이 로그아웃 등으로 더 새 세대가 시작됐으면 옛 대화로 되돌아가지 않는다.
+      return event.epoch < state.epoch
+        ? state
+        : { ...createDamiChatState(), ...event.talk, epoch: event.epoch };
   }
 }
 
@@ -921,7 +936,7 @@ export const confirmRegionChange = ({ from, to, count, placeName }: RegionChange
     );
   });
 
-// 대화는 앱이 켜져 있는 동안 메모리에만 둔다.
+// 지금 나누는 대화 하나를 맡는다. 지난 대화의 저장과 목록은 useDamiTalks가 한다.
 export function useDamiChat() {
   const app = useAppState();
   // 답이 오는 동안 바구니·조건이 바뀔 수 있어, 적용할 때는 최신 컨텍스트를 읽는다.
@@ -1100,8 +1115,29 @@ export function useDamiChat() {
     dispatch({ type: 'missing-filled' });
   };
 
+  // 저장한 대화를 연다. epoch는 방금 resetDamiChat이 돌려준 새 세대다.
+  const open = (epoch: number, talk: RestoredTalk) => {
+    dispatch({ type: 'open', epoch, talk });
+    const ids = [...mentionedPlaces(talk.messages).keys()];
+    if (!ids.length) return;
+    // 요약 API는 없는 장소를 빼고 준다. 확인하지 못하면 그대로 둔다.
+    fetchContentSummaries(ids)
+      .then((found) => {
+        const known = new Set(found.map((content) => content.id));
+        const gone = ids.filter((id) => !known.has(id));
+        if (gone.length) dispatch({ type: 'gone', epoch, ids: gone });
+      })
+      .catch((error) => console.warn('[dami] 지난 추천 확인 실패', error));
+  };
+
   return {
     messages: state.messages,
+    turns: state.turns,
+    epoch: state.epoch,
+    goneIds: state.goneIds,
+    // 렌더를 기다리지 않은 지금 값. 저장한 대화를 읽어 오는 사이에 보낸 말을 덮지 않게 한다.
+    isPending: () => stateRef.current.pending,
+    open,
     pending: state.pending,
     awaitingReply: state.awaitingReply,
     send,

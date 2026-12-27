@@ -6,6 +6,7 @@ import {
   ENTRANCE_MAX_WAIT_MS,
   ENTRANCE_MS,
   ENTRANCE_STEP_MS,
+  markDrawn,
   messageToken,
   nextEntrance,
   TYPING_TOKEN,
@@ -108,6 +109,14 @@ describe('한 번만 나타나기', () => {
     createEntranceStage([], false).commit(messages, -1);
     const opened = createEntranceStage(messages, false);
     expect(messages.map((message, index) => plays(opened, message, index))).toEqual([false, false]);
+    expect(plays(opened, dami('새 답'), 3)).toBe(true);
+  });
+
+  it('저장했다 다시 연 대화는 나타나지 않고, 이어서 온 답은 나타난다', () => {
+    const messages = [user('질문'), dami('답'), local('sad', '실패')];
+    markDrawn(messages);
+    const opened = createEntranceStage(messages, false);
+    expect(messages.some((message, index) => plays(opened, message, index))).toBe(false);
     expect(plays(opened, dami('새 답'), 3)).toBe(true);
   });
 

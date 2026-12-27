@@ -3,6 +3,7 @@ import type { Content } from '../../types/content';
 import type { DamiReply } from '../../types/dami';
 import { createDamiChange, type DamiChange, type DamiSnapshot } from '../../utils/damiChanges';
 import {
+  addableCount,
   addNotice,
   BASKET_LIMIT,
   cardActionState,
@@ -25,7 +26,12 @@ describe('cardActionState', () => {
       hasBasketItems: true,
     });
 
-    expect(state).toEqual({ showAdd: true, added: false, needsRegionConfirm: false });
+    expect(state).toEqual({
+      showAdd: true,
+      added: false,
+      gone: false,
+      needsRegionConfirm: false,
+    });
   });
 
   it('cardActionState_otherRegionWithBasket_needsConfirm', () => {
@@ -55,7 +61,12 @@ describe('cardActionState', () => {
       hasBasketItems: true,
     });
 
-    expect(state).toEqual({ showAdd: true, added: true, needsRegionConfirm: false });
+    expect(state).toEqual({
+      showAdd: true,
+      added: true,
+      gone: false,
+      needsRegionConfirm: false,
+    });
   });
 
   it('cardActionState_unsupportedRegion_hidesAdd', () => {
@@ -230,5 +241,26 @@ describe('changeCardUndoArea', () => {
     for (const undo of ['stayLimit', 'changed', 'failed'] as const) {
       expect(changeCardUndoArea({ undo }, live)).toBe(undo);
     }
+  });
+});
+
+describe('지금은 없는 장소', () => {
+  const ctx = { selectedIds: [], regionId: 'hadong', hasBasketItems: false, goneIds: ['1'] };
+
+  it('담기에서 빠지고, 모두 담기의 수에도 들지 않는다', () => {
+    expect(cardActionState(card('1', 'hadong'), ctx)).toMatchObject({ showAdd: false, gone: true });
+    expect(cardActionState(card('2', 'hadong'), ctx)).toMatchObject({ showAdd: true, gone: false });
+    expect(planAdd([card('1', 'hadong'), card('2', 'hadong')], ctx).toAdd.map((c) => c.id)).toEqual(
+      ['2'],
+    );
+    expect(
+      addableCount([{ content: card('1', 'hadong') }, { content: card('2', 'hadong') }], ctx),
+    ).toBe(1);
+  });
+
+  it('다시 연 대화의 카드에는 되돌리기가 없다', () => {
+    expect(changeCardUndoArea({ undo: 'expired' }, { isLatest: true, pending: false })).toBe(
+      'none',
+    );
   });
 });

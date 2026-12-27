@@ -9,15 +9,22 @@ export interface CardContext {
   // 지금 여행 지역(selectedRegions[0]). 담이 action 적용(planDamiActions)과 같은 기준이다.
   regionId: string | null;
   hasBasketItems: boolean;
+  // 다시 연 대화에서 지금은 없는 것으로 확인된 장소
+  goneIds?: readonly string[];
 }
+
+// 상세를 열어도 볼 것이 없는 장소에는 추천한 이유 대신 이 말을 적는다.
+export const GONE_TEXT = '지금은 없는 장소예요';
 
 // showAdd: 지원 지역 장소만 담을 수 있다 — 모르는 지역으로 setTripRegion하면 바구니만 비워진다.
 // needsRegionConfirm: 다른 지역 장소를 담으면 지역이 바뀌며 바구니가 비워지므로 먼저 묻는다.
 export function cardActionState(card: Pick<Content, 'id' | 'regionId'>, ctx: CardContext) {
   const added = ctx.selectedIds.includes(card.id);
+  const gone = ctx.goneIds?.includes(card.id) ?? false;
   return {
-    showAdd: REGIONS.some((r) => r.id === card.regionId),
+    showAdd: REGIONS.some((r) => r.id === card.regionId) && !gone,
     added,
+    gone,
     needsRegionConfirm: !added && card.regionId !== ctx.regionId && ctx.hasBasketItems,
   };
 }
@@ -47,7 +54,7 @@ export function changeCardUndoArea(
   { isLatest, pending }: { isLatest: boolean; pending: boolean },
 ): 'button' | 'button-disabled' | 'undone' | 'stayLimit' | 'changed' | 'failed' | 'none' {
   if (change.undo === 'undone') return 'undone';
-  if (!isLatest) return 'none';
+  if (!isLatest || change.undo === 'expired') return 'none';
   if (change.undo === 'available') return pending ? 'button-disabled' : 'button';
   return change.undo;
 }

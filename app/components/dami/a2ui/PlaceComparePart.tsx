@@ -6,7 +6,7 @@ import { FONT } from '../../../constants/typography';
 import type { Content } from '../../../types/content';
 import type { DamiPart, DamiSurface } from '../../../types/damiSurface';
 import { ActionButton, ActionLabel } from '../damiButtons';
-import { type CardContext, cardActionState } from '../damiCardRules';
+import { type CardContext, cardActionState, GONE_TEXT } from '../damiCardRules';
 import { useDamiFloating } from '../damiFloating';
 import { PlaceNumber } from '../PlaceNumber';
 import { PartPhoto } from './PartPhoto';
@@ -120,21 +120,22 @@ export function PlaceComparePart({
       {floating ? null : <PartCaption>두 곳 비교</PartCaption>}
       <Columns>
         {places.map(({ content }) => {
-          const { showAdd, added } = cardActionState(content, ctx);
+          const { showAdd, added, gone } = cardActionState(content, ctx);
           const recommended = part.recommendId === content.id;
           const number = placeNumbers?.get(content.id);
           // 채팅에서는 담은 곳을, 지도 위에서는 권하는 곳의 담기를 강조한다.
           const primary = floating ? recommended && !added : added;
           const label = [number && `${number}번`, content.name].filter(Boolean).join(' ');
-          const facts = surface.compareFacts[content.id] ?? [];
+          const facts = gone ? [GONE_TEXT] : (surface.compareFacts[content.id] ?? []);
           return (
             <Column key={content.id}>
               <Detail
                 onPress={() => onPressDetail(content.id)}
+                disabled={gone}
                 activeOpacity={0.8}
-                accessibilityRole="button"
+                accessibilityRole={gone ? undefined : 'button'}
                 accessibilityLabel={recommended ? `${label}, 추천` : label}
-                accessibilityHint={detailHint}
+                accessibilityHint={gone ? undefined : detailHint}
               >
                 <PartPhoto uri={content.imageUrl} width="100%" height={PHOTO_HEIGHT} radius={12} />
                 {number ? <PlaceNumber number={number} inside={floating} /> : null}
