@@ -1,6 +1,8 @@
 import { REGIONS } from '../../constants/regions';
+import type { DamiChatMessage } from '../../hooks/useDamiChat';
 import type { Content } from '../../types/content';
 import type { DamiReply, DamiStepName } from '../../types/dami';
+import { latestReplyIndex } from '../../utils/damiConditions';
 import { withRo } from '../../utils/josa';
 import { mapAnswerOf } from '../../utils/mapAnswer';
 import { type CardContext, cardActionState, isMixedRegionGroup, planAdd } from './damiCardRules';
@@ -9,6 +11,8 @@ import { type CardContext, cardActionState, isMixedRegionGroup, planAdd } from '
 
 export const DECIDE_TEXT = '담은 곳으로 정할게';
 export const MORE_TEXT = '다른 곳도 볼래';
+export const SWAP_LABEL = '이곳으로 바꾸기';
+export const swapText = (name: string) => `${withRo(name)} 바꿔 줘`;
 // 버튼이 없는 웹과 예전 앱을 위해 서버가 함께 보내는 칩의 말
 const SAME_AS_BUTTONS = ['이걸로 정할게', MORE_TEXT];
 // 서버가 일정을 만들 수 있다고 보는 최소 장소 수
@@ -86,6 +90,24 @@ export const cardsOfReply = (reply: DamiReply) => mapAnswerOf(reply)?.cards ?? [
 
 export const replyStepButtons = (reply: DamiReply, ctx: CardContext) =>
   stepButtons(reply.step, cardsOfReply(reply), ctx);
+
+// 답의 카드에 넘길 단계(cardAddMode)와 카드를 막을지. 질문을 보내면 그 앞의 답은 지난 답이 된다.
+export function cardStepOf(
+  reply: DamiReply,
+  messages: DamiChatMessage[],
+  ctx: CardContext,
+): { step: DamiStepName | null; blocked: boolean } {
+  const latest = messages[latestReplyIndex(messages)];
+  if (latest?.role !== 'dami' || latest.reply !== reply) {
+    return { step: null, blocked: reply.step === 'CLOSED' };
+  }
+  // 바구니를 비웠거나 지역을 옮긴 뒤 다시 연 대화에는 바꿀 곳이 없어 그냥 담게 한다.
+  const swappable =
+    ctx.hasBasketItems &&
+    cardsOfReply(reply).some(({ content }) => content.regionId === ctx.regionId);
+  const step = reply.step === 'CLOSED' && !swappable ? null : (reply.step ?? null);
+  return { step, blocked: false };
+}
 
 // 버튼 줄과 뜻이 겹치는 서버 칩을 뺀다. 버튼이 없으면 그 칩이 다음으로 가는 길이라 남긴다.
 export const suggestionsBeside = (suggestions: string[], buttons: StepButton[]): string[] =>

@@ -19,6 +19,7 @@ import { GlassSurface } from '../components/atoms/GlassSurface';
 import { RoundIconButton } from '../components/atoms/RoundIconButton';
 import { surfaceDateAction } from '../components/dami/a2ui/surfaceRules';
 import { replyHeadline } from '../components/dami/damiCardRules';
+import { cardStepOf } from '../components/dami/stepButtons';
 import {
   cardsDrawn,
   foldedBar,
@@ -478,6 +479,13 @@ export function MapHomeScreen({
   const place = home.peek
     ? findPeekPlace(home.peek, answer, [...contents, ...mentioned.values()])
     : null;
+  // 핀으로 열었어도 추천한 곳이면 추천 카드와 같은 버튼을 둔다.
+  const peekRecommended =
+    answer !== null &&
+    [...answer.cards, ...answer.compared].some(({ content }) => content.id === place?.content.id);
+  const peekStep = peekRecommended
+    ? cardStepOf(answer.reply, messages, placeActions.ctx)
+    : { step: null, blocked: false };
   const seenRegion = useRef(region.id);
   // 매 렌더 돌지만 지역이 바뀐 렌더에서만 닫는다. 두면 지도가 앞 지역으로 돌아간다.
   useEffect(() => {
@@ -523,7 +531,7 @@ export function MapHomeScreen({
       bottom: bottomStack ? bottomStack.height + PIN_ROOM : FIT_PADDING_BOTTOM + bottomInset,
     },
     answer,
-    // 모자란 것을 묻는 동안에는 카드가 가려진다. 짝이 되는 카드 없이 핀만 고른 모양으로 남기지 않는다.
+    // 지역이나 날짜를 묻는 동안에는 카드가 가려진다. 짝이 되는 카드 없이 핀만 고른 모양으로 남기지 않는다.
     selectedId: home.peek || drawnCards.length ? home.selectedAnswerId : null,
     focus:
       place && !home.peek?.fromAnswer && onMap(place.content) ? toHomePlace(place.content) : null,
@@ -969,8 +977,10 @@ export function MapHomeScreen({
                         replyBarShown,
                       })}
                       ctx={placeActions.ctx}
-                      disabled={chat.pending && !awaitingReply}
+                      step={peekStep.step}
+                      disabled={peekStep.blocked || (chat.pending && !awaitingReply)}
                       onToggle={placeActions.toggleCard}
+                      onSwap={placeActions.swap}
                       onPressDetail={onPressDetail}
                       onStep={(id) => dispatch({ type: 'stepPlace', id })}
                       onClose={() => dispatch({ type: 'closePeek' })}

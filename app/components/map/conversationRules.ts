@@ -1,5 +1,10 @@
 import { REGIONS } from '../../constants/regions';
-import { type DamiChatMessage, lastRetryBubble, latestChange } from '../../hooks/useDamiChat';
+import {
+  asksForPlaces,
+  type DamiChatMessage,
+  lastRetryBubble,
+  latestChange,
+} from '../../hooks/useDamiChat';
 import type { Content } from '../../types/content';
 import type { DamiMood, DamiStepName } from '../../types/dami';
 import { isChangeRow } from '../../utils/damiChanges';
@@ -49,7 +54,8 @@ export function replyDisplays(messages: DamiChatMessage[]): Map<DamiChatMessage,
       following = [];
       continue;
     }
-    const asked = following.at(-1)?.mood === 'thinking';
+    const last = following.at(-1);
+    const asked = last?.mood === 'thinking';
     if (message.role === 'dami-local') {
       const repeated = message.mood === 'thinking' && asked;
       displays.set(message, { bubble: !repeated, cards: false, extras: !repeated });
@@ -62,14 +68,14 @@ export function replyDisplays(messages: DamiChatMessage[]): Map<DamiChatMessage,
     const refuted = bare && following[0]?.mood === 'sad';
     displays.set(message, {
       bubble: !kept && !refuted,
-      cards: !kept && !asked,
+      cards: !kept && (!asked || asksForPlaces(last)),
       extras: !kept,
     });
   }
   return displays;
 }
 
-// 지금 질문의 답이 추천한 곳 가운데 카드로 그려진 것. 모자란 것을 묻는 말풍선이 뜨면 카드는 가려진다.
+// 지금 질문의 답이 추천한 곳 가운데 카드로 그려진 것. 지역이나 날짜를 묻는 말풍선이 뜨면 카드는 가려진다.
 export function cardsDrawn(
   replies: LatestExchange['replies'],
   answer: MapAnswer | null,

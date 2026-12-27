@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { DamiChange, DamiChatMessage } from '../../hooks/useDamiChat';
+import { type DamiChange, type DamiChatMessage, missingBubble } from '../../hooks/useDamiChat';
 import type { Content } from '../../types/content';
 import type { DamiAction, DamiMood, DamiReply, DamiStepName } from '../../types/dami';
 import type { DamiPart } from '../../types/damiSurface';
@@ -130,6 +130,16 @@ describe('replyDisplays', () => {
   it('모자란 것을 물으면 앞 답은 말과 부품만 남고 카드는 접힌다', () => {
     const [reply] = show(dami({ places: places(2) }), local('thinking'));
     expect(reply).toEqual({ bubble: true, cards: false, extras: true });
+  });
+
+  it('장소를 묻는 동안에는 추천 카드를 가리지 않고, 날짜를 물으면 가린다', () => {
+    const answer = dami({ places: places(2) });
+    const asking = missingBubble(['PLACES', 'TRIP_DATE'], answer.reply);
+    expect(show(answer, asking)[0]).toEqual({ bubble: true, cards: true, extras: true });
+    // 추천한 곳을 한 번에 담을 수 없어 버튼이 없는 물음도 같다.
+    expect(show(answer, missingBubble(['PLACES'], null))[0]?.cards).toBe(true);
+    expect(show(answer, missingBubble(['TRIP_DATE'], answer.reply))[0]?.cards).toBe(false);
+    expect(cardsDrawn([answer, asking], mapAnswerOf(answer.reply))).toHaveLength(2);
   });
 
   it('모자란 것을 두 번 물으면 마지막 것만 남는다', () => {

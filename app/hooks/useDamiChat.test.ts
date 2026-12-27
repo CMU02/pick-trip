@@ -508,34 +508,27 @@ describe('damiErrorBubble', () => {
 });
 
 describe('missingSentence', () => {
-  it('asks only for what is missing', () => {
-    expect(missingSentence(['REGION', 'TRIP_DATE', 'PLACES'])).toBe(
-      '일정을 만들려면 어디로 언제 떠나는지와, 가 볼 곳 두 곳 이상이 필요해요.',
-    );
-    expect(missingSentence(['TRIP_DATE', 'PLACES'])).toBe(
-      '일정을 만들려면 언제 떠나는지와, 가 볼 곳 두 곳 이상이 필요해요.',
-    );
-    expect(missingSentence(['REGION', 'PLACES'])).toBe(
-      '일정을 만들려면 어디로 떠나는지와, 가 볼 곳 두 곳 이상이 필요해요.',
-    );
-    expect(missingSentence(['REGION', 'TRIP_DATE'])).toBe(
-      '어디로 언제 떠나는지만 알려 주시면 돼요.',
-    );
-    expect(missingSentence(['TRIP_DATE'])).toBe('언제 떠나는지만 알려 주시면 돼요.');
-    expect(missingSentence(['PLACES'])).toBe('가 볼 곳을 두 곳 이상 담아 주시면 돼요.');
-    expect(missingSentence(['REGION'])).toBe('어느 지역으로 갈지만 알려 주시면 돼요.');
+  it('지역, 장소, 날짜 가운데 처음 하나만 묻는다', () => {
+    const region = '어느 지역으로 갈지 알려 주세요.';
+    const places = '가 볼 곳을 두 곳 이상 담아 주세요.';
+    expect(missingSentence(['REGION'])).toBe(region);
+    expect(missingSentence(['PLACES'])).toBe(places);
+    expect(missingSentence(['TRIP_DATE'])).toBe('언제 떠나는지 알려 주세요.');
+    expect(missingSentence(['REGION', 'PLACES', 'TRIP_DATE'])).toBe(region);
+    expect(missingSentence(['PLACES', 'TRIP_DATE'])).toBe(places);
   });
 });
 
 describe('missingBubble', () => {
   const place = (id: string, regionId?: string) => ({ content: content(id, regionId), reason: '' });
 
-  it('offers the date and the recommended places', () => {
+  it('지금 묻는 것의 버튼만 준다', () => {
     const last = reply({ places: [place('a'), place('b')] });
-    expect(missingBubble(['TRIP_DATE', 'PLACES'], last).actions).toEqual([
-      { kind: 'pickDate' },
+    expect(missingBubble(['PLACES', 'TRIP_DATE'], last).actions).toEqual([
       { kind: 'addPlaces', contents: [content('a'), content('b')] },
     ]);
+    expect(missingBubble(['TRIP_DATE'], last).actions).toEqual([{ kind: 'pickDate' }]);
+    expect(missingBubble(['REGION', 'PLACES', 'TRIP_DATE'], last).actions).toEqual([]);
   });
 
   it('does not offer places from several regions, or without a recommendation', () => {
@@ -557,11 +550,11 @@ describe('withCurrentMissing', () => {
   });
 
   it('일부만 채웠으면 남은 것만 묻는다', () => {
-    const messages = [user, answer, missingBubble(['TRIP_DATE', 'PLACES'], four)];
+    const messages = [user, answer, missingBubble(['PLACES', 'TRIP_DATE'], four)];
     expect(withCurrentMissing(messages, ['TRIP_DATE'], four).at(-1)).toEqual({
       role: 'dami-local',
       mood: 'thinking',
-      text: '언제 떠나는지만 알려 주시면 돼요.',
+      text: '언제 떠나는지 알려 주세요.',
       actions: [{ kind: 'pickDate' }],
     });
   });

@@ -349,27 +349,32 @@ export function damiErrorBubble(
   }
 }
 
-export function missingSentence(missing: DamiMissing[]): string {
-  const region = missing.includes('REGION');
-  const date = missing.includes('TRIP_DATE');
-  if (!missing.includes('PLACES')) {
-    if (!date) return '어느 지역으로 갈지만 알려 주시면 돼요.';
-    return `${region ? '어디로 ' : ''}언제 떠나는지만 알려 주시면 돼요.`;
+// 모자란 것이 여럿이어도 처음 하나만 묻는다. 순서는 missingForPlan이 정한다.
+export function missingSentence([first]: DamiMissing[]): string {
+  switch (first) {
+    case 'REGION':
+      return '어느 지역으로 갈지 알려 주세요.';
+    case 'PLACES':
+      return '가 볼 곳을 두 곳 이상 담아 주세요.';
+    case 'TRIP_DATE':
+      return '언제 떠나는지 알려 주세요.';
   }
-  if (!region && !date) return '가 볼 곳을 두 곳 이상 담아 주시면 돼요.';
-  const trip = [region ? '어디로' : null, date ? '언제' : null].filter(Boolean).join(' ');
-  return `일정을 만들려면 ${trip} 떠나는지와, 가 볼 곳 두 곳 이상이 필요해요.`;
 }
+
+// 장소를 묻는 말풍선인지. 앞 답의 추천 카드에서 고르면 되므로 카드를 가리지 않는다.
+export const asksForPlaces = (message: DamiLocalMessage) =>
+  message.text === missingSentence(['PLACES']);
 
 // 모자란 조건을 묻는 말풍선. 바로 정할 수 있는 것은 버튼으로 함께 준다.
 export function missingBubble(
   missing: DamiMissing[],
   lastReply: DamiReply | null,
 ): DamiLocalMessage {
+  const [asked] = missing;
   const actions: DamiLocalAction[] = [];
-  if (missing.includes('TRIP_DATE')) actions.push({ kind: 'pickDate' });
+  if (asked === 'TRIP_DATE') actions.push({ kind: 'pickDate' });
   const places = lastReply?.places ?? [];
-  if (missing.includes('PLACES') && places.length && !isMixedRegionGroup(places)) {
+  if (asked === 'PLACES' && places.length && !isMixedRegionGroup(places)) {
     actions.push({ kind: 'addPlaces', contents: places.map((place) => place.content) });
   }
   return { role: 'dami-local', mood: 'thinking', text: missingSentence(missing), actions };

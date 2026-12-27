@@ -12,6 +12,7 @@ import { DamiMessage } from '../dami/DamiMessage';
 import { replyHeadline } from '../dami/damiCardRules';
 import { Appear, EntranceScope, useEntranceStage } from '../dami/Entrance';
 import { ENTRANCE_MS, messageToken, TYPING_TOKEN } from '../dami/entranceRules';
+import { cardStepOf } from '../dami/stepButtons';
 import {
   hasExtras,
   movingRegionName,
@@ -105,7 +106,7 @@ export function MapConversation({
   onPickDate,
   onLogin,
 }: MapConversationProps) {
-  const { ctx, toggleCard, addAll, decide, makePlan } = placeActions;
+  const { ctx, toggleCard, addAll, decide, swap, makePlan } = placeActions;
   const { messages, pending } = chat;
   const displays = replyDisplays(exchange.replies);
   const cards = answer?.cards ?? [];
@@ -164,15 +165,17 @@ export function MapConversation({
           {(replyCards.length > 0 || buttons.length > 0 || extras) && (
             // 조건을 고치는 동안에도 지우지 않는다 — 달력에서 고르던 날짜 같은 부품 상태가 사라진다.
             <Group style={editing && HIDDEN} pointerEvents="box-none">
-              {replyCards.length > 0 && (
+              {isReply && replyCards.length > 0 && (
                 <MapPlaceCarousel
                   cards={replyCards}
                   ctx={ctx}
+                  step={cardStepOf(message.reply, messages, ctx).step}
                   disabled={pending}
                   visible={visible && !editing}
                   selectedId={selectedId}
                   onSelect={onSelect}
                   onToggle={toggleCard}
+                  onSwap={swap}
                   onPeek={onPeek}
                 />
               )}

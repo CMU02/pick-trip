@@ -1,15 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { DamiChatMessage } from '../../hooks/useDamiChat';
 import type { Content } from '../../types/content';
 import type { DamiReply, DamiStepName } from '../../types/dami';
 import type { CardContext } from './damiCardRules';
 import {
   basketCount,
+  cardStepOf,
   DECIDE_TEXT,
   MORE_TEXT,
   placeStepButtons,
   replyStepButtons,
   replySuggestions,
   suggestionsBeside,
+  swapText,
 } from './stepButtons';
 
 vi.mock('../../services/apiClient', () => ({ apiClient: {} }));
@@ -130,6 +133,47 @@ describe('replyStepButtons', () => {
       '한 곳 더 고르면 정할 수 있어요',
       '다른 곳도 볼래',
     ]);
+  });
+});
+
+describe('cardStepOf', () => {
+  const user: DamiChatMessage = { role: 'user', text: '질문' };
+  const said = (r: DamiReply): DamiChatMessage => ({ role: 'dami', reply: r, change: null });
+  const closed = reply('CLOSED', cards(2));
+  const basket = ctx(['a', 'b']);
+  const past = { step: null, blocked: true };
+
+  it('마지막 답의 카드에만 단계를 넘기고, 지난 휴무 답의 카드는 막는다', () => {
+    expect(cardStepOf(closed, [user, said(closed)], basket)).toEqual({
+      step: 'CLOSED',
+      blocked: false,
+    });
+    // 답을 기다리는 중
+    expect(cardStepOf(closed, [said(closed), user], basket)).toEqual(past);
+    expect(cardStepOf(closed, [said(closed), user, said(reply('PLAN'))], basket)).toEqual(past);
+  });
+
+  it('다른 단계와 단계가 없는 지난 답은 막지 않는다', () => {
+    for (const step of [null, undefined, 'PLACES'] as const) {
+      const old = reply(step, cards(2));
+      expect(cardStepOf(old, [said(old), user], basket)).toEqual({ step: null, blocked: false });
+    }
+    const old = reply(undefined, cards(2));
+    expect(cardStepOf(old, [said(old)], basket)).toEqual({ step: null, blocked: false });
+  });
+
+  it('바구니가 비었거나 다른 지역이면 바꿀 곳이 없어 그냥 담게 한다', () => {
+    const add = { step: null, blocked: false };
+    expect(cardStepOf(closed, [said(closed)], ctx())).toEqual(add);
+    expect(cardStepOf(closed, [said(closed)], ctx(['a'], { regionId: 'hadong' }))).toEqual(add);
+  });
+});
+
+describe('swapText', () => {
+  it('받침에 맞는 조사를 붙인다', () => {
+    expect(swapText('선비촌')).toBe('선비촌으로 바꿔 줘');
+    expect(swapText('부석사')).toBe('부석사로 바꿔 줘');
+    expect(swapText('무섬마을')).toBe('무섬마을로 바꿔 줘');
   });
 });
 

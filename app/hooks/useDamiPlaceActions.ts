@@ -7,7 +7,7 @@ import {
   missingForPlan,
   planAdd,
 } from '../components/dami/damiCardRules';
-import { basketCount, DECIDE_TEXT, MIN_PLACES } from '../components/dami/stepButtons';
+import { basketCount, DECIDE_TEXT, MIN_PLACES, swapText } from '../components/dami/stepButtons';
 import { REGIONS } from '../constants/regions';
 import { useAppState } from '../contexts/AppStateContext';
 import type { Content } from '../types/content';
@@ -36,6 +36,8 @@ export interface DamiPlaceActions {
   addAll: (contents: Content[]) => Promise<AddResult>;
   // 장소를 정한다. 담은 곳이 없으면 추천한 곳을 모두 담고 나서 담이에게 말한다.
   decide: (contents: Content[]) => void;
+  // 쉬는 곳을 이곳으로 바꿔 달라고 담이에게 말한다. 바구니는 담이의 답이 바꾼다.
+  swap: (content: Content) => void;
   // 지금 일정을 만들기에 모자란 것. 답의 readyToPlan은 답 이후 담고 뺀 것을 모른다.
   missing: DamiMissing[];
   // 지금 조건이 모자라면 담이가 묻고, 다 갖춰졌으면 onPlan을 부른다.
@@ -177,6 +179,12 @@ export function useDamiPlaceActions(
     });
   };
 
+  const swap = ({ name }: Content) => {
+    // 렌더를 기다리지 않은 값으로 보아 연달아 눌러도 한 번만 보낸다.
+    if (addingRef.current || chat.isPending()) return;
+    send(swapText(name));
+  };
+
   const missing = missingForPlan({
     hasRegion: ctx.regionId !== null,
     hasTripDate: trip.tripDate !== null,
@@ -196,6 +204,7 @@ export function useDamiPlaceActions(
     },
     addAll: (contents: Content[]) => runAdd(() => addAll(contents)),
     decide,
+    swap,
     missing,
     makePlan,
   };

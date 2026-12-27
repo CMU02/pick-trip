@@ -7,17 +7,19 @@ import { SCREEN_SIDE_PADDING } from '../../constants/layout';
 import { FONT } from '../../constants/typography';
 import type { DamiChatMessage, useDamiChat } from '../../hooks/useDamiChat';
 import type { DamiPlaceActions } from '../../hooks/useDamiPlaceActions';
+import type { DamiStepName } from '../../types/dami';
 import { chipRowSlop } from '../../utils/chipRowSlop';
 import { latestMessageScrollY } from '../../utils/damiChatScroll';
 import { type AnswerPlace, mapAnswerOf } from '../../utils/mapAnswer';
 import { replyLayout } from '../dami/a2ui/surfaceRules';
+import { DamiButton } from '../dami/DamiButton';
 import { DamiMessage } from '../dami/DamiMessage';
 import { SuggestionButton, SuggestionLabel, SuggestionRow } from '../dami/damiButtons';
-import { cardActionState, GONE_TEXT, replyHeadline } from '../dami/damiCardRules';
+import { cardActionState, cardAddMode, GONE_TEXT, replyHeadline } from '../dami/damiCardRules';
 import { Appear, EntranceScope, useEntranceStage } from '../dami/Entrance';
 import { cardWithNext, messageToken, TYPING_TOKEN } from '../dami/entranceRules';
 import { PlaceNumber } from '../dami/PlaceNumber';
-import { replySuggestions } from '../dami/stepButtons';
+import { cardStepOf, replySuggestions, SWAP_LABEL } from '../dami/stepButtons';
 import {
   hasExtras,
   isRegionChoice,
@@ -79,17 +81,18 @@ const ListFrame = styled(Appear)`
   background-color: ${COLORS.white};
 `;
 
-const PlaceRow = styled(View)<{ $first: boolean }>`
-  flex-direction: row;
-  align-items: center;
-  gap: 12px;
+// 바꾸기 버튼은 이름을 밀어내지 않게 아래 줄에 둔다($stacked).
+const PlaceRow = styled(View)<{ $first: boolean; $stacked: boolean }>`
+  flex-direction: ${({ $stacked }) => ($stacked ? 'column' : 'row')};
+  align-items: ${({ $stacked }) => ($stacked ? 'stretch' : 'center')};
+  gap: ${({ $stacked }) => ($stacked ? 10 : 12)}px;
   padding: 9px 10px;
   border-top-width: ${({ $first }) => ($first ? 0 : 1)}px;
   border-top-color: ${COLORS.line};
 `;
 
-const PlaceMain = styled(TouchableOpacity)`
-  flex: 1;
+const PlaceMain = styled(TouchableOpacity)<{ $stacked: boolean }>`
+  ${({ $stacked }) => ($stacked ? '' : 'flex: 1;')}
   flex-direction: row;
   align-items: center;
   gap: 12px;
@@ -155,6 +158,8 @@ const PastLabel = styled(Text)`
 interface PlacesProps {
   places: AnswerPlace[];
   placeActions: DamiPlaceActions;
+  // cardStepOf의 단계
+  step: DamiStepName | null;
   // 뒤에 새로 물어본 지난 답. 담기는 막고 장소 정보만 열어 둔다.
   past: boolean;
   pending: boolean;
@@ -162,14 +167,16 @@ interface PlacesProps {
   peekHint: string;
 }
 
-function LogPlaces({ places, placeActions, past, pending, onPeek, peekHint }: PlacesProps) {
-  const { ctx, toggleCard } = placeActions;
+function LogPlaces({ places, placeActions, step, past, pending, onPeek, peekHint }: PlacesProps) {
+  const { ctx, toggleCard, swap } = placeActions;
   const canAdd = !isRegionChoice(places, ctx);
   return (
     <PlaceList>
       <ListFrame name="places" withNext />
       {places.map(({ content, reason, number }, index) => {
         const { showAdd, added, gone } = cardActionState(content, ctx);
+        const addMode = cardAddMode(step, { showAdd: showAdd && canAdd, added });
+        const stacked = addMode === 'swap';
         const note = gone ? GONE_TEXT : reason;
         return (
           <Appear
@@ -177,8 +184,9 @@ function LogPlaces({ places, placeActions, past, pending, onPeek, peekHint }: Pl
             name={`place-${content.id}`}
             withNext={cardWithNext(index, places.length)}
           >
-            <PlaceRow $first={index === 0}>
+            <PlaceRow $first={index === 0} $stacked={stacked}>
               <PlaceMain
+                $stacked={stacked}
                 onPress={() => onPeek(content.id)}
                 disabled={gone}
                 activeOpacity={0.8}
@@ -197,7 +205,15 @@ function LogPlaces({ places, placeActions, past, pending, onPeek, peekHint }: Pl
                   {note ? <PlaceReason numberOfLines={2}>{note}</PlaceReason> : null}
                 </PlaceInfo>
               </PlaceMain>
-              {showAdd && canAdd && (
+              {addMode === 'swap' && (
+                <DamiButton
+                  label={SWAP_LABEL}
+                  accessibilityLabel={`${content.name} ${SWAP_LABEL}`}
+                  disabled={past || pending}
+                  onPress={() => swap(content)}
+                />
+              )}
+              {addMode === 'add' && (
                 <MapAddButton
                   name={content.name}
                   added={added}
@@ -349,7 +365,8 @@ export function MapChatLog({
         ? replyButtons(message, cards, messages, ctx)
         : [];
     const shown = withoutUndoTwice(message, buttons);
-    const places = { places: cards, placeActions, past, pending, onPeek, peekHint };
+    const step = isReply ? cardStepOf(message.reply, messages, ctx).step : null;
+    const places = { places: cards, placeActions, step, past, pending, onPeek, peekHint };
     const suggestions =
       isReply &&
       !past &&

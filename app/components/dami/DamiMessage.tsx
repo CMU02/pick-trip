@@ -39,7 +39,13 @@ import { localButton, replyHeadline } from './damiCardRules';
 import { DamiFloatingContext } from './damiFloating';
 import { Appear } from './Entrance';
 import { StepButtonRow } from './StepButtonRow';
-import { cardsOfReply, replyStepButtons, replySuggestions, type StepButton } from './stepButtons';
+import {
+  cardStepOf,
+  cardsOfReply,
+  replyStepButtons,
+  replySuggestions,
+  type StepButton,
+} from './stepButtons';
 
 interface DamiMessageProps {
   chat: ReturnType<typeof useDamiChat>;
@@ -143,7 +149,7 @@ function MessageBody({
 }: DamiMessageProps) {
   const app = useAppState();
   const trip = visibleTrip(app, app.decided);
-  const { ctx, toggleCard, addAll, decide, makePlan } = placeActions;
+  const { ctx, toggleCard, addAll, decide, swap, makePlan } = placeActions;
 
   const send =
     onSend ??
@@ -164,6 +170,7 @@ function MessageBody({
   const placeHandlers = {
     ctx,
     onToggle: toggleCard,
+    onSwap: swap,
     onAddAll: addAll,
     onPlan: () => makePlan(onPlan),
     onPressDetail,
@@ -219,6 +226,7 @@ function MessageBody({
             <DamiPlaceBlock
               {...placeHandlers}
               places={placeCardPlaces(surface, part)}
+              step={cardStepOf(reply, chat.messages, ctx).step}
               disabled={disabled}
               dimmedByParent={!active}
               showPlanButton={showBlockPlanButton}
@@ -292,6 +300,7 @@ function MessageBody({
           placeCardPlaces(reply.surface, part).length > 0,
       ) ?? null;
     const buttonsAt = (block: DamiPart | null) => buttons && (block === lastBlock ? buttons : []);
+    const { step, blocked } = cardStepOf(reply, chat.messages, ctx);
     const pressButton = (action: StepButton['action']) => pressStepButton(reply, action);
     return (
       <>
@@ -299,7 +308,9 @@ function MessageBody({
           <DamiPlaceBlock
             {...placeHandlers}
             places={layout.fixedPlaces}
+            step={step}
             disabled={chat.pending}
+            blocked={blocked}
             showPlanButton={layout.showFixedPlanButton}
             buttons={buttonsAt(null)}
             onPressButton={pressButton}

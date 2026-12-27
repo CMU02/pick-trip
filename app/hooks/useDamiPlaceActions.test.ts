@@ -251,6 +251,20 @@ describe('decide', () => {
     expect(say).not.toHaveBeenCalled();
   });
 
+  it('swap은 바꿔 달라고 한 번만 말하고 바구니는 건드리지 않는다', async () => {
+    const { actions, log, finish } = setupDecide(['a', 'b']);
+    actions.swap(recommended[0]);
+    actions.swap(recommended[0]);
+    actions.swap(recommended[1]);
+    await finish();
+    expect(log).toEqual(['장소c로 바꿔 줘:a,b']);
+    expect(app.addPlaces).not.toHaveBeenCalled();
+
+    const waiting = setupDecide(['a', 'b'], { pending: true });
+    waiting.actions.swap(recommended[0]);
+    expect(waiting.say).not.toHaveBeenCalled();
+  });
+
   it('addAll은 결과를 알려 준다', async () => {
     expect(await setupDecide([]).actions.addAll(recommended)).toBe('added');
     expect(await setupDecide(['c', 'd']).actions.addAll(recommended)).toBe('already');
