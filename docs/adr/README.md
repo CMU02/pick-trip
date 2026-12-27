@@ -91,6 +91,7 @@
 | [0035](server/0035-dami-grounds-place-text-in-summary.md) | 담이의 장소 소개는 DB 소개글로만 씀 | 2026-12-27 |
 | [0036](server/0036-dami-prepared-regions-and-place-intros.md) | 담이의 지원 지역은 지시문에 적고, 카드 한 줄 소개는 미리 써 둔 문장을 서버가 붙임 | 2026-12-27 |
 | [0037](server/0037-dami-retries-within-request-timeout.md) | 담이는 일찍 실패한 모델 요청을 요청당 제한 시간 안에서 다시 보냄 | 2026-12-27 |
+| [0038](server/0038-everyday-stores-only-when-asked.md) | 여행지로 보기 어려운 매장은 파일로 골라 두고, 사용자가 찾을 때만 추천 | 2026-12-27 |
 
 ### client
 
