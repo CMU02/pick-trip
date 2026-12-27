@@ -831,3 +831,43 @@ describe('답을 기다리는 동안', () => {
     expect(classes()).toEqual(['pin dot', 'num']);
   });
 });
+
+describe('여행지로 보기 어려운 매장', () => {
+  const store = (id: string, latitude = 35.2, longitude = 127.7): MapHomePlace => ({
+    ...place(id, latitude, longitude),
+    everydayStore: true,
+  });
+
+  it('빼지 않고 다른 장소보다 작고 흐린 점으로 그 아래에 그린다', () => {
+    const app = runMap([place('1'), store('2')]);
+    const [normal, faint] = app.shown();
+    expect(app.classes()).toEqual(['pin', 'pin store']);
+    expect(faint.zIndex).toBeLessThan(normal.zIndex ?? 0);
+    expect(faint.content.attributes['aria-label']).toBe('장소2');
+  });
+
+  it('답이 떠서 장소가 점으로 물러났다가 돌아와도 매장은 계속 흐리다', () => {
+    const app = runMap([place('1'), store('2', 35.3)]);
+    app.run(dimPlacesScript(true));
+    expect(app.classes()).toEqual(['pin dot', 'pin dot store']);
+    app.run(dimPlacesScript(false));
+    expect(app.classes()).toEqual(['pin', 'pin store']);
+  });
+
+  it('겹친 자리를 누르면 더 크게 보이는 장소가, 따로 있으면 매장이 골라진다', () => {
+    const app = runMap([place('1'), store('2', 35.205), store('3', 35.3)]);
+    const [, near, far] = app.shown();
+    app.pressAt(near, 200, 395);
+    app.pressAt(far, 200, 300);
+    expect(app.posted.slice(-2)).toEqual([
+      { type: 'select', id: '1' },
+      { type: 'select', id: '3' },
+    ]);
+  });
+
+  it('고르면 다른 장소와 똑같이 크게 보인다', () => {
+    const app = runMap([store('2')]);
+    app.run(focusPlaceScript(store('2')));
+    expect(app.classes()).toEqual(['focus']);
+  });
+});

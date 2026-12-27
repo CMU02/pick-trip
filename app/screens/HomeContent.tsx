@@ -406,7 +406,9 @@ export function HomeContent({
   }, [selectedRegionsKey]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: contentIdsKey/shuffleSeed가 바뀔 때만 다시 섞으면 되고, contents 참조 자체는 매 렌더 새로 생겨 의존성에서 뺀다
   const shuffledContents = useMemo(() => shuffle(contents), [contentIdsKey, shuffleSeed]);
-  const candidates = shuffledContents.filter((c) => !selectedIds.includes(c.id));
+  const candidates = shuffledContents.filter(
+    (c) => !c.everydayStore && !selectedIds.includes(c.id),
+  );
   // 첫 화면의 큰 칸이라 사진 있는 곳부터 채운다.
   const slides = [
     ...candidates.filter((c) => c.imageUrl),

@@ -296,12 +296,20 @@ interface MapHomeScreenProps {
 const HIDDEN = { display: 'none' } as const;
 const SHRINK = { flexShrink: 1 } as const;
 
-const toHomePlace = ({ id, name, category, latitude, longitude }: Content): MapHomePlace => ({
+const toHomePlace = ({
   id,
   name,
   category,
   latitude,
   longitude,
+  everydayStore,
+}: Content): MapHomePlace => ({
+  id,
+  name,
+  category,
+  latitude,
+  longitude,
+  everydayStore,
 });
 
 // 홈 탭 안에서 대시보드 위에 펼치는 "지도 홈". 여행 지역의 장소를 지도에 올리고, 지도 기준으로 담이에게 묻는다.
