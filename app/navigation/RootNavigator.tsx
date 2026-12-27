@@ -125,6 +125,7 @@ function ItineraryGate() {
     dayStartTimesByDay,
     tripDate,
     companion,
+    skipCompanion,
     stylePrefs,
     travelModes,
     generateMode,
@@ -146,7 +147,7 @@ function ItineraryGate() {
       dayStartTimesByDay={dayStartTimesByDay}
       travelDate={tripDate ? toDateString(tripDate.startDate) : null}
       duration={tripDate?.nights ?? null}
-      companion={companion}
+      companion={skipCompanion ? null : companion}
       stylePrefs={stylePrefs}
       travelModes={travelModes}
       generateMode={generateMode}

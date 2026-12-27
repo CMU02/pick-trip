@@ -92,6 +92,9 @@ interface AppStateValue {
   // 다시 눌러도 제목이 "나만의 여행 일정"으로 바뀌어버리지 않게 한다.
   initialItineraryTitle: string | undefined;
   setInitialItineraryTitle: (value: string | undefined) => void;
+  // 만들 일정에서 동행을 뺄지. 담이에서 시작했는데 동행을 정하지 않은 경우다.
+  skipCompanion: boolean;
+  setSkipCompanion: (value: boolean) => void;
   isBasketLoading: boolean;
   hasBasketItems: boolean;
   selectedIds: string[];
@@ -161,6 +164,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [initialStops, setInitialStops] = useState<ItineraryStop[] | undefined>(undefined);
   const [initialItineraryId, setInitialItineraryId] = useState<string | undefined>(undefined);
   const [initialItineraryTitle, setInitialItineraryTitle] = useState<string | undefined>(undefined);
+  const [skipCompanion, setSkipCompanion] = useState(false);
   const damiEpochRef = useRef(0);
   const [damiEpoch, setDamiEpoch] = useState(0);
   const getDamiEpoch = () => damiEpochRef.current;
@@ -643,6 +647,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setInitialItineraryId,
     initialItineraryTitle,
     setInitialItineraryTitle,
+    skipCompanion,
+    setSkipCompanion,
     isBasketLoading,
     hasBasketItems: basketItems.length > 0,
     selectedIds,

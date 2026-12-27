@@ -101,6 +101,7 @@ function setup() {
     messages,
     turns: [],
     companionNote: null,
+    decided: {},
     ...over,
   });
   const reset = () => {
@@ -379,5 +380,41 @@ describe('talkBook', () => {
     expect(book.getState().talks).toEqual([]);
     expect(storage.records.size).toBe(0);
     expect(storage.indexOf('guest').talks).toEqual([]);
+  });
+
+  it('다시 연 직후에는 저장하지 않아, 저장한 정한 값을 빈 값으로 덮지 않는다', async () => {
+    const { storage, env, book, chat, reset } = setup();
+    await book.switchOwner('guest');
+    const decided = { region: 'yeongju' };
+    book.record(chat([user('하나')], { decided }));
+    reset();
+    await storage.settle();
+    const found = await book.load('t1');
+    if (!found) throw new Error('없음');
+    expect(found.decided).toEqual(decided);
+    env.epoch += 1;
+    // 지난 날짜처럼 지금 앱과 달라 일부가 빠진 값으로 연다.
+    const opened = chat(found.messages, { decided: {} });
+    const save = vi.spyOn(storage.api, 'saveTalk');
+    book.adopt(found, opened);
+    book.record({ ...opened, decided: {} });
+    await storage.settle();
+    expect(save).not.toHaveBeenCalled();
+    expect(storage.records.get('guest/t1')?.decided).toEqual(decided);
+  });
+
+  it('말이 같아도 정한 값이 달라지면 다시 저장하고 목록 순서는 그대로 둔다', async () => {
+    const { storage, book, chat, reset, titles } = setup();
+    await book.switchOwner('guest');
+    const talking = chat([user('하나')]);
+    book.record(talking);
+    const { updatedAt } = book.getState().talks[0];
+    book.record({ ...talking, decided: { companion: 'whole_family' } });
+    await storage.settle();
+    expect(storage.records.get('guest/t1')?.decided).toEqual({ companion: 'whole_family' });
+    expect(book.getState().talks[0].updatedAt).toBe(updatedAt);
+    reset();
+    book.record(chat([user('둘')]));
+    expect(titles()).toEqual(['둘', '하나']);
   });
 });

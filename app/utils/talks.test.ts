@@ -3,8 +3,10 @@ import type { DamiChatMessage } from '../hooks/useDamiChat';
 import type { Content } from '../types/content';
 import type { DamiReply } from '../types/dami';
 import type { TalkRecord, TalkSummary } from '../types/talk';
-import type { DamiChange } from './damiChanges';
+import type { DamiChange, DamiSnapshot } from './damiChanges';
 import {
+  decidedFrom,
+  decidedValuesOf,
   groupTalks,
   INTERRUPTED_TEXT,
   MAX_TALKS,
@@ -17,6 +19,7 @@ import {
   talkStartLabel,
   unpackTalk,
 } from './talks';
+import { type Decided, NOTHING_DECIDED } from './tripDecided';
 
 vi.mock('../services/apiClient', () => ({ apiClient: {} }));
 
@@ -256,5 +259,62 @@ describe('packTalk', () => {
     ) as TalkRecord;
     const kept = messages.map((m) => m.role === 'dami' && m.change?.before.basketItems.length);
     expect(kept).toEqual([0, 1]);
+  });
+});
+
+describe('정한 값 저장', () => {
+  const all: Decided = { region: true, tripDate: true, companion: true, departTime: true };
+  const trip = (over: Partial<DamiSnapshot> = {}): DamiSnapshot => ({
+    selectedRegions: ['yeongju'],
+    tripDate: { startDate: new Date(2027, 0, 11), nights: 1, durationType: '1night' },
+    dayStartTimesByDay: { 1: '10:00' },
+    companion: 'whole_family',
+    stylePrefs: [],
+    travelModes: ['CAR'],
+    startContentId: null,
+    basketItems: [],
+    ...over,
+  });
+
+  it('정한 것만 담고 날짜는 문자열로 적는다', () => {
+    expect(decidedValuesOf(trip(), all)).toEqual({
+      region: 'yeongju',
+      tripDate: { startDate: '2027-01-11', nights: 1 },
+      companion: 'whole_family',
+      departTimes: { 1: '10:00' },
+    });
+    expect(decidedValuesOf(trip(), NOTHING_DECIDED)).toEqual({});
+    expect(
+      decidedValuesOf(
+        trip({ selectedRegions: [], tripDate: null, companion: null, dayStartTimesByDay: {} }),
+        all,
+      ),
+    ).toEqual({});
+  });
+
+  it('저장한 값이 지금 앱의 값과 같은 것만 정한 것으로 본다', () => {
+    const saved = JSON.parse(JSON.stringify(decidedValuesOf(trip(), all)));
+    expect(decidedFrom(saved, trip())).toEqual(all);
+    const later = trip({
+      tripDate: { startDate: new Date(2027, 0, 12), nights: 1, durationType: '1night' },
+    });
+    expect(decidedFrom(saved, later)).toEqual({ ...all, tripDate: false });
+    expect(decidedFrom(saved, trip({ dayStartTimesByDay: {} }))).toEqual({
+      ...all,
+      departTime: false,
+    });
+  });
+
+  it('restore_withoutDecided_none: 기록이 없거나 깨졌으면 아무것도 정하지 않은 것으로 본다', () => {
+    const empty = trip({
+      selectedRegions: [],
+      tripDate: null,
+      companion: null,
+      dayStartTimesByDay: {},
+    });
+    for (const saved of [undefined, null, 'x', {}, { tripDate: null, departTimes: null }]) {
+      expect(decidedFrom(saved as never, trip())).toEqual(NOTHING_DECIDED);
+      expect(decidedFrom(saved as never, empty)).toEqual(NOTHING_DECIDED);
+    }
   });
 });
