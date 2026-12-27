@@ -23,6 +23,7 @@ import { toDateString } from '../../utils/tripDate';
 import { visibleTrip } from '../../utils/tripDecided';
 import { DamiSurfaceView } from './a2ui/DamiSurfaceView';
 import {
+  askedNightsOf,
   canPlanAt,
   companionTapAction,
   placeCardPlaces,
@@ -227,6 +228,7 @@ function MessageBody({
             />
           </PlaceCardSlot>
         )}
+        askedNights={askedNightsOf(reply)}
         onApplyDate={(startDate, nights) =>
           applyParts(reply, surfaceDateAction(startDate, nights), pickedDateText(startDate, nights))
         }
