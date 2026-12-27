@@ -195,8 +195,8 @@ export function planOptions(snapshot: DamiSnapshot, laterStartTimes?: (string | 
 - `status`가 바뀌면 낭독 문구를 다시 쓴다.
 - 지도는 길이 생기거나 바뀌어도 움직이지 않는다. `fit.key`가 바뀔 때만 맞춘다.
 
-- [ ] 실패하는 테스트: 같은 `content.id`에 `key`가 다른 핀 둘이 모두 그려진다, 길의 실선/점선, 같은 경로로 장면을 다시 놓아도 `Polyline`을 새로 만들지 않는다, 장면을 바꾸면 앞 길이 지워진다, `status`가 낭독 문구에 쓰인다
-- [ ] 구현하고 `bunx vitest run src/components/map` 통과
+- [x] 실패하는 테스트: 같은 `content.id`에 `key`가 다른 핀 둘이 모두 그려진다, 길의 실선/점선, 같은 경로로 장면을 다시 놓아도 `Polyline`을 새로 만들지 않는다, 장면을 바꾸면 앞 길이 지워진다, `status`가 낭독 문구에 쓰인다
+- [x] 구현하고 `bunx vitest run src/components/map` 통과
 
 ### Task 3: 틀이 바구니와 일정에 지도를 둔다
 
@@ -220,8 +220,8 @@ export function useBasketMapFold(): { isReady: boolean; isFolded: boolean; toggl
 - 알림은 두 화면의 아래 버튼 줄(`data-slot="action-bar"`)을 비킨다.
 - `Header`의 "폭을 다 쓰고 고정하지 않는다"는 `inside`에만 적용한다.
 
-- [ ] 실패하는 테스트: `/chat → /basket → /itinerary → /contents/1 → /itinerary`를 오가도 `children`이 한 번만 마운트되고 `MapStage`도 하나다, 두 새 주소에 푸터가 있다, `/basket`에서 접으면 `MapStage`가 감춰지고 다시 열면 같은 지도다, 접힌 채로 들어오면 `MapStage`가 마운트되지 않는다, 저장된 접힘이 첫 그림의 속성에 나온다, 로그인한 좁은 화면의 `/basket`에 위쪽 줄이 있고 `/chat`에는 없다, `mapRouteOf("/basket/x") === null`
-- [ ] 구현하고 `bunx vitest run src/components/layout src/hooks/useBasketMapFold.test.ts src/lib` 통과
+- [x] 실패하는 테스트: `/chat → /basket → /itinerary → /contents/1 → /itinerary`를 오가도 `children`이 한 번만 마운트되고 `MapStage`도 하나다, 두 새 주소에 푸터가 있다, `/basket`에서 접으면 `MapStage`가 감춰지고 다시 열면 같은 지도다, 접힌 채로 들어오면 `MapStage`가 마운트되지 않는다, 저장된 접힘이 첫 그림의 속성에 나온다, 로그인한 좁은 화면의 `/basket`에 위쪽 줄이 있고 `/chat`에는 없다, `mapRouteOf("/basket/x") === null`
+- [x] 구현하고 `bunx vitest run src/components/layout src/hooks/useBasketMapFold.test.ts src/lib` 통과
 
 ### Task 4: 어디서나 한 지역만 담는다
 
@@ -261,8 +261,8 @@ export function useBasketToggle(content: Content): {
 - 바구니가 준비되기 전(`hydrated === false`)이거나 `damiStore`가 아직 누구의 것인지 모를 때 누르면, 담지 않고 `BASKET_BUSY`를 알린다. 주인이 정해지기 전에 여행 지역을 저장하면 다른 회원의 여행에 섞인다.
 - 담기 버튼은 막혀도 `disabled`로 끄지 않고 `aria-disabled`로 흐리게만 한다.
 
-- [ ] 실패하는 테스트: 하동을 담은 채 탐색 카드에서 영주를 담으면 묻고, 거절하면 바구니와 여행 지역이 그대로다. 받아들이면 영주 한 곳만 남는다. 같은 지역은 묻지 않는다. 답을 기다리는 동안 담기는 막히고 빼기는 된다. 답을 기다리는 동안 뺀 곳은 그 답이 담으라고 해도 돌아오지 않는다. `isViewOnly`면 담기 버튼이 없다. 상세와 근처 장소에서도 같다. 두 가지 확인 창 문구. 날짜를 정하고 새 대화를 시작하면 `trip.tripDate`는 null이고 `basketTrip`에는 남는다. 새로고침해도 같고, 로그아웃하면 둘 다 비워진다. 새 대화에서 담이가 날짜를 빼거나 바꾸면 옛 날짜와 옛 출발 시각이 바구니에 다시 나오지 않는다. 기다리는 중에 `newTalk({ isForced: true })`를 부르면 늦은 답이 바구니를 바꾸지 않는다. 새 대화에도 스타일과 이동수단은 남는다
-- [ ] 구현하고 `bunx vitest run src/stores/damiStore.test.ts src/hooks/useBasketToggle.test.tsx src/lib/dami src/components "src/app/contents"` 통과
+- [x] 실패하는 테스트: 하동을 담은 채 탐색 카드에서 영주를 담으면 묻고, 거절하면 바구니와 여행 지역이 그대로다. 받아들이면 영주 한 곳만 남는다. 같은 지역은 묻지 않는다. 답을 기다리는 동안 담기는 막히고 빼기는 된다. 답을 기다리는 동안 뺀 곳은 그 답이 담으라고 해도 돌아오지 않는다. `isViewOnly`면 담기 버튼이 없다. 상세와 근처 장소에서도 같다. 두 가지 확인 창 문구. 날짜를 정하고 새 대화를 시작하면 `trip.tripDate`는 null이고 `basketTrip`에는 남는다. 새로고침해도 같고, 로그아웃하면 둘 다 비워진다. 새 대화에서 담이가 날짜를 빼거나 바꾸면 옛 날짜와 옛 출발 시각이 바구니에 다시 나오지 않는다. 기다리는 중에 `newTalk({ isForced: true })`를 부르면 늦은 답이 바구니를 바꾸지 않는다. 새 대화에도 스타일과 이동수단은 남는다
+- [x] 구현하고 `bunx vitest run src/stores/damiStore.test.ts src/hooks/useBasketToggle.test.tsx src/lib/dami src/components "src/app/contents"` 통과
 
 ### Task 5: 서버 바구니 맞추기와 일정 상태
 
@@ -335,8 +335,8 @@ export function useGenerateItinerary(): {
 - 로그아웃, 다른 탭의 로그아웃, 탈퇴, 다른 회원 로그인에서 일정 상태와 `dayStartStore`를 함께 비운다. 자리는 `releaseMember`, `handleStorage`의 다른 탭 로그아웃, 그리고 앞뒤 회원이 모두 있고 서로 다를 때다. `dropPreviousMember` 안에는 넣지 않는다. 로그아웃하지 않고 세션만 끝난 것(회원이 있다가 없어짐)은 비우지 않는다. 비우면 만들던 중의 만료가 예시로 이어지지 못하고, 저장하던 일정도 사라진다. 비로그인에서 로그인할 때는 부르지 않는다.
 - 저장할 때 `order`는 배열 순서로 다시 매기고, 장소가 없는 날은 보내지 않는다. `lib/itinerary.ts`의 `toSaveDays`를 고친다.
 
-- [ ] 실패하는 테스트: 서버에 있는 항목의 우선순위를 바꾸면 PATCH가 바뀐 필드만 담아 한 번 나간다(#414의 버그), 바뀐 것이 없으면 나가지 않는다, 서버에만 머무는 시간이 있는 항목은 우선순위까지 바뀌었어도 PATCH 없이 DELETE 다음 POST(`desiredStayMinutes` 없음)다, 순서를 고친 뒤 혼잡 제안을 받아들이면 둘 다 남는다, 중간에 실패하면 생성을 부르지 않는다, 만드는 동안 화면이 사라져도 결과가 남는다, `reset` 뒤에 온 늦은 결과는 버린다, 저장하면 쓴 장소만 바구니에서 빠진다, 비로그인은 요청이 0건이다, 로그아웃하면 비워지고 세션이 끝나기만 하면 남는다, 만드는 중에 세션이 끝나면 예시가 보인다, 고친 것을 저장하는 중에 또 눌러도 요청은 한 번이다
-- [ ] 구현하고 자기 테스트와 `src/hooks/useAuth.test.tsx`, `src/app/itinerary` 통과
+- [x] 실패하는 테스트: 서버에 있는 항목의 우선순위를 바꾸면 PATCH가 바뀐 필드만 담아 한 번 나간다(#414의 버그), 바뀐 것이 없으면 나가지 않는다, 서버에만 머무는 시간이 있는 항목은 우선순위까지 바뀌었어도 PATCH 없이 DELETE 다음 POST(`desiredStayMinutes` 없음)다, 순서를 고친 뒤 혼잡 제안을 받아들이면 둘 다 남는다, 중간에 실패하면 생성을 부르지 않는다, 만드는 동안 화면이 사라져도 결과가 남는다, `reset` 뒤에 온 늦은 결과는 버린다, 저장하면 쓴 장소만 바구니에서 빠진다, 비로그인은 요청이 0건이다, 로그아웃하면 비워지고 세션이 끝나기만 하면 남는다, 만드는 중에 세션이 끝나면 예시가 보인다, 고친 것을 저장하는 중에 또 눌러도 요청은 한 번이다
+- [x] 구현하고 자기 테스트와 `src/hooks/useAuth.test.tsx`, `src/app/itinerary` 통과
 
 ### Task 6: 바구니 화면
 
@@ -365,8 +365,8 @@ export function useGenerateItinerary(): {
 - `/select/conditions`는 `redirect("/basket")`이다. 이 주소로 가던 링크는 모두 `/basket`으로 바꾼다. 탐색 화면의 `조건 바꾸기`는 `여행 조건 정하기`로 적는다. 탐색 옆 바구니 칸은 `generateHref`가 없을 때의 지금 동작(바구니 화면으로 보내기) 하나만 남긴다.
 - 페이지에 `KakaoMapsPreload`를 두지 않는다. 서버는 폭과 접은 상태를 몰라 필요 없는 화면에서도 받게 된다.
 
-- [ ] 실패하는 테스트: 두 곳이 안 되면 꺼지고 까닭이 보인다, 날짜가 없으면 창을 거쳐 달력으로 포커스가 간다, 갖췄을 때 넘기는 주소와 옵션(출발지, 날마다의 출발 시각, 이동수단, `STRICT`), 새 대화를 시작한 뒤에도 앞서 정한 날짜가 보이고 그 날짜로 만든다, 담이와 정한 조건이 그대로 보인다, 이동수단의 마지막 하나는 꺼지지 않는다, 예상 시각과 끝나는 시각, 하루를 넘길 때의 문구, 여러 지역에서 하나를 고르면 나머지만 빠진다, `여기서 출발`이 순서를 바꾸지 않는다, 비슷한 곳의 요청 내용과 세 문구, 찾는 사이 바구니를 비우면 아무것도 담기지 않는다, 상세에서 담은 관광지의 기본 시간이 120분이고 `+`를 누르면 130분이다, 날짜를 바꾸면 모든 날의 출발 시각이 비워진다, 우선순위를 바꿔도 `fit.key`가 같다, `/select/conditions`가 `/basket`으로 간다
-- [ ] 구현하고 자기 테스트 통과
+- [x] 실패하는 테스트: 두 곳이 안 되면 꺼지고 까닭이 보인다, 날짜가 없으면 창을 거쳐 달력으로 포커스가 간다, 갖췄을 때 넘기는 주소와 옵션(출발지, 날마다의 출발 시각, 이동수단, `STRICT`), 새 대화를 시작한 뒤에도 앞서 정한 날짜가 보이고 그 날짜로 만든다, 담이와 정한 조건이 그대로 보인다, 이동수단의 마지막 하나는 꺼지지 않는다, 예상 시각과 끝나는 시각, 하루를 넘길 때의 문구, 여러 지역에서 하나를 고르면 나머지만 빠진다, `여기서 출발`이 순서를 바꾸지 않는다, 비슷한 곳의 요청 내용과 세 문구, 찾는 사이 바구니를 비우면 아무것도 담기지 않는다, 상세에서 담은 관광지의 기본 시간이 120분이고 `+`를 누르면 130분이다, 날짜를 바꾸면 모든 날의 출발 시각이 비워진다, 우선순위를 바꿔도 `fit.key`가 같다, `/select/conditions`가 `/basket`으로 간다
+- [x] 구현하고 자기 테스트 통과
 
 ### Task 7: 일정 화면
 
@@ -389,8 +389,8 @@ export function useGenerateItinerary(): {
 - `ItineraryClient`의 자기 지도(`DayMapPanel`)는 없앤다. `/share/[id]`와 `/itineraries`가 쓰는 `ItineraryResult`의 단독 지도는 그대로다.
 - 길찾기(`/api/directions`)는 편집을 멈추고 600ms 뒤에 부른다. 그동안은 점선이다. 처음 열 때는 늦추지 않는다.
 
-- [ ] 실패하는 테스트: 들어왔을 때의 세 차례, 조건이 모자라 바구니로 보낸 뒤 다시 들어와도 만들지 않음, 비로그인 예시에서 로그인하고 돌아오면 같은 옵션으로 만듦, 예시에서 상세에 다녀오면 다시 만들지 않음, `resume=1`만 있을 때 만들지 않음, 상세에 다녀와도 저장 전과 후 모두 고친 순서가 남고 생성 요청이 1건, 저장 전 순서 바꾸기·빼기·더하기가 저장 요청의 `days`에 그대로 실림(`pinned`와 다시 흘려 보낸 시각 포함), 고치지 않은 날의 시각은 그대로임, 빼기는 확인 뒤에만 빠짐, 빈 날은 저장 요청에 없고 저장한 뒤에도 빈 날로 보임, 모두 빼면 저장이 꺼짐, 안이 둘이면 첫 안이 바로 보이고 바꿔 봐도 고친 것이 남음, `다시 만들기`는 확인 뒤에 같은 요청을 한 번 더 보냄, 만들기 시작하면 담이 대화가 새로 시작되고 앞 대화는 지난 대화에 있음, 비로그인 예시에서는 대화가 그대로임, 저장 전 공유 안내, 카드와 핀의 번호가 같음(서버의 `order`가 1부터일 때도), 순서만 바꾸면 `fit.key`가 같음, 비로그인 예시, 만들기 실패 뒤 `다시 시도`와 `바구니로 돌아가기`
-- [ ] 구현하고 `bunx vitest run src/app/itinerary src/app/itineraries src/app/share src/app/chat` 통과
+- [x] 실패하는 테스트: 들어왔을 때의 세 차례, 조건이 모자라 바구니로 보낸 뒤 다시 들어와도 만들지 않음, 비로그인 예시에서 로그인하고 돌아오면 같은 옵션으로 만듦, 예시에서 상세에 다녀오면 다시 만들지 않음, `resume=1`만 있을 때 만들지 않음, 상세에 다녀와도 저장 전과 후 모두 고친 순서가 남고 생성 요청이 1건, 저장 전 순서 바꾸기·빼기·더하기가 저장 요청의 `days`에 그대로 실림(`pinned`와 다시 흘려 보낸 시각 포함), 고치지 않은 날의 시각은 그대로임, 빼기는 확인 뒤에만 빠짐, 빈 날은 저장 요청에 없고 저장한 뒤에도 빈 날로 보임, 모두 빼면 저장이 꺼짐, 안이 둘이면 첫 안이 바로 보이고 바꿔 봐도 고친 것이 남음, `다시 만들기`는 확인 뒤에 같은 요청을 한 번 더 보냄, 만들기 시작하면 담이 대화가 새로 시작되고 앞 대화는 지난 대화에 있음, 비로그인 예시에서는 대화가 그대로임, 저장 전 공유 안내, 카드와 핀의 번호가 같음(서버의 `order`가 1부터일 때도), 순서만 바꾸면 `fit.key`가 같음, 비로그인 예시, 만들기 실패 뒤 `다시 시도`와 `바구니로 돌아가기`
+- [x] 구현하고 `bunx vitest run src/app/itinerary src/app/itineraries src/app/share src/app/chat` 통과
 
 ### Task 8: 통합과 문서
 
@@ -398,9 +398,9 @@ export function useGenerateItinerary(): {
 - Modify: `docs/adr/client/0002-one-map-in-app-shell.md`(지도를 쓰는 주소, 문서 스크롤, 길), `.agents/rules/client/file-structure.md`, `.agents/docs/product/key-usage-flow.md`, 설계 문서의 2단계 절과 `앱에서 옮기지 않는다`, `새 대화`를 `정한 것`에 맞게
 - Test: 전체
 
-- [ ] `bunx tsc --noEmit`, `bun run lint`, `bun run test`, `bun run build` 통과. 쓰는 곳이 없어진 코드(`STAY_MINUTES_OPTIONS`, `RegionSelect`의 바구니 사용 등)를 지운다
-- [ ] 시험용 API와 실제 카카오 지도로 1440·1180·820·390px에서 누를 수 있는 모든 요소를 확인한다: 넘침, 가림, 알림 위치, 카드와 핀 번호. 지도를 만드는 호출은 `/chat → /basket → /itinerary` 동안 한 번이다
-- [ ] 상황: 비로그인, 만들기 실패·느린 응답, 지도 실패, 여러 지역이 담긴 옛 바구니, 좌표 없는 장소, 저장소가 막힌 브라우저, 큰 글자, 동작 줄이기, 키보드만 쓰기
+- [x] `bunx tsc --noEmit`, `bun run lint`, `bun run test`, `bun run build` 통과. 쓰는 곳이 없어진 코드(`STAY_MINUTES_OPTIONS`, `RegionSelect`의 바구니 사용 등)를 지운다
+- [x] 시험용 API와 실제 카카오 지도로 1440·1180·820·390px에서 누를 수 있는 모든 요소를 확인한다: 넘침, 가림, 알림 위치, 카드와 핀 번호. 지도를 만드는 호출은 `/chat → /basket → /itinerary` 동안 한 번이다
+- [x] 상황: 비로그인, 만들기 실패·느린 응답, 지도 실패, 여러 지역이 담긴 옛 바구니, 좌표 없는 장소, 저장소가 막힌 브라우저, 큰 글자, 동작 줄이기, 키보드만 쓰기
 - [ ] 갤럭시 실기기의 Chrome에서 바구니 → 만들기 → 고치기 → 저장 → 공유를 확인한다
 
 ## 이 단계에서 하지 않는 것
