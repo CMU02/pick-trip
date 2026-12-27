@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
  */
 public final class PhotoUrls {
 
-    private static final String VISITKOREA_HOST = "(?=([a-z0-9-]+\\.)*visitkorea\\.or\\.kr([/?#]|$))";
+    private static final String VISITKOREA_HOST = "(?=([a-z0-9.-]*\\.)?visitkorea\\.or\\.kr([/?#]|$))";
     private static final Pattern INSECURE_VISITKOREA =
             Pattern.compile("^http://" + VISITKOREA_HOST, Pattern.CASE_INSENSITIVE);
     private static final Pattern ANY_VISITKOREA =

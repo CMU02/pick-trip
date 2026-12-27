@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
@@ -62,5 +63,19 @@ class PhotoUrlsTest {
 
         // then
         assertThat(secured).isEqualTo(url);
+    }
+
+    @Test
+    @DisplayName("호스트가 비정상으로 길어도 오류 없이 처리한다")
+    void secureVeryLongHost() {
+        // given
+        String host = "a.".repeat(50_000);
+
+        // when
+        String secured = PhotoUrls.secure("http://" + host + "visitkorea.or.kr/a.jpg");
+
+        // then
+        assertThat(secured).startsWith("https://a.a.");
+        assertThat(PhotoUrls.secure("http://" + host + "example.com/a.jpg")).startsWith("http://a.a.");
     }
 }
