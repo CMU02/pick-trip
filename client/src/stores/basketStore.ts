@@ -146,3 +146,23 @@ export const useBasketStore = create<BasketState>((set, get) => ({
     set({ items: next });
   },
 }));
+
+// 다른 탭에서 바꾼 바구니는 이 탭의 스토어에 알려지지 않는다. 옛 값으로 덮지 않게
+// 고치기 전에 저장된 값과 맞춘다.
+export function latestBasketItems(): BasketItem[] {
+  const { hydrated, hydrate, items } = useBasketStore.getState();
+  if (!hydrated) {
+    hydrate();
+    return useBasketStore.getState().items;
+  }
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY) ?? "[]";
+    if (stored !== JSON.stringify(items)) {
+      useBasketStore.setState({ items: [], hydrated: false });
+      hydrate();
+    }
+  } catch {
+    // 저장소를 읽을 수 없으면 이 탭의 값이 유일한 값이다.
+  }
+  return useBasketStore.getState().items;
+}

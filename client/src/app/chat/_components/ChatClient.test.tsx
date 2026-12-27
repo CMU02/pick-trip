@@ -253,7 +253,7 @@ describe("ChatClient", () => {
       "/itinerary?regions=HADONG&startDate=2027-01-09&nights=0&companions=WITH_KIDS&resume=1",
     );
     expect(sessionStorage.getItem(PENDING_GENERATE_OPTIONS_KEY)).toBe(
-      '{"travelModes":["CAR"]}',
+      '{"mode":"STRICT","travelModes":["CAR"]}',
     );
   });
 

@@ -19,6 +19,7 @@ import {
 } from "@/lib/dami/chat";
 import { type ConditionChange, pickedDateText } from "@/lib/dami/conditionEdit";
 import { conditionChips } from "@/lib/dami/conditions";
+import { loginHref } from "@/lib/dami/plan";
 import {
   companionAction,
   dateAction,
@@ -37,7 +38,6 @@ import type {
 } from "@/types/dami";
 import { COMPANION_CONDITION_LABELS } from "@/types/travel-condition";
 
-import { loginHref } from "../_lib/plan";
 import { ChangeCard } from "./ChangeCard";
 import { ConditionChips } from "./ConditionChips";
 import styles from "./chat.module.css";

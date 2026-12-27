@@ -110,7 +110,7 @@ describe("sendDamiMessage", () => {
         {
           contentId: "b",
           title: "이름",
-          priority: "OPTIONAL",
+          priority: "PREFERRED",
           stayMinutes: null,
         },
       ],

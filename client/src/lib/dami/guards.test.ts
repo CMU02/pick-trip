@@ -50,6 +50,28 @@ const dami = {
   declined: true,
 } satisfies DamiMessage;
 
+describe("parseSnapshot의 출발 표시", () => {
+  const item = {
+    content: { id: "a", name: "가", region: "HADONG" },
+    addedAt: 1,
+    priority: null,
+    desiredStayMinutes: null,
+  };
+  const withItem = (over: object) => ({
+    trip: EMPTY_TRIP,
+    basket: [{ ...item, ...over }],
+  });
+
+  it("없거나 true만 받는다", () => {
+    expect(parseSnapshot(withItem({}))).not.toBeNull();
+    expect(parseSnapshot(withItem({ isStart: true }))?.basket[0].isStart).toBe(
+      true,
+    );
+    expect(parseSnapshot(withItem({ isStart: false }))).toBeNull();
+    expect(parseSnapshot(withItem({ isStart: "yes" }))).toBeNull();
+  });
+});
+
 describe("parseMessages", () => {
   it("지금 모양은 그대로 돌려준다", () => {
     const local: DamiMessage = {

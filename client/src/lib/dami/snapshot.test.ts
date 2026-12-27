@@ -195,6 +195,7 @@ describe("sameSnapshot", () => {
       { trip: { ...trip, companionNote: "친구들과" }, basket },
       { trip, basket: [] },
       { trip, basket: [item("a", { priority: "MUST" })] },
+      { trip, basket: [item("a", { isStart: true })] },
     ])
       expect(sameSnapshot(a, other)).toBe(false);
   });
@@ -264,22 +265,26 @@ describe("diffSnapshots", () => {
     ).toEqual([]);
   });
 
-  it("우선순위를 되돌리면 정하지 않음", () => {
+  it("정하지 않은 우선순위는 가면 좋음으로 본다", () => {
     expect(
       diffSnapshots(
         snap({}, [item("x", { priority: "MUST" })]),
         snap({}, [item("x")]),
       ),
-    ).toEqual([
-      { label: "x 우선순위", before: "꼭 가기", after: "정하지 않음" },
-    ]);
+    ).toEqual([{ label: "x 우선순위", before: "꼭 가기", after: "가면 좋음" }]);
+    expect(
+      diffSnapshots(
+        snap({}, [item("x")]),
+        snap({}, [item("x", { priority: "SHOULD" })]),
+      ),
+    ).toEqual([]);
   });
 
   it("이름이 비면 id를 쓴다", () => {
     const blank = { ...content("x"), name: "  " };
     const [row] = diffSnapshots(
       snap({}, [item("x", { content: blank })]),
-      snap({}, [item("x", { content: blank, priority: "SHOULD" })]),
+      snap({}, [item("x", { content: blank, priority: "MUST" })]),
     );
     expect(row.label).toBe("x 우선순위");
   });

@@ -9,12 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useDamiStore } from "@/stores/damiStore";
 import { showNotice } from "@/stores/noticeStore";
+import { BASKET_BUSY, BASKET_WAITING } from "@/types/basket";
 import { CATEGORY_LABELS } from "@/types/content";
 import type { ScenePin } from "@/types/mapScene";
 import { REGION_LABELS, REGIONS } from "@/types/region";
-
-const WAITING = "답을 기다리는 중이에요. 답이 오면 바구니를 바꿀 수 있어요.";
-const BUSY = "다른 변경을 적용하는 중이에요. 잠시 뒤에 다시 눌러 주세요.";
 
 interface PlacePeekProps {
   pin: ScenePin;
@@ -41,7 +39,7 @@ export function PlacePeek({ pin, onClose }: PlacePeekProps) {
   async function handleToggle() {
     if (isToggling) return;
     if (isBlocked) {
-      showNotice(isAwaitingReply ? WAITING : BUSY);
+      showNotice(isAwaitingReply ? BASKET_WAITING : BASKET_BUSY);
       return;
     }
     setIsToggling(true);

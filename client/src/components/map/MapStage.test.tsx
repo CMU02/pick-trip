@@ -10,7 +10,6 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useDamiStore } from "@/stores/damiStore";
 import { useMapStageStore } from "@/stores/mapStageStore";
 import {
   installKakaoMock,
@@ -287,7 +286,6 @@ describe("MapStage", () => {
       hotId: null,
       panel: null,
     });
-    useDamiStore.setState({ regionConfirm: null });
     installKakao();
   });
 
@@ -718,36 +716,5 @@ describe("MapStage", () => {
       await screen.findByRole("button", { name: "2 장소b, 담이 추천" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "다시 시도" })).toBeNull();
-  });
-
-  it("지역 확인을 묻고, 지도 화면을 벗어나면 거절로 끝낸다", async () => {
-    const answerRegionConfirm = vi.fn(() =>
-      useDamiStore.setState({ regionConfirm: null }),
-    );
-    useDamiStore.setState({ answerRegionConfirm });
-    const ask = () =>
-      act(() =>
-        useDamiStore.setState({
-          regionConfirm: { region: "YEONGJU", dropCount: 2 },
-        }),
-      );
-    const { setVisible } = await setup();
-    ask();
-    await userEvent.click(
-      screen.getByRole("button", { name: "영주만 남기기" }),
-    );
-    expect(answerRegionConfirm).toHaveBeenNthCalledWith(1, true);
-
-    answerRegionConfirm.mockClear();
-    ask();
-    setVisible(false);
-    expect(answerRegionConfirm).toHaveBeenCalledWith(false);
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-
-    // 벗어난 뒤에 온 답이 물어도 다른 화면 위에 창을 띄우지 않는다.
-    answerRegionConfirm.mockClear();
-    ask();
-    expect(answerRegionConfirm).toHaveBeenCalledWith(false);
-    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 });

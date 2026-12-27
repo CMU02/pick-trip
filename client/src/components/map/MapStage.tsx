@@ -16,7 +16,6 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useKakaoMap } from "@/hooks/useKakaoMap";
 import { useIsMobile } from "@/hooks/useMediaQuery";
-import { useDamiStore } from "@/stores/damiStore";
 import { useMapStageStore } from "@/stores/mapStageStore";
 import type { DamiMapView } from "@/types/dami";
 import type { LatLng } from "@/types/map";
@@ -25,7 +24,6 @@ import type { MapScene, ScenePin } from "@/types/mapScene";
 import styles from "./map-stage.module.css";
 import { PlacePeek } from "./PlacePeek";
 import { createPinLayer, type PinLayer } from "./pinLayer";
-import { RegionDialog } from "./RegionDialog";
 
 interface Stage {
   maps: typeof kakao.maps;
@@ -338,105 +336,86 @@ export function MapStage({ isVisible }: MapStageProps): ReactElement {
     />
   );
 
+  // 핀과 간단 정보 어디에 포커스가 있어도 Esc로 닫는다.
   return (
-    <>
-      {/* 핀과 간단 정보 어디에 포커스가 있어도 Esc로 닫는다. */}
-      <section
-        aria-label="지도"
-        data-slot="map-stage"
-        data-floating={isFloating || undefined}
-        hidden={!isVisible}
-        className={`${styles.stage} relative isolate h-full w-full overflow-hidden bg-muted`}
-        onKeyDown={(event) => {
-          if (event.key === "Escape" && !event.defaultPrevented) closePeek();
-        }}
-      >
-        <div ref={boxRef} className={`${styles.canvas} h-full w-full`} />
-        {(status === "error" || isReloading) && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center text-sm">
-            <p role="status" className="text-muted-foreground">
-              {isReloading
-                ? "지도를 다시 불러오고 있어요"
-                : "지도를 불러오지 못했어요"}
-            </p>
-            <Button
-              type="button"
-              variant="outline"
-              aria-disabled={isReloading}
-              className="rounded-lg aria-disabled:opacity-50"
-              onClick={handleRetry}
-            >
-              다시 시도
-            </Button>
-          </div>
-        )}
-        {stage && (
-          <div className="absolute top-4 right-4 z-10 flex flex-col overflow-hidden rounded-[10px] border border-border bg-background shadow-sm max-md:top-3 max-md:right-3">
-            <button
-              type="button"
-              aria-label="지도 확대"
-              className={CONTROL_CLASS}
-              onClick={() => zoom(-1)}
-            >
-              <Icon name="plus" />
-            </button>
-            <button
-              type="button"
-              aria-label="지도 축소"
-              className={CONTROL_CLASS}
-              onClick={() => zoom(1)}
-            >
-              <span aria-hidden="true" className="h-0.5 w-3 bg-current" />
-            </button>
-            <button
-              type="button"
-              aria-label="표시한 곳 모두 보기"
-              className={CONTROL_CLASS}
-              disabled={shownPoints.length === 0}
-              onClick={showAll}
-            >
-              <Icon name="expand" />
-            </button>
-          </div>
-        )}
-        {peek && isMobile && (
-          <div data-slot="docked-peek" className={styles.dockedPeek}>
-            {peek}
-          </div>
-        )}
-        {peek && !isMobile && stage && (
-          <FloatingPeek
-            // 크기가 같은 카드로 바뀌면 관찰자가 알리지 않으므로 핀마다 새로 띄운다.
-            key={selectedPin.content.id}
-            stage={stage}
-            boxRef={boxRef}
-            pin={selectedPin}
-            // 대화 화면에는 지도 왼쪽 위에 보기 전환이 떠 있다.
-            topInset={scene?.owner === "chat" ? 88 : EDGE}
-            isFloating={isFloating}
+    <section
+      aria-label="지도"
+      data-slot="map-stage"
+      data-floating={isFloating || undefined}
+      hidden={!isVisible}
+      className={`${styles.stage} relative isolate h-full w-full overflow-hidden bg-muted`}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !event.defaultPrevented) closePeek();
+      }}
+    >
+      <div ref={boxRef} className={`${styles.canvas} h-full w-full`} />
+      {(status === "error" || isReloading) && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center text-sm">
+          <p role="status" className="text-muted-foreground">
+            {isReloading
+              ? "지도를 다시 불러오고 있어요"
+              : "지도를 불러오지 못했어요"}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            aria-disabled={isReloading}
+            className="rounded-lg aria-disabled:opacity-50"
+            onClick={handleRetry}
           >
-            {peek}
-          </FloatingPeek>
-        )}
-      </section>
-      <MapRegionDialog isVisible={isVisible} />
-    </>
-  );
-}
-
-// 담기는 대화에서도 핀에서도 하므로, 지역을 바꿀지 묻는 창은 지도가 맡는다.
-function MapRegionDialog({ isVisible }: MapStageProps) {
-  const request = useDamiStore((s) => s.regionConfirm);
-  const answer = useDamiStore((s) => s.answerRegionConfirm);
-
-  // 지도 화면을 벗어나면 물을 자리가 없다. 답을 기다리는 쪽이 멈춰 있지 않게 거절한다.
-  const isOrphaned = !isVisible && request !== null;
-  useEffect(() => {
-    if (isOrphaned) answer(false);
-  }, [isOrphaned, answer]);
-
-  return (
-    <RegionDialog request={isVisible ? request : null} onAnswer={answer} />
+            다시 시도
+          </Button>
+        </div>
+      )}
+      {stage && (
+        <div className="absolute top-4 right-4 z-10 flex flex-col overflow-hidden rounded-[10px] border border-border bg-background shadow-sm max-md:top-3 max-md:right-3">
+          <button
+            type="button"
+            aria-label="지도 확대"
+            className={CONTROL_CLASS}
+            onClick={() => zoom(-1)}
+          >
+            <Icon name="plus" />
+          </button>
+          <button
+            type="button"
+            aria-label="지도 축소"
+            className={CONTROL_CLASS}
+            onClick={() => zoom(1)}
+          >
+            <span aria-hidden="true" className="h-0.5 w-3 bg-current" />
+          </button>
+          <button
+            type="button"
+            aria-label="표시한 곳 모두 보기"
+            className={CONTROL_CLASS}
+            disabled={shownPoints.length === 0}
+            onClick={showAll}
+          >
+            <Icon name="expand" />
+          </button>
+        </div>
+      )}
+      {peek && isMobile && (
+        <div data-slot="docked-peek" className={styles.dockedPeek}>
+          {peek}
+        </div>
+      )}
+      {peek && !isMobile && stage && (
+        <FloatingPeek
+          // 크기가 같은 카드로 바뀌면 관찰자가 알리지 않으므로 핀마다 새로 띄운다.
+          key={selectedPin.content.id}
+          stage={stage}
+          boxRef={boxRef}
+          pin={selectedPin}
+          // 대화 화면에는 지도 왼쪽 위에 보기 전환이 떠 있다.
+          topInset={scene?.owner === "chat" ? 88 : EDGE}
+          isFloating={isFloating}
+        >
+          {peek}
+        </FloatingPeek>
+      )}
+    </section>
   );
 }
 

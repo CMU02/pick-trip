@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { mapRouteOf } from "./mapRoutes";
+import { isPageScrolled, mapRouteOf } from "./mapRoutes";
 
 describe("mapRouteOf", () => {
   it("이어지는 지도를 쓰는 주소를 알아본다", () => {
@@ -14,4 +14,13 @@ describe("mapRouteOf", () => {
       expect(mapRouteOf(pathname)).toBeNull();
     },
   );
+});
+
+describe("isPageScrolled", () => {
+  it("바구니와 일정은 문서 전체가 스크롤된다", () => {
+    expect(isPageScrolled("basket")).toBe(true);
+    expect(isPageScrolled("itinerary")).toBe(true);
+    expect(isPageScrolled("chat")).toBe(false);
+    expect(isPageScrolled("history")).toBe(false);
+  });
 });

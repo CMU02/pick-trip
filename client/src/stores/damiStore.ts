@@ -40,7 +40,7 @@ import {
 import { dateToKey } from "@/lib/date";
 import { getContentSummaries } from "@/services/contentService";
 import type { DamiSendInput } from "@/services/damiService";
-import { useBasketStore } from "@/stores/basketStore";
+import { latestBasketItems, useBasketStore } from "@/stores/basketStore";
 import { showNotice } from "@/stores/noticeStore";
 import type { Content } from "@/types/content";
 import type {
@@ -60,7 +60,6 @@ import type {
 import { REGIONS, type Region } from "@/types/region";
 import type { TalkOwner, TalkRecord, TalkSummary } from "@/types/talk";
 
-const BASKET_STORAGE_KEY = "pick-trip-basket";
 const MAX_TURNS = 20;
 const KEEP_BASKET = "바꾸지 않았어요. 지금 바구니를 그대로 둘게요.";
 const APPLY_FAILED =
@@ -186,26 +185,6 @@ const toLocal = (message: LocalMessageInput): DamiLocalMessage => ({
   role: "local",
 });
 
-// 다른 탭에서 바꾼 바구니는 이 탭의 스토어에 알려지지 않는다. 옛 값으로 덮지 않게
-// 바구니를 읽기 전에 저장된 값과 맞춘다.
-function latestBasket() {
-  const { hydrated, hydrate, items } = useBasketStore.getState();
-  if (!hydrated) {
-    hydrate();
-    return useBasketStore.getState().items;
-  }
-  try {
-    const stored = localStorage.getItem(BASKET_STORAGE_KEY) ?? "[]";
-    if (stored !== JSON.stringify(items)) {
-      useBasketStore.setState({ items: [], hydrated: false });
-      hydrate();
-    }
-  } catch {
-    // 저장소를 읽을 수 없으면 이 탭의 값이 유일한 값이다.
-  }
-  return useBasketStore.getState().items;
-}
-
 // 지금 여행 지역의 장소만 담는다. 지역이 없으면 첫 장소의 지역으로 정한다.
 function addInRegion(snapshot: DamiSnapshot, places: Content[]) {
   const region = tripRegionOf(snapshot) ?? places[0]?.region ?? null;
@@ -283,7 +262,7 @@ async function loadContents(
   actions: DamiAction[],
   messages: DamiMessage[],
 ): Promise<Map<string, Content>> {
-  const known = byId(latestBasket().map((item) => item.content));
+  const known = byId(latestBasketItems().map((item) => item.content));
   for (const message of messages) {
     if (message.role !== "dami") continue;
     const { places, surface } = message.reply;
@@ -329,7 +308,7 @@ export const useDamiStore = create<DamiState>((set, get) => {
 
   const readSnapshot = (): DamiSnapshot => ({
     trip: latestTrip(),
-    basket: latestBasket(),
+    basket: latestBasketItems(),
   });
 
   // hasSpoken은 이 탭에서 묻거나 답을 받았는지다. 담기나 되돌리기로는 목록의 순서를
@@ -446,7 +425,7 @@ export const useDamiStore = create<DamiState>((set, get) => {
       messages,
       turns,
       // 앞사람의 대화에 지금 바구니를 붙이지 않는다.
-      snapshot: { trip, basket: isMine ? latestBasket() : [] },
+      snapshot: { trip, basket: isMine ? latestBasketItems() : [] },
     };
     if (!isMine) {
       saveTalk(legacy.owner, talk);
@@ -968,7 +947,9 @@ export const useDamiStore = create<DamiState>((set, get) => {
     toggleBasket: (content) =>
       editBasket(async (epoch) => {
         const name = withEulReul(content.name);
-        if (latestBasket().some((item) => item.content.id === content.id)) {
+        if (
+          latestBasketItems().some((item) => item.content.id === content.id)
+        ) {
           useBasketStore.getState().remove(content.id);
           return `${name} 바구니에서 뺐어요`;
         }
@@ -980,7 +961,7 @@ export const useDamiStore = create<DamiState>((set, get) => {
 
     addAll: (contents) =>
       editBasket(async (epoch) => {
-        const inBasket = new Set(latestBasket().map((i) => i.content.id));
+        const inBasket = new Set(latestBasketItems().map((i) => i.content.id));
         const fresh = contents.filter((c) => !inBasket.has(c.id));
         if (fresh.length === 0) return ALL_ADDED;
         // 여러 지역이 섞여 있으면 첫 장소의 지역만 담는다.

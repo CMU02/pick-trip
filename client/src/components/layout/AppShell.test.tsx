@@ -6,6 +6,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MEMBER_HOME, SIDEBAR_KEY, saveMemberHint } from "@/lib/memberHint";
+import { useDamiStore } from "@/stores/damiStore";
 import { useMapStageStore } from "@/stores/mapStageStore";
 import { mockViewport } from "@/test/viewport";
 
@@ -212,6 +213,25 @@ describe("AppShell 이어지는 지도", () => {
     expect(column).toContainElement(screen.getByText("본문"));
     expect(column).toContainElement(memberFooter());
   });
+});
+
+describe("AppShell 지역 확인", () => {
+  afterEach(() => useDamiStore.setState({ regionConfirm: null }));
+
+  it.each(["/explore", "/chat", "/login"])(
+    "%s에서도 지역을 바꿀지 묻는 창이 하나 뜬다",
+    (pathname) => {
+      setStatus("unauthenticated");
+      nav.pathname = pathname;
+      render(shell());
+      act(() =>
+        useDamiStore.setState({
+          regionConfirm: { region: "YEONGJU", dropCount: 2 },
+        }),
+      );
+      expect(screen.getAllByRole("alertdialog")).toHaveLength(1);
+    },
+  );
 });
 
 describe("AppShell 하단 탭과 상단 바", () => {

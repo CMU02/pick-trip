@@ -154,7 +154,8 @@ function isBasketItem(value: unknown): value is BasketItem {
     isNumber(value.addedAt) &&
     (value.priority === null ||
       (isString(value.priority) && value.priority in PRIORITY_LABELS)) &&
-    isNullOr(value.desiredStayMinutes, isNumber)
+    isNullOr(value.desiredStayMinutes, isNumber) &&
+    (value.isStart === undefined || value.isStart === true)
   );
 }
 

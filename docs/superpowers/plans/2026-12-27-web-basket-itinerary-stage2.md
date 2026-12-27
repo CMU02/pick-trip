@@ -177,8 +177,8 @@ export function planOptions(snapshot: DamiSnapshot, laterStartTimes?: (string | 
 
 `RegionConfirmHost`는 `regionConfirm`을 어느 화면에서든 띄운다. 창을 **연 때의 주소**를 기억해 두고 주소(`pathname`)가 그와 달라지면 거절로 끝낸다. 담이의 답이 지역을 바꾸려는 것(`isMoving`)은 `/chat`과 `/chat/history`가 아니면 지금처럼 바로 거절한다.
 
-- [ ] 실패하는 테스트를 쓴다: `/explore`에서도 지역 확인 창이 뜬다, 떠 있는 채로 주소가 바뀌면 `false`로 답한다, 주소가 바뀐 직후 새로 뜬 창은 닫히지 않는다, `/explore`에서 `isMoving`이면 바로 거절한다, `stepStay` 경계(37은 47과 27, 10, 480), `toggleStart`가 하나만 표시하고 순서를 지킴, `swapPlace`가 자리를 지키고 시간을 비움, `putBack`이 다른 지역에는 넣지 않음, `reflowDay`가 앱의 `scheduleActions.test.ts`와 같은 결과를 냄(첫 장소를 뒤로 옮겨도 그날 첫 시각이 그대로, 시각을 말하는 메모만 빠짐, 자정에서 멈춤), 그날의 모든 장소를 빼도 날이 남음, `withEmptyDays`가 가운데 빈 날을 채움, `replaceItem`이 `pinned`를 지킴, `clippedStays`가 21:00~23:59(정한 값 240)와 23:59~23:59(정한 값 60, 60분 줄어듦)는 잡고 09:00~10:00(정한 값 60)은 잡지 않음, `takePendingGenerate`가 두 번째에는 null, `planOptions`가 `dayStartTimes`를 `[첫째 날, ...laterStartTimes]`로 만들고 모두 비었으면 싣지 않음, 이동수단이 비었으면 `["CAR"]`
-- [ ] 구현한다. `bunx tsc --noEmit`, `bunx vitest run src/lib src/stores src/components src/app/chat src/app/itinerary src/services/contentService.test.ts` 통과
+- [x] 실패하는 테스트를 쓴다: `/explore`에서도 지역 확인 창이 뜬다, 떠 있는 채로 주소가 바뀌면 `false`로 답한다, 주소가 바뀐 직후 새로 뜬 창은 닫히지 않는다, `/explore`에서 `isMoving`이면 바로 거절한다, `stepStay` 경계(37은 47과 27, 10, 480), `toggleStart`가 하나만 표시하고 순서를 지킴, `swapPlace`가 자리를 지키고 시간을 비움, `putBack`이 다른 지역에는 넣지 않음, `reflowDay`가 앱의 `scheduleActions.test.ts`와 같은 결과를 냄(첫 장소를 뒤로 옮겨도 그날 첫 시각이 그대로, 시각을 말하는 메모만 빠짐, 자정에서 멈춤), 그날의 모든 장소를 빼도 날이 남음, `withEmptyDays`가 가운데 빈 날을 채움, `replaceItem`이 `pinned`를 지킴, `clippedStays`가 21:00~23:59(정한 값 240)와 23:59~23:59(정한 값 60, 60분 줄어듦)는 잡고 09:00~10:00(정한 값 60)은 잡지 않음, `takePendingGenerate`가 두 번째에는 null, `planOptions`가 `dayStartTimes`를 `[첫째 날, ...laterStartTimes]`로 만들고 모두 비었으면 싣지 않음, 이동수단이 비었으면 `["CAR"]`
+- [x] 구현한다. `bunx tsc --noEmit`, `bunx vitest run src/lib src/stores src/components src/app/chat src/app/itinerary src/services/contentService.test.ts` 통과
 
 ### Task 2: 지도가 길과 일정 핀을 그린다
 

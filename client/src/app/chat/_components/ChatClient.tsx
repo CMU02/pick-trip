@@ -12,6 +12,7 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useRegionPlaces } from "@/hooks/useRegionPlaces";
 import { missingSentence, numberedPlaces } from "@/lib/dami/chat";
 import type { ConditionChange } from "@/lib/dami/conditionEdit";
+import { loginHref, planHref, planOptions } from "@/lib/dami/plan";
 import { missingForPlan, tripRegionOf } from "@/lib/dami/snapshot";
 import { talkRegion } from "@/lib/dami/talks";
 import { contentCoord } from "@/lib/geo";
@@ -24,7 +25,6 @@ import type { Content } from "@/types/content";
 import { REGIONS, type Region } from "@/types/region";
 
 import { buildScenePins, countInView } from "../_lib/mapPins";
-import { loginHref, planHref, planOptions } from "../_lib/plan";
 import { ChatHeader, moodOf } from "./ChatHeader";
 import { ChatStart } from "./ChatStart";
 import { Composer, type ComposerHandle } from "./Composer";

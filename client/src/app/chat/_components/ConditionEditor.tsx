@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { DatePart } from "@/components/DatePart";
 import { SMALL_BUTTON_CLASS } from "@/components/surfaceStyles";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -17,8 +18,6 @@ import {
 import { cn } from "@/lib/utils";
 import type { DamiCondition, DamiStyle } from "@/types/dami";
 import { COMPANION_CONDITION_LABELS } from "@/types/travel-condition";
-
-import { DatePart } from "./parts/DatePart";
 
 const STYLES: DamiStyle[] = [
   "LESS_WALKING",

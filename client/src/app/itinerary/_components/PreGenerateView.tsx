@@ -14,6 +14,7 @@ import {
 } from "@/components/surfaceStyles";
 import { Button } from "@/components/ui/button";
 import { useBasket } from "@/hooks/useBasket";
+import { buildDayStartTimeOptions } from "@/lib/dayStartTime";
 import { formatDuration } from "@/lib/itinerary";
 import { cn } from "@/lib/utils";
 import type { BasketItem, BasketPriority } from "@/types/basket";
@@ -32,7 +33,6 @@ import {
   type CompanionCondition,
 } from "@/types/travel-condition";
 
-import { buildDayStartTimeOptions } from "../_lib/dayStartTime";
 import { ErrorState } from "./ErrorState";
 
 interface PreGenerateViewProps {
