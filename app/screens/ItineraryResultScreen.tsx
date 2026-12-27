@@ -918,13 +918,13 @@ export function ItineraryResultScreen({
   ]
     .filter(Boolean)
     .join(' · ');
-  // 서버가 못 구한 지표(null)는 빼고 보여 준다.
+  // 서버가 못 구한 지표(null)와 0분은 빼고 보여 준다.
   const metrics = selectedVariant
     ? [
-        selectedVariant.metrics.totalTravelMinutes != null
+        selectedVariant.metrics.totalTravelMinutes
           ? `이동 ${formatMinutesDuration(selectedVariant.metrics.totalTravelMinutes)}`
           : null,
-        selectedVariant.metrics.totalWalkingMinutes != null
+        selectedVariant.metrics.totalWalkingMinutes
           ? `도보 ${formatMinutesDuration(selectedVariant.metrics.totalWalkingMinutes)}`
           : null,
         selectedVariant.metrics.totalTransitCost != null

@@ -221,7 +221,9 @@ export function buildKakaoRouteMapHtml(params: {
           if (!point.labelEl) return;
           var km = distances[render.dayIndex + '-' + index];
           if (typeof km === 'number') {
-            point.labelEl.innerText = km.toFixed(1) + 'km';
+            // utils/itineraryLegLabel.ts와 같은 규칙이다.
+            point.labelEl.innerText =
+              Math.round(km * 1000) === 0 ? '바로 옆' : Math.max(0.1, km).toFixed(1) + 'km';
             point.labelEl.style.display = '';
           }
         });

@@ -50,6 +50,7 @@ import {
   glassTopContentInset,
   scrollBottomAboveDock,
 } from '../utils/glassLayout';
+import { formatRoadDistance } from '../utils/itineraryLegLabel';
 import { withEulReul } from '../utils/josa';
 import { defaultStayMinutes, STAY_MAX_MINUTES, STAY_MIN_MINUTES } from '../utils/stayDuration';
 import { buildTimeOptions } from '../utils/timeOptions';
@@ -554,7 +555,11 @@ export function BasketRefineContent({
               {stop.straightKmFromPrevious != null && (
                 <LegContent>
                   <Ionicons name={legIcon} size={15} color={COLORS.ink500} />
-                  <LegText>직선 약 {stop.straightKmFromPrevious.toFixed(1)}km</LegText>
+                  <LegText>
+                    {formatRoadDistance(stop.straightKmFromPrevious, null, {
+                      distance: '직선 약 ',
+                    })}
+                  </LegText>
                 </LegContent>
               )}
             </TimelineRow>

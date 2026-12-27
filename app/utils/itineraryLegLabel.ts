@@ -10,6 +10,24 @@ interface LegLabelInput {
   travelMode: TravelMode | null;
 }
 
+// 화면의 거리는 0.1km 단위라, 아주 가까워도 0.0km 대신 가장 작은 값으로 쓴다.
+export function formatDistanceKm(km: number): string {
+  return `${Math.max(0.1, km).toFixed(1)}km`;
+}
+
+// 두 장소 사이 거리와 자동차 시간. 같은 자리에 있는 곳은 서버가 0km와 0분을 주므로 "바로 옆"이라
+// 하고, 0분은 적지 않는다. before는 거리와 시간 앞에 붙일 말이다.
+export function formatRoadDistance(
+  distanceKm: number,
+  durationMinutes: number | null,
+  before: { distance?: string; minutes?: string } = {},
+): string {
+  if (Math.round(distanceKm * 1000) === 0) return '바로 옆';
+  const distance = `${before.distance ?? ''}${formatDistanceKm(distanceKm)}`;
+  if (!durationMinutes) return distance;
+  return `${distance} · ${before.minutes ?? ''}${durationMinutes}분`;
+}
+
 // 타임라인 이동 구간 문구. 구간 거리·시간은 이동수단과 상관없이 늘 카카오 "자동차" 경로라,
 // 자동차 안이 아니면 시간 앞에 "차로"를 붙여 대중교통 시간처럼 읽히지 않게 한다.
 // 시간은 교통 상황에 따라 달라지는 예상값이라 "약"을 붙이고, 직선거리는 "직선 약"으로 밝힌다.
@@ -19,12 +37,14 @@ export function formatLegLabel({
   basis,
   travelMode,
 }: LegLabelInput): string {
-  const km = `${distanceKm.toFixed(1)}km`;
-  if (basis === 'STRAIGHT') return `직선 약 ${km}`;
-  const isCar = travelMode === 'CAR';
-  const distance = isCar ? `차로 ${km}` : `도로 ${km}`;
-  if (durationMinutes == null) return distance;
-  return `${distance} · ${isCar ? '' : '차로 '}약 ${durationMinutes}분`;
+  if (basis === 'STRAIGHT') return formatRoadDistance(distanceKm, null, { distance: '직선 약 ' });
+  return formatRoadDistance(
+    distanceKm,
+    durationMinutes,
+    travelMode === 'CAR'
+      ? { distance: '차로 ', minutes: '약 ' }
+      : { distance: '도로 ', minutes: '차로 약 ' },
+  );
 }
 
 // 하루라도 장소가 2곳 이상 있어야 동선 지도를 그릴 수 있다.
@@ -53,8 +73,8 @@ export function formatDayDistance({
   stopCount,
 }: DayDistanceInput): string | null {
   if (stopCount < 2) return null;
-  if (routeKm != null) return `${isRoad ? '' : '직선 약 '}${routeKm.toFixed(1)}km`;
+  if (routeKm != null) return `${isRoad ? '' : '직선 약 '}${formatDistanceKm(routeKm)}`;
   if (straightHopKms.length !== stopCount - 1) return null;
   const total = straightHopKms.reduce((sum, km) => sum + km, 0);
-  return `직선 약 ${total.toFixed(1)}km`;
+  return `직선 약 ${formatDistanceKm(total)}`;
 }
