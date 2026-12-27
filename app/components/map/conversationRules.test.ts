@@ -4,6 +4,7 @@ import type { Content } from '../../types/content';
 import type { DamiAction, DamiMood, DamiReply, DamiStepName } from '../../types/dami';
 import type { DamiPart } from '../../types/damiSurface';
 import { type MapAnswer, mapAnswerOf } from '../../utils/mapAnswer';
+import { showsReadyPlan } from '../dami/stepButtons';
 import {
   answerButtons,
   cardsDrawn,
@@ -199,6 +200,25 @@ describe('hasExtras', () => {
     expect(at('PLAN')).toBe(true);
     expect(at('PLACES')).toBe(false);
     expect(at('DATE')).toBe(false);
+  });
+
+  it('일정 단계의 마지막 답에는 부품이 빠져도 일정 만들기가 붙는다', () => {
+    const at = (over: Partial<DamiReply>, changed: DamiChange | null = null) => {
+      const message = dami({ readyToPlan: true, step: 'PLAN', ...over }, changed);
+      return showsReadyPlan(message, [message], { floating: false });
+    };
+    const preview: DamiPart = { kind: 'PlanPreview', id: 'v' };
+    const button: DamiPart = { kind: 'PrimaryButton', id: 'b' };
+    expect(at({})).toBe(true);
+    expect(at(withParts(preview))).toBe(true);
+    expect(at({}, change([{ key: 'basket', before: '2곳' }]))).toBe(true);
+    expect(at(withParts(preview, button))).toBe(false);
+    expect(at({ places: places(2) })).toBe(false);
+    expect(at({ readyToPlan: false })).toBe(false);
+    expect(at({ step: null })).toBe(false);
+    const ready = dami({ readyToPlan: true, step: 'PLAN' });
+    expect(showsReadyPlan(ready, [ready, user], { floating: false })).toBe(false);
+    expect(hasExtras(ready, [ready], { floating: false })).toBe(true);
   });
 
   it('앱이 한 말은 지금 누를 수 있는 버튼이 있을 때만 true다', () => {

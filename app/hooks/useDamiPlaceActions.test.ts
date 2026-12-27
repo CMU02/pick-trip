@@ -183,6 +183,23 @@ describe('decide', () => {
     expect(log).toEqual(['담은 곳으로 정할게:a,b']);
   });
 
+  it('장소를 빼는 중이면 보내지 않는다', async () => {
+    const { actions, say, finish } = setupDecide(['a', 'b']);
+    let removed = (_done: boolean) => {};
+    app.handleToggleContent.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        removed = resolve;
+      }),
+    );
+    actions.toggleCard(place('a', 'hadong'));
+    actions.decide(recommended);
+    expect(say).not.toHaveBeenCalled();
+    removed(true);
+    await finish();
+    actions.decide(recommended);
+    expect(say).toHaveBeenCalledTimes(1);
+  });
+
   it('한 곳만 담았으면 아무것도 하지 않는다', async () => {
     const { actions, say, finish } = setupDecide(['a']);
     actions.decide(recommended);

@@ -73,6 +73,14 @@ describe('placeStepButtons', () => {
       [decide('모두 담고 정하기'), MORE],
     ],
     ['0곳, 두 지역이 섞임', [card('a'), card('b', 'hadong')], ctx(), []],
+    // 섞인 추천에서 한 곳을 담으면 그곳의 지역으로 정해진다.
+    ['1곳, 두 지역이 섞임', [card('b', 'hadong'), card('a')], ctx(['a']), [ONE_MORE, MORE]],
+    [
+      '2곳, 두 지역이 섞임',
+      [card('b', 'hadong'), card('a')],
+      ctx(['a', 'c']),
+      [decide('고른 2곳으로 정하기'), MORE],
+    ],
     ['0곳, 모두 없어진 곳', cards(2), ctx([], { goneIds: ['p0', 'p1'] }), [MORE]],
     [
       '0곳, 한 곳만 남음',
@@ -91,6 +99,8 @@ describe('basketCount', () => {
     expect(basketCount(contents, ctx(['a', 'b']))).toBe(2);
     expect(basketCount(contents, ctx(['a', 'b'], { regionId: 'hadong' }))).toBe(0);
     expect(basketCount([], ctx(['a']))).toBe(1);
+    const mixed = [card('b', 'hadong'), card('a')].map(({ content }) => content);
+    expect(basketCount(mixed, ctx(['a']))).toBe(1);
   });
 });
 
@@ -151,6 +161,14 @@ describe('cardStepOf', () => {
     // 답을 기다리는 중
     expect(cardStepOf(closed, [said(closed), user], basket)).toEqual(past);
     expect(cardStepOf(closed, [said(closed), user, said(reply('PLAN'))], basket)).toEqual(past);
+  });
+
+  it('바구니에 이 답의 추천만 있으면 바꿀 곳이 없어 그냥 담게 한다', () => {
+    const at = (selectedIds: string[]) =>
+      cardStepOf(closed, [user, said(closed)], ctx(selectedIds)).step;
+    expect(at([])).toBeNull();
+    expect(at(['p0'])).toBeNull();
+    expect(at(['p0', 'a'])).toBe('CLOSED');
   });
 
   it('다른 단계와 단계가 없는 지난 답은 막지 않는다', () => {

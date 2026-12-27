@@ -243,7 +243,9 @@ type CardState = Pick<DamiChange, 'before' | 'after' | 'decidedBefore' | 'decide
 // 카드에 그릴 앞뒤 상태. 정하지 않고 남아 있는 지난 여행의 값은 어느 쪽에도 쓰지 않는다.
 function cardView({ before, after, decidedBefore, decidedAfter }: CardState) {
   return {
-    before: decidedBefore ? cardBefore(before, after, decidedBefore) : before,
+    before: decidedBefore
+      ? cardBefore(before, after, decidedBefore, decidedAfter ?? decidedBefore)
+      : before,
     after: decidedAfter ? decidedOnly(after, decidedAfter) : after,
   };
 }

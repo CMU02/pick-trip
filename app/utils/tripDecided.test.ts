@@ -93,7 +93,7 @@ describe('cardBefore', () => {
   it('정하지 않은 지역을 옮기면 앞 지역도 바구니도 없던 것으로 본다', () => {
     const before = last({ basketItems: basket });
     const after = last({ selectedRegions: ['yeongju'], dayStartTimesByDay: {} });
-    const seen = cardBefore(before, after, NOTHING_DECIDED);
+    const seen = cardBefore(before, after, NOTHING_DECIDED, { ...NOTHING_DECIDED, region: true });
     expect(seen).toMatchObject({ selectedRegions: [], basketItems: [] });
     const rows = diffSnapshots(seen, decidedOnly(after, { ...NOTHING_DECIDED, region: true }));
     expect(rows).toMatchObject([{ key: 'region', before: null, after: '영주' }]);
@@ -102,16 +102,20 @@ describe('cardBefore', () => {
   it('지역이 그대로면 바구니는 남긴다', () => {
     const before = last({ basketItems: basket });
     const after = last({ basketItems: basket.slice(1) });
-    expect(cardBefore(before, after, NOTHING_DECIDED)).toMatchObject({
-      selectedRegions: [],
-      basketItems: basket,
-    });
+    for (const region of [true, false]) {
+      const decided = { ...NOTHING_DECIDED, region };
+      const seen = cardBefore(before, after, NOTHING_DECIDED, decided);
+      expect(seen.basketItems).toEqual(basket);
+      // 바꾸지 않은 지역은 카드에 없다.
+      const rows = diffSnapshots(seen, decidedOnly(after, decided));
+      expect(rows.map(({ key }) => key)).toEqual(['basket']);
+    }
   });
 
   it('정한 지역을 옮기면 앞 지역과 바구니를 남긴다', () => {
     const before = last({ basketItems: basket });
     const after = last({ selectedRegions: ['yeongju'] });
-    expect(cardBefore(before, after, ALL)).toEqual(before);
+    expect(cardBefore(before, after, ALL, ALL)).toEqual(before);
   });
 });
 

@@ -978,7 +978,8 @@ export function MapHomeScreen({
                       })}
                       ctx={placeActions.ctx}
                       step={peekStep.step}
-                      disabled={peekStep.blocked || (chat.pending && !awaitingReply)}
+                      // 휴무 답에 이어 말한 뒤에는 담이가 바구니를 바꿀 수 있어, 답이 올 때까지 담고 빼지 않는다.
+                      disabled={chat.pending && (peekStep.blocked || !awaitingReply)}
                       onToggle={placeActions.toggleCard}
                       onSwap={placeActions.swap}
                       onPressDetail={onPressDetail}

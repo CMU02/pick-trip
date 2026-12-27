@@ -17,14 +17,12 @@ import {
 import type { DamiPlaceActions } from '../../hooks/useDamiPlaceActions';
 import type { DamiAction, DamiReply } from '../../types/dami';
 import type { DamiPart, DamiSurface } from '../../types/damiSurface';
-import { isChangeRow } from '../../utils/damiChanges';
 import { answersTripDate, latestReplyIndex, pickedDateText } from '../../utils/damiConditions';
 import { toDateString } from '../../utils/tripDate';
 import { visibleTrip } from '../../utils/tripDecided';
 import { DamiSurfaceView } from './a2ui/DamiSurfaceView';
 import {
   askedNightsOf,
-  canPlanAt,
   companionTapAction,
   placeCardPlaces,
   replyLayout,
@@ -47,6 +45,7 @@ import {
   replyStepButtons,
   replySuggestions,
   type StepButton,
+  showsReadyPlan,
 } from './stepButtons';
 
 interface DamiMessageProps {
@@ -262,21 +261,9 @@ function MessageBody({
     );
   };
 
-  // 지도에서 조건이 다 찼다는 답인데 장소 카드도 주버튼 부품도 없으면 여기서 일정으로 넘어가게 한다.
+  // 조건이 다 찼다는 답인데 장소 카드도 주버튼 부품도 없으면 여기서 일정으로 넘어가게 한다.
   const renderReadyActions = (replyMessage: DamiReplyMessage) => {
-    const { reply, change } = replyMessage;
-    const parts = reply.surface?.parts ?? [];
-    if (
-      !floating ||
-      !reply.readyToPlan ||
-      !canPlanAt(reply) ||
-      reply.places.length > 0 ||
-      parts.length > 0 ||
-      change?.rows.some(isChangeRow) ||
-      chat.messages[latestReplyIndex(chat.messages)] !== replyMessage
-    ) {
-      return null;
-    }
+    if (!showsReadyPlan(replyMessage, chat.messages, { floating })) return null;
     return (
       <Appear name="ready">
         <ActionRow>

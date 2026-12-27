@@ -2,9 +2,11 @@ import { REGIONS } from '../../constants/regions';
 import type { DamiChatMessage } from '../../hooks/useDamiChat';
 import type { Content } from '../../types/content';
 import type { DamiReply, DamiStepName } from '../../types/dami';
+import { isChangeRow } from '../../utils/damiChanges';
 import { latestReplyIndex } from '../../utils/damiConditions';
 import { withRo } from '../../utils/josa';
 import { mapAnswerOf } from '../../utils/mapAnswer';
+import { canPlanAt } from './a2ui/surfaceRules';
 import { type CardContext, cardActionState, isMixedRegionGroup, planAdd } from './damiCardRules';
 
 // 서버가 정한 단계에 맞는 버튼을 고른다. 지도 홈·대시보드·대화 탭이 함께 쓴다.
@@ -49,16 +51,19 @@ export function regionButtons(cards: Cards): StepButton[] {
 }
 
 // 추천한 지역에 담은 곳의 수. 지역이 다르면 담을 때 바구니가 비워지므로 0곳으로 센다.
+// 여러 지역이 섞인 추천에 지금 지역이 있으면 담은 곳을 그대로 센다.
 export function basketCount(contents: Content[], ctx: CardContext): number {
-  const addable = contents.find((content) => cardActionState(content, ctx).showAdd);
-  return addable && addable.regionId !== ctx.regionId ? 0 : ctx.selectedIds.length;
+  if (contents.some(({ regionId }) => regionId === ctx.regionId)) return ctx.selectedIds.length;
+  return contents.some((content) => cardActionState(content, ctx).showAdd)
+    ? 0
+    : ctx.selectedIds.length;
 }
 
-// 장소 단계의 버튼. 여러 지역이 섞인 추천은 한 번에 담을 수 없어 버튼이 없다.
+// 장소 단계의 버튼. 여러 지역이 섞인 추천은 한 번에 담을 수 없어, 한 곳을 담아 지역을 정하기 전에는 버튼이 없다.
 export function placeStepButtons(cards: Cards, ctx: CardContext): StepButton[] {
-  if (isMixedRegionGroup(cards)) return [];
   const contents = cards.map(({ content }) => content);
   const count = basketCount(contents, ctx);
+  if (!count && isMixedRegionGroup(cards)) return [];
   const more = say(MORE_TEXT);
   const main = (label: string, kind: 'decide' | 'addOnly', disabled = false): StepButton[] => [
     { label, primary: !disabled, disabled, action: { kind } },
@@ -102,9 +107,11 @@ export function cardStepOf(
     return { step: null, blocked: reply.step === 'CLOSED' };
   }
   // 바구니를 비웠거나 지역을 옮긴 뒤 다시 연 대화에는 바꿀 곳이 없어 그냥 담게 한다.
+  // 이 답의 추천만 담겨 있어도 쉬는 곳은 바구니에 없는 것이다.
+  const cards = cardsOfReply(reply).map(({ content }) => content);
   const swappable =
-    ctx.hasBasketItems &&
-    cardsOfReply(reply).some(({ content }) => content.regionId === ctx.regionId);
+    cards.some(({ regionId }) => regionId === ctx.regionId) &&
+    ctx.selectedIds.some((id) => !cards.some((card) => card.id === id));
   const step = reply.step === 'CLOSED' && !swappable ? null : (reply.step ?? null);
   return { step, blocked: false };
 }
@@ -118,3 +125,20 @@ export const replySuggestions = (reply: DamiReply, ctx: CardContext): string[] =
   reply.step === 'PLACES'
     ? suggestionsBeside(reply.suggestions, replyStepButtons(reply, ctx) ?? [])
     : reply.suggestions;
+
+// 답 아래에 '이대로 일정 만들기'를 따로 둘지. 장소 카드가 있으면 그 버튼 줄이 맡는다.
+export function showsReadyPlan(
+  message: Extract<DamiChatMessage, { role: 'dami' }>,
+  messages: DamiChatMessage[],
+  { floating }: { floating: boolean },
+): boolean {
+  const { reply, change } = message;
+  const parts = reply.surface?.parts ?? [];
+  if (!reply.readyToPlan || reply.places.length) return false;
+  if (messages[latestReplyIndex(messages)] !== message) return false;
+  // 일정 단계에는 담이가 버튼 부품을 빠뜨려도 다음으로 갈 수 있어야 한다.
+  if (reply.step === 'PLAN') {
+    return !parts.some(({ kind }) => kind === 'PrimaryButton' || kind === 'PlaceCard');
+  }
+  return floating && canPlanAt(reply) && !parts.length && !change?.rows.some(isChangeRow);
+}

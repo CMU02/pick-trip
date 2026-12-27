@@ -166,7 +166,8 @@ export function useDamiPlaceActions(
 
   const decide = (contents: Content[]) => {
     // 렌더를 기다리지 않은 값으로 보아 연달아 눌러도 한 번만 보낸다.
-    if (decidingRef.current || chat.isPending()) return;
+    // 빼는 중에 정하면 담이가 빼기 전의 바구니로 답한다.
+    if (decidingRef.current || addingRef.current || chat.isPending()) return;
     const count = basketCount(contents, ctx);
     if (count >= MIN_PLACES) {
       send(DECIDE_TEXT);

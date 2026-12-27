@@ -11,7 +11,7 @@ import { isChangeRow } from '../../utils/damiChanges';
 import { latestReplyIndex } from '../../utils/damiConditions';
 import { withRo } from '../../utils/josa';
 import { answerPins, type LatestExchange, type MapAnswer } from '../../utils/mapAnswer';
-import { canPlanAt, replyLayout } from '../dami/a2ui/surfaceRules';
+import { replyLayout } from '../dami/a2ui/surfaceRules';
 import {
   addableCount,
   type CardContext,
@@ -24,6 +24,7 @@ import {
   isRegionChoice,
   regionButtons,
   type StepButton,
+  showsReadyPlan,
   stepButtons,
 } from '../dami/stepButtons';
 
@@ -97,15 +98,7 @@ export function hasExtras(
     if (parts.some((part) => part.kind !== 'PlaceCard') || change?.rows.some(isChangeRow)) {
       return true;
     }
-    const isLatest = messages[latestReplyIndex(messages)] === message;
-    return (
-      floating &&
-      isLatest &&
-      reply.readyToPlan &&
-      canPlanAt(reply) &&
-      !reply.places.length &&
-      !parts.length
-    );
+    return showsReadyPlan(message, messages, { floating });
   }
   if (message === lastRetryBubble(messages)) return true;
   const isLast = message === messages.at(-1);

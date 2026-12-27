@@ -37,15 +37,18 @@ export function visibleTrip<T extends TripFields>(trip: T, decided: Decided): T 
   return decidedOnly(trip, { ...decided, region: decided.region || trip.basketItems.length > 0 });
 }
 
-// 변경 카드의 "이전". 바구니가 있어도 정하지 않은 지역은 비우고, 지역이 바뀌었으면 앞 지역의 바구니도 비운다.
+// 변경 카드의 "이전". 정하지 않은 지역을 옮겼으면 앞 지역도 그 바구니도 없던 것으로 본다.
+// 담은 곳이 있던 지역이 그대로 정해졌으면(decidedAfter) 바뀐 것이 아니므로 이전에도 둔다.
 export function cardBefore(
   before: DamiSnapshot,
   after: DamiSnapshot,
   decided: Decided,
+  { region: regionDecided }: Decided,
 ): DamiSnapshot {
-  const seen = decidedOnly(before, decided);
   const moved = before.selectedRegions.join() !== after.selectedRegions.join();
-  return moved && !decided.region ? { ...seen, basketItems: [] } : seen;
+  if (moved && !decided.region) return { ...decidedOnly(before, decided), basketItems: [] };
+  const kept = regionDecided && before.basketItems.length > 0;
+  return decidedOnly(before, { ...decided, region: decided.region || kept });
 }
 
 // 적용한 action으로 정한 값을 더하거나 뺀다. 거른 action은 after에 그 값이 없으므로 건너뛴다.
