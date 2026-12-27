@@ -120,7 +120,7 @@ export function buildKakaoMapHomeHtml(params: {
     .pin.dot, .pin.store { --r: 5px; width: 32px; height: 32px; }
     .pin.dot .circle, .pin.store .circle { border: 2px solid #8b8b8b; box-shadow: none; }
     .pin.dot svg, .pin.store svg { display: none; }
-    .pin.store .circle { opacity: 0.55; }
+    .pin.store .circle { opacity: 0.75; }
     .num { --r: 16px; }
     .num .circle {
       background: #da4339; color: #fff; border: 2px solid #fff; font-size: 14px; font-weight: 700;
