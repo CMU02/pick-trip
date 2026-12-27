@@ -106,7 +106,9 @@ describe("getSharedItinerary", () => {
 
     const result = await getSharedItinerary("share-token-1");
 
-    expect(mockGet).toHaveBeenCalledWith("/api/v1/share/share-token-1");
+    expect(mockGet).toHaveBeenCalledWith("/api/v1/share/share-token-1", {
+      signal: undefined,
+    });
     expect(result).toEqual(expectedResult);
   });
 

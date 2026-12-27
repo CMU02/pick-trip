@@ -263,7 +263,9 @@ describe("getContentById (apiClient 이관)", () => {
 
     const result = await getContentById("c-1");
 
-    expect(mockGet).toHaveBeenCalledWith("/api/v1/contents/c-1");
+    expect(mockGet).toHaveBeenCalledWith("/api/v1/contents/c-1", {
+      signal: undefined,
+    });
     expect(result).toEqual({
       id: "c-1",
       name: "쌍계사",

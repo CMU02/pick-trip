@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { toLatLng } from "@/lib/geo";
 import { formatDayDate } from "@/lib/itinerary";
 import { fetchKakaoDirections } from "@/lib/kakaoDirections";
+import { OPEN_GRAPH } from "@/lib/openGraph";
 import { cn } from "@/lib/utils";
 import { getContentById } from "@/services/contentService";
 import { getSharedItinerary } from "@/services/shareService";
@@ -20,6 +21,7 @@ import type { Day } from "@/types/itinerary";
 import type { ItineraryMapData } from "@/types/map";
 import { REGION_LABELS } from "@/types/region";
 import { CopyLinkBox } from "./_components/CopyLinkBox";
+import { SHARE_CARD_SIZE } from "./_lib/shareCard";
 
 // generateMetadata와 페이지 본문이 같은 공유 일정을 쓴다. apiClient는 fetch가
 // 아니라 axios라 Next.js의 fetch 자동 메모이제이션이 걸리지 않으므로, React
@@ -95,15 +97,37 @@ export async function generateMetadata({
     data = await getShared(token);
   } catch {
     // 만료되었거나 잘못된 링크. 페이지 본문과 같은 안내 성격의 메타데이터를 준다.
-    return { title: "공유된 일정", robots: NOINDEX };
+    // openGraph를 비우면 opengraph-image 파일이 끼어들어 없는 일정의 그림을 가리킨다.
+    return {
+      title: "공유된 일정",
+      robots: NOINDEX,
+      openGraph: { ...OPEN_GRAPH, url: "./" },
+    };
   }
 
   const placeCount = data.days.reduce((sum, day) => sum + day.items.length, 0);
 
+  const trip = `${REGION_LABELS[data.region]} ${formatDurationText(data.duration)}`;
+
   return {
     title: data.title,
-    description: `${REGION_LABELS[data.region]} ${formatDurationText(data.duration)} 여행 일정 · ${data.travelDate} 출발 · 여행지 ${placeCount}곳`,
+    description: `${trip} 여행 일정 · ${data.travelDate} 출발 · 여행지 ${placeCount}곳`,
     robots: NOINDEX,
+    // twitter 카드의 제목·설명·그림은 여기서 채워진다.
+    openGraph: {
+      ...OPEN_GRAPH,
+      url: "./",
+      title: data.title,
+      images: [
+        {
+          // 파일 규칙에 맡기면 alt가 고정 문구가 된다. 일정 내용을 넣으려고 직접 적는다.
+          url: `/share/${encodeURIComponent(token)}/opengraph-image`,
+          ...SHARE_CARD_SIZE,
+          type: "image/png",
+          alt: `${data.title}, ${trip} 여행 일정`,
+        },
+      ],
+    },
   };
 }
 
