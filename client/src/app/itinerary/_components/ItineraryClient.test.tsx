@@ -223,7 +223,7 @@ describe("ItineraryClient", () => {
     it("예시에서 상세에 다녀와도 고친 것이 남고 다시 만들지 않는다", async () => {
       const { unmount, show } = open();
       await findDay();
-      // 두 날에 번갈아 놓는다.
+      // 네 곳을 두 날에 두 곳씩 놓는다.
       await userEvent.click(
         screen.getAllByRole("button", { name: /아래로 옮기기$/ })[0],
       );
@@ -236,7 +236,7 @@ describe("ItineraryClient", () => {
         screen
           .getAllByRole("link", { name: /^장소/ })
           .map((a) => a.textContent),
-      ).toEqual(["장소 c", "장소 a"]);
+      ).toEqual(["장소 b", "장소 a"]);
       expect(useItineraryDraftStore.getState().phase).toBe(before);
     });
 
