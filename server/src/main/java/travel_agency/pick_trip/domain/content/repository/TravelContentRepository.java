@@ -2,7 +2,9 @@ package travel_agency.pick_trip.domain.content.repository;
 
 import java.util.Collection;
 import java.util.List;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -20,6 +22,17 @@ public interface TravelContentRepository extends JpaRepository<TravelContent, St
     List<TravelContent> findByRegion(Region region);
 
     List<TravelContent> findByRegionAndDataStatus(Region region, DataStatus dataStatus);
+
+    boolean existsByRegionAndDataStatus(Region region, DataStatus dataStatus);
+
+    /** 제목에 검색어가 든 장소 한 쪽. 빈 검색어는 모두 맞는다. 1:1 상세가 행마다 따로 조회되지 않게 함께 읽는다. */
+    @EntityGraph(attributePaths = "detail")
+    Page<TravelContent> findByRegionAndDataStatusAndTitleContaining(
+            Region region, DataStatus dataStatus, String keyword, Pageable pageable);
+
+    @EntityGraph(attributePaths = "detail")
+    Page<TravelContent> findByRegionAndDataStatusAndContentTypeIdAndTitleContaining(
+            Region region, DataStatus dataStatus, String contentTypeId, String keyword, Pageable pageable);
 
     /** 지도 범위(경계 포함) 안의 장소. 지역은 가리지 않고, 좌표가 없는 장소는 빠진다. */
     List<TravelContent> findByDataStatusAndLatitudeBetweenAndLongitudeBetween(

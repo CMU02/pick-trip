@@ -12,6 +12,9 @@ public interface TourApiResponse {
     /** 정상 결과 코드. 신/구 버전 표기를 모두 허용한다. */
     Set<String> SUCCESS_CODES = Set.of("0000", "00", "0");
 
+    /** 응답 본문. 일부 오류는 {@code response} 없이 결과 코드만 최상위에 담겨 오며, 그때 null 이다. */
+    Object response();
+
     /** {@code response.header.resultCode} (헤더가 없으면 null). */
     String resultCode();
 

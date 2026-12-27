@@ -1,15 +1,18 @@
 package travel_agency.pick_trip.domain.content.adapter;
 
 import feign.FeignException;
+import feign.RetryableException;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import travel_agency.pick_trip.domain.content.client.TourApiClient;
+import travel_agency.pick_trip.domain.content.client.TourApiLiveClient;
 import travel_agency.pick_trip.domain.content.client.dto.TourApiDetailCommonResponse;
+import travel_agency.pick_trip.domain.content.client.dto.TourApiDetailIntroResponse;
 import travel_agency.pick_trip.domain.content.client.dto.TourApiListResponse;
 import travel_agency.pick_trip.domain.content.client.dto.TourApiLocationListResponse;
 import travel_agency.pick_trip.domain.content.dto.request.CompanionType;
@@ -21,6 +24,9 @@ import travel_agency.pick_trip.domain.region.Region;
 import travel_agency.pick_trip.gloal.error.ErrorCode;
 import travel_agency.pick_trip.gloal.error.exception.ContentException;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,15 +36,26 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("TourApiContentAdapter")
 class TourApiContentAdapterTest {
 
-    @Mock private TourApiClient tourApiClient;
+    @Mock private TourApiLiveClient tourApiClient;
     @Mock private TourApiContentMapper mapper;
-    @InjectMocks private TourApiContentAdapter adapter;
+    @Mock private Clock clock;
+    private Instant now = Instant.parse("2027-01-04T00:00:00Z");
+    private TourApiContentAdapter adapter;
+
+    @BeforeEach
+    void setUp() {
+        lenient().when(clock.instant()).thenAnswer(inv -> now);
+        adapter = new TourApiContentAdapter(tourApiClient, mapper, clock);
+    }
 
     @Nested
     @DisplayName("fetchList - 키워드 없음")
@@ -335,6 +352,86 @@ class TourApiContentAdapterTest {
             return new NearbyContentItem(
                     id, "t" + id, "12", "addr", null, 35.1, 127.5,
                     ContentCategory.ATTRACTION, null, "HADONG", distanceKm);
+        }
+    }
+
+    @Nested
+    @DisplayName("막힌 동안 쉬기")
+    class Pause {
+
+        private final ContentListRequest request = new ContentListRequest("HADONG", null, null, null, null, 0, 20);
+
+        @Test
+        @DisplayName("시간 초과·5xx 뒤에는 30초 동안 관광공사를 부르지 않고, 지나면 다시 부른다")
+        void pausesAfterRetryableFailure() {
+            // given
+            given(tourApiClient.getAreaBasedList(any(), any(), any(), anyInt(), anyInt()))
+                    .willThrow(RetryableException.class);
+            assertProviderFailed(() -> adapter.fetchList(request, Region.HADONG));
+
+            // when
+            now = now.plus(TourApiContentAdapter.PAUSE).minusMillis(1);
+            assertProviderFailed(() -> adapter.fetchList(request, Region.HADONG));
+            assertProviderFailed(() -> adapter.fetchDetail("1"));
+            assertProviderFailed(() -> adapter.fetchNearby("1", 35.0, 127.0, 5.0, 10));
+
+            // then
+            verify(tourApiClient, never()).getLocationBasedList(any(), any(), anyInt(), any(), anyInt(), anyInt());
+            verify(tourApiClient, times(1)).getAreaBasedList(any(), any(), any(), anyInt(), anyInt());
+            verify(tourApiClient, never()).getDetailCommon(any());
+
+            now = now.plusMillis(1);
+            assertProviderFailed(() -> adapter.fetchList(request, Region.HADONG));
+            verify(tourApiClient, times(2)).getAreaBasedList(any(), any(), any(), anyInt(), anyInt());
+        }
+
+        @Test
+        @DisplayName("바로 돌아오는 오류(4xx·200 본문) 뒤에는 쉬지 않는다")
+        void doesNotPauseAfterQuickFailure() {
+            // given
+            given(tourApiClient.getAreaBasedList(any(), any(), any(), anyInt(), anyInt()))
+                    .willThrow(FeignException.TooManyRequests.class)
+                    .willReturn(errorListResponse())
+                    .willReturn(emptyListResponse());
+
+            // when
+            assertProviderFailed(() -> adapter.fetchList(request, Region.HADONG));
+            assertProviderFailed(() -> adapter.fetchList(request, Region.HADONG));
+            adapter.fetchList(request, Region.HADONG);
+
+            // then
+            verify(tourApiClient, times(3)).getAreaBasedList(any(), any(), any(), anyInt(), anyInt());
+        }
+
+        @Test
+        @DisplayName("상세 세 콜이 느리게 이어지면 다음 콜을 시작하지 않고 쉰다")
+        void stopsSlowDetail() {
+            // given
+            given(tourApiClient.getDetailCommon("1")).willReturn(commonResponse());
+            given(tourApiClient.getDetailIntro("1", "12")).willAnswer(inv -> {
+                now = now.plus(TourApiContentAdapter.DETAIL_START_LIMIT).plus(Duration.ofMillis(1));
+                return new TourApiDetailIntroResponse(new TourApiDetailIntroResponse.Response(null));
+            });
+
+            // when
+            assertProviderFailed(() -> adapter.fetchDetail("1"));
+            assertProviderFailed(() -> adapter.fetchDetail("2"));
+
+            // then
+            verify(tourApiClient, never()).getDetailImage(any());
+            verify(tourApiClient, never()).getDetailCommon("2");
+        }
+
+        private void assertProviderFailed(ThrowingCallable call) {
+            assertThatThrownBy(call).isInstanceOf(ContentException.class)
+                    .extracting("errorCode").isEqualTo(ErrorCode.CONTENT_PROVIDER_FAILED);
+        }
+
+        private TourApiDetailCommonResponse commonResponse() {
+            return new TourApiDetailCommonResponse(new TourApiDetailCommonResponse.Response(
+                    new TourApiDetailCommonResponse.Body(new TourApiDetailCommonResponse.Items(List.of(
+                            new TourApiDetailCommonResponse.Item("1", "12", "쌍계사", null, null, null, null, null,
+                                    null, null, null, null, null, null, "48", "850"))))));
         }
     }
 
