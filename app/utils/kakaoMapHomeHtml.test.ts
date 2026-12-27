@@ -140,6 +140,14 @@ class FakeElement {
   }
 }
 
+// 버튼(누르는 영역)의 한 변. 클래스가 없으면 안이 모두 absolute라 폭이 없다.
+const boxOf = ({ className }: FakeElement) => {
+  const names = className.split(' ');
+  if (names.includes('focus')) return 46;
+  if (names.includes('dot')) return 32;
+  return names.includes('pin') || names.includes('num') ? 44 : 0;
+};
+
 // 0은 원, 1은 이름표
 const nameOf = (element: FakeElement) => element.children[1];
 
@@ -189,6 +197,8 @@ function runMap(
     position: LatLng;
     zIndex: number | undefined;
     visible = false;
+    // 카카오맵은 지도에 올릴 때만 크기를 재서 가운데를 맞추고, 그 뒤로 크기가 바뀌어도 다시 재지 않는다.
+    measured = 0;
     constructor(options: { content: FakeElement; position: LatLng; zIndex?: number }) {
       this.content = options.content;
       this.position = options.position;
@@ -196,6 +206,7 @@ function runMap(
       overlays.push(this);
     }
     setMap(target: unknown) {
+      if (target !== null && !this.visible) this.measured = boxOf(this.content);
       this.visible = target !== null;
     }
     setZIndex(zIndex: number) {
@@ -814,6 +825,30 @@ describe('고른 곳 핀', () => {
     const names = shown().map((o) => nameOf(o.content).className);
     expect(names.at(-1)).toBe('name above');
     expect(names.slice(0, -1).every((name) => name === 'name hidden')).toBe(true);
+  });
+});
+
+describe('핀의 자리', () => {
+  it('어떤 상태로 바뀌어도 지도에 올릴 때 잰 크기가 지금 크기와 같아 좌표에서 밀리지 않는다', () => {
+    const { run, shown } = runMap([place('1'), place('2', 35.3)]);
+    const steps = [
+      focusPlaceScript(place('1')),
+      dimPlacesScript(true),
+      focusPlaceScript(place('2', 35.3)),
+      dimPlacesScript(false),
+      focusPlaceScript(null),
+      showAnswerScript([pin('1', 1), pin('3', 2, 35.1)], PAD),
+      selectAnswerScript('1'),
+      focusPlaceScript(place('2', 35.3)),
+      focusPlaceScript(null),
+      CLEAR_ANSWER_SCRIPT,
+    ];
+    for (const step of steps) {
+      run(step);
+      for (const overlay of shown()) {
+        expect([step, overlay.measured]).toEqual([step, boxOf(overlay.content)]);
+      }
+    }
   });
 });
 
