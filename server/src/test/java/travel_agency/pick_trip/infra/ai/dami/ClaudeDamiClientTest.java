@@ -446,6 +446,13 @@ class ClaudeDamiClientTest {
     }
 
     @Test
+    @DisplayName("장소 설명은 도구가 준 소개글로만 쓰고, 소개글이 없으면 짐작하지 않게 한다.")
+    void systemPrompt_groundsPlaceDescriptions() {
+        assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("도구 결과의 about에서 사실 하나를", "about에 있는 것만 말합니다",
+                "about이 없는 곳은 종류와 위치만", "걷는 부담은 도구 결과의 값대로");
+    }
+
+    @Test
     @DisplayName("서버와 앱이 글자 그대로 비교하는 말이 지시문에 있다.")
     void systemPrompt_fixesPhrases() {
         assertThat(ClaudeDamiClient.SYSTEM_PROMPT).contains("담은 곳으로 정할게", "이걸로 정할게", "그대로 둘래",

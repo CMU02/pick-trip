@@ -43,6 +43,10 @@ public class DamiTools {
     private static final int DEFAULT_SIZE = 5;
     private static final int MAX_SIZE = 12;
     private static final int MAX_CLOSED_NAMES = 3;
+    /** 찾은 장소마다 붙이는 소개글 길이. 한 번에 최대 12곳이라 짧게 둔다. */
+    static final int MAX_ABOUT = 120;
+    /** 한 곳만 물었을 때의 소개글 길이. */
+    static final int MAX_DETAIL_ABOUT = 300;
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final ToolNotice LIMIT = new ToolNotice("도구 호출 한도에 닿았어요. 지금까지의 정보로 답하세요.");
     private static final ToolNotice UNKNOWN_PLACE = new ToolNotice(
@@ -59,12 +63,12 @@ public class DamiTools {
 
     public record RegionInfo(String id, String name, String provinceName, String intro) {}
 
-    public record PlaceHit(String contentId, String title, String category, String address, String reason,
-                           String walkingLevel) {}
+    public record PlaceHit(String contentId, String title, String category, String address, String about,
+                           String reason, String walkingLevel) {}
 
-    public record PlaceDetail(String contentId, String title, String address, String useTime, String restDate,
-                              String parking, String babyCarriage, String useFee, String indoorOutdoor,
-                              String walkingLevel, List<String> familyTags) {}
+    public record PlaceDetail(String contentId, String title, String address, String about, String useTime,
+                              String restDate, String parking, String babyCarriage, String useFee,
+                              String indoorOutdoor, String walkingLevel, List<String> familyTags) {}
 
     public record ToolNotice(String notice) {}
 
@@ -141,7 +145,8 @@ public class DamiTools {
 
     @Tool(description = "지역이나 지금 보는 지도 안에서 장소를 찾는다. 키워드는 장소 이름에 포함된 것만 남긴다. 장소 id는 이 결과의 contentId만 쓴다. "
             + "walkingLevel은 걷는 부담이다(EASY 적음, MODERATE 보통, HARD 오래 걷거나 험함, 없으면 모름). "
-            + "HARD인 곳을 가볍게 걷기 좋다고 소개하지 않는다.")
+            + "HARD인 곳을 가볍게 걷기 좋다고 소개하지 않는다. "
+            + "about은 소개글 앞부분이다.")
     public Object findPlaces(
             @ToolParam(description = "지역 id 또는 이름 (listRegions 결과). nearMap이 true가 아니면 꼭 넣는다", required = false) String region,
             @ToolParam(description = "장소 이름에 포함될 키워드", required = false) String keyword,
@@ -203,12 +208,12 @@ public class DamiTools {
         return items.stream()
                 .map(i -> new PlaceHit(i.content().contentId(), i.content().title(),
                         i.content().category() == null ? null : i.content().category().name(),
-                        i.content().address(), i.reason(),
+                        i.content().address(), DamiText.intro(i.content().summary(), MAX_ABOUT), i.reason(),
                         walkingLevel(traits.get(i.content().contentId()))))
                 .toList();
     }
 
-    @Tool(description = "장소 한 곳의 운영시간·휴무·주차·유모차·이용요금·실내외·걷기 난이도·가족 태그를 돌려준다.")
+    @Tool(description = "장소 한 곳의 소개글(about)·운영시간·휴무·주차·유모차·이용요금·실내외·걷기 난이도·가족 태그를 돌려준다.")
     public Object getPlaceDetail(@ToolParam(description = "findPlaces 결과의 contentId") String contentId) {
         if (overLimit()) {
             return LIMIT;
@@ -227,7 +232,8 @@ public class DamiTools {
         }
         // 검수 필드(태그 컬렉션)는 지연 로딩이라 트랜잭션을 가진 traitService 로 읽는다.
         var traits = traitService.findTraits(Set.of(contentId)).get(contentId);
-        return new PlaceDetail(contentId, content.getTitle(), content.getAddress(), detail.getUseTime(),
+        return new PlaceDetail(contentId, content.getTitle(), content.getAddress(),
+                DamiText.intro(content.getSummary(), MAX_DETAIL_ABOUT), detail.getUseTime(),
                 detail.getRestDate(), detail.getParking(), detail.getChkBabyCarriage(), detail.getUseFee(),
                 traits == null || traits.indoorOutdoor() == null ? null : traits.indoorOutdoor().name(),
                 walkingLevel(traits),
