@@ -7,6 +7,7 @@ import travel_agency.pick_trip.domain.content.dto.response.ContentSummaryRespons
 import travel_agency.pick_trip.domain.content.entity.ContentCategory;
 import travel_agency.pick_trip.domain.content.entity.TravelContent;
 import travel_agency.pick_trip.domain.region.Region;
+import tools.jackson.databind.json.JsonMapper;
 
 class ContentSummariesTest {
 
@@ -48,6 +49,17 @@ class ContentSummariesTest {
         assertThat(food.defaultStayMinutes()).isEqualTo(60);
         assertThat(unknown.defaultStayMinutes()).isEqualTo(90);
         assertThat(food.withVisitorStats(null).defaultStayMinutes()).isEqualTo(60);
+    }
+
+    @Test
+    void everydayStore_isWrittenToJson() {
+        ContentSummaryResponse store =
+                ContentSummaries.fromEntity(full().sourceContentId("2930638").build()).orElseThrow();
+        ContentSummaryResponse place = ContentSummaries.fromEntity(full().build()).orElseThrow();
+        JsonMapper mapper = JsonMapper.builder().build();
+
+        assertThat(mapper.writeValueAsString(store)).contains("\"everydayStore\":true");
+        assertThat(mapper.writeValueAsString(place)).contains("\"everydayStore\":false");
     }
 
     @Test

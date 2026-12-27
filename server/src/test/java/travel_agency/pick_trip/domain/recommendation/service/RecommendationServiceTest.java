@@ -14,6 +14,8 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -109,5 +111,68 @@ class RecommendationServiceTest {
         ArgumentCaptor<List<ContentSummaryResponse>> cands = ArgumentCaptor.forClass(List.class);
         verify(planner).plan(cands.capture(), anyMap(), eq(criteria));
         assertThat(cands.getValue()).extracting(ContentSummaryResponse::contentId).containsExactly("2");
+    }
+
+    private static final String OLIVE_YOUNG = "3307715";
+    private static final String HOMEPLUS = "2930638";
+
+    private static TravelContent named(String id, String title) {
+        return TravelContent.builder()
+                .sourceContentId(id).contentTypeId("38").title(title)
+                .region(Region.YEONGJU).category(ContentCategory.ATTRACTION)
+                .address("a").latitude(36.8).longitude(128.6).build();
+    }
+
+    private void givenYeongju() {
+        given(travelContentRepository.findByRegionAndDataStatus(Region.YEONGJU, DataStatus.ACTIVE))
+                .willReturn(List.of(named(OLIVE_YOUNG, "올리브영 경북영주역점"), named(HOMEPLUS, "홈플러스 영주점"),
+                        named("5", "영주 365시장")));
+        given(contentTraitService.findTraits(anyCollection())).willReturn(Map.of());
+        given(planner.plan(any(), anyMap(), any())).willReturn(List.of());
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<String> plannedIds() {
+        ArgumentCaptor<List<ContentSummaryResponse>> cands = ArgumentCaptor.forClass(List.class);
+        verify(planner).plan(cands.capture(), anyMap(), any());
+        return cands.getValue().stream().map(ContentSummaryResponse::contentId).toList();
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "null", value = {
+            "null, 5",
+            "' ', 5",
+            // 매장 이름에도 든 지명이지만 매장을 찾는 말이 아니다.
+            "영주, 5",
+            "올리브영, 3307715",
+            "올리브영 영주, 3307715",
+            "대형 마트, 2930638",
+            // 띄어 써도 같은 이름이다.
+            "영주 365 시장, 5",
+            "영주365시장, 5",
+    })
+    @DisplayName("매장은 키워드로 그 매장을 찾을 때만 후보에 넣고, 시장은 그대로 둔다.")
+    void recommend_storesOnlyWhenNamed(String keyword, String expected) {
+        // given
+        givenYeongju();
+
+        // when
+        service.recommend(Region.YEONGJU, new RecommendationCriteria(1, null, null, 5, null), keyword);
+
+        // then
+        assertThat(plannedIds()).containsExactly(expected);
+    }
+
+    @Test
+    @DisplayName("매장을 직접 찾으면 매장만 후보로 쓴다.")
+    void recommendStores_onlyStores() {
+        // given
+        givenYeongju();
+
+        // when
+        service.recommendStores(Region.YEONGJU, new RecommendationCriteria(1, null, null, 12, null));
+
+        // then
+        assertThat(plannedIds()).containsExactly(OLIVE_YOUNG, HOMEPLUS);
     }
 }

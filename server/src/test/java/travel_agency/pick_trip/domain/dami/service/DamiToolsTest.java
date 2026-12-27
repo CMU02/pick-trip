@@ -600,4 +600,58 @@ class DamiToolsTest {
         assertThat(res).isEqualTo(List.of());
         verify(recommendation).recommend(any(Region.class), any(), any());
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    @DisplayName("STORE로 찾으면 키워드와 개수에 상관없이 그 지역 매장을 모두 준다.")
+    void findPlaces_store_returnsStores() {
+        // given
+        given(recommendation.recommendStores(any(Region.class), any())).willReturn(List.of(item("1"), item("2")));
+
+        // when
+        Object res = tools.findPlaces("YEONGJU", "화장품", " store ", null, List.of("9"), 1, null, null, null);
+
+        // then
+        assertThat((List<PlaceHit>) res).extracting(PlaceHit::contentId).containsExactly("1", "2");
+        var crit = ArgumentCaptor.forClass(RecommendationCriteria.class);
+        verify(recommendation).recommendStores(org.mockito.ArgumentMatchers.eq(Region.YEONGJU), crit.capture());
+        assertThat(crit.getValue().size()).isEqualTo(12);
+        assertThat(crit.getValue().category()).isNull();
+        assertThat(crit.getValue().excludeContentIds()).containsExactly("9");
+        verify(recommendation, times(0)).recommend(any(Region.class), any(), any());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    @DisplayName("지금 보는 지도 안에서도 STORE로 찾는다.")
+    void findPlaces_storeNearMap_searchesBounds() {
+        // given
+        given(recommendation.recommendStores(any(MapBounds.class), any())).willReturn(List.of(item("1")));
+
+        // when
+        Object res = mapTools().findPlaces(null, null, "STORE", null, null, null, true, null, null);
+
+        // then
+        assertThat((List<PlaceHit>) res).extracting(PlaceHit::contentId).containsExactly("1");
+        verify(recommendation).recommendStores(org.mockito.ArgumentMatchers.eq(BOUNDS), any());
+    }
+
+    @Test
+    @DisplayName("찾은 매장이 여행 날짜에 모두 쉬면 없다고 하지 않고 쉰다고 알린다.")
+    void findPlaces_storeClosed_notice() {
+        // given
+        var datedTools = new DamiTools(recommendation, details, contents, traits, 6, CLOCK, Instant.MAX, null,
+                closedDays, TRIP);
+        given(closedDays.closedThroughout(any(), any())).willReturn(Set.of("9"));
+        given(recommendation.recommendStores(any(Region.class), any())).willAnswer(call -> {
+            var excluded = call.<RecommendationCriteria>getArgument(1).excludeContentIds();
+            return excluded.contains("9") ? List.of() : List.of(item("9"));
+        });
+
+        // when
+        Object res = datedTools.findPlaces("YEONGJU", null, "STORE", null, null, null, null, null, null);
+
+        // then
+        assertThat(((ToolNotice) res).notice()).startsWith("\"녹차9\" 장소는 여행 날짜에 모두 쉬어요.");
+    }
 }

@@ -139,6 +139,9 @@ export interface Content {
   address: string;
   summary?: string;
   indoor?: boolean;
+  // 대형마트처럼 여행지로 보기 어려운 매장. 목록 응답에만 있다. 추천에서 빼고 지도에서
+  // 흐리게 그린다.
+  everydayStore?: boolean;
   // 탐색 목록과 담이가 알려 준 장소에만 있다. 바구니에 담으면 함께 남는다.
   latitude?: number;
   longitude?: number;

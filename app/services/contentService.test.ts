@@ -83,7 +83,7 @@ describe('fetchContentSummaries', () => {
   });
 });
 
-describe('toContent 기본 체류 시간', () => {
+describe('toContent 체류 시간과 매장 표시', () => {
   const base = {
     contentId: 'a',
     title: '쌍계사',
@@ -108,6 +108,11 @@ describe('toContent 기본 체류 시간', () => {
   it('필드가 없거나 null이면 비워 둔다(앱 기본값 60분)', () => {
     expect(toContent(base).stayDuration).toBeNull();
     expect(toContent({ ...base, defaultStayMinutes: null }).stayDuration).toBeNull();
+  });
+
+  it('매장 표시를 옮기고, 없으면(예전 서버) 매장이 아닌 것으로 본다', () => {
+    expect(toContent({ ...base, everydayStore: true }).everydayStore).toBe(true);
+    expect(toContent(base).everydayStore).toBe(false);
   });
 });
 

@@ -20,6 +20,8 @@ export interface MapHomePlace {
   category: ContentCategory;
   latitude: number;
   longitude: number;
+  // 여행지로 보기 어려운 매장. 언제나 작고 흐린 점으로 그린다.
+  everydayStore?: boolean;
 }
 
 export type MapHomeMessage =
@@ -115,9 +117,10 @@ export function buildKakaoMapHomeHtml(params: {
     .pin .circle { background: #fff; color: #111; border: 1.33px solid #111; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.2); }
     .pin svg { width: 14px; height: 14px; }
     /* 답이 떠 있는 동안의 다른 장소: 작은 점으로 물리되 누르는 영역은 남긴다. */
-    .pin.dot { --r: 5px; width: 32px; height: 32px; }
-    .pin.dot .circle { border: 2px solid #8b8b8b; box-shadow: none; }
-    .pin.dot svg { display: none; }
+    .pin.dot, .pin.store { --r: 5px; width: 32px; height: 32px; }
+    .pin.dot .circle, .pin.store .circle { border: 2px solid #8b8b8b; box-shadow: none; }
+    .pin.dot svg, .pin.store svg { display: none; }
+    .pin.store .circle { opacity: 0.75; }
     .num { --r: 16px; }
     .num .circle {
       background: #da4339; color: #fff; border: 2px solid #fff; font-size: 14px; font-weight: 700;
@@ -222,7 +225,7 @@ export function buildKakaoMapHomeHtml(params: {
       // 보이는 원의 반지름. 위 스타일의 --r과 같아야 한다.
       function radiusOf(pin) {
         if (pin === focusPin) return dotted() ? 20 : 23;
-        if (pin.type === 'select') return dotted() ? 5 : 15;
+        if (pin.type === 'select') return dotted() || pin.store ? 5 : 15;
         if (pin.id === selectedId) return 22;
         return answerPins.length > ${MAX_NAMED_PINS} ? 14 : 16;
       }
@@ -277,12 +280,18 @@ export function buildKakaoMapHomeHtml(params: {
         placePins = next.map(function (place) {
           var position = new kakao.maps.LatLng(place.latitude, place.longitude);
           var el = document.createElement('button');
-          el.className = 'pin';
+          el.className = place.everydayStore ? 'pin store' : 'pin';
           el.setAttribute('aria-label', place.name);
           el.appendChild(iconCircle(place.category));
-          var overlay = new kakao.maps.CustomOverlay({ position: position, content: el, clickable: true });
+          // 매장 점이 다른 장소를 덮지 않게 아래에 둔다.
+          var overlay = new kakao.maps.CustomOverlay({
+            position: position, content: el, clickable: true, zIndex: place.everydayStore ? 0 : 1,
+          });
           overlay.setMap(map);
-          var pin = { type: 'select', id: place.id, el: el, position: position, overlay: overlay, visible: true };
+          var pin = {
+            type: 'select', id: place.id, el: el, position: position, overlay: overlay, visible: true,
+            store: Boolean(place.everydayStore),
+          };
           listenPin(pin);
           return pin;
         });
@@ -432,8 +441,8 @@ export function buildKakaoMapHomeHtml(params: {
           pin.overlay.setZIndex(selected ? 1000 : pin.zIndex);
           setVisible(pin, pin.id !== focusId);
         });
-        var className = dotted() ? 'pin dot' : 'pin';
         placePins.forEach(function (pin) {
+          var className = 'pin' + (dotted() ? ' dot' : '') + (pin.store ? ' store' : '');
           var visible = pin.id !== focusId && !answerPins.some(function (item) { return item.id === pin.id; });
           // 크기가 바뀐 핀이 제자리에 놓이도록 오버레이를 다시 올린다.
           if (pin.el.className !== className) setVisible(pin, false);
