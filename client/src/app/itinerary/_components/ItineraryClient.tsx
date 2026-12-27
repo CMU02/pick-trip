@@ -21,6 +21,7 @@ import { useBasket } from "@/hooks/useBasket";
 import { useItineraryEditor } from "@/hooks/useItineraryEditor";
 import { useItineraryMapData } from "@/hooks/useItineraryMapData";
 import { useSavedItineraries } from "@/hooks/useSavedItineraries";
+import { syncBasket } from "@/lib/basketSync";
 import { type ParsedApiError, parseApiError } from "@/lib/errors";
 import {
   clearDaySchedule,
@@ -38,27 +39,25 @@ import {
   toSnapshot,
 } from "@/lib/itineraryMapSnapshot";
 import {
+  activeVariantOf,
+  applySuggestion,
+  buildLoginPreviewItinerary,
+  suggestionKey,
+} from "@/lib/itineraryVariants";
+import {
   PENDING_GENERATE_OPTIONS_KEY,
   savePendingGenerateOptions,
 } from "@/lib/pendingGenerate";
 import { cn } from "@/lib/utils";
-import {
-  addBasketItem,
-  getBasket,
-  removeBasketItem,
-  updateBasketConditions,
-} from "@/services/basketService";
 import { generateItinerary, saveItinerary } from "@/services/itineraryService";
 import { useItineraryMapSnapshotStore } from "@/stores/itineraryMapSnapshotStore";
 import type { BasketItem } from "@/types/basket";
-import { BASKET_PRIORITY_TO_SERVER } from "@/types/basket";
 import type {
   Day,
   ItineraryGenerateRequest,
   ItineraryGenerateResponse,
   ItineraryResponse,
   ItinerarySuggestion,
-  ItineraryVariant,
   SaveItineraryRequest,
   TravelMode,
 } from "@/types/itinerary";
@@ -70,10 +69,9 @@ import {
   type CompanionCondition,
 } from "@/types/travel-condition";
 
-import { createLoginPreviewScheduler } from "../_lib/loginPreviewSchedule";
 import { ActionBar } from "./ActionBar";
 import { AdjustmentsNotice } from "./AdjustmentsNotice";
-import { CongestionSuggestions, suggestionKey } from "./CongestionSuggestions";
+import { CongestionSuggestions } from "./CongestionSuggestions";
 import { DayMapPanel, hasMapArea } from "./DayMapPanel";
 import { GeneratingState } from "./GeneratingState";
 import { ItineraryResult } from "./ItineraryResult";
@@ -263,39 +261,6 @@ type ItineraryPhase =
   | { status: "saved"; data: ItineraryResponse }
   | { status: "error"; message: string; code?: string; traceId?: string };
 
-// variants가 아예 비어 있을 때(테스트 픽스처 등, generateItinerary는 항상
-// 최소 1개를 보장한다) 결과 화면이 크래시하지 않도록 돌려줄 빈 안.
-const EMPTY_VARIANT_METRICS = {
-  totalTravelMinutes: null,
-  totalWalkingMinutes: null,
-  totalTransitCost: null,
-  placeCount: null,
-  unavailableReasons: {},
-} as const;
-
-// 사용자가 탭으로 고른 이동수단별 안. 인덱스가 범위를 벗어나면(예: 이전
-// 생성에서 골랐던 인덱스가 새 생성의 variants 수보다 큼) 0번째로 되돌린다.
-function activeVariantOf(
-  data: ItineraryGenerateResponse,
-  selectedIndex: number,
-): ItineraryVariant {
-  if (data.variants.length === 0) {
-    return {
-      label: "",
-      travelMode: "CAR",
-      title: data.title,
-      days: data.days,
-      adjustments: data.adjustments,
-      metrics: EMPTY_VARIANT_METRICS,
-    };
-  }
-  const clamped = Math.min(
-    Math.max(selectedIndex, 0),
-    data.variants.length - 1,
-  );
-  return data.variants[clamped];
-}
-
 // AI가 추가 제안한(addedByAi) 항목 중 사용자가 저장 전에 지운 것들을 걸러낸다.
 // dismissed가 비어 있으면(가장 흔한 경우) 원본 배열을 그대로 돌려줘 불필요한
 // 리렌더를 피한다. 지운 뒤에는 order를 다시 매겨 번호가 연속되게 하고,
@@ -311,115 +276,6 @@ function withAiItemsDismissed(days: Day[], dismissed: Set<string>): Day[] {
       items: items.map((item, i) => ({ ...item, order: i })),
     });
   });
-}
-
-// 혼잡 기반 순서변경 제안(suggestions)은 variants[0] 기준으로 계산돼 최상위에만
-// 온다 — 다른 안(탭) 화면에는 적용하지 않는다. 수락한 제안만 실제로 순서를
-// 바꾼다: 지정된 일차에서 붐비는 장소(contentId)와 대신 먼저 갈 장소
-// (swapWithContentId)의 위치를 맞바꾸고, 순서가 달라졌으니 서버가 계산한
-// 방문 시각·이동 요약은 지운다(clearDaySchedule). 서버는 재정렬하지 않으므로
-// 이 처리는 전적으로 클라이언트 책임이다.
-function applyAcceptedSuggestions(
-  days: Day[],
-  suggestions: ItinerarySuggestion[],
-  acceptedKeys: Set<string>,
-): Day[] {
-  let result = days;
-  for (const suggestion of suggestions) {
-    if (!suggestion.swapWithContentId) continue;
-    if (!acceptedKeys.has(suggestionKey(suggestion))) continue;
-    const swapWithContentId = suggestion.swapWithContentId;
-    result = result.map((day) => {
-      if (day.dayIndex !== suggestion.dayIndex) return day;
-      const busyIndex = day.items.findIndex(
-        (item) => item.contentId === suggestion.contentId,
-      );
-      const swapIndex = day.items.findIndex(
-        (item) => item.contentId === swapWithContentId,
-      );
-      if (busyIndex === -1 || swapIndex === -1) return day;
-
-      const nextItems = [...day.items];
-      [nextItems[busyIndex], nextItems[swapIndex]] = [
-        nextItems[swapIndex],
-        nextItems[busyIndex],
-      ];
-      return clearDaySchedule({
-        ...day,
-        items: nextItems.map((item, i) => ({ ...item, order: i })),
-      });
-    });
-  }
-  return result;
-}
-
-// 로그인 기능이 아직 구현되지 않아 generate가 401 AUTH_REQUIRED를 반환하는 동안,
-// 결과 화면 UX를 확인할 수 있도록 바구니 콘텐츠로 로컬 미리보기 데이터를 만든다.
-function buildLoginPreviewItinerary(
-  items: BasketItem[],
-  region: Region,
-  startDate: string,
-  nights: number,
-  dayStartTimes?: (string | null)[],
-): ItineraryGenerateResponse {
-  const dayCount = nights + 1;
-  // 백엔드는 dayIndex를 1부터 채번하므로(DayCard.tsx 참고) 미리보기도 동일하게 맞춘다.
-  const days = Array.from({ length: dayCount }, (_, i) => ({
-    dayId: `preview-day-${i}`,
-    dayIndex: i + 1,
-    items: [] as ItineraryGenerateResponse["days"][number]["items"],
-  }));
-
-  // 사용자가 시작 시각을 지정했을 때만 그 시각이 반영된 것처럼 가짜 시간대를
-  // 붙인다. 지정 안 했으면 null을 주므로 시각 칸은 "·" 자리표시로 남는다.
-  const nextTimeRange = createLoginPreviewScheduler(dayStartTimes);
-
-  items.forEach((item, index) => {
-    const dayIndex = index % dayCount;
-    const day = days[dayIndex];
-    const timeRange = nextTimeRange(dayIndex);
-    day.items.push({
-      itemId: `preview-item-${index}`,
-      contentId: item.content.id,
-      title: item.content.name,
-      order: day.items.length,
-      // 예시라는 안내는 시간표 위에 한 번만 둔다.
-      reason: "",
-      pinned: item.priority === "MUST",
-      startTime: timeRange?.startTime,
-      endTime: timeRange?.endTime,
-    });
-  });
-
-  const adjustments: string[] = [];
-  return {
-    title: "미리보기 일정",
-    region,
-    travelDate: startDate,
-    duration: nights,
-    days,
-    // 로컬에서 만든 가짜 데이터라 스케줄러 조정 내역이 없다.
-    adjustments,
-    // 로컬 목데이터라 이동수단별 안을 만들 수 없다 — 자동차 단일안 하나로
-    // 맞춰 variants를 쓰는 화면(#135)도 그대로 동작하게 한다.
-    variants: [
-      {
-        label: "자동차 힐링 루트",
-        travelMode: "CAR",
-        title: "미리보기 일정",
-        days,
-        adjustments,
-        metrics: {
-          totalTravelMinutes: null,
-          totalWalkingMinutes: null,
-          totalTransitCost: null,
-          placeCount: null,
-          unavailableReasons: {},
-        },
-      },
-    ],
-    suggestions: [],
-  };
 }
 
 // 저장에 성공한 일정에 지도 스냅샷을 맞춘다. 지도 데이터가 덜 해석됐으면, 남아
@@ -610,11 +466,12 @@ export function ItineraryClient({
       phase.status === "saving" ||
       phase.status === "loginPreview")
       ? withAiItemsDismissed(
-          applyAcceptedSuggestions(
-            activeVariantOf(phase.data, selectedVariantIndex).days,
-            phase.data.suggestions,
-            acceptedSuggestionKeys,
-          ),
+          phase.data.suggestions
+            .filter((s) => acceptedSuggestionKeys.has(suggestionKey(s)))
+            .reduce(
+              applySuggestion,
+              activeVariantOf(phase.data, selectedVariantIndex).days,
+            ),
           dismissedAiItemIds,
         )
       : EMPTY_DAYS;
@@ -642,7 +499,7 @@ export function ItineraryClient({
         // generate는 서버에 저장된 바구니/조건을 읽어 생성하므로, 호출 전에
         // 현재 바구니/조건을 서버에 반영한다. options는 선택 값이라 undefined면
         // 기존과 완전히 같은 요청(자동차 단일안)이 된다.
-        await updateBasketConditions(
+        await syncBasket(
           {
             region: parsedRegions[0],
             travelDate: startDate,
@@ -651,54 +508,9 @@ export function ItineraryClient({
               (c) => COMPANION_CONDITION_TO_SERVER[c],
             ),
           },
+          items,
           token,
         );
-
-        // 로컬 바구니가 유일한 "진짜" 상태이고, 서버 바구니는 generate 직전에만
-        // 로컬과 맞춰주는 일회용 스냅샷이다. addBasketItem만 반복 호출하면
-        // 서버 쪽엔 과거 세션에서 추가된 항목이 지워지지 않고 영구히 쌓여서(서버는
-        // 삭제 API를 따로 호출해야만 지워짐), 지금 로컬엔 없는 콘텐츠까지
-        // generate에 딸려 들어가는 문제가 있었다(예: 예전에 담았다 뺀 콘텐츠가
-        // 중복으로 재등장). 그래서 여기서 서버 바구니를 조회해 로컬과 diff를 떠서
-        // 로컬에 없는 항목은 지우고, 서버에 없는 항목만 추가한다.
-        const serverBasket = await getBasket(token);
-        const localContentIds = new Set(items.map((item) => item.content.id));
-        const serverContentIds = new Set(
-          serverBasket.items.map((item) => item.contentId),
-        );
-
-        // 순차로 호출한다 — Promise.all로 병렬화하면 서버 바구니 순서가
-        // 로컬 순서와 달라지고(스케줄러의 startContentId 기본값이 바구니
-        // 순서를 읽을 수 있음), 중간 항목이 실패해도(BASKET_LIMIT_EXCEEDED
-        // 등) 나머지는 이미 요청이 나가버려 부분 상태가 남는다.
-        for (const serverItem of serverBasket.items) {
-          if (localContentIds.has(serverItem.contentId)) continue;
-          await removeBasketItem(serverItem.itemId, token);
-        }
-
-        for (const item of items) {
-          if (serverContentIds.has(item.content.id)) continue;
-          try {
-            await addBasketItem(
-              {
-                contentId: item.content.id,
-                priority:
-                  BASKET_PRIORITY_TO_SERVER[item.priority ?? "OPTIONAL"],
-                title: item.content.name,
-                ...(item.content.imageUrl
-                  ? { thumbnailUrl: item.content.imageUrl }
-                  : {}),
-                ...(item.desiredStayMinutes
-                  ? { desiredStayMinutes: item.desiredStayMinutes }
-                  : {}),
-              },
-              token,
-            );
-          } catch (err) {
-            const parsed = parseApiError(err);
-            if (parsed.code !== "BASKET_ITEM_DUPLICATE") throw err;
-          }
-        }
 
         return generateItinerary(options, token);
       }),
@@ -825,7 +637,7 @@ export function ItineraryClient({
   }
 
   // 혼잡 기반 순서변경 제안을 수락한다 — 서버는 재정렬하지 않으므로 여기서
-  // 직접 순서를 바꾼다(applyAcceptedSuggestions). 저장 전 미리보기 단계라
+  // 직접 순서를 바꾼다(applySuggestion). 저장 전 미리보기 단계라
   // PATCH를 호출하지 않고, 바뀐 순서가 그대로 저장 요청에 실린다.
   function handleAcceptSuggestion(suggestion: ItinerarySuggestion) {
     setAcceptedSuggestionKeys((prev) =>

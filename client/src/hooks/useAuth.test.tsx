@@ -19,6 +19,8 @@ import {
 import { FAVORITES_QUERY_KEY } from "@/lib/queryKeys";
 import { useBasketStore } from "@/stores/basketStore";
 import { useDamiStore } from "@/stores/damiStore";
+import { useDayStartStore } from "@/stores/dayStartStore";
+import { useItineraryDraftStore } from "@/stores/itineraryDraftStore";
 import { useRecentViewsStore } from "@/stores/recentViewsStore";
 import { useSavedItinerariesStore } from "@/stores/savedItinerariesStore";
 import type { UserMeResponse } from "@/types/auth";
@@ -617,6 +619,153 @@ describe("useAuth", () => {
 
       expect(readMemberHint()).toBe(mockUser.uid);
       for (const { release } of stores) expect(release).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("만들던 일정과 날마다의 출발 시각", () => {
+    const other: UserMeResponse = { ...mockUser, uid: "uid-other" };
+    const guest = { accessToken: null, user: null };
+
+    beforeEach(() => {
+      localStorage.clear();
+      sessionStorage.clear();
+      useDamiStore.getState().release();
+      useItineraryDraftStore.getState().start({
+        region: "HADONG",
+        startDate: "2026-08-01",
+        nights: 1,
+        companions: [],
+        options: {},
+        items: [basketItem],
+      });
+      useDayStartStore.getState().set("여행", ["10:00"]);
+    });
+
+    afterEach(() => {
+      useItineraryDraftStore.getState().reset();
+      useDayStartStore.getState().reset();
+      useDamiStore.getState().release();
+      useBasketStore.getState().release();
+    });
+
+    async function renderAs(user: UserMeResponse | null) {
+      mockPost.mockResolvedValueOnce(
+        sessionData({ accessToken: user && "access-1", user }),
+      );
+      const { result } = renderHook(() => useAuth(), {
+        wrapper: createWrapper(),
+      });
+      await waitFor(() => expect(result.current.status).not.toBe("loading"));
+      return result;
+    }
+
+    async function refreshAs(
+      result: Awaited<ReturnType<typeof renderAs>>,
+      session: Parameters<typeof sessionData>[0],
+    ) {
+      mockPost.mockResolvedValueOnce(sessionData(session));
+      await act(async () => {
+        await result.current.refresh();
+      });
+      await waitFor(() => expect(result.current.user).toEqual(session.user));
+    }
+
+    const logOutElsewhere = () =>
+      act(async () => {
+        window.dispatchEvent(
+          new StorageEvent("storage", { key: MEMBER_HINT_KEY, newValue: null }),
+        );
+      });
+
+    function expectKept() {
+      expect(useItineraryDraftStore.getState().phase.status).toBe("loading");
+      expect(useDayStartStore.getState().times).toEqual(["10:00"]);
+    }
+
+    function expectEmptied() {
+      expect(useItineraryDraftStore.getState()).toMatchObject({
+        phase: { status: "idle" },
+        request: null,
+      });
+      expect(useDayStartStore.getState().times).toEqual([]);
+    }
+
+    it.each(["logout", "withdraw"] as const)(
+      "%s에 성공하면 비운다",
+      async (action) => {
+        const result = await renderAs(mockUser);
+        expectKept();
+        mockPost.mockResolvedValueOnce({ data: { ok: true } });
+
+        await act(async () => {
+          await result.current[action]();
+        });
+
+        expectEmptied();
+      },
+    );
+
+    it("탈퇴가 거절되면 남긴다", async () => {
+      const result = await renderAs(mockUser);
+      mockPost.mockResolvedValueOnce({ data: { ok: false } });
+
+      await act(async () => {
+        await result.current.withdraw();
+      });
+
+      expectKept();
+    });
+
+    it("다른 탭에서 로그아웃하면 비운다", async () => {
+      await renderAs(mockUser);
+
+      await logOutElsewhere();
+
+      expectEmptied();
+    });
+
+    it("다른 회원으로 바뀌면 비운다", async () => {
+      const result = await renderAs(mockUser);
+
+      await refreshAs(result, { accessToken: "access-2", user: other });
+
+      expectEmptied();
+    });
+
+    it("비로그인에서 로그인하면 남긴다", async () => {
+      const result = await renderAs(null);
+
+      await refreshAs(result, { accessToken: "access-1", user: mockUser });
+
+      expectKept();
+    });
+
+    it("세션이 끝나기만 하면 남고, 같은 회원이 돌아와도 남는다", async () => {
+      const result = await renderAs(mockUser);
+
+      await refreshAs(result, guest);
+      expectKept();
+
+      await refreshAs(result, { accessToken: "access-2", user: mockUser });
+      expectKept();
+    });
+
+    it("세션이 끝난 뒤 다른 회원이 로그인하면 비운다", async () => {
+      const result = await renderAs(mockUser);
+      await refreshAs(result, guest);
+
+      await refreshAs(result, { accessToken: "access-2", user: other });
+
+      expectEmptied();
+    });
+
+    it("세션이 끝난 뒤 다른 탭에서 로그아웃하면 비운다", async () => {
+      const result = await renderAs(mockUser);
+      await refreshAs(result, guest);
+
+      await logOutElsewhere();
+
+      expectEmptied();
     });
   });
 

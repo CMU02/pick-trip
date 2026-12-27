@@ -2,16 +2,9 @@ import { Alert02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 
 import { SMALL_BUTTON_CLASS } from "@/components/surfaceStyles";
+import { suggestionKey } from "@/lib/itineraryVariants";
 import { cn } from "@/lib/utils";
 import type { ItinerarySuggestion } from "@/types/itinerary";
-
-// 혼잡 기반 순서변경 제안(suggestions[])의 안내 배너. 서버는 제안대로
-// 재정렬하지 않으므로, "수락" 클릭 시 클라이언트가 직접 순서를 바꾼다
-// (ItineraryClient.applyAcceptedSuggestions). 제안이 없거나 전부 수락됐으면
-// 렌더하지 않는다.
-export function suggestionKey(suggestion: ItinerarySuggestion): string {
-  return `${suggestion.dayIndex}:${suggestion.contentId}:${suggestion.swapWithContentId ?? ""}`;
-}
 
 interface CongestionSuggestionsProps {
   suggestions: ItinerarySuggestion[];
@@ -19,6 +12,9 @@ interface CongestionSuggestionsProps {
   onAccept: (suggestion: ItinerarySuggestion) => void;
 }
 
+// 혼잡 기반 순서변경 제안(suggestions[])의 안내 배너. 서버는 제안대로
+// 재정렬하지 않으므로, "수락" 클릭 시 클라이언트가 직접 순서를 바꾼다
+// (applySuggestion). 제안이 없거나 전부 수락됐으면 렌더하지 않는다.
 export function CongestionSuggestions({
   suggestions,
   acceptedKeys,

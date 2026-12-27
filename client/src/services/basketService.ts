@@ -4,6 +4,7 @@ import type {
   AddBasketItemRequest,
   BasketItemResponse,
   BasketResponse,
+  ServerBasketPriority,
   UpdateBasketConditionsRequest,
 } from "@/types/basket";
 
@@ -32,6 +33,20 @@ export async function addBasketItem(
   const { data } = await apiClient.post<BasketItemResponse>(
     "/api/v1/baskets/items",
     request,
+    { headers: authHeaders(accessToken) },
+  );
+  return data;
+}
+
+// 보낸 필드만 바뀐다. 정해 둔 머무는 시간을 비우는 방법은 없다.
+export async function updateBasketItem(
+  itemId: string,
+  patch: { priority?: ServerBasketPriority; desiredStayMinutes?: number },
+  accessToken?: string,
+): Promise<BasketItemResponse> {
+  const { data } = await apiClient.patch<BasketItemResponse>(
+    `/api/v1/baskets/items/${itemId}`,
+    patch,
     { headers: authHeaders(accessToken) },
   );
   return data;

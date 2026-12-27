@@ -197,25 +197,28 @@ export function clearDaySchedule(day: Day): Day {
 /**
  * 저장/수정 요청 body의 days 프로젝션. 미리보기에서 받은 방문 시각·이동 요약을
  * 그대로 왕복시킨다(서버는 저장 시 스케줄러를 다시 돌리지 않는다). null은
- * ?? undefined로 바꿔 JSON에서 생략한다. 빈 날은 거르지 않는다(저장 버튼에서 차단).
+ * ?? undefined로 바꿔 JSON에서 생략한다. 서버는 장소가 없는 날이 있으면 저장을
+ * 거절하므로 그런 날은 뺀다. 남은 날의 dayIndex는 그대로라 몇째 날인지는 남는다.
  */
 export function toSaveDays(days: Day[]): DayRequest[] {
-  return days.map((day) => ({
-    dayIndex: day.dayIndex,
-    totalTravelMinutes: day.totalTravelMinutes ?? undefined,
-    totalTravelKm: day.totalTravelKm ?? undefined,
-    items: day.items.map((item) => ({
-      contentId: item.contentId,
-      title: item.title,
-      order: item.order,
-      reason: item.reason,
-      pinned: item.pinned ?? false,
-      startTime: item.startTime ?? undefined,
-      endTime: item.endTime ?? undefined,
-      elevationGainMeters: item.elevationGainMeters ?? undefined,
-      inclinePenaltyMinutes: item.inclinePenaltyMinutes ?? undefined,
-    })),
-  }));
+  return days
+    .filter((day) => day.items.length > 0)
+    .map((day) => ({
+      dayIndex: day.dayIndex,
+      totalTravelMinutes: day.totalTravelMinutes ?? undefined,
+      totalTravelKm: day.totalTravelKm ?? undefined,
+      items: day.items.map((item, order) => ({
+        contentId: item.contentId,
+        title: item.title,
+        order,
+        reason: item.reason,
+        pinned: item.pinned ?? false,
+        startTime: item.startTime ?? undefined,
+        endTime: item.endTime ?? undefined,
+        elevationGainMeters: item.elevationGainMeters ?? undefined,
+        inclinePenaltyMinutes: item.inclinePenaltyMinutes ?? undefined,
+      })),
+    }));
 }
 
 /**

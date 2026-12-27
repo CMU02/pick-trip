@@ -12,6 +12,7 @@ import {
   getBasket,
   removeBasketItem,
   updateBasketConditions,
+  updateBasketItem,
 } from "./basketService";
 
 vi.mock("./apiClient", () => ({
@@ -27,6 +28,7 @@ vi.mock("./apiClient", () => ({
 const mockGet = vi.mocked(apiClient.get);
 const mockPost = vi.mocked(apiClient.post);
 const mockPut = vi.mocked(apiClient.put);
+const mockPatch = vi.mocked(apiClient.patch);
 const mockDelete = vi.mocked(apiClient.delete);
 
 describe("updateBasketConditions", () => {
@@ -204,5 +206,31 @@ describe("removeBasketItem", () => {
     expect(mockDelete).toHaveBeenCalledWith("/api/v1/baskets/items/item-1", {
       headers: { Authorization: "Bearer access-1" },
     });
+  });
+});
+
+describe("updateBasketItem", () => {
+  it("PATCH /api/v1/baskets/items/{itemId}에 받은 필드만 싣고 응답을 그대로 반환한다", async () => {
+    const updated: BasketItemResponse = {
+      itemId: "item-1",
+      contentId: "content-1",
+      title: "쌍계사",
+      priority: "MUST_VISIT",
+      desiredStayMinutes: 90,
+    };
+    mockPatch.mockResolvedValueOnce({ data: updated });
+
+    const result = await updateBasketItem(
+      "item-1",
+      { priority: "MUST_VISIT" },
+      "access-1",
+    );
+
+    expect(mockPatch).toHaveBeenCalledExactlyOnceWith(
+      "/api/v1/baskets/items/item-1",
+      { priority: "MUST_VISIT" },
+      { headers: { Authorization: "Bearer access-1" } },
+    );
+    expect(result).toEqual(updated);
   });
 });

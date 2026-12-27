@@ -20,6 +20,8 @@ import { withSessionLock } from "@/lib/sessionLock";
 import { apiClient } from "@/services/apiClient";
 import { useBasketStore } from "@/stores/basketStore";
 import { useDamiStore } from "@/stores/damiStore";
+import { useDayStartStore } from "@/stores/dayStartStore";
+import { useItineraryDraftStore } from "@/stores/itineraryDraftStore";
 import { useRecentViewsStore } from "@/stores/recentViewsStore";
 import { useSavedItinerariesStore } from "@/stores/savedItinerariesStore";
 import type { UserMeResponse } from "@/types/auth";
@@ -57,6 +59,12 @@ function dropPreviousMember(queryClient: QueryClient) {
   useRecentViewsStore.getState().resync();
 }
 
+// 만들던 일정은 세션이 끝난 것만으로는 비우지 않는다. 다시 로그인해 이어 가야 한다.
+function dropDraft() {
+  useItineraryDraftStore.getState().reset();
+  useDayStartStore.getState().reset();
+}
+
 export function AuthProvider({ children }: AuthProviderProps) {
   const queryClient = useQueryClient();
 
@@ -76,6 +84,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
       if (previous && previous.uid !== data.user?.uid) {
         dropPreviousMember(queryClient);
       }
+      // 세션이 먼저 끝나 앞 회원을 모르면, 화면에 남은 대화의 주인이 앞 회원이다.
+      const lastUid = previous?.uid ?? useDamiStore.getState().owner;
+      if (lastUid && data.user && lastUid !== data.user.uid) dropDraft();
       // 로그인 상태가 화면에 알려지기 전에 이 기기에 남은 것의 주인을 먼저
       // 맞춘다. 그래야 다른 회원의 것이 잠깐이라도 보이거나 쓰이지 않는다.
       if (data.user) {
@@ -124,8 +135,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
     return isError ? null : (data?.accessToken ?? null);
   };
 
-  // 다른 탭에서 로그인·로그아웃하면 이 탭도 따라간다. 새로 고치지 않아 작성하던
-  // 조건이나 저장하지 않은 일정이 남는다.
+  // 다른 탭에서 로그인·로그아웃하면 이 탭도 따라간다. 새로 고치지 않아, 로그인할 때는
+  // 작성하던 조건이나 저장하지 않은 일정이 남는다.
   const uid = user?.uid ?? null;
   const { refetch } = sessionQuery;
   useEffect(() => {
@@ -144,6 +155,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       });
       useDamiStore.getState().release("elsewhere");
       dropPreviousMember(queryClient);
+      dropDraft();
     };
     window.addEventListener("storage", handleStorage);
     return () => window.removeEventListener("storage", handleStorage);
@@ -155,6 +167,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     useBasketStore.getState().release();
     useSavedItinerariesStore.getState().release();
     useRecentViewsStore.getState().release();
+    dropDraft();
     // 다른 탭은 이 표시를 보고 저장소를 다시 읽으므로 모두 비운 뒤에 지운다.
     saveMemberHint(null);
     // React Query는 바뀐 세션을 다음 태스크에 알린다. 그 전에 끝내면 부른 쪽이 "/"로

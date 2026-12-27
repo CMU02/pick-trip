@@ -410,9 +410,36 @@ describe("toSaveDays", () => {
     ]);
   });
 
-  it("빈 날도 그대로 남긴다(거르지 않음)", () => {
-    const days = [makeDay({ items: [] })];
-    expect(toSaveDays(days)[0].items).toEqual([]);
+  it("장소가 없는 날은 빼고, 남은 날의 일차는 그대로 둔다", () => {
+    const days = [
+      makeDay({ dayIndex: 1 }),
+      makeDay({ dayIndex: 2, items: [] }),
+      makeDay({ dayIndex: 3 }),
+    ];
+
+    expect(toSaveDays(days).map((day) => day.dayIndex)).toEqual([1, 3]);
+    expect(toSaveDays([makeDay({ items: [] })])).toEqual([]);
+  });
+
+  it("order는 받은 값이 아니라 지금 놓인 순서로 다시 매긴다", () => {
+    const days = [
+      makeDay({
+        items: [
+          makeItem({ contentId: "c-2", order: 2 }),
+          makeItem({ contentId: "c-1", order: 1 }),
+        ],
+      }),
+    ];
+
+    expect(
+      toSaveDays(days)[0].items.map(({ contentId, order }) => [
+        contentId,
+        order,
+      ]),
+    ).toEqual([
+      ["c-2", 0],
+      ["c-1", 1],
+    ]);
   });
 
   it("v3: 오르막 정보를 왕복시키고, 없으면 생략한다", () => {

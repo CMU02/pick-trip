@@ -1,8 +1,9 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { suggestionKey } from "@/lib/itineraryVariants";
 import type { ItinerarySuggestion } from "@/types/itinerary";
-import { CongestionSuggestions, suggestionKey } from "./CongestionSuggestions";
+import { CongestionSuggestions } from "./CongestionSuggestions";
 
 function makeSuggestion(
   overrides: Partial<ItinerarySuggestion> = {},
