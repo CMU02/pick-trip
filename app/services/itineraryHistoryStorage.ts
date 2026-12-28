@@ -17,16 +17,10 @@ export interface SavedItinerarySummary {
 // 이 API에서 직접 받아온다(contexts/AppStateContext.tsx 참고) — 예전엔 목록 API가 없어서
 // 저장할 때마다 요약을 기기에 쌓아두는 방식으로 임시 구현했었다.
 //
-// 다만 단건 삭제(DELETE /itineraries/{id}) API는 아직 확인 전이라, "삭제"는 여전히 이 기기에서만
-// 안 보이게 숨기는 방식으로 처리한다 — 여기 남은 id는 매번 새로 받아온 서버 목록에서 걸러낸다.
+// 지금은 일정을 지우면 서버에서 지운다(services/deleteSavedItinerary.ts). 예전에는 이 기기에서만
+// 숨겼고 그 일정은 서버에 남아 있어, 그때 숨긴 id를 계속 읽어 서버 목록에서 걸러 낸다.
+// 당시 안내가 "목록에서 지웁니다"였으므로 서버에서 자동으로 지우지는 않는다.
 export async function loadHiddenItineraryIds(): Promise<string[]> {
   const raw = await AsyncStorage.getItem(HIDDEN_KEY);
   return raw ? (JSON.parse(raw) as string[]) : [];
-}
-
-export async function hideItineraryId(itineraryId: string): Promise<string[]> {
-  const current = await loadHiddenItineraryIds();
-  const next = Array.from(new Set([...current, itineraryId]));
-  await AsyncStorage.setItem(HIDDEN_KEY, JSON.stringify(next));
-  return next;
 }

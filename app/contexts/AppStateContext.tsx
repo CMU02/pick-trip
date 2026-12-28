@@ -5,9 +5,9 @@ import { toErrorMessage } from '../services/apiError';
 import { promptLogin } from '../services/authPrompt';
 import { logout } from '../services/authService';
 import { hasStoredSession } from '../services/authStorage';
+import { deleteSavedItinerary } from '../services/deleteSavedItinerary';
 import { addFavorite, getFavoriteIds, removeFavorite } from '../services/favoriteApi';
 import {
-  hideItineraryId,
   loadHiddenItineraryIds,
   type SavedItinerarySummary,
 } from '../services/itineraryHistoryStorage';
@@ -77,7 +77,7 @@ interface AppStateValue {
   setDayStartTimesByDay: (value: Record<number, string>) => void;
   itineraryHistory: SavedItinerarySummary[];
   recordSavedItinerary: (summary: SavedItinerarySummary) => void;
-  removeSavedItinerary: (itineraryId: string) => void;
+  removeSavedItinerary: (itineraryId: string) => Promise<void>;
   favoriteIds: string[];
   handleToggleFavorite: (content: Content) => void;
   recentlyViewedIds: string[];
@@ -210,7 +210,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   // "저장한 여행" 목록은 계정 기준 서버 API(GET /itineraries)에서 받아온다. 찜하기(favoriteIds)와
   // 같은 패턴: 로그인 여부가 확정되기 전엔 기다리고, 게스트는 서버에 저장한 게 있을 수 없으니
   // 빈 목록으로 둔다. 로그인하면 이 effect가 isGuest 변화를 감지해 다시 불러온다.
-  // 단건 삭제 API는 아직 없어서, 로컬에 숨긴 id는 매번 이 목록에서 걸러낸다
+  // 예전에 이 기기에서 숨긴 id는 매번 이 목록에서 걸러낸다
   // (자세한 배경은 services/itineraryHistoryStorage.ts 참고).
   useEffect(() => {
     if (isAuthLoading) return;
@@ -241,10 +241,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     ]);
   };
 
-  const removeSavedItinerary = (itineraryId: string) => {
-    setItineraryHistory((prev) => prev.filter((item) => item.itineraryId !== itineraryId));
-    hideItineraryId(itineraryId).catch(warnOnFailure('숨긴 일정 저장'));
-  };
+  // 낙관적으로 지우지 않는다. 실패했는데 목록에서 사라지면 지워진 줄 안다.
+  const removeSavedItinerary = (itineraryId: string) =>
+    deleteSavedItinerary(itineraryId, (deletedId) =>
+      setItineraryHistory((prev) => prev.filter((item) => item.itineraryId !== deletedId)),
+    );
 
   // 여행 리마인더는 서버 없이 기기에 로컬로 예약하는 알림이라(services/notifications.ts 참고),
   // 켜짐 여부만 기기에 저장해두고 앱을 다시 켤 때 복원한다.
