@@ -34,6 +34,13 @@ function dayStartMinutes(stops: ItineraryStop[], day: number): number | null {
   return isUntimed ? null : DEFAULT_DAY_START_MINUTES;
 }
 
+// 시각이 바뀌면 시각을 말하는 메모는 틀린 말이 된다. 장소는 같은 날에 남으므로 휴무 메모는 둔다.
+function withTimes(stop: ItineraryStop, startTime: string, endTime: string): ItineraryStop {
+  if (startTime === stop.startTime && endTime === stop.endTime) return stop;
+  const notes = stop.notes?.filter((n) => !TIME_IN_NOTE.test(n));
+  return { ...stop, startTime, endTime, notes };
+}
+
 function departureMinutes(stop: ItineraryStop): number | null {
   const start = parseTimeToMinutes(stop.startTime);
   if (start == null) return null;
@@ -56,23 +63,20 @@ function retimeDay(before: ItineraryStop[], after: ItineraryStop[], day: number)
       : departureMinutes(afterDay[firstChanged - 1]);
   const retimed = new Map<ItineraryStop, ItineraryStop>();
   for (const stop of afterDay.slice(firstChanged)) {
-    // 시각이 바뀌면 시각을 말하는 메모는 틀린 말이 된다. 장소는 같은 날에 남으므로 휴무 메모는 둔다.
-    const notes = stop.notes?.filter((n) => !TIME_IN_NOTE.test(n));
     const stay = knownStayMinutes(stop);
     if (cursorMinutes == null) {
       const stayMinutes = stay ?? undefined;
-      retimed.set(stop, { ...stop, startTime: '', endTime: '', stayMinutes, notes });
+      retimed.set(stop, { ...withTimes(stop, '', ''), stayMinutes });
       continue;
     }
     const stayMinutes = stay ?? DEFAULT_STOP_DURATION_MINUTES;
+    // 자정을 넘긴 시각은 되감으면 앞 장소보다 이르게 보여서 비운다.
+    const startTime = formatClockWithinDay(cursorMinutes) ?? '';
+    const endTime = formatClockWithinDay(cursorMinutes + stayMinutes) ?? '';
     retimed.set(stop, {
-      ...stop,
-      // 자정을 넘긴 시각은 되감으면 앞 장소보다 이르게 보여서 비운다.
-      startTime: formatClockWithinDay(cursorMinutes) ?? '',
-      endTime: formatClockWithinDay(cursorMinutes + stayMinutes) ?? '',
+      ...withTimes(stop, startTime, endTime),
       stayMinutes,
       excludesTravel: true,
-      notes,
     });
     cursorMinutes += stayMinutes;
   }
@@ -104,11 +108,7 @@ export function withTravelTimes(
     }
     lastByDay.set(stop.day, { contentId: stop.contentId, delay });
     if (delay === 0) return stop;
-    return {
-      ...stop,
-      startTime: delayTime(stop.startTime, delay),
-      endTime: delayTime(stop.endTime, delay),
-    };
+    return withTimes(stop, delayTime(stop.startTime, delay), delayTime(stop.endTime, delay));
   });
 }
 

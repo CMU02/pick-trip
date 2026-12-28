@@ -307,6 +307,50 @@ describe('편집 뒤 이동 시간', () => {
   });
 });
 
+describe('다시 매겨도 시각이 그대로인 장소의 메모', () => {
+  const closed = '방문 예정일이 휴무일입니다.';
+  const waiting = '개장 전 도착이라 12:00까지 대기가 필요합니다.';
+  const notesOf = (stops: ItineraryStop[], contentId: string) =>
+    stops.find((s) => s.contentId === contentId)?.notes;
+  const routeTo = (from: string, to: string, durationMinutes: number): DayRoute => ({
+    distanceBasis: 'ROAD',
+    legs: [{ fromContentId: from, toContentId: to, distanceKm: 1, durationMinutes }],
+    totalDistanceKm: 1,
+    totalDurationMinutes: durationMinutes,
+    road: null,
+  });
+  // x를 빼도 y는 앞 장소가 끝나는 12:00에 그대로 시작한다.
+  const removeBefore = () => {
+    const [a, b] = makeStops();
+    const x = { ...b, contentId: 'x', startTime: '12:00', endTime: '12:00', stayMinutes: 0 };
+    return removeStop([a, x, { ...b, notes: [closed, waiting] }], 'x');
+  };
+
+  it('시각이 그대로면 남긴다', () => {
+    const stops = withTravelTimes(removeBefore(), { 1: null });
+    expect(stops[1]).toMatchObject({ contentId: 'b', startTime: '12:00', endTime: '14:00' });
+    expect(notesOf(stops, 'b')).toEqual([closed, waiting]);
+  });
+
+  it('이동 시간이 더해져 시각이 바뀌면 시각을 말하는 메모만 지운다', () => {
+    const stops = withTravelTimes(removeBefore(), { 1: routeTo('a', 'b', 20) });
+    expect(stops[1].startTime).toBe('12:20');
+    expect(notesOf(stops, 'b')).toEqual([closed]);
+  });
+
+  it('비어 있던 시각이 그대로 비어 있으면 남긴다', () => {
+    const blank = makeStops().map((s) => ({
+      ...s,
+      startTime: '',
+      endTime: '',
+      notes: [closed, waiting],
+    }));
+    const stops = withTravelTimes(moveStop(blank, 'b', 'up'), { 1: routeTo('b', 'a', 20) });
+    expect(notesOf(stops, 'a')).toEqual([closed, waiting]);
+    expect(notesOf(stops, 'b')).toEqual([closed, waiting]);
+  });
+});
+
 describe('시각이 없는 일정 편집', () => {
   const blankStops = () => makeStops().map((s) => ({ ...s, startTime: '', endTime: '' }));
 
