@@ -38,6 +38,17 @@ describe("상세까지 온 자취", () => {
     expect(trailOrigin(trail())).toEqual({ pathname: "/basket", steps: 1 });
   });
 
+  it("앞뒤가 같은 곳이면 간 쪽의 것으로 본다", () => {
+    push("/explore", A, "/basket", A);
+    pop("/basket");
+    trail().enter(A, true, true);
+    expect(trailOrigin(trail())).toEqual({ pathname: "/basket", steps: 1 });
+
+    pop("/basket");
+    pop(A);
+    expect(trailOrigin(trail())).toEqual({ pathname: "/explore", steps: 1 });
+  });
+
   it("오래 돌아다녀도 끝없이 쌓이지 않는다", () => {
     push("/explore");
     for (let i = 0; i < 300; i += 1) push(i % 2 ? A : B);

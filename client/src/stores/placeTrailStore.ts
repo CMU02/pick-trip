@@ -6,7 +6,7 @@ interface PlaceTrailState {
   // 지나온 화면. cursor가 지금 화면이다.
   entries: string[];
   cursor: number;
-  enter: (pathname: string, isPop: boolean) => void;
+  enter: (pathname: string, isPop: boolean, isForward?: boolean) => void;
 }
 
 // 오래 돌아다녀도 끝없이 쌓이지 않게 앞에서부터 버린다.
@@ -14,10 +14,16 @@ const MAX = 100;
 
 const isPlace = (pathname: string) => mapRouteOf(pathname) === "place";
 
-// 같은 곳을 여러 번 지났을 수 있어 가까운 차례부터 찾는다. 거리가 같으면 뒤로 간 것이다.
-function findNearest(entries: string[], cursor: number, pathname: string) {
+// 같은 곳을 여러 번 지났을 수 있어 간 쪽의 가까운 차례부터 찾는다.
+function findNearest(
+  entries: string[],
+  cursor: number,
+  pathname: string,
+  isForward: boolean,
+) {
+  const side = isForward ? 1 : -1;
   for (let distance = 1; distance < entries.length; distance += 1) {
-    for (const index of [cursor - distance, cursor + distance]) {
+    for (const index of [cursor + side * distance, cursor - side * distance]) {
       if (entries[index] === pathname) return index;
     }
   }
@@ -28,13 +34,13 @@ export const usePlaceTrailStore = create<PlaceTrailState>((set) => ({
   entries: [],
   cursor: 0,
 
-  enter: (pathname, isPop) =>
+  enter: (pathname, isPop, isForward = false) =>
     set((s) => {
       const { entries, cursor } = s;
       const from = entries[cursor];
       if (from === pathname) return s;
       if (isPop) {
-        const found = findNearest(entries, cursor, pathname);
+        const found = findNearest(entries, cursor, pathname, isForward);
         // 자취에 없는 곳이면 그 앞이 어디인지 모른다. 주소를 바로 연 것과 같다.
         return found === -1
           ? { entries: [pathname], cursor: 0 }

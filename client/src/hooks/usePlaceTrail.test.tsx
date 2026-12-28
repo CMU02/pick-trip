@@ -87,6 +87,28 @@ describe("usePlaceTrail", () => {
     expect(trail.current.label).toBe("탐색으로");
   });
 
+  it("같은 상세를 두 번 열었어도 앞으로 가면 바로 앞 화면을 안다", () => {
+    const entry = { index: 0 };
+    vi.stubGlobal("navigation", { currentEntry: entry });
+    const { trail, open, pop } = setup("/explore");
+    for (const pathname of [A, "/basket", A]) {
+      entry.index += 1;
+      open(pathname);
+    }
+    entry.index = 2;
+    pop("/basket");
+    entry.index = 3;
+    pop(A);
+    expect(trail.current.label).toBe("바구니로");
+
+    entry.index = 2;
+    pop("/basket");
+    entry.index = 1;
+    pop(A);
+    expect(trail.current.label).toBe("탐색으로");
+    vi.unstubAllGlobals();
+  });
+
   it("주소를 바로 열었으면 탐색으로 간다", () => {
     const { trail, open } = setup(A);
     expect(trail.current.label).toBe("탐색으로");
