@@ -134,7 +134,7 @@ export function markStayOnly(days: Day[]): Day[] {
     // 앱은 자정을 넘긴 곳의 시각을 비운다. 거기에는 넣을 시각이 없다.
     const isStayOnly = ({ startTime }: Item, index: number) =>
       index > lastGap && Boolean(startTime);
-    if (!items.some(isStayOnly)) return day;
+    if (!items.some((item, index) => isStayOnly(item, index))) return day;
     return {
       ...day,
       items: items.map((item, index) =>
