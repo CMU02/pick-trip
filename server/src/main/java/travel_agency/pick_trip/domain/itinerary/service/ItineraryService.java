@@ -226,6 +226,8 @@ public class ItineraryService {
         Itinerary itinerary = findOwned(userId, itineraryId);
         itinerary.updateTitle(request.title());
         itinerary.replaceDays(toDays(request.days()));
+        // 새 날과 장소의 id 는 flush 할 때 정해진다. 그 전에 답을 만들면 id 가 비어 나간다.
+        itineraryRepository.flush();
         return ItineraryResponse.from(itinerary);
     }
 
@@ -241,6 +243,7 @@ public class ItineraryService {
             Itinerary itinerary = findOwned(userId, itineraryId);
             itinerary.updateTitle(generated.title());
             itinerary.replaceDays(toDaysFromGenerated(generated.days()));
+            itineraryRepository.flush();
             return ItineraryResponse.from(itinerary);
         });
     }
