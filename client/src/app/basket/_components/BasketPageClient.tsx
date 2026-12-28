@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { useBasket } from "@/hooks/useBasket";
-import { useBasketMapFold } from "@/hooks/useBasketMapFold";
+import { useMapFold } from "@/hooks/useMapFold";
 import { useStayDefaults } from "@/hooks/useStayDefaults";
 import { shownStay, stepStay, toggleStart } from "@/lib/basketEdit";
 import {
@@ -150,7 +150,7 @@ function BasketScreen() {
   const isBlocked = useDamiStore((s) => s.pending);
   const dayStart = useDayStartStore();
   const selectedId = useMapStageStore((s) => s.selectedId);
-  const mapFold = useBasketMapFold();
+  const mapFold = useMapFold("basket");
   const {
     defaults,
     coords,

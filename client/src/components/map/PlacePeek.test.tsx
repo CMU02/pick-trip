@@ -106,6 +106,12 @@ describe("PlacePeek", () => {
     expect(screen.getByRole("link", { name: "자세히 보기" })).toBeVisible();
   });
 
+  it("보고 있는 곳에는 상세 링크를 두지 않는다", () => {
+    render(<PlacePeek pin={{ ...pin, isCurrent: true }} onClose={() => {}} />);
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByRole("button", { name: "악양면 담기" })).toBeVisible();
+  });
+
   it("지역 확인을 거절하면 알림을 띄우지 않는다", async () => {
     toggleBasket.mockResolvedValueOnce(null);
     render(<PlacePeek pin={pin} onClose={() => {}} />);

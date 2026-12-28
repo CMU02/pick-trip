@@ -4,7 +4,9 @@ export type MapRoute =
   | "basket"
   | "itinerary"
   | "saved"
-  | "trip";
+  | "trip"
+  | "explore"
+  | "place";
 
 /** 이어지는 지도를 쓰는 주소면 그 이름, 아니면 null. */
 export function mapRouteOf(pathname: string): MapRoute | null {
@@ -14,6 +16,8 @@ export function mapRouteOf(pathname: string): MapRoute | null {
   if (pathname === "/itinerary") return "itinerary";
   if (pathname === "/itineraries") return "saved";
   if (/^\/itineraries\/[^/]+$/.test(pathname)) return "trip";
+  if (pathname === "/explore") return "explore";
+  if (/^\/contents\/[^/]+$/.test(pathname)) return "place";
   return null;
 }
 

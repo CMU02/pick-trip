@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   BASKET_MAP_KEY,
   clearLoginPending,
+  EXPLORE_MAP_KEY,
   LOGIN_PENDING_KEY,
   MEMBER_HINT_KEY,
   MEMBER_HOME,
@@ -95,7 +96,7 @@ describe("PRE_PAINT_SCRIPT", () => {
   it("회원 표시가 있으면 회원 화면으로 그리고 주소는 그대로 둔다", () => {
     localStorage.setItem(MEMBER_HINT_KEY, "uid-1");
 
-    const { dataset, replace } = run("/explore");
+    const { dataset, replace } = run("/favorites");
 
     expect(dataset).toEqual({ member: "" });
     expect(replace).not.toHaveBeenCalled();
@@ -184,7 +185,32 @@ describe("PRE_PAINT_SCRIPT", () => {
     expect(run("/basket", 767).dataset.basketMap).toBe("folded");
   });
 
-  it("바구니가 아닌 화면에는 지도 표시를 붙이지 않는다", () => {
+  it("탐색의 지도는 768px부터 펼치고, 거기서 고른 것을 기억한다", () => {
+    expect(run("/explore", 768).dataset.exploreMap).toBe("open");
+    expect(run("/explore", 767).dataset.exploreMap).toBe("folded");
+
+    localStorage.setItem(BASKET_MAP_KEY, "folded");
+    expect(run("/explore").dataset.exploreMap).toBe("open");
+    localStorage.setItem(EXPLORE_MAP_KEY, "folded");
+    expect(run("/explore", 768).dataset.exploreMap).toBe("folded");
+    localStorage.setItem(EXPLORE_MAP_KEY, "open");
+    expect(run("/explore", 767).dataset.exploreMap).toBe("folded");
+  });
+
+  it("상세의 지도는 폭만 보고 정하고, 목록 주소에는 붙이지 않는다", () => {
+    localStorage.setItem(BASKET_MAP_KEY, "folded");
+    localStorage.setItem(EXPLORE_MAP_KEY, "folded");
+    expect(run("/contents/126508", 768).dataset).toEqual({
+      placeMap: "open",
+      sidebar: "collapsed",
+    });
+    expect(run("/contents/126508", 767).dataset.placeMap).toBe("folded");
+    for (const pathname of ["/contents", "/contents/1/x"]) {
+      expect(run(pathname).dataset).toEqual({});
+    }
+  });
+
+  it("지도를 접을 수 없는 화면에는 지도 표시를 붙이지 않는다", () => {
     localStorage.setItem(BASKET_MAP_KEY, "folded");
 
     expect(run("/itinerary").dataset).toEqual({});
@@ -196,5 +222,7 @@ describe("PRE_PAINT_SCRIPT", () => {
     expect(run("/").dataset.member).toBeUndefined();
     expect(run("/basket", 390).dataset.basketMap).toBe("folded");
     expect(run("/basket", 1440).dataset.basketMap).toBe("open");
+    expect(run("/explore", 1440).dataset.exploreMap).toBe("open");
+    expect(run("/contents/1", 1440).dataset.placeMap).toBe("open");
   });
 });

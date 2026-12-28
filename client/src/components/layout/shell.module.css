@@ -20,7 +20,7 @@
   display: none;
 }
 
-/* ---------- 바구니와 일정, 저장한 일정(page): 문서 전체가 스크롤되고 지도는 붙어 있다 ----------
+/* ---------- 대화가 아닌 지도 화면(page): 문서 전체가 스크롤되고 지도는 붙어 있다 ----------
    sticky가 움직이도록 조상 어디에도 overflow를 두지 않는다. --map-h는 globals.css에 있다. */
 .stage[data-map-route="basket"] {
   --column-w: clamp(400px, 43vw, 620px);
@@ -31,6 +31,12 @@
 }
 .stage[data-map-route="saved"] {
   --column-w: clamp(420px, 41vw, 580px);
+}
+.stage[data-map-route="explore"] {
+  --column-w: clamp(420px, 39vw, 580px);
+}
+.stage[data-map-route="place"] {
+  --column-w: clamp(400px, 36vw, 520px);
 }
 /* 좁은 화면: 위에 붙은 지도 밑으로 본문이 지나간다. 읽는 순서는 본문이 먼저라 보이는
    차례만 올린다. */
@@ -88,37 +94,57 @@
     display: none;
   }
 }
-/* 휴대폰의 바구니: 지도를 열면 목록을 감추고 남은 높이를 다 쓴다. */
+/* 휴대폰의 바구니, 탐색, 상세: 지도를 열면 본문을 감추고 남은 높이를 다 쓴다. */
 @media (max-width: 767px) {
-  :where(html[data-basket-map="open"]) .stage[data-map-route="basket"] .column {
+  .stage:is(
+      :where(html[data-basket-map="open"]) [data-map-route="basket"],
+      :where(html[data-explore-map="open"]) [data-map-route="explore"],
+      :where(html[data-place-map="open"]) [data-map-route="place"]
+    )
+    .column {
     display: none;
   }
-  :where(html[data-basket-map="open"]) .stage[data-map-route="basket"] .map {
+  .stage:is(
+      :where(html[data-basket-map="open"]) [data-map-route="basket"],
+      :where(html[data-explore-map="open"]) [data-map-route="explore"],
+      :where(html[data-place-map="open"]) [data-map-route="place"]
+    )
+    .map {
     position: sticky;
     top: var(--header-h);
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     height: var(--map-h);
   }
-  :where(html[data-basket-map="open"])
-    .stage[data-map-route="basket"]
+  .stage:is(
+      :where(html[data-basket-map="open"]) [data-map-route="basket"],
+      :where(html[data-explore-map="open"]) [data-map-route="explore"],
+      :where(html[data-place-map="open"]) [data-map-route="place"]
+    )
     .map::after {
     display: none;
   }
 }
-/* 바구니의 지도를 접었거나 저장한 일정에 보일 지도가 없을 때. 위의 배치 규칙과 명시도가
-   같으므로 그 뒤에 둔다. 저장한 일정은 회원이 아니면 확인을 기다리지 않고 없앤다. */
-:where(html[data-basket-map="folded"]) .stage[data-map-route="basket"] .map,
+/* 지도를 접었거나 보일 지도가 없을 때. 위의 배치 규칙과 명시도가 같으므로 그 뒤에 둔다.
+   저장한 일정은 회원이 아니면 확인을 기다리지 않고 없앤다. 상세는 서버가 그린
+   표시(NoMap)를 보고 첫 그리기부터 없앤다. */
 .stage:is(
+    :where(html[data-basket-map="folded"]) [data-map-route="basket"],
+    :where(html[data-explore-map="folded"]) [data-map-route="explore"],
+    :where(html[data-place-map="folded"]) [data-map-route="place"],
     [data-map-blank],
+    :has([data-slot="no-map"]),
     :where(html:not([data-member]))
       :is([data-map-route="saved"], [data-map-route="trip"])
   )
   .map {
   display: none;
 }
-:where(html[data-basket-map="folded"]) .stage[data-map-route="basket"] .column,
 .stage:is(
+    :where(html[data-basket-map="folded"]) [data-map-route="basket"],
+    :where(html[data-explore-map="folded"]) [data-map-route="explore"],
+    :where(html[data-place-map="folded"]) [data-map-route="place"],
     [data-map-blank],
+    :has([data-slot="no-map"]),
     :where(html:not([data-member]))
       :is([data-map-route="saved"], [data-map-route="trip"])
   )
@@ -126,9 +152,12 @@
   flex: 1;
   width: auto;
 }
-:where(html[data-basket-map="folded"]) .stage[data-map-route="basket"] .body,
 .stage:is(
+    :where(html[data-basket-map="folded"]) [data-map-route="basket"],
+    :where(html[data-explore-map="folded"]) [data-map-route="explore"],
+    :where(html[data-place-map="folded"]) [data-map-route="place"],
     [data-map-blank],
+    :has([data-slot="no-map"]),
     :where(html:not([data-member]))
       :is([data-map-route="saved"], [data-map-route="trip"])
   )
@@ -136,6 +165,10 @@
   width: 100%;
   max-width: 760px;
   margin-inline: auto;
+}
+/* 카드를 여러 열로 늘어놓는 화면이라 더 넓게 쓴다. */
+:where(html[data-explore-map="folded"]) .stage[data-map-route="explore"] .body {
+  max-width: 1104px;
 }
 /* 휴대폰의 일정 목록. 이 폭에서는 본문이 이미 전체를 쓴다. */
 @media (max-width: 767px) {
@@ -254,9 +287,17 @@
 .frame:has(> [data-scroll="page"] [data-slot="action-bar"]) {
   --notice-gap: 112px;
 }
-/* 버튼 줄이 있는 목록을 감췄다. */
 @media (max-width: 767px) {
-  html[data-basket-map="open"] .frame:has(> [data-map-route="basket"]) {
+  /* 목록 위에 떠 있는 `지도 보기`. */
+  .frame:has([data-slot="map-fab"]) {
+    --notice-gap: 88px;
+  }
+  /* 아래에 붙은 버튼이 있는 본문을 감췄다. */
+  .frame:is(
+    html[data-basket-map="open"] :has(> [data-map-route="basket"]),
+    html[data-explore-map="open"] :has(> [data-map-route="explore"]),
+    html[data-place-map="open"] :has(> [data-map-route="place"])
+  ) {
     --notice-gap: 16px;
   }
 }
@@ -275,11 +316,14 @@
   --notice-gap: 212px;
 }
 /* 좁은 화면에서는 그 자리에 고른 핀의 간단 정보가 있다. 거기서 담은 결과가 카드를 가리지
-   않게 위로 옮긴다. 위에는 보기 전환이나 목록 보기가, 오른쪽에는 지도 버튼이 있다. 바구니의
-   지도는 감춰도 고른 핀이 남으므로 열려 있을 때만이다. */
+   않게 위로 옮긴다. 위에는 보기 전환이나 돌아가는 버튼이, 오른쪽에는 지도 버튼이 있다. 접을
+   수 있는 지도는 감춰도 고른 핀이 남으므로 열려 있을 때만이다. */
 .frame:has(> [data-panel="floating"] [data-slot="docked-peek"]) .notice,
-html[data-basket-map="open"]
-  .frame:has(> [data-map-route="basket"] [data-slot="docked-peek"])
+.frame:is(
+    html[data-basket-map="open"] :has(> [data-map-route="basket"]),
+    html[data-explore-map="open"] :has(> [data-map-route="explore"]),
+    html[data-place-map="open"] :has(> [data-map-route="place"])
+  ):has([data-slot="docked-peek"])
   .notice {
   top: calc(var(--header-h) + 72px);
   right: 72px;

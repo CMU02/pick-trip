@@ -19,7 +19,7 @@ interface PlacePeekProps {
 
 /** 지도에서 고른 핀의 간단 정보. */
 export function PlacePeek({ pin, onClose }: PlacePeekProps) {
-  const { content, reason, isViewOnly } = pin;
+  const { content, reason, isViewOnly, isCurrent } = pin;
   const { inBasket, canAdd, isBlocked, toggle } = useBasketToggle(content);
   const cardRef = useRef<HTMLDivElement>(null);
 
@@ -30,6 +30,7 @@ export function PlacePeek({ pin, onClose }: PlacePeekProps) {
 
   const category = content.category && CATEGORY_LABELS[content.category];
   const action = inBasket ? "빼기" : "담기";
+  const hasToggle = !isViewOnly && (canAdd || inBasket);
 
   return (
     <div
@@ -73,28 +74,32 @@ export function PlacePeek({ pin, onClose }: PlacePeekProps) {
       {reason && (
         <p className="mt-2 line-clamp-3 text-[13px] leading-[18px]">{reason}</p>
       )}
-      <div className="mt-3 flex gap-2">
-        {!isViewOnly && (canAdd || inBasket) && (
-          <Button
-            type="button"
-            variant={inBasket ? "secondary" : "outline"}
-            aria-label={`${content.name} ${action}`}
-            // 흐리게만 한다. 정말 끄면 포커스를 잃고 까닭도 알릴 수 없다.
-            aria-disabled={isBlocked}
-            className="flex-1 rounded-lg aria-disabled:opacity-50"
-            onClick={toggle}
-          >
-            <Icon name={inBasket ? "check" : "plus"} size={16} />
-            {action}
-          </Button>
-        )}
-        <Button asChild variant="outline" className="flex-1 rounded-lg">
-          <Link href={`/contents/${encodeURIComponent(content.id)}`}>
-            자세히 보기
-            <LinkPendingSpinner />
-          </Link>
-        </Button>
-      </div>
+      {(hasToggle || !isCurrent) && (
+        <div className="mt-3 flex gap-2">
+          {hasToggle && (
+            <Button
+              type="button"
+              variant={inBasket ? "secondary" : "outline"}
+              aria-label={`${content.name} ${action}`}
+              // 흐리게만 한다. 정말 끄면 포커스를 잃고 까닭도 알릴 수 없다.
+              aria-disabled={isBlocked}
+              className="flex-1 rounded-lg aria-disabled:opacity-50"
+              onClick={toggle}
+            >
+              <Icon name={inBasket ? "check" : "plus"} size={16} />
+              {action}
+            </Button>
+          )}
+          {!isCurrent && (
+            <Button asChild variant="outline" className="flex-1 rounded-lg">
+              <Link href={`/contents/${encodeURIComponent(content.id)}`}>
+                자세히 보기
+                <LinkPendingSpinner />
+              </Link>
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

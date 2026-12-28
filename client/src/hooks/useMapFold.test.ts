@@ -1,10 +1,10 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { BASKET_MAP_KEY } from "@/lib/memberHint";
+import { BASKET_MAP_KEY, EXPLORE_MAP_KEY } from "@/lib/memberHint";
 import { mockViewport } from "@/test/viewport";
 
-import { resetNarrowBasketMap, useBasketMapFold } from "./useBasketMapFold";
+import { type FoldRoute, resetNarrowMap, useMapFold } from "./useMapFold";
 
 let setWidth: (width: number) => void;
 const attribute = () => document.documentElement.dataset.basketMap;
@@ -12,13 +12,15 @@ const saved = () => localStorage.getItem(BASKET_MAP_KEY);
 
 function setup(width: number) {
   setWidth(width);
-  return renderHook(() => useBasketMapFold()).result;
+  return renderHook(() => useMapFold("basket")).result;
 }
 
 beforeEach(() => {
   setWidth = mockViewport(1440);
   localStorage.clear();
-  delete document.documentElement.dataset.basketMap;
+  for (const name of ["basketMap", "exploreMap", "placeMap"]) {
+    delete document.documentElement.dataset[name];
+  }
   vi.spyOn(window, "scrollTo").mockImplementation(() => {});
 });
 
@@ -26,7 +28,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("useBasketMapFold", () => {
+describe("useMapFold 바구니", () => {
   it.each([
     [1440, false],
     [1024, false],
@@ -88,7 +90,7 @@ describe("useBasketMapFold", () => {
 
   it("두 곳에서 써도 같은 값이다", () => {
     const first = setup(1440);
-    const second = renderHook(() => useBasketMapFold()).result;
+    const second = renderHook(() => useMapFold("basket")).result;
 
     act(() => first.current.toggle());
 
@@ -133,12 +135,12 @@ describe("useBasketMapFold", () => {
     localStorage.setItem(BASKET_MAP_KEY, "folded");
     const result = setup(820);
     act(() => result.current.toggle());
-    act(() => resetNarrowBasketMap());
+    act(() => resetNarrowMap("basket"));
     expect(result.current.isFolded).toBe(false);
 
     act(() => setWidth(390));
     act(() => result.current.toggle());
-    act(() => resetNarrowBasketMap());
+    act(() => resetNarrowMap("basket"));
     expect(result.current.isFolded).toBe(true);
     expect(window.scrollTo).not.toHaveBeenCalled();
   });
@@ -154,5 +156,98 @@ describe("useBasketMapFold", () => {
     act(() => result.current.toggle());
 
     expect(result.current.isFolded).toBe(true);
+  });
+});
+
+describe("useMapFold 탐색과 상세", () => {
+  const render = (route: FoldRoute, width: number) => {
+    setWidth(width);
+    return renderHook(() => useMapFold(route)).result;
+  };
+  const { dataset } = document.documentElement;
+
+  it.each([
+    ["explore", 1440, false],
+    ["explore", 768, false],
+    ["explore", 767, true],
+    ["place", 1440, false],
+    ["place", 768, false],
+    ["place", 767, true],
+  ] as const)(
+    "%s의 처음 값은 %ipx에서 접힘이 %s다",
+    (route, width, isFolded) => {
+      expect(render(route, width).current).toMatchObject({
+        isReady: true,
+        isFolded,
+      });
+      expect(dataset[`${route}Map`]).toBe(isFolded ? "folded" : "open");
+    },
+  );
+
+  it("탐색은 768px 이상에서 고른 것만, 바구니와 따로 기억한다", () => {
+    const explore = render("explore", 820);
+    act(() => explore.current.toggle());
+    expect(explore.current.isFolded).toBe(true);
+    expect(localStorage.getItem(EXPLORE_MAP_KEY)).toBe("folded");
+    expect(saved()).toBeNull();
+
+    act(() => setWidth(390));
+    act(() => explore.current.toggle());
+    expect(explore.current.isFolded).toBe(false);
+    expect(localStorage.getItem(EXPLORE_MAP_KEY)).toBe("folded");
+
+    act(() => setWidth(1440));
+    expect(explore.current.isFolded).toBe(true);
+  });
+
+  it("상세는 768px 이상에서 접을 수 없고, 연 것도 기억하지 않는다", () => {
+    const place = render("place", 1440);
+    act(() => place.current.toggle());
+    expect(place.current.isFolded).toBe(false);
+    expect(dataset.placeMap).toBe("open");
+
+    act(() => setWidth(390));
+    expect(place.current.isFolded).toBe(true);
+    act(() => place.current.toggle());
+    expect(place.current.isFolded).toBe(false);
+    expect(localStorage).toHaveLength(0);
+  });
+
+  it("휴대폰에서 돌려줄 스크롤과 초점은 화면마다 따로다", () => {
+    const explore = render("explore", 390);
+    const place = render("place", 390);
+    const [first, second] = [0, 1].map(() =>
+      document.body.appendChild(document.createElement("button")),
+    );
+    first.focus();
+    vi.stubGlobal("scrollY", 640);
+    act(() => explore.current.toggle());
+
+    second.focus();
+    vi.stubGlobal("scrollY", 120);
+    act(() => place.current.toggle());
+    act(() => place.current.toggle());
+    expect(window.scrollTo).toHaveBeenLastCalledWith(0, 120);
+    expect(second).toHaveFocus();
+    expect(explore.current.isFolded).toBe(false);
+
+    act(() => explore.current.toggle());
+    expect(window.scrollTo).toHaveBeenLastCalledWith(0, 640);
+    expect(first).toHaveFocus();
+    first.remove();
+    second.remove();
+  });
+
+  it("한 화면의 지도를 되돌려도 다른 화면은 그대로다", () => {
+    const explore = render("explore", 390);
+    const place = render("place", 390);
+    act(() => explore.current.toggle());
+    act(() => place.current.toggle());
+
+    act(() => resetNarrowMap("place"));
+
+    expect(place.current.isFolded).toBe(true);
+    expect(explore.current.isFolded).toBe(false);
+    expect(window.scrollTo).not.toHaveBeenCalled();
   });
 });

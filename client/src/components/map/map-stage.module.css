@@ -8,6 +8,7 @@
 /* 누르는 자리. 보이는 원은 이 한가운데에 있다. */
 .pin {
   --hit: 24px;
+  --name-gap: 20px;
   position: absolute;
   top: calc(var(--hit) / -2);
   left: calc(var(--hit) / -2);
@@ -22,6 +23,15 @@
 
 .pin[data-kind="number"] {
   --hit: 36px;
+}
+
+/* 원이 작은 만큼 이름표도 당긴다. pinLayer의 nameGap과 같다. */
+.pin[data-named] {
+  --name-gap: 15px;
+}
+
+.pin[data-current] {
+  --name-gap: 18px;
 }
 
 .pin:focus-visible {
@@ -55,7 +65,19 @@
   color: var(--primary-foreground);
 }
 
+.pin[data-current] .dot {
+  width: 20px;
+  height: 20px;
+  background: var(--primary);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 18%);
+}
+
+.pin[data-faint] .dot {
+  opacity: 0.45;
+}
+
 .pin[data-raised] .dot {
+  opacity: 1;
   transform: scale(1.25);
   box-shadow:
     0 0 0 2px var(--background),
@@ -71,7 +93,7 @@
 .name {
   position: absolute;
   top: 50%;
-  left: calc(50% + 20px);
+  left: calc(50% + var(--name-gap));
   width: max-content;
   max-width: 180px;
   overflow: hidden;
@@ -89,7 +111,7 @@
 }
 
 .pin[data-flipped] .name {
-  right: calc(50% + 20px);
+  right: calc(50% + var(--name-gap));
   left: auto;
 }
 
@@ -146,7 +168,8 @@
   .pin[data-kind="number"] {
     --hit: 44px;
   }
-  .name {
+  /* 번호 핀의 이름은 아래에 붙는 간단 정보로 본다. */
+  .pin:not([data-named]) .name {
     display: none;
   }
 }
