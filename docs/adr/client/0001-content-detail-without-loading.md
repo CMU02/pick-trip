@@ -11,7 +11,7 @@
 ## 결정
 
 - `contents/[id]/loading.tsx`를 없앤다.
-- 목록의 `page.tsx`와 `loading.tsx`는 라우트 그룹 `contents/(list)/`로 옮겨 상세에 걸리지 않게 한다. 주소는 `/contents` 그대로다.
+- 목록의 `page.tsx`와 `loading.tsx`는 라우트 그룹 `contents/(list)/`로 옮겨 상세에 걸리지 않게 한다. 주소는 `/contents` 그대로다. (2026-12-28: 목록을 `/explore`로 합치면서 이 `loading.tsx`는 지웠다. `contents/(list)/page.tsx`는 예전 주소를 탐색으로 보내기만 한다.)
 - 링크를 누른 반응은 링크 안의 표시(`LinkPending`)가 `useLinkStatus`로 보여준다. 사진이 있는 링크는 `ContentImage`에 들어 있고, 글자만 있는 링크에는 따로 넣는다.
 
 ## 고려
