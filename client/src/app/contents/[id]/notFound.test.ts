@@ -64,6 +64,7 @@ const detail: ContentDetail = {
   operatingHours: null,
   closedDay: null,
   parking: null,
+  eventPeriod: null,
   stayDuration: null,
   reservationRequired: null,
   dataSource: null,

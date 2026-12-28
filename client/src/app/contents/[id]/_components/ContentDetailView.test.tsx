@@ -76,6 +76,7 @@ const stub: ContentDetail = {
   operatingHours: "09:00 - 18:00",
   closedDay: "연중무휴",
   parking: true,
+  eventPeriod: null,
   stayDuration: "1시간",
   reservationRequired: false,
   dataSource: "한국관광공사",
