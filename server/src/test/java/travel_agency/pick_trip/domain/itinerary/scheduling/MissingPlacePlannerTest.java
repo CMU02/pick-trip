@@ -806,7 +806,27 @@ class MissingPlacePlannerTest {
         // then
         assertThat(dayContentIds(result)).containsExactly(List.of("c"), List.of("a", "p"));
         assertThat(result.planned().adjustments())
-                .containsExactly("'p'은 1일차(월요일)에 휴무여서 2일차로 옮겼습니다.");
+                .containsExactly("1일차(월요일)에 휴무인 'p' 방문을 2일차로 옮겼습니다.");
+    }
+
+    @Test
+    @DisplayName("다시 옮긴 장소와 이름 일부가 같은 다른 장소의 휴무 이동 안내는 남긴다.")
+    void keepMoveNoticeOfPlaceWithOverlappingName() {
+        // given: 위와 같은 배치에서 다시 옮기는 장소의 이름이 다른 장소 이름의 앞·뒤에 들어 있다.
+        Map<String, SchedulingPlace> places = places(closedOn("m", false, DayOfWeek.values()),
+                closedOn("영주 부석사", false, DayOfWeek.MONDAY), closedOn("부석사 박물관", false, DayOfWeek.MONDAY),
+                closedOn("a", false, DayOfWeek.MONDAY), closedOn("부석사", false, DayOfWeek.WEDNESDAY));
+
+        // when
+        MissingPlacePlanner.Result result = plan(
+                List.of(List.of("m", "영주 부석사", "부석사 박물관"), List.of("a"), List.of("부석사")),
+                List.of(), List.of(), places, Map.of(), MONDAY, CAR);
+
+        // then
+        assertThat(dayContentIds(result).get(0)).containsExactly("부석사");
+        assertThat(result.planned().adjustments()).containsExactlyInAnyOrder(
+                "1일차(월요일)에 휴무인 '영주 부석사' 방문을 2일차로 옮겼습니다.",
+                "1일차(월요일)에 휴무인 '부석사 박물관' 방문을 2일차로 옮겼습니다.");
     }
 
     @Test
