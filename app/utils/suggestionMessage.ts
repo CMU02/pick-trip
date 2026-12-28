@@ -1,5 +1,5 @@
 import type { ItinerarySuggestion } from '../types/itinerary';
-import { withEulReul, withEunNeun } from './josa';
+import { fillJosa, withEulReul, withEunNeun } from './josa';
 
 // 서버 바구니에 이름이 없으면 이름 자리가 비거나 "null"인 채로 온다("12시쯤 은(는) 너무 …").
 const NAME_MISSING = /(^|\s)(null)?(은\(는\)|을\(를\))/;
@@ -10,7 +10,7 @@ export function toSuggestionMessage(
   { message, contentId, swapWithContentId }: ItinerarySuggestion,
   nameOf: (contentId: string) => string | null | undefined,
 ): string | null {
-  if (!NAME_MISSING.test(message)) return message;
+  if (!NAME_MISSING.test(message)) return fillJosa(message);
   const crowded = nameOf(contentId);
   const instead = swapWithContentId && nameOf(swapWithContentId);
   if (!crowded || !instead) return null;

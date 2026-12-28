@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { withEulReul, withEunNeun, withRo } from './josa';
+import { fillJosa, withEulReul, withEunNeun, withRo } from './josa';
 
 describe('withRo', () => {
   it('받침이 없으면 로를 붙인다', () => {
@@ -56,5 +56,25 @@ describe('이름이 괄호나 문장부호로 끝나면 그 앞 글자를 본다
     expect(withEulReul(name)).toBe(`${name}${eulReul}`);
     expect(withRo(name)).toBe(`${name}${ro}`);
     expect(withEunNeun(name)).toBe(`${name}${eunNeun}`);
+  });
+});
+
+describe('fillJosa', () => {
+  it.each([
+    [
+      '구성공원은(는) 붐빕니다. 김영남손짜장을(를) 먼저',
+      '구성공원은 붐빕니다. 김영남손짜장을 먼저',
+    ],
+    ['쌍계사은(는) 붐빕니다. 부석사을(를) 먼저', '쌍계사는 붐빕니다. 부석사를 먼저'],
+    ['부석사 [유네스코 세계유산]은(는) 쉬어요.', '부석사 [유네스코 세계유산]은 쉬어요.'],
+    ['덕산서원(영주)은(는) 쉬어요.', '덕산서원(영주)는 쉬어요.'],
+    ['카페 B은(는) 붐빕니다. 카페 24을(를) 먼저', '카페 B는 붐빕니다. 카페 24를 먼저'],
+  ])('서버가 함께 적은 조사를 앞말에 맞는 것으로 바꾼다: %s', (text, filled) => {
+    expect(fillJosa(text)).toBe(filled);
+  });
+
+  it('조사 자리가 없는 문구는 그대로 둔다', () => {
+    const text = "'부석사'에서 '회룡포(예천)'까지 약 60km로 이동 부담이 큽니다.";
+    expect(fillJosa(text)).toBe(text);
   });
 });

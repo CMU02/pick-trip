@@ -15,9 +15,16 @@ const names = nameIn({ a: '부석사', b: '무섬마을' });
 const FIXED = '12시쯤 부석사는 너무 붐빕니다. 무섬마을을 먼저 방문하도록 순서를 바꿀까요?';
 
 describe('toSuggestionMessage', () => {
-  it('서버 문구에 이름이 있으면 그대로 쓴다', () => {
+  it('서버 문구에 이름이 있으면 조사만 맞춘다', () => {
     const message =
-      '12시쯤 부석사 [유네스코 세계유산]은(는) 너무 붐빕니다. 선비촌을(를) 먼저 방문하도록 순서를 바꿀까요?';
+      '12시쯤 부석사 [유네스코 세계유산]은(는) 너무 붐빕니다. 무량수전 카페(영주)을(를) 먼저 방문하도록 순서를 바꿀까요?';
+    expect(toSuggestionMessage(suggestion(message), names)).toBe(
+      '12시쯤 부석사 [유네스코 세계유산]은 너무 붐빕니다. 무량수전 카페(영주)를 먼저 방문하도록 순서를 바꿀까요?',
+    );
+  });
+
+  it('다른 문구는 그대로 쓴다', () => {
+    const message = '오후에 비가 와서 실내 장소와 순서를 바꿀까요?';
     expect(toSuggestionMessage(suggestion(message), names)).toBe(message);
   });
 

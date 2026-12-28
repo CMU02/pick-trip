@@ -15,6 +15,7 @@ import type {
 import type { TravelMode } from '../types/itinerary';
 import type { Priority } from '../types/priority';
 import type { TripDate } from '../types/trip';
+import { fillJosa } from '../utils/josa';
 import { toDateString } from '../utils/tripDate';
 import { apiClient } from './apiClient';
 import { COMPANION_TO_API, PRIORITY_TO_API, STYLE_TO_API } from './basketService';
@@ -120,6 +121,7 @@ export async function sendDamiMessage(input: DamiSendInput): Promise<DamiReply> 
   const { a2ui, conditions, companionNote, step, ...reply } = data;
   return {
     ...reply,
+    text: fillJosa(reply.text),
     places: reply.places.map((p) => ({ ...p, content: toContent(p.content) })),
     conditions: toConditions(conditions),
     step: toStep(step),
