@@ -18,9 +18,7 @@ export function useOpenSavedItinerary() {
     navigation.navigate('SavedItinerary', { itineraryId });
   };
 
-  // 이 목록은 이 기기에만 있는 로컬 히스토리라, 여기서 지워도 서버에 저장된 일정 자체는
-  // 남아있다(단건 삭제 API가 없어 지울 방법이 없음). "목록에서만 지워진다"는 걸 명확히
-  // 하려고 확인 모달을 거친다.
+  // 지우면 서버의 일정과 공유 링크가 함께 사라지고 되돌릴 수 없어 확인 모달을 거친다.
   const [pendingDelete, setPendingDelete] = useState<{ itineraryId: string; title: string } | null>(
     null,
   );
@@ -30,7 +28,7 @@ export function useOpenSavedItinerary() {
   };
 
   const confirmDelete = () => {
-    if (pendingDelete) removeSavedItinerary(pendingDelete.itineraryId);
+    if (pendingDelete) void removeSavedItinerary(pendingDelete.itineraryId);
     setPendingDelete(null);
   };
 
@@ -39,7 +37,9 @@ export function useOpenSavedItinerary() {
       visible={pendingDelete !== null}
       title="일정을 지울까요?"
       message={
-        pendingDelete ? `"${pendingDelete.title}"을(를) 저장한 여행 목록에서 지웁니다.` : undefined
+        pendingDelete
+          ? `"${pendingDelete.title}" 일정과 공유 링크가 함께 사라져요. 되돌릴 수 없어요.`
+          : undefined
       }
       confirmLabel="지우기"
       destructive

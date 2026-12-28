@@ -1,3 +1,4 @@
+import type { ApiErrorResponse } from '../types/apiError';
 import type {
   GenerateMode,
   ItineraryStop,
@@ -137,6 +138,15 @@ export async function getItineraryPlan(itineraryId: string): Promise<ItineraryPl
   return toPlan(data);
 }
 
+// 활성 공유 링크도 서버가 함께 닫는다. 서버에 이미 없으면(404) 지운 것으로 본다.
+export async function deleteItineraryPlan(itineraryId: string): Promise<void> {
+  try {
+    await apiClient.delete(`/itineraries/${itineraryId}`);
+  } catch (error) {
+    if ((error as Partial<ApiErrorResponse>).code !== 'ITINERARY_NOT_FOUND') throw error;
+  }
+}
+
 interface ListItineraryItem {
   itineraryId: string;
   title: string;
@@ -146,9 +156,8 @@ interface ListItineraryItem {
   lastModifiedAt: string;
 }
 
-// 로그인 사용자가 저장한 일정 전체 목록. 백엔드팀이 2026-08-26에 새로 배포했다(단건 삭제
-// API는 아직 확인 전이라, "삭제"는 services/itineraryHistoryStorage.ts의 로컬 숨김 목록으로
-// 처리한다 — 자세한 배경은 그 파일 참고).
+// 로그인 사용자가 저장한 일정 전체 목록. 예전에 이 기기에서 숨긴 일정도 들어 있어 호출부가
+// 걸러 낸다(services/itineraryHistoryStorage.ts 참고).
 export async function listItineraryPlans(): Promise<SavedItinerarySummary[]> {
   const { data } = await apiClient.get<ListItineraryItem[]>('/itineraries');
   return data.map((item) => ({
