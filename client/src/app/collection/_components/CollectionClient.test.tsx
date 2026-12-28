@@ -24,12 +24,12 @@ vi.mock("@/hooks/useRecentViews", () => ({
 }));
 
 const mockUseSaved = vi.fn();
-vi.mock("@/hooks/useSavedItineraries", () => ({
-  useSavedItineraries: () => mockUseSaved(),
+vi.mock("@/hooks/useItineraries", () => ({
+  useItineraries: () => mockUseSaved(),
 }));
 
 import type { Content } from "@/types/content";
-import type { SavedItinerarySummary } from "@/types/itinerary";
+import type { ItinerarySummary } from "@/types/itinerary";
 
 import { CollectionClient } from "./CollectionClient";
 
@@ -48,24 +48,27 @@ const many = (count: number, prefix: string) =>
 
 const itinerary = (
   id: string,
-  extra: Partial<SavedItinerarySummary> = {},
-): SavedItinerarySummary => ({
+  extra: Partial<ItinerarySummary> = {},
+): ItinerarySummary => ({
   itineraryId: id,
   title: `일정${id}`,
   region: "YEONGJU",
   travelDate: "2026-12-24",
   duration: 1,
-  savedAt: 1,
+  lastModifiedAt: "2026-12-01T00:00:00Z",
   ...extra,
 });
 
 const refetch = vi.fn();
+const refetchSaved = vi.fn();
 
 function setData({
   basket = [] as Content[],
   favorites = [] as Content[],
   recent = [] as Content[],
-  saved = [] as SavedItinerarySummary[],
+  saved = [] as ItinerarySummary[],
+  savedStatus = "ready",
+  isSavedFetching = false,
   isLoading = false,
   isError = false,
   hydrated = true,
@@ -85,7 +88,12 @@ function setData({
     hydrated: recentHydrated,
     items: recent.map((c) => ({ content: c, viewedAt: 1 })),
   });
-  mockUseSaved.mockReturnValue({ items: saved });
+  mockUseSaved.mockReturnValue({
+    items: saved,
+    status: savedStatus,
+    isFetching: isSavedFetching,
+    refetch: refetchSaved,
+  });
 }
 
 const section = (name: string) => within(screen.getByRole("region", { name }));
@@ -195,11 +203,11 @@ describe("CollectionClient", () => {
     );
   });
 
-  it("저장한 일정은 날짜, 지역, 기간을 보여 주고 목록으로 보낸다", () => {
+  it("저장한 일정은 날짜, 지역, 기간을 보여 주고 그 일정으로 보낸다", () => {
     setData({
       saved: [
         itinerary("1"),
-        itinerary("2", { duration: 0, travelDate: "미정" }),
+        itinerary("2", { duration: 0, travelDate: null }),
       ],
       recent: [content("x", { category: undefined })],
     });
@@ -211,8 +219,9 @@ describe("CollectionClient", () => {
     });
     expect(first).toHaveTextContent("12월 24일2026년 목요일");
     expect(first).toHaveTextContent("영주 · 1박 2일");
-    expect(first).toHaveAttribute("href", "/itineraries");
-    expect(second).toHaveTextContent("미정");
+    expect(first).toHaveAttribute("href", "/itineraries/1");
+    expect(second).toHaveAttribute("href", "/itineraries/2");
+    expect(second).toHaveTextContent("날짜 미정");
     expect(second).toHaveTextContent("당일치기");
     expect(section("최근 본 곳").getByText("하동")).toBeInTheDocument();
   });
@@ -260,5 +269,49 @@ describe("CollectionClient", () => {
       "찜한 곳을 불러오지 못했어요",
     );
     expect(refetch).toHaveBeenCalled();
+  });
+
+  it("다시 시도한 버튼이 사라지면 초점을 그 묶음의 제목으로 옮긴다", async () => {
+    setData({ isError: true });
+    const { rerender } = render(<CollectionClient />);
+    await userEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+
+    setData({ isLoading: true });
+    rerender(<CollectionClient />);
+
+    expect(screen.getByRole("heading", { name: "찜한 곳" })).toHaveFocus();
+  });
+
+  it("저장한 일정을 불러오는 중이면 자리표시를 두고 개수를 쓰지 않는다", () => {
+    setData({ savedStatus: "loading" });
+
+    render(<CollectionClient />);
+
+    expect(section("저장한 일정").getByRole("status")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /^저장한 일정\s*$/ }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("아직 모은 곳이 없어요")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("아직 저장한 일정이 없어요"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("저장한 일정을 못 불러오면 모두 비었다고 하지 않고 다시 시도한다", async () => {
+    setData({ savedStatus: "error" });
+
+    render(<CollectionClient />);
+
+    expect(screen.queryByText("아직 모은 곳이 없어요")).not.toBeInTheDocument();
+    expect(section("저장한 일정").getByRole("alert")).toHaveTextContent(
+      "저장한 일정을 불러오지 못했어요",
+    );
+    expect(
+      screen.getByRole("link", { name: /^저장한 일정\s*$/ }),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      section("저장한 일정").getByRole("button", { name: "다시 시도" }),
+    );
+    expect(refetchSaved).toHaveBeenCalledTimes(1);
   });
 });

@@ -16,7 +16,11 @@ export function PageHeading({
   return (
     <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between md:gap-8">
       <div className="min-w-0">
-        <h1 className="text-[26px] leading-8 font-semibold tracking-[-0.025em] md:text-[30px] md:leading-9">
+        {/* 누른 버튼이 사라지면 초점을 이 제목으로 옮긴다. */}
+        <h1
+          tabIndex={-1}
+          className="text-[26px] leading-8 font-semibold tracking-[-0.025em] outline-none md:text-[30px] md:leading-9"
+        >
           {title}
         </h1>
         {description && (

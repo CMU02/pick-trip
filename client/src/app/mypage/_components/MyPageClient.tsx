@@ -1,31 +1,59 @@
 "use client";
 
+import {
+  Album02Icon,
+  ArrowRight01Icon,
+  Clock01Icon,
+  FavouriteIcon,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { type ReactNode, useState } from "react";
 
 import { ContentImage } from "@/components/ContentImage";
 import { LoginPrompt } from "@/components/LoginPrompt";
 import { PageHeading } from "@/components/PageHeading";
 import {
   CARD_CLASS,
-  CARD_HEAD_CLASS,
   FOCUS_CLASS,
   SMALL_BUTTON_CLASS,
 } from "@/components/surfaceStyles";
-import { Icon } from "@/components/ui/icon";
 import { useAuth } from "@/hooks/useAuth";
-import { useBasket } from "@/hooks/useBasket";
 import { useFavorites } from "@/hooks/useFavorites";
-import { useSavedItineraries } from "@/hooks/useSavedItineraries";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { useRecentViews } from "@/hooks/useRecentViews";
 import { sortByRecentlyFavorited } from "@/lib/favorites";
+import { CONTACT_EMAIL } from "@/lib/site";
 import { cn } from "@/lib/utils";
+import type { UserMeResponse } from "@/types/auth";
+
+import { MyTrips } from "./MyTrips";
 import { WithdrawSection } from "./WithdrawSection";
+
+const WIDE_QUERY = "(min-width: 1024px)";
 
 const PROVIDER_LABELS: Record<string, string> = {
   KAKAO: "카카오",
   GOOGLE: "구글",
 };
 
-const FAVORITES_PREVIEW_COUNT = 4;
+const FAVORITES_PREVIEW_COUNT = 3;
+
+const LIST_CLASS = cn(CARD_CLASS, "divide-y divide-border");
+const ROW_CLASS = cn(
+  FOCUS_CLASS,
+  "flex min-h-14 w-full items-center gap-3 px-4 text-left text-[15px] leading-6 font-medium transition-colors hover:bg-accent focus-visible:-outline-offset-2 aria-disabled:opacity-50",
+);
+
+// 휴대폰에는 푸터(MemberFooter)가 없어 같은 링크를 본문에 둔다.
+const HELP_LINKS = [
+  { href: "/faq", label: "자주 묻는 질문" },
+  { href: `mailto:${CONTACT_EMAIL}`, label: "서비스 문의" },
+  { href: "/terms", label: "이용약관" },
+  { href: "/privacy", label: "개인정보처리방침" },
+  { href: "/account-deletion", label: "계정 삭제 안내" },
+];
 
 function formatJoinedDate(iso: string) {
   return new Intl.DateTimeFormat("ko-KR", {
@@ -36,15 +64,15 @@ function formatJoinedDate(iso: string) {
 }
 
 export function MyPageClient() {
-  const { status, user } = useAuth();
-  const { items: savedItems } = useSavedItineraries();
-  const { items: favoriteItems } = useFavorites();
-  const { items: basketItems } = useBasket();
+  const { status, user, logout } = useAuth();
+  const router = useRouter();
+  const isWide = useMediaQuery(WIDE_QUERY);
+  const [isLeaving, setIsLeaving] = useState(false);
 
   if (status === "unauthenticated") {
     return (
       <>
-        <PageHeading title="마이페이지" />
+        <PageHeading title="내 정보" />
         <div className="mt-8">
           <LoginPrompt text="로그인하면 내 정보가 보여요" next="/mypage" />
         </div>
@@ -54,156 +82,194 @@ export function MyPageClient() {
 
   if (status === "loading" || !user) return null;
 
-  const links = [
-    {
-      label: "내 여행",
-      value: `${savedItems.length}개`,
-      hint: "저장한 일정 보기",
-      href: "/itineraries",
-    },
-    {
-      label: "찜한 콘텐츠",
-      value: `${favoriteItems.length}개`,
-      hint: "찜한 장소 모아보기",
-      href: "/favorites",
-    },
-    {
-      label: "여행 바구니",
-      value: `${basketItems.length}개`,
-      hint: "담은 콘텐츠 확인",
-      href: "/basket",
-    },
-  ];
+  async function handleLogout() {
+    if (isLeaving) return;
+    setIsLeaving(true);
+    await logout();
+    // 홈의 가드도 "/"로 옮기므로 방문 기록이 겹치지 않게 한다.
+    router.replace("/");
+  }
 
-  // /favorites 페이지와 동일하게 최근 찜한 순으로 보여준다.
-  const favoritesPreview = sortByRecentlyFavorited(favoriteItems).slice(
-    0,
-    FAVORITES_PREVIEW_COUNT,
-  );
-  const provider = PROVIDER_LABELS[user.provider] ?? user.provider;
-  const profile = [
-    ...(user.email ? [{ term: "이메일", value: user.email }] : []),
-    { term: "연동 계정", value: provider },
-    { term: "가입일", value: formatJoinedDate(user.createdAt) },
-  ];
+  const logoutProps = {
+    type: "button" as const,
+    // disabled로 끄면 누른 버튼에서 초점이 사라진다.
+    "aria-disabled": isLeaving,
+    onClick: () => void handleLogout(),
+  };
+
+  // 폭에 따라 묶음의 차례가 달라, 보이는 차례와 초점이 가는 차례를 맞추려고 따로 놓는다.
+  if (isWide) {
+    return (
+      <>
+        <PageHeading title="내 정보" />
+        <div className="mt-6 grid grid-cols-[minmax(0,1fr)_320px] items-start gap-9">
+          <div className="flex min-w-0 flex-col gap-8">
+            <MyTrips />
+          </div>
+          <div className="flex flex-col items-start gap-4">
+            <div className={cn(CARD_CLASS, "w-full p-5")}>
+              <Account user={user} />
+              <button
+                {...logoutProps}
+                className={cn(
+                  SMALL_BUTTON_CLASS,
+                  "mt-[18px] h-9 w-full text-sm aria-disabled:opacity-50",
+                )}
+              >
+                로그아웃
+              </button>
+            </div>
+            <KeptLinks />
+            <WithdrawSection
+              className={cn(
+                FOCUS_CLASS,
+                "min-h-8 rounded-sm text-sm font-medium text-muted-foreground transition-colors hover:text-foreground pointer-coarse:min-h-11",
+              )}
+            />
+          </div>
+        </div>
+      </>
+    );
+  }
 
   return (
     <>
-      <PageHeading title="마이페이지" />
-
-      {/* 좁은 화면은 계정, 바로가기, 찜, 탈퇴 순서로 쌓고, 넓으면 바로가기를 오른쪽에 둔다. */}
-      <div className="mt-8 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_348px] lg:gap-x-8">
-        <section className={cn(CARD_CLASS, "lg:col-start-1")}>
-          <div className="flex items-center gap-4 p-5">
-            <span
-              aria-hidden="true"
-              className="flex size-12 flex-none items-center justify-center rounded-full bg-muted text-lg font-semibold"
-            >
-              {user.nickname[0]}
-            </span>
-            <p className="min-w-0 text-xl leading-7 font-semibold break-words">
-              {user.nickname}
-            </p>
-          </div>
-          <dl className="divide-y divide-border border-t border-border px-5 text-sm leading-5">
-            {profile.map(({ term, value }) => (
-              <div key={term} className="flex justify-between gap-4 py-3">
-                <dt className="flex-none text-muted-foreground">{term}</dt>
-                <dd className="min-w-0 text-right font-medium break-all">
-                  {value}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-
-        <ul
-          className={cn(
-            CARD_CLASS,
-            "divide-y divide-border lg:col-start-2 lg:row-span-3 lg:row-start-1",
-          )}
-        >
-          {links.map((link) => (
-            <li key={link.label}>
-              <Link
-                href={link.href}
-                className={cn(
-                  FOCUS_CLASS,
-                  "flex items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-accent focus-visible:-outline-offset-2",
-                )}
-              >
-                <span className="min-w-0">
-                  <span className="block text-[15px] leading-6 font-medium">
-                    {link.label}
-                  </span>
-                  <span className="block text-[13px] leading-5 text-muted-foreground">
-                    {link.hint}
-                  </span>
-                </span>
-                <span className="flex-none text-xl leading-7 font-semibold tabular-nums">
-                  {link.value}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-
-        <section className={cn(CARD_CLASS, "@container lg:col-start-1")}>
-          <div
-            className={cn(
-              CARD_HEAD_CLASS,
-              "justify-between border-b border-border",
-            )}
-          >
-            <h2 className="text-base leading-6 font-semibold">찜한 콘텐츠</h2>
-            {favoriteItems.length > FAVORITES_PREVIEW_COUNT && (
-              <Link href="/favorites" className={SMALL_BUTTON_CLASS}>
-                더보기 →
-              </Link>
-            )}
-          </div>
-
-          {favoriteItems.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 px-5 py-10 text-center">
-              <Icon name="heart" size={24} className="text-muted-foreground" />
-              <p className="text-sm text-muted-foreground">
-                아직 찜한 콘텐츠가 없습니다
-              </p>
-            </div>
-          ) : (
-            <ul className="grid grid-cols-2 gap-4 p-5 @sm:p-6 @xl:grid-cols-4">
-              {favoritesPreview.map((content) => (
-                <li key={content.id} className="min-w-0">
-                  <Link
-                    href={`/contents/${content.id}`}
-                    className={cn(FOCUS_CLASS, "group block rounded-lg")}
-                  >
-                    <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-muted">
-                      <ContentImage
-                        src={content.imageUrl}
-                        alt={content.name}
-                        category={content.category}
-                        size="md"
-                        sizes="(max-width: 640px) 50vw, 25vw"
-                      />
-                    </div>
-                    <p className="mt-2 truncate text-sm leading-5 font-medium group-hover:underline">
-                      {content.name}
-                    </p>
-                    <p className="truncate text-[13px] leading-5 text-muted-foreground">
-                      {content.address}
-                    </p>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <div className="lg:col-start-1">
-          <WithdrawSection />
+      {/* 휴대폰에서는 하단 탭이 어느 화면인지 알려 준다. */}
+      <div className="mb-6 max-md:sr-only">
+        <PageHeading title="내 정보" />
+      </div>
+      <div className="flex flex-col gap-6">
+        <Account user={user} />
+        <MyTrips />
+        <KeptLinks />
+        <nav aria-label="도움말과 약관" className={cn(LIST_CLASS, "md:hidden")}>
+          {HELP_LINKS.map(({ href, label }) => {
+            const Anchor = href.startsWith("/") ? Link : "a";
+            return (
+              <Anchor key={href} href={href} className={ROW_CLASS}>
+                <span className="mr-auto">{label}</span>
+                <RowArrow />
+              </Anchor>
+            );
+          })}
+        </nav>
+        <div className={LIST_CLASS}>
+          <button {...logoutProps} className={ROW_CLASS}>
+            로그아웃
+          </button>
+          <WithdrawSection className={ROW_CLASS} />
         </div>
       </div>
     </>
+  );
+}
+
+function Account({ user }: { user: UserMeResponse }) {
+  const provider = PROVIDER_LABELS[user.provider] ?? user.provider;
+
+  return (
+    <section aria-label="계정" className="flex items-center gap-3.5">
+      <span
+        aria-hidden="true"
+        className="flex size-14 flex-none items-center justify-center rounded-full bg-primary/10 text-[22px] font-semibold text-primary"
+      >
+        {user.nickname[0]}
+      </span>
+      <div className="min-w-0">
+        <p className="text-[17px] leading-6 font-semibold break-words">
+          {user.nickname}
+        </p>
+        <p className="text-[13px] leading-5 text-muted-foreground">
+          {`${provider} · ${formatJoinedDate(user.createdAt)} 가입`}
+        </p>
+        {user.email && (
+          <p className="text-[13px] leading-5 break-all text-muted-foreground">
+            <span className="sr-only">이메일</span> {user.email}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function RowArrow() {
+  return (
+    <HugeiconsIcon
+      icon={ArrowRight01Icon}
+      size={16}
+      strokeWidth={2}
+      className="flex-none text-muted-foreground"
+    />
+  );
+}
+
+function KeptLink({
+  href,
+  icon,
+  label,
+  children,
+}: {
+  href: string;
+  icon: IconSvgElement;
+  label: string;
+  children?: ReactNode;
+}) {
+  return (
+    <Link href={href} className={ROW_CLASS}>
+      <HugeiconsIcon icon={icon} size={18} strokeWidth={2} />
+      {/* 가운데 공백은 화면에 보이지 않고, 이름을 읽을 때 뒤의 말과 떼어 준다. */}
+      <span className="mr-auto">{label}</span> {children}
+      <RowArrow />
+    </Link>
+  );
+}
+
+function KeptLinks() {
+  const favorites = useFavorites();
+  const recent = useRecentViews();
+  const latest = sortByRecentlyFavorited(favorites.items).slice(
+    0,
+    FAVORITES_PREVIEW_COUNT,
+  );
+  const countClass = "font-normal text-muted-foreground tabular-nums";
+
+  return (
+    <nav aria-label="모아 둔 것" className={cn(LIST_CLASS, "w-full")}>
+      <KeptLink href="/favorites" icon={FavouriteIcon} label="찜한 곳">
+        {favorites.isError ? (
+          <span className="text-[13px] font-normal text-muted-foreground">
+            불러오지 못했어요
+          </span>
+        ) : (
+          !favorites.isLoading && (
+            <>
+              <div className="flex" aria-hidden="true">
+                {latest.map((content) => (
+                  <div
+                    key={content.id}
+                    className="relative -ml-2.5 size-8 first:ml-0 overflow-hidden rounded-lg bg-muted ring-2 ring-background"
+                  >
+                    <ContentImage
+                      src={content.imageUrl}
+                      alt=""
+                      category={content.category}
+                      size="sm"
+                      sizes="32px"
+                    />
+                  </div>
+                ))}
+              </div>
+              <span className={countClass}>{favorites.items.length}</span>
+            </>
+          )
+        )}
+      </KeptLink>
+      <KeptLink href="/collection#recent" icon={Clock01Icon} label="최근 본 곳">
+        {recent.hydrated && (
+          <span className={countClass}>{recent.items.length}</span>
+        )}
+      </KeptLink>
+      <KeptLink href="/collection" icon={Album02Icon} label="모아보기" />
+    </nav>
   );
 }

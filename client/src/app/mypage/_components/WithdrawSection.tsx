@@ -1,88 +1,101 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
-import { CARD_CLASS } from "@/components/surfaceStyles";
-import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useAuth } from "@/hooks/useAuth";
-import { cn } from "@/lib/utils";
 
-// 마이페이지 하단 위험 구역. radix dialog 의존성과 알려진 레이아웃 시프트를
-// 피하려고 모달 대신 인라인 2단계 확인을 쓴다.
-export function WithdrawSection() {
+/** 회원 탈퇴 버튼과 확인 창. 버튼 모양은 놓는 쪽이 정한다. */
+export function WithdrawSection({ className }: { className?: string }) {
   const { withdraw } = useAuth();
   const router = useRouter();
-  const [confirming, setConfirming] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
+  const [isPending, setIsPending] = useState(false);
+  const [hasFailed, setHasFailed] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
 
   async function handleWithdraw() {
-    setPending(true);
-    setFailed(false);
-    const ok = await withdraw();
-    if (ok) {
+    if (isPending) return;
+    setIsPending(true);
+    setHasFailed(false);
+    const isDone = await withdraw();
+    if (isDone) {
       // 로그인 전용 화면에 남으면 재로그인을 유도하게 되므로 홈으로 보낸다.
       router.replace("/");
       return;
     }
-    setPending(false);
-    setFailed(true);
+    setIsPending(false);
+    setHasFailed(true);
   }
 
   return (
-    <section className={cn(CARD_CLASS, "p-5")}>
-      <h2 className="text-base leading-6 font-semibold">회원 탈퇴</h2>
-      <p className="mt-2 text-sm leading-6 text-muted-foreground">
-        탈퇴해도 30일 안에 같은 소셜 계정으로 다시 로그인하면 계정이 복구됩니다.
-        30일이 지나면 저장한 일정·바구니·찜이 모두 삭제됩니다.
-      </p>
-
-      {failed && (
-        <p
-          role="alert"
-          className="mt-3 text-[13px] font-medium text-destructive"
-        >
-          탈퇴 처리에 실패했습니다. 잠시 후 다시 시도해주세요.
-        </p>
-      )}
-
-      {confirming ? (
-        <div className="mt-4 flex flex-wrap items-center gap-2.5">
-          <span className="text-sm font-medium">정말 탈퇴하시겠어요?</span>
-          <Button
-            type="button"
-            variant="destructive"
-            size="sm"
-            onClick={handleWithdraw}
-            disabled={pending}
-          >
-            {pending ? "처리 중..." : "탈퇴하기"}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => setConfirming(false)}
-            disabled={pending}
-          >
-            취소
-          </Button>
-        </div>
-      ) : (
-        <Button
-          type="button"
-          variant="destructive"
-          size="sm"
-          className="mt-4"
-          onClick={() => {
-            setConfirming(true);
-            setFailed(false);
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={() => {
+          setHasFailed(false);
+          setIsOpen(true);
+        }}
+        className={className}
+      >
+        회원 탈퇴
+      </button>
+      {/* 처리하는 동안에는 취소로도 Esc로도 닫히지 않는다. */}
+      <AlertDialog
+        open={isOpen}
+        onOpenChange={(open) => !isPending && setIsOpen(open)}
+      >
+        <AlertDialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            buttonRef.current?.focus();
           }}
         >
-          회원 탈퇴
-        </Button>
-      )}
-    </section>
+          <AlertDialogHeader>
+            <AlertDialogTitle>정말 탈퇴하시겠어요?</AlertDialogTitle>
+            <AlertDialogDescription>
+              탈퇴해도 30일 안에 같은 소셜 계정으로 다시 로그인하면 계정이
+              복구됩니다. 30일이 지나면 저장한 일정·바구니·찜이 모두 삭제됩니다.
+            </AlertDialogDescription>
+            {hasFailed && (
+              <p role="alert" className="text-sm font-medium text-destructive">
+                탈퇴 처리에 실패했습니다. 잠시 후 다시 시도해주세요.
+              </p>
+            )}
+          </AlertDialogHeader>
+          {/* disabled로 끄면 누른 버튼에서 초점이 사라진다. */}
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              aria-disabled={isPending}
+              className="aria-disabled:opacity-50"
+            >
+              취소
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              aria-disabled={isPending}
+              className="aria-disabled:opacity-50"
+              onClick={(event) => {
+                event.preventDefault();
+                void handleWithdraw();
+              }}
+            >
+              {isPending ? "처리 중..." : "탈퇴하기"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }

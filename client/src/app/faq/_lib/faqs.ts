@@ -9,8 +9,8 @@ import { CONTACT_EMAIL } from "@/lib/site";
 //   인증을 요구한다. 비로그인으로 만들면 AI 일정이 아닌 예시가 나온다(loginPreview)
 // - 생성 소요 시간 "약 30초": itinerary 로딩 화면 문구
 // - 최소 2개: BasketPanel "2개 이상 담으면 일정을 만들 수 있어요"
-// - 담은 콘텐츠·저장 일정은 localStorage 저장(basketStore/savedItinerariesStore),
-//   찜은 로그인 후 서버(/api/v1/favorites)에 저장(useFavorites)
+// - 담은 콘텐츠는 localStorage 저장(basketStore), 저장한 일정과 찜은 로그인 후
+//   서버(/api/v1/itineraries, /api/v1/favorites)에 저장(useItineraries, useFavorites)
 // 구현이 바뀌면 답변도 함께 고친다.
 
 // 지역이 늘어도 질문과 답을 손으로 고치지 않도록 지역 목록에서 읽는다.
@@ -74,7 +74,7 @@ export const FAQS: FaqItem[] = [
     question: "생성된 일정을 수정할 수 있나요?",
     answer: [
       "네. 결과 화면에서 장소 순서를 바꾸거나, 특정 장소를 고정하거나, 빼거나, 다른 장소로 교체할 수 있습니다.",
-      "수정한 뒤 '일정 저장'을 누르면 변경 내용이 반영됩니다. 로그인 상태에서 저장한 일정은 '내 일정'에서 다시 열어볼 수 있습니다.",
+      "'변경사항 저장'을 누르면 반영됩니다. 저장한 일정은 '저장한 일정'에서 다시 열 수 있고, 같은 계정으로 로그인한 다른 기기에서도 보입니다.",
     ],
   },
   {
