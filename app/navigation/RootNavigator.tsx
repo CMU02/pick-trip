@@ -120,6 +120,7 @@ function ItineraryGate() {
   const {
     selectedRegions,
     selectedIds,
+    basketItems,
     priorities,
     stayMinutesByContentId,
     dayStartTimesByDay,
@@ -142,6 +143,7 @@ function ItineraryGate() {
     <ItineraryResultScreen
       selectedRegions={selectedRegions}
       selectedIds={selectedIds}
+      basketTitles={Object.fromEntries(basketItems.map((item) => [item.contentId, item.title]))}
       priorities={priorities}
       stayMinutesByContentId={stayMinutesByContentId}
       dayStartTimesByDay={dayStartTimesByDay}

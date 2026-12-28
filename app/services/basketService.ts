@@ -1,4 +1,5 @@
 // biome-ignore-all lint/style/useNamingConvention: 매핑 테이블의 키가 CompanionType/StylePreference/Priority의 snake_case 값을 그대로 따른다
+import type { ApiErrorResponse } from '../types/apiError';
 import type { CompanionType, StylePreference } from '../types/companion';
 import type { Priority } from '../types/priority';
 import { nightsToApiDuration } from '../utils/tripDate';
@@ -47,6 +48,7 @@ export interface BasketSyncInput {
 interface ServerBasketItem {
   itemId: string;
   contentId: string;
+  title?: string | null;
   priority: string;
   desiredStayMinutes: number | null;
 }
@@ -54,6 +56,59 @@ interface ServerBasketItem {
 interface ServerBasketResponse {
   basketId: string | null;
   items: ServerBasketItem[];
+}
+
+// 서버 바구니에 담는다. 이미 담겨 있으면 false를 돌려준다.
+async function addItem(item: BasketSyncItem): Promise<boolean> {
+  try {
+    await apiClient.post('/baskets/items', {
+      contentId: item.contentId,
+      priority: PRIORITY_TO_API[item.priority],
+      title: item.title,
+      thumbnailUrl: item.thumbnailUrl,
+      desiredStayMinutes: item.desiredStayMinutes,
+    });
+    return true;
+  } catch (error) {
+    if ((error as Partial<ApiErrorResponse>).code !== 'BASKET_ITEM_DUPLICATE') throw error;
+    return false;
+  }
+}
+
+// 이름 없이 들어간 항목을 이름과 함께 다시 담는다. 서버의 수정(PATCH)은 이름을 받지 않아서
+// 지우고 담는 수밖에 없다. 지우지 못해 옛 항목이 그대로면 false를 돌려준다.
+async function replaceItem(item: BasketSyncItem, itemId: string): Promise<boolean> {
+  // 지우기가 실패해도 담아 본다. 옛 항목이 남아 있으면 담기가 중복으로 끝나 알 수 있다.
+  await apiClient.delete(`/baskets/items/${itemId}`).catch(() => {});
+  try {
+    return await addItem(item);
+  } catch {
+    // 지운 뒤라 그만두면 장소가 일정에서 빠지므로 한 번 더 담는다. 또 실패하면 던져서 일정
+    // 만들기를 멈춘다 — 다시 시도하면 서버에 없는 장소로 보고 새로 담는다.
+    await addItem(item);
+    return true;
+  }
+}
+
+// 서버에 이미 있는 항목을 로컬과 맞춘다.
+async function matchItem(item: BasketSyncItem, existing: ServerBasketItem): Promise<void> {
+  // 이름이 없으면 AI가 어떤 곳인지 모르고 일정을 짜고, 안내 문구에도 이름이 빠진다.
+  if (item.title && !existing.title && (await replaceItem(item, existing.itemId))) return;
+
+  // PATCH는 priority·desiredStayMinutes 둘 다 선택 필드인 부분 갱신이라, 값을 보낸
+  // 필드만 바뀌고 나머지는 유지된다 — 바뀐 필드만 골라 담는다(둘 다 없으면 400이라
+  // 안 보낸다). desiredStayMinutes가 null이면 "지우기"가 아니라 "안 보냄"으로 다뤄야
+  // 한다 — 서버가 null 필드를 미변경으로 처리하므로 한번 지정한 값은 되돌릴 수 없다
+  // (types/basket.ts의 BasketItem.desiredStayMinutes 주석 참고).
+  const patch: { priority?: string; desiredStayMinutes?: number } = {};
+  const priority = PRIORITY_TO_API[item.priority];
+  if (existing.priority !== priority) patch.priority = priority;
+  if (item.desiredStayMinutes != null && existing.desiredStayMinutes !== item.desiredStayMinutes) {
+    patch.desiredStayMinutes = item.desiredStayMinutes;
+  }
+  if (Object.keys(patch).length > 0) {
+    await apiClient.patch(`/baskets/items/${existing.itemId}`, patch);
+  }
 }
 
 /**
@@ -69,14 +124,6 @@ interface ServerBasketResponse {
  */
 export async function syncBasketToServer(input: BasketSyncInput): Promise<void> {
   const { data: current } = await apiClient.get<ServerBasketResponse>('/baskets');
-  // TEMP DEBUG (원인 조사용, 확인 끝나면 제거): 동기화 직전 서버 바구니에 이전 지역 항목이
-  // 안 지워진 채 남아있는지 확인한다.
-  console.warn(
-    '[basket] 동기화 전 서버 바구니',
-    current.items,
-    '| 로컬(현재 지역) contentId 목록:',
-    input.items.map((item) => item.contentId),
-  );
 
   const companions = [
     ...(input.companion ? [COMPANION_TO_API[input.companion]] : []),
@@ -105,37 +152,10 @@ export async function syncBasketToServer(input: BasketSyncInput): Promise<void> 
       ),
   );
 
-  // 로컬 항목을 서버에 추가하거나, 이미 있으면 바뀐 필드(우선순위·희망 체류시간)만 맞춘다.
   await Promise.all(
     input.items.map((item) => {
       const existing = currentByContentId.get(item.contentId);
-      const priority = PRIORITY_TO_API[item.priority];
-      if (!existing) {
-        return apiClient.post('/baskets/items', {
-          contentId: item.contentId,
-          priority,
-          title: item.title,
-          thumbnailUrl: item.thumbnailUrl,
-          desiredStayMinutes: item.desiredStayMinutes,
-        });
-      }
-      // PATCH는 priority·desiredStayMinutes 둘 다 선택 필드인 부분 갱신이라, 값을 보낸
-      // 필드만 바뀌고 나머지는 유지된다 — 바뀐 필드만 골라 담는다(둘 다 없으면 400이라
-      // 안 보낸다). desiredStayMinutes가 null이면 "지우기"가 아니라 "안 보냄"으로 다뤄야
-      // 한다 — 서버가 null 필드를 미변경으로 처리하므로 한번 지정한 값은 되돌릴 수 없다
-      // (types/basket.ts의 BasketItem.desiredStayMinutes 주석 참고).
-      const patch: { priority?: string; desiredStayMinutes?: number } = {};
-      if (existing.priority !== priority) patch.priority = priority;
-      if (
-        item.desiredStayMinutes != null &&
-        existing.desiredStayMinutes !== item.desiredStayMinutes
-      ) {
-        patch.desiredStayMinutes = item.desiredStayMinutes;
-      }
-      if (Object.keys(patch).length > 0) {
-        return apiClient.patch(`/baskets/items/${existing.itemId}`, patch);
-      }
-      return undefined;
+      return existing ? matchItem(item, existing) : addItem(item);
     }),
   );
 }
