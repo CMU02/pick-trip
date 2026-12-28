@@ -24,6 +24,7 @@ import {
 import { useMapStageStore } from "@/stores/mapStageStore";
 import { showNotice } from "@/stores/noticeStore";
 import type { BasketItem } from "@/types/basket";
+import type { ItineraryResponse } from "@/types/itinerary";
 
 import {
   buildRequest,
@@ -36,7 +37,6 @@ import { DraftView } from "./DraftView";
 import { GenerateFailed } from "./GenerateFailed";
 import { GeneratingState } from "./GeneratingState";
 import { ItinerarySkeleton } from "./ItinerarySkeleton";
-import { SavedView } from "./SavedView";
 
 const PAST_DATE = "이미 지난 날이에요. 바구니에서 날짜를 다시 골라 주세요.";
 const SAVING = "일정을 저장하는 중이에요. 저장이 끝나면 만들 수 있어요.";
@@ -46,13 +46,12 @@ const subscribeNothing = () => () => {};
 /** 보지 않아도 알 수 있게 읽어 줄 말. 만드는 중과 실패는 그 화면이 알린다. */
 function announcementOf({ status }: DraftPhase): string {
   if (status === "preview" || status === "saving") return "일정을 만들었어요";
-  if (status === "loginPreview") return "예시 일정이에요";
-  return status === "saved" ? "저장을 마쳤어요" : "";
+  return status === "loginPreview" ? "예시 일정이에요" : "";
 }
 
 /**
- * 만들어 달라고 남긴 것이 있으면 만들고, 없으면 만들어 둔 일정을 보인다. 둘 다 없으면
- * 바구니로 보낸다.
+ * 만들어 달라고 남긴 것이 있으면 만들고, 없으면 만들어 둔 일정을 보인다. 저장을 마쳤으면
+ * 저장한 일정의 화면으로, 둘 다 없으면 바구니로 보낸다.
  */
 export function ItineraryClient(trip: TripParams) {
   const router = useRouter();
@@ -83,9 +82,9 @@ export function ItineraryClient(trip: TripParams) {
 
   /** 지금 만들면 일정을 잃기만 하는 때면 까닭을 알리고 false를 준다. */
   function canStart(next: DraftRequest): boolean {
-    const { phase: now, isSavingChanges } = useItineraryDraftStore.getState();
+    const { phase: now } = useItineraryDraftStore.getState();
     let reason: string | null = null;
-    if (now.status === "saving" || isSavingChanges) reason = SAVING;
+    if (now.status === "saving") reason = SAVING;
     // 만들어 둔 일정이 예시로 바뀐다.
     else if (now.status === "preview" && status === "unauthenticated") {
       reason = LOGIN_LOST;
@@ -104,11 +103,18 @@ export function ItineraryClient(trip: TripParams) {
     if (isMember) useDamiStore.getState().newTalk({ isForced: true });
   }
 
+  // 만들던 것은 여기서 비우지 않는다. 비어 있다고 보고 바구니로 보내는 것과 겹치므로 옮겨
+  // 간 화면이 비운다.
+  function openSaved({ itineraryId }: ItineraryResponse) {
+    router.replace(`/itineraries/${itineraryId}`);
+  }
+
   const enter = useEffectEvent(() => {
     const { phase: now } = useItineraryDraftStore.getState();
     if (!hasPendingGenerate()) {
       setHasEntered(true);
       if (now.status === "idle") router.replace("/basket");
+      if (now.status === "saved") openSaved(now.data);
       return;
     }
     if (!isReady) return;
@@ -124,7 +130,10 @@ export function ItineraryClient(trip: TripParams) {
     }
     if (isPastDate(trip.startDate)) showNotice(PAST_DATE);
     // 만들 조건이 없이 들어왔어도 보던 일정이 있으면 그것을 보인다.
-    else if (now.status !== "idle") return;
+    else if (now.status !== "idle") {
+      if (now.status === "saved") openSaved(now.data);
+      return;
+    }
     router.replace("/basket");
   });
 
@@ -145,13 +154,20 @@ export function ItineraryClient(trip: TripParams) {
     }
   }, [phase.status]);
 
-  // 저장했다는 말과 공유 버튼은 맨 위에 있다. 시간표를 보다 저장하면 보이지 않는다.
   useEffect(() => {
-    if (phase.status === "saved" && wasSavingRef.current) window.scrollTo(0, 0);
+    if (phase.status === "saved" && wasSavingRef.current) {
+      showNotice("일정을 저장했어요");
+      // 시간표를 내려 보다 저장했으면 옮겨 갈 화면의 제목이 화면 밖에 있다.
+      window.scrollTo(0, 0);
+    }
     wasSavingRef.current = phase.status === "saving";
   }, [phase.status]);
 
-  const isWaiting = isEntering || phase.status === "idle" || !request;
+  const isWaiting =
+    isEntering ||
+    phase.status === "idle" ||
+    phase.status === "saved" ||
+    !request;
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: 누르는 곳이 아니라 초점이 안에 있는지만 본다
     <div
@@ -187,7 +203,7 @@ export function ItineraryClient(trip: TripParams) {
 }
 
 interface PhaseViewProps {
-  phase: Exclude<DraftPhase, { status: "idle" }>;
+  phase: Exclude<DraftPhase, { status: "idle" | "saved" }>;
   request: DraftRequest;
   turn: number;
   canStart: (request: DraftRequest) => boolean;
@@ -219,8 +235,6 @@ function PhaseView({
           />
         </>
       );
-    case "saved":
-      return <SavedView key={phase.data.itineraryId} data={phase.data} />;
     default:
       return (
         <DraftView

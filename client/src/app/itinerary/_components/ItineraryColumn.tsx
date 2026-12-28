@@ -17,7 +17,6 @@ import {
   togglePinned,
 } from "@/lib/itineraryEdit";
 import { cn } from "@/lib/utils";
-import { useItineraryDraftStore } from "@/stores/itineraryDraftStore";
 import { useMapStageStore } from "@/stores/mapStageStore";
 import type { Content } from "@/types/content";
 import type { Day, Item, TravelMode } from "@/types/itinerary";
@@ -52,15 +51,25 @@ interface ItineraryColumnProps {
   // 고쳐서 시각이 어림값인 날인지.
   isEditedDay: (day: Day) => boolean;
   mapData: ItineraryMapData;
+  // 지도에 놓을 장면의 주인.
+  owner: "itinerary" | "trip";
+  selectedDay: number;
+  onSelectDay: (index: number) => void;
+  // 없으면 보기만 한다.
+  onEdit?: (change: (days: Day[]) => Day[]) => void;
   travelMode?: TravelMode;
-  // 여행 전체의 이동 한 줄.
-  travel: string | null;
+  // 제목 아래에 적을 여행 전체의 이동 한 줄. heading을 주면 쓰지 않는다.
+  travel?: string | null;
   walkingMinutes?: number | null;
   startContentId?: string;
   // 저장하는 동안에는 고치지 못한다.
   isLocked: boolean;
+  // 맨 위 줄. 있으면 홈 링크와 공유 대신 이것만 둔다.
+  topRow?: ReactNode;
   // 홈 링크 옆의 공유. 없으면 그 줄을 두지 않는다.
   share?: ReactNode;
+  // 없으면 "하동 1박 2일 일정"이다.
+  heading?: ReactNode;
   banner?: ReactNode;
   actionBar: ReactNode;
   // 누른 버튼이 사라질 때 초점을 받을 시간표.
@@ -71,32 +80,39 @@ type PickerTarget =
   | { kind: "add"; day: Day }
   | { kind: "replace"; day: Day; item: Item };
 
-const edit = (change: (days: Day[]) => Day[]) =>
-  useItineraryDraftStore.getState().edit(change);
+/** 맨 위 줄에서 앞 화면으로 돌아가는 링크나 버튼. */
+export const TOP_LINK_CLASS = cn(
+  "-ml-1.5 inline-flex min-h-8 items-center gap-1 rounded-md pr-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50 max-md:min-h-11 pointer-coarse:min-h-11",
+  FOCUS_CLASS,
+);
 
-/** 저장 전과 후가 함께 쓰는 왼쪽 열. 고른 날의 시간표를 고치고, 같은 날을 지도에 놓는다. */
+/** 저장 전과 후가 함께 쓰는 왼쪽 열. 고른 날의 시간표를 보이거나 고치고, 같은 날을 지도에 놓는다. */
 export function ItineraryColumn({
   trip,
   days,
   isEditedDay,
   mapData,
+  owner,
+  selectedDay,
+  onSelectDay,
+  onEdit,
   travelMode = "CAR",
-  travel,
+  travel = null,
   walkingMinutes,
   startContentId,
   isLocked,
+  topRow,
   share,
+  heading,
   banner,
   actionBar,
   timetableRef,
 }: ItineraryColumnProps) {
   const { region, travelDate, duration, companions } = trip;
-  const selectedIndex = useItineraryDraftStore((s) => s.selectedDay);
-  const selectDay = useItineraryDraftStore((s) => s.selectDay);
   const selectedPin = useMapStageStore((s) => s.selectedId);
   const [picker, setPicker] = useState<PickerTarget | null>(null);
 
-  const dayIndex = Math.max(0, Math.min(selectedIndex, days.length - 1));
+  const dayIndex = Math.max(0, Math.min(selectedDay, days.length - 1));
   const day = days[dayIndex];
   const mapDaysByIndex = new Map(mapData.days.map((d) => [d.dayIndex, d]));
   const mapDay = mapDaysByIndex.get(day.dayIndex);
@@ -104,12 +120,17 @@ export function ItineraryColumn({
   const isLocating = mapData.status === "loading";
 
   useEffect(() => {
-    useMapStageStore
-      .getState()
-      .setScene(
-        buildDayScene({ region, day, mapDay, places, isLoading: isLocating }),
-      );
-  }, [region, day, mapDay, places, isLocating]);
+    useMapStageStore.getState().setScene(
+      buildDayScene({
+        owner,
+        region,
+        day,
+        mapDay,
+        places,
+        isLoading: isLocating,
+      }),
+    );
+  }, [owner, region, day, mapDay, places, isLocating]);
 
   useEffect(() => {
     if (selectedPin === null) return;
@@ -119,7 +140,7 @@ export function ItineraryColumn({
   }, [selectedPin, timetableRef]);
 
   function handleRemove(dayId: string, itemId: string) {
-    flushSync(() => edit((now) => removeItem(now, dayId, itemId)));
+    flushSync(() => onEdit?.((now) => removeItem(now, dayId, itemId)));
     useMapStageStore.getState().hover(null);
     // 누른 버튼이 사라져 키보드와 낭독기가 화면 처음으로 밀려나지 않게 한다.
     timetableRef.current?.focus({ preventScroll: true });
@@ -127,7 +148,7 @@ export function ItineraryColumn({
 
   function handlePick(target: PickerTarget, content: Content) {
     const { dayId } = target.day;
-    edit((now) =>
+    onEdit?.((now) =>
       target.kind === "replace"
         ? replaceItem(now, dayId, target.item.itemId, content)
         : addItem(now, dayId, content, `added-${Date.now()}-${content.id}`),
@@ -154,16 +175,22 @@ export function ItineraryColumn({
   return (
     <div className="flex flex-1 flex-col px-4 pt-6 md:px-8 lg:px-6 xl:px-10">
       <div className="mx-auto w-full max-w-[720px] pb-10">
-        {share && (
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <HomeLink />
-            {share}
-          </div>
+        {topRow ? (
+          <div className="mb-3">{topRow}</div>
+        ) : (
+          share && (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <HomeLink />
+              {share}
+            </div>
+          )
         )}
-        <PageHeading
-          title={`${REGION_LABELS[region]} ${formatDuration(duration)} 일정`}
-          description={formatTripMeta(travelDate, days, travel)}
-        />
+        {heading ?? (
+          <PageHeading
+            title={`${REGION_LABELS[region]} ${formatDuration(duration)} 일정`}
+            description={formatTripMeta(travelDate, days, travel)}
+          />
+        )}
         {banner && (
           <div className="mt-5 flex flex-col gap-3 empty:hidden">{banner}</div>
         )}
@@ -172,7 +199,7 @@ export function ItineraryColumn({
             days={days}
             mapDaysByIndex={mapDaysByIndex}
             selectedIndex={dayIndex}
-            onSelect={selectDay}
+            onSelect={onSelectDay}
           />
         </div>
         <div
@@ -192,22 +219,22 @@ export function ItineraryColumn({
             isMapLinked
             // 같은 장소를 나중에 다시 들러도 첫날에만 출발이라고 적는다.
             startContentId={dayIndex === 0 ? startContentId : undefined}
-            onMoveItem={(dayId, itemId, direction) =>
-              edit((now) => moveItem(now, dayId, itemId, direction))
-            }
-            onRemoveItem={handleRemove}
-            onTogglePinned={(dayId, itemId) =>
-              edit((now) => togglePinned(now, dayId, itemId))
-            }
-            onOpenReplacePicker={openReplacePicker}
-            onAddPlace={() => setPicker({ kind: "add", day })}
+            {...(onEdit && {
+              onMoveItem: (dayId, itemId, direction) =>
+                onEdit((now) => moveItem(now, dayId, itemId, direction)),
+              onRemoveItem: handleRemove,
+              onTogglePinned: (dayId, itemId) =>
+                onEdit((now) => togglePinned(now, dayId, itemId)),
+              onOpenReplacePicker: openReplacePicker,
+              onAddPlace: () => setPicker({ kind: "add", day }),
+            })}
           />
         </div>
         <DayRouteInfo
           mapDay={mapDay}
           travelMode={travelMode}
           hasAnyRoute={mapData.days.some((d) => d.route)}
-          canReorder
+          canReorder={onEdit !== undefined}
         />
         <TripSummary
           regions={[region]}
@@ -235,7 +262,7 @@ export function ItineraryColumn({
       </div>
       {actionBar}
 
-      {picker && (
+      {onEdit && picker && (
         <PlacePicker
           title={
             picker.kind === "replace"
@@ -265,13 +292,7 @@ export function ItineraryColumn({
 
 function HomeLink() {
   return (
-    <Link
-      href="/dashboard"
-      className={cn(
-        "-ml-1.5 inline-flex min-h-8 items-center gap-1 rounded-md pr-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground max-md:min-h-11 pointer-coarse:min-h-11",
-        FOCUS_CLASS,
-      )}
-    >
+    <Link href="/dashboard" className={TOP_LINK_CLASS}>
       <HugeiconsIcon icon={ArrowLeft01Icon} size={18} strokeWidth={2} />
       홈으로 가기
     </Link>

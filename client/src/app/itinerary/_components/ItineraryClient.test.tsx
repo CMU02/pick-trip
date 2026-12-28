@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MEMBER_HINT_KEY } from "@/lib/memberHint";
 import {
   hasPendingGenerate,
@@ -11,6 +11,7 @@ import { useBasketStore } from "@/stores/basketStore";
 import { useDamiStore } from "@/stores/damiStore";
 import { useItineraryDraftStore } from "@/stores/itineraryDraftStore";
 import { useMapStageStore } from "@/stores/mapStageStore";
+import { useNoticeStore } from "@/stores/noticeStore";
 import {
   basketItem,
   createAppFrame,
@@ -36,7 +37,9 @@ vi.mock("@/services/apiClient", () => ({
   },
 }));
 const replace = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace, push: vi.fn() }),
+}));
 
 const OPTIONS = { mode: "STRICT" as const, travelModes: ["CAR" as const] };
 const TRIP = {
@@ -52,12 +55,15 @@ describe("ItineraryClient", () => {
 
   beforeEach(() => {
     replace.mockReset();
+    window.history.replaceState(null, "", "/itinerary");
     resetItineraryStores();
     server = createItineraryServer();
     useBasketStore
       .getState()
       .save(["a", "b", "c", "d"].map((id) => basketItem(id)));
   });
+
+  afterEach(() => window.history.replaceState(null, "", "/"));
 
   function open(props: Partial<typeof TRIP> = {}, Frame = createAppFrame()) {
     const show = () =>
@@ -141,7 +147,6 @@ describe("ItineraryClient", () => {
       await waitFor(() => expect(replace).toHaveBeenCalledWith("/basket"));
       await settle();
       expect(server.sent(GENERATE)).toHaveLength(0);
-      window.history.replaceState(null, "", "/");
     });
 
     it.each<[string, Partial<typeof TRIP>, string[]]>([
@@ -356,9 +361,76 @@ describe("ItineraryClient", () => {
     expect(scrollTo).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "저장하기" }));
 
-    await screen.findByText(/순서를 바꾸거나 다른 곳으로/);
+    await waitFor(() => expect(phase()).toBe("saved"));
     expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0);
     scrollTo.mockRestore();
+  });
+
+  describe("저장", () => {
+    const notice = () => useNoticeStore.getState().notice?.text;
+    async function openAndSave() {
+      savePendingGenerateOptions(OPTIONS);
+      const view = open();
+      await findDay();
+      await userEvent.click(screen.getByRole("button", { name: "저장하기" }));
+      await userEvent.click(screen.getByRole("button", { name: "저장하기" }));
+      await waitFor(() => expect(replace).toHaveBeenCalled());
+      return view;
+    }
+
+    it("마치면 알리고 저장한 일정의 화면으로 옮긴다", async () => {
+      await openAndSave();
+
+      expect(replace).toHaveBeenCalledExactlyOnceWith(
+        "/itineraries/itinerary-1",
+      );
+      expect(notice()).toBe("일정을 저장했어요");
+      expect(screen.getByText("일정을 불러오고 있어요")).toBeInTheDocument();
+      expect(
+        screen.queryByRole("heading", { name: "1일차" }),
+      ).not.toBeInTheDocument();
+      // 여기서 비우면 바구니로 보낸다. 비우는 것은 옮겨 간 화면이 한다.
+      expect(phase()).toBe("saved");
+    });
+
+    it("옮기기 전에 떠났다 다시 들어와도, 조건 없이 만들라고 해도 그 일정으로 옮긴다", async () => {
+      const { unmount, show, Frame } = await openAndSave();
+      act(() => useNoticeStore.setState({ notice: null }));
+      unmount();
+      replace.mockReset();
+      const { unmount: leave } = show();
+      await waitFor(() =>
+        expect(replace).toHaveBeenCalledExactlyOnceWith(
+          "/itineraries/itinerary-1",
+        ),
+      );
+      expect(notice()).toBeUndefined();
+
+      leave();
+      replace.mockReset();
+      savePendingGenerateOptions(OPTIONS);
+      open({ regions: "", startDate: "" }, Frame);
+      await waitFor(() =>
+        expect(replace).toHaveBeenCalledExactlyOnceWith(
+          "/itineraries/itinerary-1",
+        ),
+      );
+    });
+
+    it("저장한 뒤 새로 만들어 달라고 들어오면 옮기지 않고 만든다", async () => {
+      const { unmount, Frame } = await openAndSave();
+      unmount();
+      replace.mockReset();
+      useBasketStore
+        .getState()
+        .save(["a", "b", "c", "d"].map((id) => basketItem(id)));
+      savePendingGenerateOptions(OPTIONS);
+      open({}, Frame);
+
+      await findDay();
+      expect(server.sent(GENERATE)).toHaveLength(2);
+      expect(replace).not.toHaveBeenCalled();
+    });
   });
 
   it("다른 탭에서 바구니의 출발지를 뺐으면 출발지 없이 만든다", async () => {

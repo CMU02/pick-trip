@@ -283,21 +283,6 @@ describe("ChatClient", () => {
     expect(useItineraryDraftStore.getState().phase.status).toBe("idle");
   });
 
-  it("일정을 저장하는 중이면 비우지 않고 기다려 달라고 한다", async () => {
-    useItineraryDraftStore.setState({ isSavingChanges: true });
-    setup(
-      { messages: [user("1"), dami("2")], snapshot: READY },
-      "authenticated",
-    );
-    await click("이대로 일정 만들기");
-    expect(mockPush).not.toHaveBeenCalled();
-    expect(hasPendingGenerate()).toBe(false);
-    expect(useItineraryDraftStore.getState().isSavingChanges).toBe(true);
-    expect(useNoticeStore.getState().notice?.text).toBe(
-      "일정을 저장하는 중이에요. 저장이 끝나면 만들 수 있어요.",
-    );
-  });
-
   describe("저장하지 않은 일정이 있으면", () => {
     const DRAFT = {
       title: "",
@@ -352,19 +337,29 @@ describe("ChatClient", () => {
       expect(hasPendingGenerate()).toBe(true);
     });
 
-    it("저장한 뒤 고친 것도 묻고, 모두 저장했으면 묻지 않는다", async () => {
-      const saved = { ...DRAFT, itineraryId: "i1", lastModifiedAt: "" };
+    it("저장하는 중이면 비우지 않고 기다려 달라고 한다", async () => {
       useItineraryDraftStore.setState({
-        phase: { status: "saved", data: saved },
-        savedEdit: [],
+        phase: { status: "saving", data: DRAFT },
       });
       open();
       await click("이대로 일정 만들기");
-      await click("취소");
-      expect(mockPush).not.toHaveBeenCalled();
 
-      act(() => useItineraryDraftStore.setState({ savedEdit: null }));
+      expect(mockPush).not.toHaveBeenCalled();
+      expect(hasPendingGenerate()).toBe(false);
+      expect(phase()).toBe("saving");
+      expect(useNoticeStore.getState().notice?.text).toBe(
+        "일정을 저장하는 중이에요. 저장이 끝나면 만들 수 있어요.",
+      );
+    });
+
+    it("저장을 마쳤으면 묻지 않는다", async () => {
+      const saved = { ...DRAFT, itineraryId: "i1", lastModifiedAt: "" };
+      useItineraryDraftStore.setState({
+        phase: { status: "saved", data: saved },
+      });
+      open();
       await click("이대로 일정 만들기");
+
       expect(mockPush).toHaveBeenCalledOnce();
     });
   });

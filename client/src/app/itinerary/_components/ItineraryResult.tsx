@@ -21,16 +21,13 @@ interface ItineraryResultProps {
   // 저장 스냅샷·공유 SSR 처럼 좌표/경로를 이미 해석해둔 경우 그대로 넘긴다.
   // 없으면 내부에서 days 로 라이브 해석한다.
   mapData?: ItineraryMapData;
-  // 일차 제목의 단계. 바로 위 제목이 h2인 곳(저장한 일정 목록)에서는 h3.
-  dayHeading?: "h2" | "h3";
 }
 
-/** 저장한 일정과 공유받은 일정. 자기 지도를 시간표 옆(좁으면 위)에 그리고, 고치지 않는다. */
+/** 공유받은 일정. 자기 지도를 시간표 옆(좁으면 위)에 그리고, 고치지 않는다. */
 export function ItineraryResult({
   data,
   places,
   mapData,
-  dayHeading,
 }: ItineraryResultProps) {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [isMapExpanded, setIsMapExpanded] = useState(false);
@@ -83,7 +80,6 @@ export function ItineraryResult({
               day={selectedDay}
               mapDay={mapDay}
               places={resolvedPlaces}
-              heading={dayHeading}
             />
             <DayRouteInfo
               mapDay={mapDay}

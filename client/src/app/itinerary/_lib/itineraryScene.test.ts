@@ -106,18 +106,22 @@ describe("buildDayScene", () => {
   it("길을 알면 도로를 따라, 모르면 점선으로 순서대로 잇는다", () => {
     const target = day(["a", "b"]);
 
-    expect(sceneOf(target, { route }).line).toEqual({
-      isRoad: true,
-      path: [
-        { lat: 35.1, lng: 127.7 },
-        { lat: 35.15, lng: 127.75 },
-      ],
-    });
-    expect(sceneOf(target).line).toEqual({
-      isRoad: false,
-      path: sceneOf(target).pins.map(({ lat, lng }) => ({ lat, lng })),
-    });
-    expect(sceneOf(day(["a"])).line).toBeNull();
+    expect(sceneOf(target, { route }).lines).toEqual([
+      {
+        isRoad: true,
+        path: [
+          { lat: 35.1, lng: 127.7 },
+          { lat: 35.15, lng: 127.75 },
+        ],
+      },
+    ]);
+    expect(sceneOf(target).lines).toEqual([
+      {
+        isRoad: false,
+        path: sceneOf(target).pins.map(({ lat, lng }) => ({ lat, lng })),
+      },
+    ]);
+    expect(sceneOf(day(["a"])).lines).toEqual([]);
   });
 
   it("위치를 찾는 동안과 빈 날에는 보던 곳을 지킨다", () => {
@@ -131,7 +135,22 @@ describe("buildDayScene", () => {
     });
 
     expect(loading.fit).toBeNull();
-    expect(sceneOf(day([]))).toMatchObject({ pins: [], fit: null, line: null });
+    expect(loading.lines).toEqual([]);
+    expect(sceneOf(day([]))).toMatchObject({ pins: [], fit: null, lines: [] });
+  });
+
+  it("저장한 일정이 쓰면 그 화면의 장면으로 만든다", () => {
+    const target = day(["a", "b"]);
+    const scene = buildDayScene({
+      owner: "trip",
+      region: "HADONG",
+      day: target,
+      mapDay: mapDay(target),
+      places: {},
+      isLoading: false,
+    });
+
+    expect(scene.owner).toBe("trip");
   });
 });
 

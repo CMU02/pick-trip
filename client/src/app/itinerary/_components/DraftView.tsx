@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
@@ -46,9 +47,11 @@ import type {
 import {
   formatMetrics,
   formatTripTravel,
+  hasAnyPlace,
   isEditedDay,
+  NO_PLACES,
+  TITLE_MAX,
 } from "../_lib/itinerarySummary";
-import { useMapSnapshot } from "../_lib/useMapSnapshot";
 import { ActionBar } from "./ActionBar";
 import { AdjustmentsNotice } from "./AdjustmentsNotice";
 import { CongestionSuggestions } from "./CongestionSuggestions";
@@ -61,11 +64,6 @@ import { UnplacedNotice } from "./UnplacedNotice";
 const KEYBOARD_SETTLE_MS = 150;
 // 주소창(약 56px)보다 크고 글쇠판보다 작은 높이.
 const KEYBOARD_MIN_PX = 150;
-
-const NO_PLACES = "저장할 장소가 없어요";
-
-// 앱과 같다. 서버는 200자를 넘기면 까닭 없이 저장에 실패한다.
-const TITLE_MAX = 30;
 
 interface DraftViewProps {
   phase: Extract<DraftPhase, { status: "preview" | "loginPreview" | "saving" }>;
@@ -99,8 +97,6 @@ const wantedStays = ({ items }: DraftRequest) =>
     ),
   );
 
-const hasAnyPlace = (days: Day[]) => days.some((day) => day.items.length > 0);
-
 /** 저장하기 전의 일정과, 로그인하지 않은 사람에게 보이는 예시. */
 export function DraftView({
   phase,
@@ -108,6 +104,7 @@ export function DraftView({
   canRegenerate,
   onRegenerate,
 }: DraftViewProps) {
+  const router = useRouter();
   const draft = useItineraryDraftStore();
   const { status } = useAuth();
   const { save } = useGenerateItinerary();
@@ -135,7 +132,6 @@ export function DraftView({
 
   const days = withEmptyDays(draftDays(draft), duration);
   const mapData = useItineraryMapData(days);
-  const keepSnapshot = useMapSnapshot(mapData);
   const hasPlaces = hasAnyPlace(days);
   const isEdited = days.some((day) => isEditedDay(day, variant.days));
   const placedIds = new Set(
@@ -150,7 +146,13 @@ export function DraftView({
 
   async function handleSave(title: string) {
     const saved = await save(title);
-    if (saved) keepSnapshot(saved);
+    // 이 화면에 있으면 ItineraryClient가 저장한 일정으로 옮긴다.
+    if (!saved || window.location.pathname === "/itinerary") return;
+    useItineraryDraftStore.getState().reset();
+    showNotice("일정을 저장했어요", {
+      label: "열기",
+      onAction: () => router.push(`/itineraries/${saved.itineraryId}`),
+    });
   }
 
   function handleShare() {
@@ -198,6 +200,10 @@ export function DraftView({
         isEditedDay={(day) => isEditedDay(day, variant.days)}
         timetableRef={timetableRef}
         mapData={mapData}
+        owner="itinerary"
+        selectedDay={draft.selectedDay}
+        onSelectDay={draft.selectDay}
+        onEdit={draft.edit}
         travelMode={variant.travelMode}
         travel={travel}
         walkingMinutes={variant.metrics.totalWalkingMinutes}
