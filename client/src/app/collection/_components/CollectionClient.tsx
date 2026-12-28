@@ -5,11 +5,12 @@ import type { ReactNode } from "react";
 
 import { DamiFace } from "@/components/DamiFace";
 import { LoginPrompt } from "@/components/LoginPrompt";
+import { RetryNote } from "@/components/RetryNote";
 import { useAuth } from "@/hooks/useAuth";
 import { useBasket } from "@/hooks/useBasket";
 import { useFavorites } from "@/hooks/useFavorites";
+import { useItineraries } from "@/hooks/useItineraries";
 import { useRecentViews } from "@/hooks/useRecentViews";
-import { useSavedItineraries } from "@/hooks/useSavedItineraries";
 import { sortByRecentlyFavorited } from "@/lib/favorites";
 import { cn } from "@/lib/utils";
 
@@ -27,7 +28,10 @@ const ENTER =
 function Heading() {
   return (
     <header className={ENTER}>
-      <h1 className="text-[28px] font-extrabold tracking-tight md:text-[32px]">
+      <h1
+        tabIndex={-1}
+        className="text-[28px] font-extrabold tracking-tight outline-none md:text-[32px]"
+      >
         모아보기
       </h1>
       <p className="mt-2 text-[15px] text-muted-foreground">
@@ -44,6 +48,17 @@ function Placeholder() {
       <div className="h-9 w-36 animate-pulse rounded-lg bg-muted motion-reduce:animate-none" />
       <div className="mt-3 h-5 w-full max-w-sm animate-pulse rounded bg-muted motion-reduce:animate-none" />
       <div className="mt-10 h-48 animate-pulse rounded-[14px] bg-muted motion-reduce:animate-none" />
+    </div>
+  );
+}
+
+function LoadingBlock({ text }: { text: string }) {
+  return (
+    <div
+      role="status"
+      className="h-40 animate-pulse rounded-[14px] bg-muted motion-reduce:animate-none"
+    >
+      <span className="sr-only">{text}</span>
     </div>
   );
 }
@@ -92,7 +107,8 @@ function Section({
       <div className="mb-3 flex min-h-11 items-center gap-2">
         <h2
           id={`${id}-title`}
-          className="text-xl font-extrabold tracking-tight"
+          tabIndex={-1}
+          className="rounded-sm text-xl font-extrabold tracking-tight outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60"
         >
           {title}
         </h2>
@@ -119,7 +135,7 @@ export function CollectionClient() {
   const basket = useBasket();
   const favorites = useFavorites();
   const recent = useRecentViews();
-  const saved = useSavedItineraries();
+  const saved = useItineraries();
 
   if (status === "unauthenticated") {
     return (
@@ -134,8 +150,7 @@ export function CollectionClient() {
       </>
     );
   }
-  // 저장소를 읽기 전에 그리면 빈 안내가 잠깐 비친다. 저장한 일정은 로그인이 확인될
-  // 때 이미 읽혀 있다.
+  // 저장소를 읽기 전에 그리면 빈 안내가 잠깐 비친다.
   if (status === "loading" || !basket.hydrated || !recent.hydrated) {
     return <Placeholder />;
   }
@@ -149,12 +164,13 @@ export function CollectionClient() {
     favorites.isLoading || favorites.isError
       ? undefined
       : favoriteContents.length;
+  const savedCount = saved.status === "ready" ? saved.items.length : undefined;
 
   const isAllEmpty =
     favoriteCount === 0 &&
     basketContents.length === 0 &&
     recentContents.length === 0 &&
-    saved.items.length === 0;
+    savedCount === 0;
 
   if (isAllEmpty) {
     return (
@@ -187,7 +203,7 @@ export function CollectionClient() {
     { id: "basket", label: "담은 곳", count: basketContents.length },
     { id: "favorites", label: "찜한 곳", count: favoriteCount },
     { id: "recent", label: "최근 본 곳", count: recentContents.length },
-    { id: "itineraries", label: "저장한 일정", count: saved.items.length },
+    { id: "itineraries", label: "저장한 일정", count: savedCount },
   ];
 
   return (
@@ -246,28 +262,14 @@ export function CollectionClient() {
           order={2}
         >
           {favorites.isLoading ? (
-            <div
-              role="status"
-              className="h-40 animate-pulse rounded-[14px] bg-muted motion-reduce:animate-none"
-            >
-              <span className="sr-only">찜한 곳을 불러오고 있어요</span>
-            </div>
+            <LoadingBlock text="찜한 곳을 불러오고 있어요" />
           ) : favorites.isError ? (
-            <div
-              role="alert"
-              className="flex flex-wrap items-center gap-3 rounded-[14px] border border-border px-4 py-4"
-            >
-              <p className="mr-auto text-[15px] text-muted-foreground">
-                찜한 곳을 불러오지 못했어요
-              </p>
-              <button
-                type="button"
-                onClick={() => favorites.refetch()}
-                className={ACTION}
-              >
-                다시 시도
-              </button>
-            </div>
+            <RetryNote
+              text="찜한 곳을 불러오지 못했어요"
+              onRetry={() => favorites.refetch()}
+              headingId="favorites-title"
+              buttonClassName={ACTION}
+            />
           ) : favoriteContents.length === 0 ? (
             <EmptyNote
               text="아직 찜한 곳이 없어요"
@@ -297,11 +299,21 @@ export function CollectionClient() {
         <Section
           id="itineraries"
           title="저장한 일정"
-          count={saved.items.length}
+          count={savedCount}
           moreHref="/itineraries"
           order={4}
         >
-          {saved.items.length === 0 ? (
+          {saved.status === "error" ? (
+            <RetryNote
+              text="저장한 일정을 불러오지 못했어요"
+              onRetry={saved.refetch}
+              isBusy={saved.isFetching}
+              headingId="itineraries-title"
+              buttonClassName={ACTION}
+            />
+          ) : saved.status !== "ready" ? (
+            <LoadingBlock text="저장한 일정을 불러오고 있어요" />
+          ) : saved.items.length === 0 ? (
             <EmptyNote
               text="아직 저장한 일정이 없어요"
               links={[["/chat", "담이와 일정 만들기"]]}

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ContentImage } from "@/components/ContentImage";
 import { formatDuration } from "@/lib/itinerary";
 import { CATEGORY_LABELS, type Content } from "@/types/content";
-import type { SavedItinerarySummary } from "@/types/itinerary";
+import type { ItinerarySummary } from "@/types/itinerary";
 import { REGION_LABELS } from "@/types/region";
 
 const FOCUS =
@@ -18,9 +18,9 @@ function placeMeta({ region, category }: Content) {
 }
 
 // "YYYY-MM-DD"를 Date에 그대로 넘기면 UTC로 읽혀 요일이 밀릴 수 있다.
-function formatTravelDate(value: string) {
+function formatTravelDate(value: string | null) {
+  if (!value) return { main: "날짜 미정", sub: null };
   const [year, month, day] = value.split("-").map(Number);
-  if (!year || !month || !day) return { main: value, sub: null };
   const weekday = WEEKDAYS[new Date(year, month - 1, day).getDay()];
   return { main: `${month}월 ${day}일`, sub: `${year}년 ${weekday}요일` };
 }
@@ -95,16 +95,15 @@ export function RecentList({ contents }: { contents: Content[] }) {
   );
 }
 
-export function SavedList({ items }: { items: SavedItinerarySummary[] }) {
+export function SavedList({ items }: { items: ItinerarySummary[] }) {
   return (
     <ul className="divide-y divide-border overflow-hidden rounded-[14px] border border-border">
       {items.map((item) => {
         const date = formatTravelDate(item.travelDate);
         return (
           <li key={item.itineraryId}>
-            {/* 저장한 일정 화면에 특정 일정을 펼치는 주소가 없어 목록으로 보낸다. */}
             <Link
-              href="/itineraries"
+              href={`/itineraries/${item.itineraryId}`}
               className={`flex items-center gap-4 px-4 py-4 hover:bg-muted focus-visible:ring-inset ${FOCUS}`}
             >
               <div className="w-24 shrink-0">

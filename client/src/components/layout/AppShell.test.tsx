@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect } from "react";
 import { flushSync } from "react-dom";
@@ -34,6 +34,7 @@ vi.mock("@/components/map/MapStage", () => ({
 }));
 
 import { useBasketMapFold } from "@/hooks/useBasketMapFold";
+import { useBlankMap } from "@/hooks/useBlankMap";
 
 import { AppShell } from "./AppShell";
 
@@ -66,7 +67,8 @@ function setStatus(status: Status) {
 const guestHeader = () => screen.queryByText("비로그인 헤더");
 const guestFooter = () => screen.queryByText("비로그인 푸터");
 const sidebar = () => screen.queryByRole("complementary", { name: "사이드바" });
-const topBar = () => screen.queryByRole("button", { name: "메뉴 열기" });
+const topBar = () =>
+  document.querySelector<HTMLElement>("[data-slot='member-top-bar']");
 const memberFooter = () =>
   screen.queryByRole("navigation", { name: "고객 지원과 약관" });
 const tabBar = () => screen.queryByRole("navigation", { name: "하단 메뉴" });
@@ -446,6 +448,116 @@ describe("AppShell 바구니와 일정의 지도", () => {
   });
 });
 
+function Blank({ owner }: { owner: "saved" | "trip" }) {
+  useBlankMap(owner, true);
+  return null;
+}
+
+describe("AppShell 저장한 일정의 지도", () => {
+  const blankShell = (owner: "saved" | "trip" | null) => (
+    <AppShell header={null} footer={null}>
+      {owner && <Blank key={owner} owner={owner} />}
+    </AppShell>
+  );
+
+  beforeEach(() => {
+    setStatus("authenticated");
+    nav.pathname = "/itineraries";
+  });
+
+  it("목록에서 일정으로 옮겨도 지도와 본문이 다시 마운트되지 않는다", () => {
+    const { rerender } = render(shell());
+    const section = map();
+    expect(section).toHaveAttribute("data-visible", "true");
+    expect(stage()).toHaveAttribute("data-map-route", "saved");
+    expect(stage()).toHaveAttribute("data-scroll", "page");
+
+    nav.pathname = "/itineraries/x";
+    rerender(shell());
+
+    expect(map()).toBe(section);
+    expect(section).toHaveAttribute("data-visible", "true");
+    expect(stage()).toHaveAttribute("data-map-route", "trip");
+    expect(stage()).toHaveAttribute("data-scroll", "page");
+    expect(stage()).not.toHaveAttribute("data-map-blank");
+    expect(onMount).toHaveBeenCalledTimes(1);
+    expect(onUnmount).not.toHaveBeenCalled();
+  });
+
+  it("휴대폰의 목록에서는 지도를 만들지 않고, 일정을 열면 만든다", () => {
+    setWidth(390);
+    const { rerender } = render(shell());
+    expect(map()).not.toBeInTheDocument();
+
+    nav.pathname = "/itineraries/x";
+    rerender(shell());
+    expect(map()).toHaveAttribute("data-visible", "true");
+
+    nav.pathname = "/itineraries";
+    rerender(shell());
+    expect(map()).toHaveAttribute("data-visible", "false");
+  });
+
+  it.each(["/itineraries", "/itineraries/x"])(
+    "%s는 회원으로 확인된 뒤에만 지도를 만들고, 비회원이면 자리도 없앤다",
+    (pathname) => {
+      nav.pathname = pathname;
+      setStatus("loading");
+      const { rerender } = render(shell());
+      expect(map()).not.toBeInTheDocument();
+      expect(stage()).not.toHaveAttribute("data-map-blank");
+
+      setStatus("unauthenticated");
+      rerender(shell());
+      expect(map()).not.toBeInTheDocument();
+      expect(stage()).toHaveAttribute("data-map-blank");
+
+      setStatus("authenticated");
+      rerender(shell());
+      expect(map()).toHaveAttribute("data-visible", "true");
+      expect(stage()).not.toHaveAttribute("data-map-blank");
+    },
+  );
+
+  it("비회원의 바구니와 일정은 지도를 그대로 둔다", () => {
+    setStatus("unauthenticated");
+    for (const pathname of ["/basket", "/itinerary"]) {
+      nav.pathname = pathname;
+      const { unmount } = render(shell());
+      expect(map()).toHaveAttribute("data-visible", "true");
+      expect(stage()).not.toHaveAttribute("data-map-blank");
+      unmount();
+    }
+  });
+
+  it("보일 것이 없다고 한 화면에서만 지도를 없애고, 떠나면 되돌린다", () => {
+    const { rerender } = render(blankShell("saved"));
+    expect(map()).toHaveAttribute("data-visible", "false");
+    expect(stage()).toHaveAttribute("data-map-blank");
+
+    // 앞 화면이 정리되는 사이에 새 화면도 없다고 알린다.
+    nav.pathname = "/itineraries/x";
+    rerender(blankShell("trip"));
+    expect(map()).toHaveAttribute("data-visible", "false");
+    expect(stage()).toHaveAttribute("data-map-blank");
+
+    rerender(blankShell(null));
+    expect(map()).toHaveAttribute("data-visible", "true");
+    expect(stage()).not.toHaveAttribute("data-map-blank");
+  });
+
+  it("앞 화면의 표시는 다른 화면의 지도를 없애지 않는다", () => {
+    useMapStageStore.getState().setBlank("saved", true);
+    for (const pathname of ["/itineraries/x", "/chat", "/itinerary"]) {
+      nav.pathname = pathname;
+      const { unmount } = render(shell());
+      expect(map()).toHaveAttribute("data-visible", "true");
+      expect(stage()).not.toHaveAttribute("data-map-blank");
+      unmount();
+    }
+  });
+});
+
 describe("AppShell 지역 확인", () => {
   afterEach(() => useDamiStore.setState({ regionConfirm: null }));
 
@@ -545,6 +657,17 @@ describe("AppShell 틀", () => {
     ]) {
       expect(footer.getByRole("link", { name })).toHaveAttribute("href", href);
     }
+  });
+
+  it("푸터의 링크가 본문에 있는 내 정보에서만, 휴대폰에서 푸터를 감춘다", () => {
+    setStatus("authenticated");
+    nav.pathname = "/mypage";
+    const { rerender } = render(shell());
+    expect(memberFooter()?.closest(".max-md\\:hidden")).not.toBeNull();
+
+    nav.pathname = "/faq";
+    rerender(shell());
+    expect(memberFooter()?.closest(".max-md\\:hidden")).toBeNull();
   });
 
   it.each(["/login", "/share/abc"])("%s에는 틀이 없다", (pathname) => {
@@ -752,48 +875,16 @@ describe("AppShell 사이드바 접기", () => {
 
     expect(collapsed()).toBeUndefined();
   });
-});
 
-describe("AppShell 모바일 서랍", () => {
-  beforeEach(() => {
-    setStatus("authenticated");
+  it("휴대폰에는 사이드바가 보이지 않으므로 단축키를 브라우저에 맡긴다", () => {
     setWidth(390);
-  });
-
-  it("상단 바의 버튼으로 열고, 닫으면 초점이 그 버튼으로 돌아온다", async () => {
     render(shell());
-    expect(sidebar()).not.toBeInTheDocument();
-    const opener = screen.getByRole("button", { name: "메뉴 열기" });
+    const before = collapsed();
 
-    await userEvent.click(opener);
-    const drawer = screen.getByRole("dialog", { name: "사이드바" });
-    await userEvent.click(
-      within(drawer).getByRole("button", { name: "메뉴 닫기" }),
-    );
+    const isLeftAlone = fireEvent.keyDown(window, { key: "b", metaKey: true });
 
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(opener).toHaveFocus();
-  });
-
-  it("링크를 누르면 닫힌다", async () => {
-    render(shell());
-    await userEvent.click(screen.getByRole("button", { name: "메뉴 열기" }));
-    const link = screen.getByRole("link", { name: "모아보기" });
-    link.addEventListener("click", (event) => event.preventDefault());
-
-    await userEvent.click(link);
-
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  });
-
-  it("연 채로 화면이 넓어졌다 좁아져도 저절로 다시 열리지 않는다", async () => {
-    render(shell());
-    await userEvent.click(screen.getByRole("button", { name: "메뉴 열기" }));
-
-    act(() => setWidth(1024));
-    expect(sidebar()).toBeInTheDocument();
-    act(() => setWidth(390));
-
+    expect(isLeftAlone).toBe(true);
+    expect(collapsed()).toBe(before);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

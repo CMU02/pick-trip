@@ -36,7 +36,8 @@ vi.mock("@/services/apiClient", () => ({
     delete: vi.fn(),
   },
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
+const router = { push: vi.fn(), replace: vi.fn() };
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const OPTIONS = { mode: "STRICT" as const, travelModes: ["CAR" as const] };
 
@@ -74,6 +75,9 @@ describe("DraftView", () => {
   let server: ItineraryServer;
 
   beforeEach(() => {
+    router.push.mockReset();
+    router.replace.mockReset();
+    window.history.replaceState(null, "", "/itinerary");
     resetItineraryStores();
     server = createItineraryServer();
     useBasketStore
@@ -81,6 +85,8 @@ describe("DraftView", () => {
       .save(["a", "b", "c", "d"].map((id) => basketItem(id)));
     savePendingGenerateOptions(OPTIONS);
   });
+
+  afterEach(() => window.history.replaceState(null, "", "/"));
 
   async function open() {
     const Frame = createAppFrame();
@@ -107,6 +113,10 @@ describe("DraftView", () => {
     }
     await click("저장하기");
   }
+  const waitUntilSaved = () =>
+    waitFor(() =>
+      expect(useNoticeStore.getState().notice?.text).toBe("일정을 저장했어요"),
+    );
   const savedBody = () =>
     server.sent(SAVE)[0].body as unknown as SaveItineraryRequest;
 
@@ -183,7 +193,7 @@ describe("DraftView", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     await save("우리 여행");
-    await screen.findByText(/일정을 저장했어요/);
+    await waitUntilSaved();
 
     expect(savedBody()).toMatchObject({
       title: "우리 여행",
@@ -254,12 +264,8 @@ describe("DraftView", () => {
     expect(screen.getAllByRole("tab")).toHaveLength(2);
 
     await save();
-    await screen.findByText(/일정을 저장했어요/);
+    await waitUntilSaved();
     expect(savedBody().days.map((day) => day.dayIndex)).toEqual([2]);
-    // 저장한 뒤에도 첫째 날은 빈 날로 남는다.
-    expect(screen.getAllByRole("tab")).toHaveLength(2);
-    await openDay(1);
-    expect(screen.getByText("이 날은 아직 비어 있어요")).toBeInTheDocument();
   });
 
   it("모두 빼면 저장할 수 없고 까닭을 적는다", async () => {
@@ -548,10 +554,31 @@ describe("DraftView", () => {
     await open();
     await click("저장하기");
     await userEvent.keyboard("{Enter}");
-    await screen.findByText(/일정을 저장했어요/);
+    await waitUntilSaved();
 
     expect(document.body).not.toHaveFocus();
-    expect(document.activeElement).toContainElement(rows()[0]);
+    expect(document.activeElement).toContainElement(
+      screen.getByText("일정을 불러오고 있어요"),
+    );
+  });
+
+  it("저장을 보낸 채 다른 화면으로 갔으면 저장했다고 알리고, 거기서 열 수 있다", async () => {
+    const answer = server.hold(SAVE);
+    const { unmount } = await open();
+    await save();
+    await waitFor(() => expect(server.sent(SAVE)).toHaveLength(1));
+    unmount();
+    window.history.replaceState(null, "", "/explore");
+    await answer();
+    await waitUntilSaved();
+
+    // 비우지 않으면 다음에 일정 화면을 열 때 저장한 일정으로 보낸다.
+    expect(useItineraryDraftStore.getState().phase.status).toBe("idle");
+    expect(router.replace).not.toHaveBeenCalled();
+    const { notice } = useNoticeStore.getState();
+    expect(notice?.action?.label).toBe("열기");
+    act(() => notice?.action?.onAction());
+    expect(router.push).toHaveBeenCalledWith("/itineraries/itinerary-1");
   });
 
   it("일정명을 비우면 저장하지 않고, 취소하면 저장 버튼으로 돌아온다", async () => {
@@ -700,7 +727,7 @@ describe("DraftView", () => {
     expect(screen.queryByText(/장소 a가 붐벼요/)).not.toBeInTheDocument();
     expect(timetable()).toHaveFocus();
     await save();
-    await screen.findByText(/일정을 저장했어요/);
+    await waitUntilSaved();
     expect(savedBody().days[0].items.map((i) => i.contentId)).toEqual([
       "b",
       "a",

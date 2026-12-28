@@ -5,6 +5,7 @@ import type {
   ItineraryGenerateRequest,
   ItineraryGenerateResponse,
   ItineraryResponse,
+  ItinerarySummary,
   ItineraryVariant,
   ItineraryVariantMetrics,
   RawGeneratedDay,
@@ -146,6 +147,19 @@ export async function saveItinerary(
   return { ...data, duration: serverDurationToNights(data.duration) };
 }
 
+export async function getItineraries(
+  accessToken?: string,
+): Promise<ItinerarySummary[]> {
+  const { data } = await apiClient.get<ItinerarySummary[]>(
+    "/api/v1/itineraries",
+    { headers: authHeaders(accessToken) },
+  );
+  return data.map((summary) => ({
+    ...summary,
+    duration: serverDurationToNights(summary.duration),
+  }));
+}
+
 export async function getItinerary(
   itineraryId: string,
   accessToken?: string,
@@ -168,4 +182,13 @@ export async function modifyItinerary(
     { headers: authHeaders(accessToken) },
   );
   return { ...data, duration: serverDurationToNights(data.duration) };
+}
+
+export async function deleteItinerary(
+  itineraryId: string,
+  accessToken?: string,
+): Promise<void> {
+  await apiClient.delete(`/api/v1/itineraries/${itineraryId}`, {
+    headers: authHeaders(accessToken),
+  });
 }

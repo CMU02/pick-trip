@@ -55,12 +55,6 @@ const PLAN_SAVING = "일정을 저장하는 중이에요. 저장이 끝나면 �
 // 열린 대화가 지도를 다 가리는 화면. shell.module.css와 같은 기준이다.
 const MAP_COVERED = "(max-width: 767px) and (max-height: 560px)";
 
-const hasUnsavedPlan = ({
-  phase,
-  savedEdit,
-}: ReturnType<typeof useItineraryDraftStore.getState>) =>
-  phase.status === "preview" || savedEdit !== null;
-
 export function ChatClient() {
   const router = useRouter();
   const chat = useDamiChat();
@@ -220,12 +214,12 @@ export function ChatClient() {
     }
     const draft = useItineraryDraftStore.getState();
     // 저장하던 일정을 비우면 저장하지 못했을 때 되살릴 수 없다.
-    if (draft.phase.status === "saving" || draft.isSavingChanges) {
+    if (draft.phase.status === "saving") {
       showNotice(PLAN_SAVING);
       return;
     }
     const isLeaving = status === "authenticated" || isLoginAccepted;
-    if (isLeaving && !canDiscard && hasUnsavedPlan(draft)) {
+    if (isLeaving && !canDiscard && draft.phase.status === "preview") {
       setDiscarding({ isLoginAccepted });
       return;
     }

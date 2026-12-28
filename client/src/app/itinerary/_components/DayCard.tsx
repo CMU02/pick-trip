@@ -18,7 +18,6 @@ interface DayCardProps {
   mapDay?: ItineraryMapDay;
   // 장소마다 넣을 사진과 분류.
   places?: ItemPlaces;
-  heading?: "h2" | "h3";
   // 선택된 일정안의 이동수단. 길찾기는 자동차 전용이라 TRANSIT일 때 헤더 합계는
   // 백엔드 대중교통 모델 값을 쓴다. 저장된 일정 재조회처럼 이동수단을 모르는 경로는
   // 기존과 같은 CAR 기본값을 쓴다.
@@ -45,7 +44,6 @@ export function DayCard({
   day,
   mapDay,
   places,
-  heading: Heading = "h2",
   onMoveItem,
   onRemoveItem,
   onTogglePinned,
@@ -79,9 +77,7 @@ export function DayCard({
     <div>
       <div className="flex flex-wrap items-baseline gap-x-2">
         {/* 백엔드는 dayIndex를 1부터 채번한다. */}
-        <Heading className="text-lg leading-7 font-semibold">
-          {day.dayIndex}일차
-        </Heading>
+        <h2 className="text-lg leading-7 font-semibold">{day.dayIndex}일차</h2>
         {dateLabel && (
           <p className="text-sm text-muted-foreground">{dateLabel}</p>
         )}

@@ -50,9 +50,6 @@ interface ItineraryDraftState {
   variantIndex: number;
   // 안마다 고친 일정.
   edited: Record<number, Day[]>;
-  // 저장한 뒤 고치고 아직 저장하지 않은 일정.
-  savedEdit: Day[] | null;
-  isSavingChanges: boolean;
   // 받아들였거나 괜찮다고 한 제안.
   closedSuggestions: string[];
   selectedDay: number;
@@ -66,9 +63,6 @@ interface ItineraryDraftState {
   acceptSuggestion: (suggestion: ItinerarySuggestion) => void;
   rejectSuggestion: (suggestion: ItinerarySuggestion) => void;
   beginSave: () => { turn: number; data: ItineraryGenerateResponse } | null;
-  beginSaveChanges: () => number | null;
-  failSaveChanges: (turn: number) => void;
-  replaceSaved: (turn: number, data: ItineraryResponse) => boolean;
   reset: () => void;
 }
 
@@ -77,18 +71,14 @@ const EMPTY_DAYS: Day[] = [];
 const EMPTY_DRAFT = {
   variantIndex: 0,
   edited: {},
-  savedEdit: null,
-  isSavingChanges: false,
   closedSuggestions: [],
   selectedDay: 0,
 };
 
 /** 지금 보일 일정. 고친 것이 있으면 고친 것이다. */
 export function draftDays(state: ItineraryDraftState): Day[] {
-  const { phase, variantIndex, edited, savedEdit } = state;
+  const { phase, variantIndex, edited } = state;
   switch (phase.status) {
-    case "saved":
-      return savedEdit ?? phase.data.days;
     case "preview":
     case "loginPreview":
     case "saving":
@@ -122,14 +112,10 @@ function editDays(
   state: ItineraryDraftState,
   change: (days: Day[]) => Day[],
 ): Partial<ItineraryDraftState> {
-  const { phase, variantIndex, edited, isSavingChanges } = state;
-  const next = (nights: number) =>
-    change(withEmptyDays(draftDays(state), nights));
-  if (phase.status === "saved") {
-    return isSavingChanges ? {} : { savedEdit: next(phase.data.duration) };
-  }
+  const { phase, variantIndex, edited } = state;
   if (phase.status !== "preview" && phase.status !== "loginPreview") return {};
-  return { edited: { ...edited, [variantIndex]: next(phase.data.duration) } };
+  const days = change(withEmptyDays(draftDays(state), phase.data.duration));
+  return { edited: { ...edited, [variantIndex]: days } };
 }
 
 /** 만드는 중이거나 만든 일정. 화면을 옮겨도 남고, 새로고침하면 사라진다. */
@@ -184,27 +170,6 @@ export const useItineraryDraftStore = create<ItineraryDraftState>(
       if (phase.status !== "preview") return null;
       set({ phase: { status: "saving", data: phase.data } });
       return { turn, data: phase.data };
-    },
-
-    beginSaveChanges: () => {
-      const { savedEdit, isSavingChanges, turn } = get();
-      if (!savedEdit || isSavingChanges) return null;
-      set({ isSavingChanges: true });
-      return turn;
-    },
-
-    failSaveChanges: (turn) => {
-      if (turn === get().turn) set({ isSavingChanges: false });
-    },
-
-    replaceSaved: (turn, data) => {
-      if (turn !== get().turn) return false;
-      set({
-        phase: { status: "saved", data },
-        savedEdit: null,
-        isSavingChanges: false,
-      });
-      return true;
     },
 
     reset: () =>

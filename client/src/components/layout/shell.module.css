@@ -20,13 +20,17 @@
   display: none;
 }
 
-/* ---------- 바구니와 일정(page): 문서 전체가 스크롤되고 지도는 붙어 있다 ----------
+/* ---------- 바구니와 일정, 저장한 일정(page): 문서 전체가 스크롤되고 지도는 붙어 있다 ----------
    sticky가 움직이도록 조상 어디에도 overflow를 두지 않는다. --map-h는 globals.css에 있다. */
 .stage[data-map-route="basket"] {
   --column-w: clamp(400px, 43vw, 620px);
 }
-.stage[data-map-route="itinerary"] {
+.stage[data-map-route="itinerary"],
+.stage[data-map-route="trip"] {
   --column-w: clamp(380px, 36vw, 520px);
+}
+.stage[data-map-route="saved"] {
+  --column-w: clamp(420px, 41vw, 580px);
 }
 /* 좁은 화면: 위에 붙은 지도 밑으로 본문이 지나간다. 읽는 순서는 본문이 먼저라 보이는
    차례만 올린다. */
@@ -101,18 +105,43 @@
     display: none;
   }
 }
-/* 바구니의 지도를 접었을 때. */
-:where(html[data-basket-map="folded"]) .stage[data-map-route="basket"] .map {
+/* 바구니의 지도를 접었거나 저장한 일정에 보일 지도가 없을 때. 위의 배치 규칙과 명시도가
+   같으므로 그 뒤에 둔다. 저장한 일정은 회원이 아니면 확인을 기다리지 않고 없앤다. */
+:where(html[data-basket-map="folded"]) .stage[data-map-route="basket"] .map,
+.stage:is(
+    [data-map-blank],
+    :where(html:not([data-member]))
+      :is([data-map-route="saved"], [data-map-route="trip"])
+  )
+  .map {
   display: none;
 }
-:where(html[data-basket-map="folded"]) .stage[data-map-route="basket"] .column {
+:where(html[data-basket-map="folded"]) .stage[data-map-route="basket"] .column,
+.stage:is(
+    [data-map-blank],
+    :where(html:not([data-member]))
+      :is([data-map-route="saved"], [data-map-route="trip"])
+  )
+  .column {
   flex: 1;
   width: auto;
 }
-:where(html[data-basket-map="folded"]) .stage[data-map-route="basket"] .body {
+:where(html[data-basket-map="folded"]) .stage[data-map-route="basket"] .body,
+.stage:is(
+    [data-map-blank],
+    :where(html:not([data-member]))
+      :is([data-map-route="saved"], [data-map-route="trip"])
+  )
+  .body {
   width: 100%;
   max-width: 760px;
   margin-inline: auto;
+}
+/* 휴대폰의 일정 목록. 이 폭에서는 본문이 이미 전체를 쓴다. */
+@media (max-width: 767px) {
+  .stage[data-map-route="saved"] .map {
+    display: none;
+  }
 }
 
 /* ---------- 대화 화면(inside): 지도가 전체이고 열은 그 위에 투명하게 겹친다 ---------- */

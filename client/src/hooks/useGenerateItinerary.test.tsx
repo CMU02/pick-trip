@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { ApiError } from "@/lib/errors";
 import { moveItem } from "@/lib/itineraryEdit";
+import { itineraryDetailKey, itineraryListKey } from "@/lib/queryKeys";
 import { apiClient } from "@/services/apiClient";
 import { useBasketStore } from "@/stores/basketStore";
 import { useDamiStore } from "@/stores/damiStore";
@@ -14,7 +15,6 @@ import {
   draftDays,
   useItineraryDraftStore,
 } from "@/stores/itineraryDraftStore";
-import { useSavedItinerariesStore } from "@/stores/savedItinerariesStore";
 import type { BasketItem } from "@/types/basket";
 import { useGenerateItinerary } from "./useGenerateItinerary";
 
@@ -32,7 +32,6 @@ vi.mock("@/services/apiClient", () => ({
 const METHODS = ["get", "post", "put", "patch", "delete"] as const;
 const GENERATE = "post /api/v1/itineraries/generate";
 const SAVE = "post /api/v1/itineraries";
-const MODIFY = "patch /api/v1/itineraries/itinerary-1";
 const SUMMARIES = "post /api/v1/contents/summaries";
 
 const user = (uid: string) => ({
@@ -145,10 +144,6 @@ describe("useGenerateItinerary", () => {
     draft().reset();
     useDamiStore.getState().release();
     useBasketStore.getState().release();
-    useSavedItinerariesStore.setState(
-      useSavedItinerariesStore.getInitialState(),
-      true,
-    );
     useBasketStore.getState().save([item("a"), item("b")]);
     calls = [];
     answers = {
@@ -163,7 +158,6 @@ describe("useGenerateItinerary", () => {
       "post /api/v1/baskets/items": () => ({}),
       [GENERATE]: () => generatedData,
       [SAVE]: () => savedData(["a", "b"]),
-      [MODIFY]: () => savedData(["b", "a"]),
     };
     for (const method of METHODS) {
       const hasBody = method !== "get" && method !== "delete";
@@ -205,6 +199,13 @@ describe("useGenerateItinerary", () => {
     calls = [];
     return {
       auth: () => auth.result.current,
+      detail: (uid = "uid-1") =>
+        client.getQueryData(itineraryDetailKey(uid, "itinerary-1")),
+      // 이미 받아 둔 목록. 다시 받아야 하는지 본다.
+      seedList: (uid = "uid-1") =>
+        client.setQueryData(itineraryListKey(uid), []),
+      isListStale: (uid = "uid-1") =>
+        client.getQueryState(itineraryListKey(uid))?.isInvalidated,
       hook: () => screen.result.current.itinerary,
       leave: () => {
         if (isShown) screen.unmount();
@@ -217,18 +218,6 @@ describe("useGenerateItinerary", () => {
     const view = await setup();
     act(() => view.hook().generate(request));
     await waitFor(() => expect(draft().phase.status).toBe("preview"));
-    return view;
-  }
-
-  async function setupSavedEdit() {
-    const view = await setupPreview();
-    await act(async () => void (await view.hook().save("하동 여행")));
-    act(() =>
-      draft().edit((days) =>
-        moveItem(days, days[0].dayId, days[0].items[1].itemId, "up"),
-      ),
-    );
-    expect(placeIds()).toEqual([["b", "a"]]);
     return view;
   }
 
@@ -435,8 +424,9 @@ describe("useGenerateItinerary", () => {
   });
 
   describe("저장", () => {
-    it("고친 순서로 저장하고, 쓴 장소만 바구니에서 뺀다", async () => {
-      const { hook } = await setupPreview();
+    it("고친 순서로 저장하고, 쓴 장소만 바구니에서 빼고, 저장한 일정에 바로 보이게 한다", async () => {
+      const { hook, detail, seedList, isListStale } = await setupPreview();
+      seedList();
       act(() =>
         draft().edit((days) =>
           moveItem(days, days[0].dayId, days[0].items[1].itemId, "up"),
@@ -472,9 +462,8 @@ describe("useGenerateItinerary", () => {
       expect(saved).toMatchObject({ itineraryId: "itinerary-1" });
       expect(draft().phase).toEqual({ status: "saved", data: saved });
       expect(basketIds()).toEqual(["c"]);
-      expect(useSavedItinerariesStore.getState().items).toMatchObject([
-        { itineraryId: "itinerary-1", title: "하동 여행", duration: 0 },
-      ]);
+      expect(detail()).toEqual(saved);
+      expect(isListStale()).toBe(true);
     });
 
     it("두 번 눌러도 한 번만 저장한다", async () => {
@@ -535,8 +524,8 @@ describe("useGenerateItinerary", () => {
       expect(placeIds()).toEqual([["a", "b"]]);
     });
 
-    it("세션이 끝난 뒤 같은 회원으로 이어져 저장하면 그 회원의 목록에 남긴다", async () => {
-      const { hook, auth } = await setupPreview();
+    it("세션이 끝난 뒤 같은 회원으로 이어져 저장하면 그 회원의 일정으로 남긴다", async () => {
+      const { hook, auth, detail } = await setupPreview();
       answers["post /auth/session"] = () => GUEST;
       answers[SAVE] = fail("AUTH_EXPIRED_TOKEN");
       await act(async () => void (await hook().save("하동 여행")));
@@ -551,14 +540,12 @@ describe("useGenerateItinerary", () => {
       await act(async () => void (await hook().save("하동 여행")));
 
       expect(draft().phase.status).toBe("saved");
-      expect(useSavedItinerariesStore.getState().items).toMatchObject([
-        { itineraryId: "itinerary-1" },
-      ]);
+      expect(detail()).toMatchObject({ itineraryId: "itinerary-1" });
     });
 
-    it("저장하는 중에 로그아웃하면 늦게 온 응답은 화면과 바구니에 반영하지 않고, 그 회원의 목록에만 남긴다", async () => {
+    it("저장하는 중에 로그아웃하면 늦게 온 응답은 화면과 바구니, 캐시에 반영하지 않는다", async () => {
       const answer = hold(SAVE);
-      const { hook, auth } = await setupPreview();
+      const { hook, auth, detail } = await setupPreview();
       let result: unknown = "아직";
       act(() => {
         void hook()
@@ -575,13 +562,31 @@ describe("useGenerateItinerary", () => {
       await waitFor(() => expect(result).toBeNull());
       expect(draft().phase.status).toBe("idle");
       expect(basketIds()).toEqual(["a"]);
-      expect(useSavedItinerariesStore.getState().items).toEqual([]);
-      useSavedItinerariesStore.getState().claim("uid-1");
-      expect(useSavedItinerariesStore.getState().items).toHaveLength(1);
+      expect(detail()).toBeUndefined();
     });
 
-    it("그사이 다른 회원이 되었으면 앞 회원의 일정을 다시 보내지도, 목록에 넣지도 않는다", async () => {
-      const { hook, auth } = await setupPreview();
+    it("저장을 기다리는 사이 다른 회원이 되었으면 그 회원의 목록을 건드리지 않는다", async () => {
+      const answer = hold(SAVE);
+      const { hook, auth, detail, seedList, isListStale } =
+        await setupPreview();
+      act(() => void hook().save("하동 여행"));
+      await waitFor(() => expect(sent(SAVE)).toHaveLength(1));
+      answers["post /auth/session"] = () => ({
+        accessToken: "token-2",
+        user: user("uid-2"),
+      });
+      await act(async () => void (await auth().refresh()));
+      seedList("uid-2");
+
+      await answer(() => savedData(["a", "b"]));
+
+      expect(detail("uid-1")).toBeUndefined();
+      expect(detail("uid-2")).toBeUndefined();
+      expect(isListStale("uid-2")).toBe(false);
+    });
+
+    it("그사이 다른 회원이 되었으면 앞 회원의 일정을 다시 보내지도, 캐시에 넣지도 않는다", async () => {
+      const { hook, auth, detail } = await setupPreview();
       answers["post /auth/session"] = () => ({
         accessToken: "token-2",
         user: user("uid-2"),
@@ -595,74 +600,7 @@ describe("useGenerateItinerary", () => {
       await waitFor(() => expect(auth().user?.uid).toBe("uid-2"));
       expect(sent(SAVE)).toHaveLength(1);
       expect(draft().phase.status).toBe("idle");
-      expect(useSavedItinerariesStore.getState().items).toEqual([]);
-    });
-  });
-
-  describe("고친 것 저장", () => {
-    it("지금 순서를 보내고 서버가 준 일정으로 맞춘다", async () => {
-      const { hook } = await setupSavedEdit();
-
-      await act(async () => {
-        expect(await hook().saveChanges()).toMatchObject({
-          itineraryId: "itinerary-1",
-        });
-      });
-
-      expect(sent(MODIFY)[0].body).toMatchObject({
-        title: "하동 여행",
-        duration: 1,
-        days: [{ items: [{ contentId: "b" }, { contentId: "a" }] }],
-      });
-      expect(draft()).toMatchObject({
-        savedEdit: null,
-        isSavingChanges: false,
-      });
-      expect(placeIds()).toEqual([["b", "a"]]);
-    });
-
-    it("저장하는 중에 또 눌러도 요청은 한 번이다", async () => {
-      const answer = hold(MODIFY);
-      const { hook } = await setupSavedEdit();
-
-      act(() => {
-        void hook().saveChanges();
-        void hook().saveChanges();
-      });
-      expect(draft().isSavingChanges).toBe(true);
-      await answer(() => savedData(["b", "a"]));
-
-      await waitFor(() => expect(draft().isSavingChanges).toBe(false));
-      expect(sent(MODIFY)).toHaveLength(1);
-    });
-
-    it("실패하면 까닭을 알리고, 고친 것을 둔 채 다시 저장할 수 있다", async () => {
-      answers[MODIFY] = fail("INTERNAL_ERROR", 500);
-      const { hook } = await setupSavedEdit();
-
-      await act(async () => {
-        expect(await hook().saveChanges()).toBeNull();
-      });
-      expect(hook().saveError).toMatchObject({ code: "INTERNAL_ERROR" });
-      expect(draft().isSavingChanges).toBe(false);
-      expect(placeIds()).toEqual([["b", "a"]]);
-
-      answers[MODIFY] = () => savedData(["b", "a"]);
-      await act(async () => void (await hook().saveChanges()));
-      expect(hook().saveError).toBeNull();
-      expect(draft().savedEdit).toBeNull();
-    });
-
-    it("그사이 비웠으면 늦게 온 실패를 알리지 않는다", async () => {
-      const answer = hold(MODIFY);
-      const { hook } = await setupSavedEdit();
-      act(() => void hook().saveChanges());
-
-      act(() => draft().reset());
-      await answer(fail("INTERNAL_ERROR", 500));
-
-      expect(hook().saveError).toBeNull();
-      expect(draft().phase.status).toBe("idle");
+      expect(detail("uid-2")).toBeUndefined();
     });
   });
 });

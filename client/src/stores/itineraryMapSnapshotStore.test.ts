@@ -41,18 +41,6 @@ describe("itineraryMapSnapshotStore", () => {
     expect(snapshots).toHaveProperty("it-2");
   });
 
-  it("pruneTo 는 목록에 없는 스냅샷을 정리한다", () => {
-    const s = useItineraryMapSnapshotStore.getState();
-    s.set("it-1", snap(1));
-    s.set("it-2", snap(2));
-    s.set("it-3", snap(3));
-    s.pruneTo(["it-2"]);
-
-    expect(
-      Object.keys(useItineraryMapSnapshotStore.getState().snapshots),
-    ).toEqual(["it-2"]);
-  });
-
   it("hydrate 는 localStorage 에서 1회 로드한다", () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ "it-9": snap(9) }));
     useItineraryMapSnapshotStore.getState().hydrate();
@@ -91,10 +79,6 @@ describe("itineraryMapSnapshotStore", () => {
   it.each([
     ["set", () => useItineraryMapSnapshotStore.getState().set("new", snap(3))],
     ["remove", () => useItineraryMapSnapshotStore.getState().remove("it-1")],
-    [
-      "pruneTo",
-      () => useItineraryMapSnapshotStore.getState().pruneTo(["it-2"]),
-    ],
   ])("hydrate 전의 %s 도 저장돼 있던 다른 스냅샷을 잃지 않는다", (_, run) => {
     localStorage.setItem(
       STORAGE_KEY,
@@ -116,6 +100,29 @@ describe("itineraryMapSnapshotStore", () => {
     expect(
       JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}"),
     ).not.toHaveProperty("it-1");
+  });
+
+  it("clear 는 읽기 전이라도 저장돼 있던 것까지 모두 지운다", () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ "it-1": snap(1) }));
+
+    useItineraryMapSnapshotStore.getState().clear();
+
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(useItineraryMapSnapshotStore.getState().snapshots).toEqual({});
+  });
+
+  it("localStorage 를 쓸 수 없어도 clear 는 메모리의 것을 지운다", () => {
+    useItineraryMapSnapshotStore.getState().set("it-1", snap(1));
+    const spy = vi
+      .spyOn(Storage.prototype, "removeItem")
+      .mockImplementation(() => {
+        throw new DOMException("denied", "SecurityError");
+      });
+
+    useItineraryMapSnapshotStore.getState().clear();
+
+    expect(useItineraryMapSnapshotStore.getState().snapshots).toEqual({});
+    spy.mockRestore();
   });
 
   it("이미 읽은 뒤 다른 탭이 저장한 스냅샷도 잃지 않는다", () => {

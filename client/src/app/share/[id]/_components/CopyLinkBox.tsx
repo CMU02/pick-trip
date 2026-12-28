@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { LinkField } from "@/app/itinerary/_components/LinkField";
+import { LinkField } from "@/app/itineraries/_components/LinkField";
 
 export function CopyLinkBox() {
   const [url, setUrl] = useState("");

@@ -32,6 +32,7 @@ import { AppSidebar } from "./AppSidebar";
 import { BottomTabBar } from "./BottomTabBar";
 import { MemberFooter } from "./MemberFooter";
 import { MemberTopBar } from "./MemberTopBar";
+import { MY_PAGE_NAV } from "./memberNav";
 import { NoticeHost } from "./NoticeHost";
 import { RegionConfirmHost } from "./RegionConfirmHost";
 import styles from "./shell.module.css";
@@ -65,26 +66,34 @@ export function AppShell({ header, footer, children }: AppShellProps) {
   const router = useRouter();
   const isCollapsed = useSidebarCollapsed();
   const chatPanel = useMapStageStore((s) => s.panel);
+  const blankOwner = useMapStageStore((s) => s.blankOwner);
   const isMobile = useIsMobile();
   const basketMap = useBasketMapFold();
 
   const mapRoute = mapRouteOf(pathname);
   const scroll = mapRoute && (isPageScrolled(mapRoute) ? "page" : "inside");
   const isBasket = mapRoute === "basket";
+  const isLoading = status === "loading";
+  const isMember = status === "authenticated";
+  // 저장한 일정은 회원의 것이라 비회원에게는 지도에 보일 것이 없다.
+  const isSavedMap = mapRoute === "saved" || mapRoute === "trip";
+  const isBlank =
+    isSavedMap && (status === "unauthenticated" || blankOwner === mapRoute);
   // 대화를 접어 둔 상태가 다른 화면의 알림 자리를 바꾸지 않게 대화 화면에만 적는다.
   let panel: typeof chatPanel = null;
   if (mapRoute === "chat") panel = chatPanel;
   else if (mapRoute === "history") panel = "open";
-  const isMapShown = isBasket
-    ? basketMap.isReady && !basketMap.isFolded
-    : mapRoute !== null;
+  let isMapShown = mapRoute !== null;
+  if (isBasket) isMapShown = basketMap.isReady && !basketMap.isFolded;
+  else if (isSavedMap) {
+    isMapShown = isMember && !isBlank && !(mapRoute === "saved" && isMobile);
+  }
   // 지도는 처음 보일 때 만들고, 그 뒤에는 지우지 않고 감춘다. 다시 만들면 깜박이고 보던
-  // 곳을 잃는다. 감춘 채로도 만들면 SDK를 받으므로, 접힌 바구니에서는 만들지 않는다.
+  // 곳을 잃는다. 감춘 채로도 만들면 SDK를 받으므로, 접힌 바구니나 휴대폰의 일정 목록에서는
+  // 만들지 않는다.
   const [hasShownMap, setHasShownMap] = useState(isMapShown);
   if (isMapShown && !hasShownMap) setHasShownMap(true);
 
-  const isLoading = status === "loading";
-  const isMember = status === "authenticated";
   const isBare = pathname === "/login" || pathname.startsWith("/share/");
   const hasGuestFrame = !isBare && !isMember;
   const hasMemberFrame = !isBare && (isMember || isLoading);
@@ -141,6 +150,7 @@ export function AppShell({ header, footer, children }: AppShellProps) {
           data-map-route={mapRoute ?? undefined}
           data-scroll={scroll ?? undefined}
           data-panel={panel ?? undefined}
+          data-map-blank={isBlank || undefined}
           className={styles.stage}
         >
           <div data-slot="app-column" className={styles.column}>
@@ -161,7 +171,14 @@ export function AppShell({ header, footer, children }: AppShellProps) {
             )}
             {hasMemberFrame && hasFooter && (
               <div className={memberClass}>
-                <MemberFooter />
+                {/* 휴대폰의 내 정보에는 같은 링크가 본문에 있다. */}
+                <div
+                  className={cn(
+                    pathname === MY_PAGE_NAV.href && "max-md:hidden",
+                  )}
+                >
+                  <MemberFooter />
+                </div>
               </div>
             )}
           </div>

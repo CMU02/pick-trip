@@ -280,7 +280,7 @@ function BasketScreen() {
 
   function makePlan() {
     const draft = useItineraryDraftStore.getState();
-    if (draft.phase.status === "saving" || draft.isSavingChanges) {
+    if (draft.phase.status === "saving") {
       showNotice("일정을 저장하는 중이에요. 저장이 끝나면 만들 수 있어요.");
       return;
     }
@@ -576,12 +576,8 @@ function BasketScreen() {
 
 function UnsavedPlan() {
   const status = useItineraryDraftStore((s) => s.phase.status);
-  const hasUnsavedEdit = useItineraryDraftStore((s) => s.savedEdit !== null);
   const isUnsaved =
-    status === "preview" ||
-    status === "loginPreview" ||
-    status === "saving" ||
-    (status === "saved" && hasUnsavedEdit);
+    status === "preview" || status === "loginPreview" || status === "saving";
   if (!isUnsaved && status !== "loading") return null;
 
   return (

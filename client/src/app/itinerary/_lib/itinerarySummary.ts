@@ -13,6 +13,14 @@ import type {
 } from "@/types/itinerary";
 import type { ItineraryMapDay } from "@/types/map";
 
+// 앱과 같다. 서버는 200자를 넘기면 까닭 없이 저장에 실패한다.
+export const TITLE_MAX = 30;
+
+export const NO_PLACES = "저장할 장소가 없어요";
+
+export const hasAnyPlace = (days: Day[]): boolean =>
+  days.some((day) => day.items.length > 0);
+
 /** 서버가 준 뒤로 순서나 장소, 시각이 바뀐 날인지. 고정만 한 것은 아니다. */
 export function isEditedDay(day: Day, original: Day[]): boolean {
   const before = original.find((d) => d.dayIndex === day.dayIndex)?.items ?? [];

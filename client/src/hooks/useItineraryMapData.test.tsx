@@ -290,5 +290,36 @@ describe("useItineraryMapData", () => {
       await pass(1000);
       expect(mockGetDirections).not.toHaveBeenCalled();
     });
+
+    it("isSettled면 바뀐 날도 기다리지 않고, 꺼도 알던 길을 비우지 않는다", async () => {
+      const client = new QueryClient();
+      const { result, rerender } = renderHook(
+        ({ days, isSettled }: { days: Day[]; isSettled: boolean }) =>
+          useItineraryMapData(days, { isSettled }),
+        {
+          initialProps: { days: [day(1, ["a1", "a2"])], isSettled: true },
+          wrapper: ({ children }: { children: ReactNode }) => (
+            <QueryClientProvider client={client}>
+              {children}
+            </QueryClientProvider>
+          ),
+        },
+      );
+      await waitFor(() => expect(orders()).toEqual([[1, 2]]));
+
+      const startedAt = Date.now();
+      const next = [day(1, ["a2", "a1"])];
+      rerender({ days: next, isSettled: true });
+      await waitFor(() => expect(result.current.days[0].route).not.toBeNull());
+      expect(orders()).toEqual([
+        [1, 2],
+        [2, 1],
+      ]);
+      expect(Date.now() - startedAt).toBeLessThan(EDIT_PAUSE);
+
+      // 고치기를 시작한 순간이다.
+      rerender({ days: next, isSettled: false });
+      expect(result.current.days[0].route).not.toBeNull();
+    });
   });
 });

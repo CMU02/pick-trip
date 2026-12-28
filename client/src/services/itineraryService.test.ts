@@ -9,7 +9,9 @@ import type {
 } from "@/types/itinerary";
 import { apiClient } from "./apiClient";
 import {
+  deleteItinerary,
   generateItinerary,
+  getItineraries,
   getItinerary,
   modifyItinerary,
   saveItinerary,
@@ -28,6 +30,7 @@ vi.mock("./apiClient", () => ({
 const mockGet = vi.mocked(apiClient.get);
 const mockPost = vi.mocked(apiClient.post);
 const mockPatch = vi.mocked(apiClient.patch);
+const mockDelete = vi.mocked(apiClient.delete);
 
 describe("generateItinerary", () => {
   // 백엔드 원본 응답: duration은 일수(박 수+1) 기준이고, 저장 전 미리보기라
@@ -536,5 +539,50 @@ describe("modifyItinerary", () => {
     await expect(modifyItinerary("itinerary-1", mockRequest)).rejects.toThrow(
       testError,
     );
+  });
+});
+
+describe("getItineraries", () => {
+  const summary = {
+    itineraryId: "itinerary-1",
+    title: "영주 여행",
+    region: "YEONGJU",
+    travelDate: "2027-01-16",
+    duration: 2,
+    lastModifiedAt: "2027-01-01T00:00:00",
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("GET /api/v1/itineraries를 토큰과 함께 부르고, 일수를 박 수로 바꾼다", async () => {
+    mockGet.mockResolvedValueOnce({
+      data: [summary, { ...summary, itineraryId: "itinerary-2", duration: 1 }],
+    });
+
+    const result = await getItineraries("access-1");
+
+    expect(mockGet).toHaveBeenCalledWith("/api/v1/itineraries", {
+      headers: { Authorization: "Bearer access-1" },
+    });
+    expect(result).toEqual([
+      { ...summary, duration: 1 },
+      { ...summary, itineraryId: "itinerary-2", duration: 0 },
+    ]);
+  });
+});
+
+describe("deleteItinerary", () => {
+  it("DELETE /api/v1/itineraries/{itineraryId}를 토큰과 함께 부른다", async () => {
+    mockDelete.mockResolvedValueOnce({ data: "" });
+
+    await expect(
+      deleteItinerary("itinerary-1", "access-1"),
+    ).resolves.toBeUndefined();
+
+    expect(mockDelete).toHaveBeenCalledWith("/api/v1/itineraries/itinerary-1", {
+      headers: { Authorization: "Bearer access-1" },
+    });
   });
 });

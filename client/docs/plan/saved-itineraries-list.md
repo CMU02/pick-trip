@@ -1,5 +1,7 @@
 # 저장한 일정 목록 조회 기능 (브라우저 로컬 기반)
 
+> 지금은 서버 목록을 쓴다. `docs/superpowers/plans/2026-12-28-web-saved-trips-stage3.md`를 본다.
+
 ## Context
 
 Notion "Web MVP 구현 내용"의 MVP 기능표 "일정 저장" 행은 "로그인 후 저장한 일정

@@ -3,11 +3,12 @@ import { formatTimeRange } from "@/lib/itinerary";
 import type { BasketItem } from "@/types/basket";
 import type { Day } from "@/types/itinerary";
 import type { ItineraryMapDay, LatLng } from "@/types/map";
-import type { MapScene, ScenePin } from "@/types/mapScene";
+import type { MapScene, SceneLine, ScenePin } from "@/types/mapScene";
 import type { Region } from "@/types/region";
 import type { ItemPlaces } from "./useItemPlaces";
 
 interface DaySceneInput {
+  owner?: "itinerary" | "trip";
   region: Region;
   day: Day;
   mapDay: ItineraryMapDay | undefined;
@@ -20,17 +21,20 @@ interface DaySceneInput {
 const sameSet = (ids: string[]) =>
   [...ids].sort((a, b) => a.localeCompare(b)).join(",");
 
-function lineOf(mapDay: ItineraryMapDay | undefined): MapScene["line"] {
-  if (!mapDay || mapDay.points.length < 2) return null;
+function linesOf(mapDay: ItineraryMapDay | undefined): SceneLine[] {
+  if (!mapDay || mapDay.points.length < 2) return [];
   const { points, route } = mapDay;
   // 길찾기 결과는 [경도, 위도] 순서다.
-  return route
-    ? { isRoad: true, path: route.path.map(([lng, lat]) => ({ lat, lng })) }
-    : { isRoad: false, path: points.map(({ lat, lng }) => ({ lat, lng })) };
+  return [
+    route
+      ? { isRoad: true, path: route.path.map(([lng, lat]) => ({ lat, lng })) }
+      : { isRoad: false, path: points.map(({ lat, lng }) => ({ lat, lng })) },
+  ];
 }
 
 /** 고른 날의 핀과 길. 번호는 목록과 같다. */
 export function buildDayScene({
+  owner = "itinerary",
   region,
   day,
   mapDay,
@@ -68,7 +72,7 @@ export function buildDayScene({
   );
 
   return {
-    owner: "itinerary",
+    owner,
     pins,
     fit:
       isLoading || pins.length === 0
@@ -77,7 +81,7 @@ export function buildDayScene({
             key: `${day.dayIndex}:${sameSet(day.items.map((i) => i.contentId))}`,
             points: pins,
           },
-    line: isLoading ? null : lineOf(mapDay),
+    lines: isLoading ? [] : linesOf(mapDay),
   };
 }
 

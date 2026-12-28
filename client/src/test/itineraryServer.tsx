@@ -15,7 +15,6 @@ import {
 import { useItineraryMapSnapshotStore } from "@/stores/itineraryMapSnapshotStore";
 import { useMapStageStore } from "@/stores/mapStageStore";
 import { dismissNotice } from "@/stores/noticeStore";
-import { useSavedItinerariesStore } from "@/stores/savedItinerariesStore";
 import type { BasketItem } from "@/types/basket";
 import type { SaveItineraryRequest } from "@/types/itinerary";
 
@@ -198,10 +197,6 @@ export function resetItineraryStores() {
   useItineraryDraftStore.getState().reset();
   useDamiStore.getState().release();
   useBasketStore.getState().release();
-  useSavedItinerariesStore.setState(
-    useSavedItinerariesStore.getInitialState(),
-    true,
-  );
   useItineraryMapSnapshotStore.setState({ snapshots: {}, hydrated: false });
   useMapStageStore.setState(useMapStageStore.getInitialState(), true);
   dismissNotice();

@@ -92,13 +92,6 @@ function startPreview() {
   return turn;
 }
 
-function startSaved() {
-  const turn = startPreview();
-  state().beginSave();
-  state().finish(turn, { status: "saved", data: saved });
-  return turn;
-}
-
 describe("itineraryDraftStore", () => {
   beforeEach(() => {
     useItineraryDraftStore.setState(
@@ -122,7 +115,6 @@ describe("itineraryDraftStore", () => {
         request,
         variantIndex: 0,
         edited: {},
-        savedEdit: null,
         closedSuggestions: [],
         selectedDay: 0,
       });
@@ -282,73 +274,16 @@ describe("itineraryDraftStore", () => {
     });
   });
 
-  describe("고친 것 저장", () => {
-    it("저장한 뒤 고친 것은 따로 두고, 다시 저장하면 서버가 준 일정으로 맞춘다", () => {
-      const turn = startSaved();
-      expect(places()).toEqual([["a", "b"]]);
-      state().edit(moveUp("b"));
-      expect(places()).toEqual([["b", "a"]]);
-      expect(state().phase).toEqual({ status: "saved", data: saved });
+  it("저장을 마친 뒤에는 고치지 않는다", () => {
+    const turn = startPreview();
+    state().beginSave();
+    state().finish(turn, { status: "saved", data: saved });
 
-      expect(state().beginSaveChanges()).toBe(turn);
-      const next = { ...saved, days: [day(1, ["b", "a"])] };
-      expect(state().replaceSaved(turn, next)).toBe(true);
+    state().edit(() => []);
 
-      expect(state()).toMatchObject({
-        phase: { status: "saved", data: next },
-        savedEdit: null,
-        isSavingChanges: false,
-      });
-    });
-
-    it("고친 것이 없으면 시작하지 않는다", () => {
-      startSaved();
-
-      expect(state().beginSaveChanges()).toBeNull();
-      expect(state().isSavingChanges).toBe(false);
-    });
-
-    it("저장하는 동안에는 또 시작하거나 고치지 못하고, 실패하면 고친 것을 둔 채 풀린다", () => {
-      const turn = startSaved();
-      state().edit(moveUp("b"));
-      state().beginSaveChanges();
-
-      expect(state().beginSaveChanges()).toBeNull();
-      state().edit(() => []);
-      expect(places()).toEqual([["b", "a"]]);
-
-      state().failSaveChanges(turn);
-      expect(state().isSavingChanges).toBe(false);
-      expect(places()).toEqual([["b", "a"]]);
-      expect(state().beginSaveChanges()).toBe(turn);
-    });
-
-    it.each([
-      ["새로 시작하면", () => void state().start(request), "loading"],
-      ["비우면", () => state().reset(), "idle"],
-    ])("%s 잠금이 풀리고, 늦게 온 응답은 버린다", (_, leave, status) => {
-      const turn = startSaved();
-      state().edit(moveUp("b"));
-      state().beginSaveChanges();
-
-      leave();
-
-      expect(state().isSavingChanges).toBe(false);
-      expect(state().replaceSaved(turn, saved)).toBe(false);
-      expect(state().phase.status).toBe(status);
-    });
-
-    it("앞 차례의 실패가 다음 일정의 잠금을 풀지 않는다", () => {
-      const first = startSaved();
-      state().edit(moveUp("b"));
-      state().beginSaveChanges();
-      startSaved();
-      state().edit(moveUp("b"));
-      state().beginSaveChanges();
-
-      state().failSaveChanges(first);
-
-      expect(state().isSavingChanges).toBe(true);
+    expect(state()).toMatchObject({
+      phase: { status: "saved", data: saved },
+      edited: {},
     });
   });
 });
