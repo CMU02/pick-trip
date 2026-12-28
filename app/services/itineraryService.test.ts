@@ -7,7 +7,8 @@ vi.mock('expo-secure-store', () => ({
   deleteItemAsync: vi.fn(),
 }));
 
-const { generateItineraryPreview, toSaveBody } = await import('./itineraryService');
+const { generateItineraryPreview, getItineraryPlan, toSaveBody, updateItineraryPlan } =
+  await import('./itineraryService');
 const { apiClient } = await import('./apiClient');
 
 function stop(contentId: string, day: number): ItineraryStop {
@@ -61,6 +62,93 @@ describe('toSaveBody', () => {
 
   it('제목 앞뒤 공백을 지운다', () => {
     expect(toSaveBody({ ...base, title: '  영주 여행 ' }).title).toBe('영주 여행');
+  });
+
+  // 보내는 JSON을 본다. 값이 undefined인 키는 여기서 빠진다.
+  const sentItem = (times: { startTime: string; endTime: string }) =>
+    JSON.parse(JSON.stringify(toSaveBody({ ...base, stops: [{ ...stop('a', 1), ...times }] })))
+      .days[0].items[0];
+
+  it('방문 시각을 저장 요청에 싣는다', () => {
+    expect(sentItem({ startTime: '11:27', endTime: '12:40' })).toMatchObject({
+      startTime: '11:27',
+      endTime: '12:40',
+    });
+  });
+
+  it('빈 시각은 요청에서 뺀다', () => {
+    const blank = sentItem({ startTime: '', endTime: '' });
+    expect(blank).not.toHaveProperty('startTime');
+    expect(blank).not.toHaveProperty('endTime');
+
+    const overnight = sentItem({ startTime: '23:30', endTime: '' });
+    expect(overnight.startTime).toBe('23:30');
+    expect(overnight).not.toHaveProperty('endTime');
+  });
+});
+
+describe('저장한 일정의 방문 시각', () => {
+  const savedResponse = (items: object[]) => ({
+    data: {
+      itineraryId: 'it-1',
+      title: '영주 여행',
+      region: 'YEONGJU',
+      travelDate: null,
+      duration: 1,
+      days: [{ dayIndex: 1, items }],
+    },
+  });
+  const savedItem = (contentId: string, order: number, times: object) => ({
+    contentId,
+    title: contentId,
+    order,
+    reason: '이유',
+    ...times,
+  });
+  const timesOf = (stops: ItineraryStop[]) =>
+    stops.map((s) => [s.contentId, s.startTime, s.endTime]);
+
+  it('서버가 준 시각을 그대로 쓴다', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue(
+      savedResponse([
+        savedItem('b', 1, { startTime: '11:27', endTime: '12:40' }),
+        savedItem('a', 0, { startTime: '09:00', endTime: '10:30' }),
+      ]),
+    );
+
+    expect(timesOf((await getItineraryPlan('it-1')).stops)).toEqual([
+      ['a', '09:00', '10:30'],
+      ['b', '11:27', '12:40'],
+    ]);
+  });
+
+  it('시각이 없으면 지어내지 않고 비운다', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue(
+      savedResponse([savedItem('a', 0, { startTime: null, endTime: null }), savedItem('b', 1, {})]),
+    );
+
+    expect(timesOf((await getItineraryPlan('it-1')).stops)).toEqual([
+      ['a', '', ''],
+      ['b', '', ''],
+    ]);
+  });
+
+  it('다시 열어 고쳐 저장해도 시각이 유지된다', async () => {
+    const response = savedResponse([
+      savedItem('a', 0, { startTime: '09:00', endTime: '10:30' }),
+      savedItem('b', 1, { startTime: '11:27', endTime: '12:40' }),
+    ]);
+    vi.spyOn(apiClient, 'get').mockResolvedValue(response);
+    const patch = vi.spyOn(apiClient, 'patch').mockResolvedValue(response);
+
+    const opened = await getItineraryPlan('it-1');
+    await updateItineraryPlan('it-1', { ...base, stops: opened.stops });
+
+    const body = patch.mock.calls[0][1] as ReturnType<typeof toSaveBody>;
+    expect(body.days[0].items.map((i) => [i.startTime, i.endTime])).toEqual([
+      ['09:00', '10:30'],
+      ['11:27', '12:40'],
+    ]);
   });
 });
 

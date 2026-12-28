@@ -1,3 +1,4 @@
+import type { ApiErrorResponse } from '../types/apiError';
 import type {
   GenerateMode,
   ItineraryStop,
@@ -15,6 +16,9 @@ interface ApiItem {
   title: string | null;
   order: number;
   reason: string;
+  // "HH:mm". 예전에 저장한 일정처럼 시각이 없으면 null이다.
+  startTime?: string | null;
+  endTime?: string | null;
 }
 
 interface ApiDay {
@@ -44,19 +48,18 @@ function daysToStops(days: ApiDay[]): ItineraryStop[] {
   const stops: ItineraryStop[] = [];
   for (const day of days) {
     const sorted = [...day.items].sort((a, b) => a.order - b.order);
-    sorted.forEach((item, index) => {
-      const startHour = 10 + index * 2;
+    for (const item of sorted) {
       stops.push({
         contentId: item.contentId,
         day: day.dayIndex,
-        startTime: `${String(startHour).padStart(2, '0')}:00`,
-        endTime: `${String(startHour + 2).padStart(2, '0')}:00`,
+        startTime: item.startTime ?? '',
+        endTime: item.endTime ?? '',
         reason: item.reason,
         // 저장된 일정 조회(SavedResponse)엔 이 필드가 없다 — 항상 false로 채운다.
         addedByAi: false,
         addedForRest: false,
       });
-    });
+    }
   }
   return stops;
 }
@@ -74,6 +77,9 @@ function stopsToDays(stops: ItineraryStop[], titleByContentId: Record<string, st
         order,
         reason: s.reason,
         pinned: false,
+        // ''는 서버가 시각으로 읽지 못한다. undefined로 바꿔 요청에서 뺀다.
+        startTime: s.startTime || undefined,
+        endTime: s.endTime || undefined,
       })),
   }));
 }
@@ -132,6 +138,15 @@ export async function getItineraryPlan(itineraryId: string): Promise<ItineraryPl
   return toPlan(data);
 }
 
+// 활성 공유 링크도 서버가 함께 닫는다. 서버에 이미 없으면(404) 지운 것으로 본다.
+export async function deleteItineraryPlan(itineraryId: string): Promise<void> {
+  try {
+    await apiClient.delete(`/itineraries/${itineraryId}`);
+  } catch (error) {
+    if ((error as Partial<ApiErrorResponse>).code !== 'ITINERARY_NOT_FOUND') throw error;
+  }
+}
+
 interface ListItineraryItem {
   itineraryId: string;
   title: string;
@@ -141,9 +156,8 @@ interface ListItineraryItem {
   lastModifiedAt: string;
 }
 
-// 로그인 사용자가 저장한 일정 전체 목록. 백엔드팀이 2026-08-26에 새로 배포했다(단건 삭제
-// API는 아직 확인 전이라, "삭제"는 services/itineraryHistoryStorage.ts의 로컬 숨김 목록으로
-// 처리한다 — 자세한 배경은 그 파일 참고).
+// 로그인 사용자가 저장한 일정 전체 목록. 예전에 이 기기에서 숨긴 일정도 들어 있어 호출부가
+// 걸러 낸다(services/itineraryHistoryStorage.ts 참고).
 export async function listItineraryPlans(): Promise<SavedItinerarySummary[]> {
   const { data } = await apiClient.get<ListItineraryItem[]>('/itineraries');
   return data.map((item) => ({
@@ -157,7 +171,7 @@ export async function listItineraryPlans(): Promise<SavedItinerarySummary[]> {
 }
 
 // /itineraries/generate 전용 응답 모양이다. 저장된 일정(SavedResponse)과 달리 이동수단별
-// variants가 있고, 각 아이템에 실제 방문 시각(startTime/endTime)과 AI 추가 여부가 그대로
+// variants가 있고, 각 아이템에 방문 시각(startTime/endTime)이 늘 있으며 AI 추가 여부도
 // 온다 — 그래서 SavedResponse/daysToStops를 재사용하지 않고 이 응답 전용 매핑을 따로 둔다.
 interface GenerateApiItem {
   contentId: string;
@@ -216,8 +230,7 @@ export interface ItineraryPreview {
   suggestions: ItinerarySuggestion[];
 }
 
-// 실제 서버가 계산한 방문 시각을 그대로 쓴다(daysToStops처럼 순번 기반으로 10시부터
-// 2시간씩 임의 배정하지 않음 — 이 응답은 진짜 시각을 준다).
+// 서버가 계산한 방문 시각을 그대로 쓴다.
 function generateDaysToStops(days: GenerateApiDay[]): ItineraryStop[] {
   const stops: ItineraryStop[] = [];
   for (const day of days) {

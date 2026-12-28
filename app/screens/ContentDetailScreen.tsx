@@ -42,6 +42,7 @@ import type { Content } from '../types/content';
 import type { IoniconName } from '../types/icon';
 import { getAddressArea } from '../utils/addressArea';
 import { detailDockBottom } from '../utils/bottomInsetPadding';
+import { isSurelyIndoor } from '../utils/contentMeta';
 import { buildKakaoMapHtml } from '../utils/kakaoMapHtml';
 import { buildKakaoDirectionsToLink, buildKakaoMapLink } from '../utils/kakaoPlaceLink';
 import { toUseTimeLines } from '../utils/useTimeLines';
@@ -749,7 +750,7 @@ export function ContentDetailScreen({
                     <ChipLabel $dark>{category.label}</ChipLabel>
                   </Chip>
                 )}
-                {content.indoor && (
+                {isSurelyIndoor(content) && (
                   <Chip>
                     <ChipLabel>실내</ChipLabel>
                   </Chip>

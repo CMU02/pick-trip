@@ -9,7 +9,7 @@ import { SCREEN_SIDE_PADDING } from '../../constants/layout';
 import { TIMELINE_BODY_INSET, TIMELINE_COLORS } from '../../constants/timelineTheme';
 import { FONT } from '../../constants/typography';
 import { setAddPlaceHandler } from '../../services/addPlaceBridge';
-import { addStop, moveStop, removeStop } from '../../services/scheduleActions';
+import { addStop, moveStop, removeStop, withTravelTimes } from '../../services/scheduleActions';
 import type { Content } from '../../types/content';
 import type { IoniconName } from '../../types/icon';
 import type { ItineraryStop, TravelMode } from '../../types/itinerary';
@@ -343,7 +343,10 @@ export function ItineraryTimeline({
   // 메뉴 카드 실제 높이. 빼기 확인 단계·큰 글씨·긴 장소명으로 달라진다. 0이면 아직 재지 못한 것이다.
   const [measuredMenuHeight, setMeasuredMenuHeight] = useState(0);
 
-  const dayStops = stops.filter((stop) => stop.day === activeDay);
+  const dayStops = withTravelTimes(
+    stops.filter((stop) => stop.day === activeDay),
+    { [activeDay]: route },
+  );
   const isRoad = route?.distanceBasis === 'ROAD';
   const legs =
     route?.legs ??

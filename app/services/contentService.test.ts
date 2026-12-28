@@ -116,6 +116,31 @@ describe('toContent 체류 시간과 매장 표시', () => {
   });
 });
 
+describe('실내 표시에 쓰는 값', () => {
+  const temple = {
+    contentId: 'a',
+    title: '부석사',
+    contentTypeId: 12,
+    address: '경북',
+    latitude: 36.9,
+    longitude: 128.6,
+    category: 'CULTURE',
+    summary: null,
+    indoor: true,
+    region: 'YEONGJU',
+    visitorStats: null,
+  };
+
+  // indoor는 찜 요청에도 실리므로 받은 값을 고치지 않는다.
+  it('목록과 상세 모두 관광타입을 옮기고 indoor는 받은 그대로 둔다', async () => {
+    get.mockResolvedValue({ data: { ...temple, images: [] } });
+
+    const expected = { contentTypeId: 12, indoor: true };
+    expect(toContent({ ...temple, firstImage: '' })).toMatchObject(expected);
+    expect(await fetchContentDetail('a')).toMatchObject(expected);
+  });
+});
+
 describe('fetchContentSummaries 분할', () => {
   beforeEach(() => {
     post.mockReset();

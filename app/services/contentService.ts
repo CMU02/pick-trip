@@ -69,6 +69,7 @@ export function toContent(item: ContentSummaryResponse): Content {
     address: item.address,
     imageUrl,
     images: imageUrl ? [imageUrl] : [],
+    contentTypeId: item.contentTypeId,
     indoor: item.indoor,
     latitude: item.latitude,
     longitude: item.longitude,
@@ -122,6 +123,7 @@ export async function fetchContents(
 interface ContentDetailResponse {
   contentId: string;
   title: string;
+  contentTypeId: number;
   address: string;
   latitude: number;
   longitude: number;
@@ -152,6 +154,7 @@ function toContentFromDetail(item: ContentDetailResponse): Content {
     address: item.address,
     imageUrl: images[0] ?? null,
     images,
+    contentTypeId: item.contentTypeId,
     indoor: item.indoor,
     latitude: item.latitude,
     longitude: item.longitude,

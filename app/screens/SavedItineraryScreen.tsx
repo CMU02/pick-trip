@@ -15,7 +15,7 @@ import { REGIONS } from '../constants/regions';
 import { FONT } from '../constants/typography';
 import { useContents } from '../hooks/useContents';
 import { useContentsByIds } from '../hooks/useContentsByIds';
-import { useItineraryRoutes } from '../hooks/useItineraryRoutes';
+import { loadStopsWithTravel, useItineraryRoutes } from '../hooks/useItineraryRoutes';
 import { toErrorMessage } from '../services/apiError';
 import type { SavedItinerarySummary } from '../services/itineraryHistoryStorage';
 import {
@@ -304,7 +304,7 @@ export function SavedItineraryScreen({
         region: plan.region,
         travelDate: plan.travelDate,
         duration: plan.duration,
-        stops,
+        stops: await loadStopsWithTravel(queryClient, stops, contentById, isLoadingStopContents),
         titleByContentId: buildTitleByContentId(),
       });
       setPlan(saved);
@@ -465,11 +465,8 @@ export function SavedItineraryScreen({
           totalDays={totalDays}
           activeDay={activeDay}
           travelDate={plan.travelDate}
-          editable={isEditing}
-          // 저장된 일정 응답(SavedResponse)엔 실제 방문 시각이 없어서 itineraryService.ts의
-          // daysToStops가 10시부터 2시간씩 순번 기반으로 합성한 값이다 — 체류시간을 실제
-          // 데이터처럼 보여주면 안 되므로(모든 정류지가 항상 "2시간") 시작 시각만 보여주고
-          // 체류시간 줄은 없앤다.
+          // 저장하는 동안 고친 내용은 저장 응답으로 덮여 사라지므로 편집 버튼을 숨긴다.
+          editable={isEditing && editSaveState !== 'saving'}
           showStayDuration={false}
           showCarLegPrefix
           addPlaceRegionIds={[plan.region]}
