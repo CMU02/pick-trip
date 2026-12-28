@@ -11,6 +11,7 @@ import travel_agency.pick_trip.domain.share.dto.response.ShareCreateResponse;
 import travel_agency.pick_trip.domain.share.dto.response.SharedItineraryResponse;
 import travel_agency.pick_trip.domain.share.entity.ShareToken;
 import travel_agency.pick_trip.domain.share.repository.ShareTokenRepository;
+import travel_agency.pick_trip.domain.user.repository.UserRepository;
 import travel_agency.pick_trip.gloal.error.ErrorCode;
 import travel_agency.pick_trip.gloal.error.exception.ItineraryException;
 import travel_agency.pick_trip.gloal.error.exception.ShareException;
@@ -25,6 +26,7 @@ public class ShareService {
 
     private final ShareTokenRepository shareTokenRepository;
     private final ItineraryRepository itineraryRepository;
+    private final UserRepository userRepository;
 
     /** 클라이언트가 그대로 복사·전달할 수 있는 공유 링크의 접두사. 배포 환경마다 다르므로 설정으로 주입한다. */
     @Value("${app.share.link-base-url}")
@@ -45,7 +47,7 @@ public class ShareService {
     }
 
     /**
-     * 공유 토큰으로 공개 일정을 조회한다(비로그인 허용).
+     * 공유 토큰으로 공개 일정을 조회한다(비로그인 허용). 일정 주인이 탈퇴한 상태면 없는 링크로 답한다.
      */
     @Transactional(readOnly = true)
     public SharedItineraryResponse getSharedItinerary(String token) {
@@ -53,6 +55,11 @@ public class ShareService {
                 .orElseThrow(() -> new ShareException(ErrorCode.SHARE_ITINERARY_NOT_FOUND));
         Itinerary itinerary = itineraryRepository.findWithDaysById(shareToken.getItineraryId())
                 .orElseThrow(() -> new ShareException(ErrorCode.SHARE_ITINERARY_NOT_FOUND));
+        // 탈퇴할 때 토큰을 지우지 않고 조회할 때 확인한다. 유예 기간 안에 계정을 복구하면 같은 링크가 다시 열려야 하고,
+        // 링크를 언제 만들었는지와 관계없이 주인의 지금 상태를 따라야 하기 때문이다.
+        if (!userRepository.existsByUidAndDeletedFalse(itinerary.getUserId())) {
+            throw new ShareException(ErrorCode.SHARE_ITINERARY_NOT_FOUND);
+        }
         return SharedItineraryResponse.from(itinerary);
     }
 

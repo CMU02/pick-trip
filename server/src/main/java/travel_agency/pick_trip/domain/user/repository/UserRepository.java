@@ -18,6 +18,9 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     Optional<User> findByProviderAndProviderUserId(OAuthProvider provider, String providerUserId);
 
+    /** 가입해 있고 탈퇴하지 않은 회원인지. 회원 행이 없어도 false 다. */
+    boolean existsByUidAndDeletedFalse(UUID uid);
+
     /** 로그인과 탈퇴를 회원 단위로 차례로 처리하기 위해 회원 행을 잠근다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.uid = :uid")
