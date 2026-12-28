@@ -44,7 +44,7 @@ import { TIMELINE_COLORS } from '../constants/timelineTheme';
 import { FONT } from '../constants/typography';
 import { loadStayDurations } from '../hooks/useContentSummaries';
 import { useContents } from '../hooks/useContents';
-import { useContentsByIds } from '../hooks/useContentsByIds';
+import { loadPlaceNames, useContentsByIds } from '../hooks/useContentsByIds';
 import { loadStopsWithTravel, useItineraryRoutes } from '../hooks/useItineraryRoutes';
 import { toErrorMessage } from '../services/apiError';
 import { syncBasketToServer } from '../services/basketService';
@@ -75,6 +75,7 @@ import { computeDayHops } from '../utils/geoDistance';
 import { measuredScrollBottom } from '../utils/glassLayout';
 import { formatDayDistance, hasDayWithRoute } from '../utils/itineraryLegLabel';
 import { buildKakaoRouteLink } from '../utils/kakaoDirectionsLink';
+import { toSuggestionMessage } from '../utils/suggestionMessage';
 import { formatDateRange, formatMinutesDuration } from '../utils/tripDate';
 import {
   formatItinerarySourceLabel,
@@ -87,6 +88,8 @@ import { pickStillUnplaced } from '../utils/unplacedPlaces';
 interface ItineraryResultScreenProps {
   selectedRegions: string[];
   selectedIds: string[];
+  // 바구니에 담을 때 저장한 장소 이름. 상세를 받기 전에도 있다.
+  basketTitles: Record<string, string | null>;
   priorities: Record<string, Priority>;
   stayMinutesByContentId: Record<string, number | null>;
   // 일차별 하루 시작 시각("HH:mm"). 키는 일차 번호(1부터). 값이 없는 일차는 서버 기본값(09:00).
@@ -508,6 +511,7 @@ const SHARE_ICON = Platform.OS === 'android' ? 'share-social-outline' : 'share-o
 export function ItineraryResultScreen({
   selectedRegions,
   selectedIds,
+  basketTitles,
   priorities,
   stayMinutesByContentId,
   dayStartTimesByDay,
@@ -606,6 +610,8 @@ export function ItineraryResultScreen({
           priority: priorities[contentId] ?? 'good',
         }));
         const contentById = Object.fromEntries(selectedContents.map((c) => [c.id, c]));
+        // 화면이 막 열린 때라 selectedContents는 대개 비어 있다. 이름은 바구니에 저장된 것을 쓴다.
+        const names = await loadPlaceNames(queryClient, selectedIds, basketTitles);
         // syncBasketToServer는 여전히 필요하다 — /itineraries/generate는 region/travelDate/
         // duration/companion/stylePrefs/담은 콘텐츠를 요청 바디로 받지 않고(services/
         // itineraryService.ts 참고) 서버에 저장된 바구니만 그대로 읽으므로, 생성을 요청하기
@@ -619,7 +625,7 @@ export function ItineraryResultScreen({
           items: items.map((item) => ({
             contentId: item.contentId,
             priority: item.priority,
-            title: contentById[item.contentId]?.name ?? null,
+            title: names[item.contentId],
             thumbnailUrl: contentById[item.contentId]?.imageUrl ?? null,
             desiredStayMinutes: stayMinutesByContentId[item.contentId] ?? null,
           })),
@@ -935,6 +941,13 @@ export function ItineraryResultScreen({
         .join(' · ')
     : '';
   const adjustments = selectedVariant?.adjustments ?? [];
+  const suggestionMemos = visibleSuggestions.flatMap((suggestion) => {
+    const message = toSuggestionMessage(
+      suggestion,
+      (id) => titleByContentId[id] || basketTitles[id],
+    );
+    return message ? [{ suggestion, message }] : [];
+  });
   const unplaced = pickStillUnplaced(selectedVariant?.unplaced ?? [], stops);
 
   const activeDayStops = stops.filter((stop) => stop.day === activeDay);
@@ -1159,7 +1172,7 @@ export function ItineraryResultScreen({
               onPressDetail={(contentId) => navigation.navigate('ContentDetail', { contentId })}
             />
 
-            {(adjustments.length > 0 || visibleSuggestions.length > 0) && (
+            {(adjustments.length > 0 || suggestionMemos.length > 0) && (
               <Memo accessibilityLabel="AI 메모">
                 <MemoHead>
                   <Ionicons name="sparkles-outline" size={16} color={COLORS.black} />
@@ -1174,13 +1187,13 @@ export function ItineraryResultScreen({
                       </MemoBody>
                     </MemoItem>
                   ))}
-                  {visibleSuggestions.map((suggestion) => (
+                  {suggestionMemos.map(({ suggestion, message }) => (
                     <MemoItem key={`${suggestion.dayIndex}-${suggestion.contentId}`}>
                       <MemoBullet />
                       <MemoBody>
                         <MemoText>
                           {totalDays > 1 ? `${suggestion.dayIndex}일차 · ` : ''}
-                          {suggestion.message}
+                          {message}
                         </MemoText>
                         <MemoActions>
                           {suggestion.swapWithContentId && (

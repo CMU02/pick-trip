@@ -46,6 +46,18 @@ describe('sendDamiMessage', () => {
     });
   });
 
+  it('답에 함께 적힌 조사를 앞말에 맞는 것으로 바꾼다', async () => {
+    const { data } = await post();
+    post.mockResolvedValue({ data: { ...data, text: '카페 B은(는) 1월 11일(월)에 쉬어요.' } });
+    const reply = await sendDamiMessage({
+      message: '안녕',
+      history: [],
+      trip,
+      today: '2026-12-12',
+    });
+    expect(reply.text).toBe('카페 B는 1월 11일(월)에 쉬어요.');
+  });
+
   it('sendsDeviceIdHeaderAnd70sTimeout', async () => {
     const input = { message: '안녕', history: [], trip, today: '2026-12-12' };
     await sendDamiMessage(input);
