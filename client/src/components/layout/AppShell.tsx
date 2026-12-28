@@ -35,6 +35,7 @@ import { MemberTopBar } from "./MemberTopBar";
 import { MY_PAGE_NAV } from "./memberNav";
 import { NoticeHost } from "./NoticeHost";
 import { RegionConfirmHost } from "./RegionConfirmHost";
+import { SessionNotice } from "./SessionNotice";
 import styles from "./shell.module.css";
 
 // 화면 높이에 맞춘 화면이라 푸터를 두지 않는다.
@@ -195,6 +196,7 @@ export function AppShell({ header, footer, children }: AppShellProps) {
             <BottomTabBar />
           </div>
         )}
+        <SessionNotice />
         <NoticeHost />
         <RegionConfirmHost />
       </div>

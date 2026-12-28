@@ -12,6 +12,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useSyncExternalStore,
 } from "react";
 import { parseApiError } from "@/lib/errors";
 import { dropLegacySavedTrips } from "@/lib/legacySavedTrips";
@@ -42,6 +43,8 @@ interface SessionResponse {
 
 interface AuthContextValue {
   status: AuthStatus;
+  // 회원이던 브라우저인데 세션을 아직 확인하지 못했다. 이때 status는 "loading"이다.
+  isUnverified: boolean;
   accessToken: string | null;
   user: UserMeResponse | null;
   refresh: () => Promise<string | null>;
@@ -73,6 +76,25 @@ function dropDraft() {
   useTripEditStore.getState().reset();
   // 남은 알림의 `되돌리기`가 앞 회원의 것을 되살린다.
   dismissNotice();
+}
+
+// 처음 두 번은 1초 사이로 묻는다(retry). 그것까지 실패한 뒤 다시 묻는 간격이다.
+const RECHECK_DELAYS_MS = [2000, 4000, 10_000];
+
+// <head>의 스크립트가 붙이고, 비회원으로 확인되면 뗀다.
+const hasMemberMark = () =>
+  typeof document !== "undefined" &&
+  document.documentElement.dataset.member !== undefined;
+
+const subscribeNothing = () => () => {};
+
+// 다시 묻기 시작하면 React Query가 status와 error를 처음으로 돌린다. 실패한 횟수는
+// 남으므로 그것으로 본다.
+function isSessionUnknown(state?: {
+  data: unknown;
+  errorUpdateCount: number;
+}): boolean {
+  return state?.data === undefined && (state?.errorUpdateCount ?? 0) > 0;
 }
 
 export function AuthProvider({ children }: AuthProviderProps) {
@@ -110,17 +132,42 @@ export function AuthProvider({ children }: AuthProviderProps) {
     staleTime: Number.POSITIVE_INFINITY,
     // Safari는 다른 주소로 떠나는 순간 진행 중인 요청을 끊는다. 바로 비로그인으로
     // 보면 로그인 전용 화면의 가드가 그 이동을 가로채 랜딩으로 끌고 간다.
-    retry: 1,
+    // 회원이던 브라우저가 스스로 다시 묻는 동안에는 아래 간격만 따른다.
+    retry: (failureCount) =>
+      failureCount < 1 &&
+      !(
+        isSessionUnknown(queryClient.getQueryState(SESSION_QUERY_KEY)) &&
+        hasMemberMark()
+      ),
     retryDelay: 1000,
+    refetchInterval: ({ state }) => {
+      if (
+        state.fetchStatus !== "idle" ||
+        !isSessionUnknown(state) ||
+        !hasMemberMark()
+      ) {
+        return false;
+      }
+      const step = Math.min(state.errorUpdateCount, RECHECK_DELAYS_MS.length);
+      return RECHECK_DELAYS_MS[step - 1];
+    },
   });
 
   const accessToken = sessionQuery.data?.accessToken ?? null;
   const user = sessionQuery.data?.user ?? null;
-  const status: AuthStatus = sessionQuery.isPending
-    ? "loading"
-    : accessToken
-      ? "authenticated"
-      : "unauthenticated";
+  // 표시는 바뀌어도 알려 주지 않지만, 세션이 바뀌어 다시 그릴 때마다 새로 읽는다.
+  const wasMember = useSyncExternalStore(
+    subscribeNothing,
+    hasMemberMark,
+    () => false,
+  );
+  const isUnverified = wasMember && isSessionUnknown(sessionQuery);
+  const status: AuthStatus =
+    sessionQuery.isPending || isUnverified
+      ? "loading"
+      : accessToken
+        ? "authenticated"
+        : "unauthenticated";
 
   // <head>의 스크립트가 짐작해 붙인 표시를 확인된 결과로 맞춘다. 그리기 전에
   // 맞춰야 틀이 한 번에 바뀐다.
@@ -131,8 +178,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
     else delete dataset.member;
   }, [status]);
 
-  // 회원이 아니거나 확인하지 못했으면 비로그인 대화를 연다. 회원의 대화는 세션을
-  // 받을 때 이미 불러왔고, 그 뒤에 세션이 끝난 것이면 보던 대화를 그대로 둔다.
+  // 회원이 아니거나, 회원이던 표시도 없이 확인하지 못했으면 비로그인 대화를 연다.
+  // 회원의 대화는 세션을 받을 때 이미 불러왔고, 그 뒤에 세션이 끝난 것이면 보던
+  // 대화를 그대로 둔다.
   const isKnownGuest = status !== "loading" && user === null;
   useEffect(() => {
     if (isKnownGuest) useDamiStore.getState().startGuest();
@@ -261,12 +309,21 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
   };
 
-  // refresh/logout/runAuthed는 매 렌더 새로 만들어지지만 accessToken/status/user가
-  // 바뀔 때 value를 재계산하면 최신 상태를 클로저로 참조하므로 이 셋만 의존성에 둔다.
+  // refresh/logout/runAuthed는 매 렌더 새로 만들어지지만 아래 네 값이
+  // 바뀔 때 value를 재계산하면 최신 상태를 클로저로 참조하므로 이 넷만 의존성에 둔다.
   // biome-ignore lint/correctness/useExhaustiveDependencies: 위 함수들은 최신 상태를 클로저로 캡처한다
   const value = useMemo<AuthContextValue>(
-    () => ({ status, accessToken, user, refresh, logout, withdraw, runAuthed }),
-    [status, accessToken, user],
+    () => ({
+      status,
+      isUnverified,
+      accessToken,
+      user,
+      refresh,
+      logout,
+      withdraw,
+      runAuthed,
+    }),
+    [status, isUnverified, accessToken, user],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

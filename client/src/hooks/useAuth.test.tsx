@@ -1,5 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import {
   afterEach,
   beforeEach,
@@ -71,6 +73,11 @@ function sessionData(body: {
   user: UserMeResponse | null;
 }) {
   return { data: body };
+}
+
+function SessionProbe() {
+  const { status, isUnverified } = useAuth();
+  return <p>{`${status} ${isUnverified}`}</p>;
 }
 
 const basketItem = {
@@ -274,6 +281,7 @@ describe("useAuth", () => {
     beforeEach(() => {
       localStorage.clear();
       sessionStorage.clear();
+      delete document.documentElement.dataset.member;
       useDamiStore.getState().release();
       mockPost.mockResolvedValueOnce(
         sessionData({ accessToken: "access-1", user: mockUser }),
@@ -457,24 +465,6 @@ describe("useAuth", () => {
       }
     });
 
-    it("세션 요청이 거듭 실패하면 비로그인으로 그리되 표시는 남긴다", async () => {
-      saveMemberHint(mockUser.uid);
-      document.documentElement.dataset.member = "";
-      mockPost.mockRejectedValue(new Error("network"));
-
-      const { result } = renderHook(() => useAuth(), {
-        wrapper: createWrapper(),
-      });
-      await waitFor(
-        () => expect(result.current.status).toBe("unauthenticated"),
-        { timeout: 3000 },
-      );
-
-      expect(mockPost).toHaveBeenCalledTimes(2);
-      expect(readMemberHint()).toBe(mockUser.uid);
-      expect(hasMemberFrame()).toBe(false);
-    });
-
     it("끊긴 요청 하나로 비로그인으로 보지 않고 다시 확인한다", async () => {
       mockPost
         .mockRejectedValueOnce(new Error("network"))
@@ -623,6 +613,261 @@ describe("useAuth", () => {
 
       expect(readMemberHint()).toBe(mockUser.uid);
       for (const { release } of stores) expect(release).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("세션을 확인하지 못했을 때", () => {
+    const member = sessionData({ accessToken: "access-1", user: mockUser });
+    const unavailable = () => new ApiError(503, "잠시 후 다시 시도해 주세요.");
+    const hasMemberFrame = () =>
+      document.documentElement.dataset.member !== undefined;
+    // 화면에 한 번이라도 그려진 상태를 모두 남긴다.
+    let seen: { status: string; isUnverified: boolean }[];
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      localStorage.clear();
+      sessionStorage.clear();
+      useDamiStore.setState(useDamiStore.getInitialState(), true);
+      seen = [];
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+      delete document.documentElement.dataset.member;
+      useBasketStore.getState().release();
+      useDamiStore.getState().release();
+    });
+
+    function markMember() {
+      saveMemberHint(mockUser.uid);
+      document.documentElement.dataset.member = "";
+    }
+
+    // React Query는 바뀐 상태를 다음 태스크에 알리고, 가짜 시계는 그것을 1ms 뒤로 본다.
+    const pass = (ms: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(ms + 1);
+      });
+
+    async function renderSession() {
+      const { result } = renderHook(
+        () => {
+          const auth = useAuth();
+          seen.push({ status: auth.status, isUnverified: auth.isUnverified });
+          return auth;
+        },
+        { wrapper: createWrapper() },
+      );
+      await pass(0);
+      return result;
+    }
+
+    it("503이면 회원이던 브라우저를 비회원으로 바꾸지 않는다", async () => {
+      markMember();
+      localStorage.setItem("pick-trip-basket-owner", mockUser.uid);
+      useBasketStore.getState().save([basketItem]);
+      mockPost.mockRejectedValue(unavailable());
+
+      const result = await renderSession();
+      expect(result.current.isUnverified).toBe(false);
+      await pass(1000);
+      expect(result.current).toMatchObject({
+        status: "loading",
+        isUnverified: true,
+      });
+      await pass(60_000);
+
+      expect(new Set(seen.map(({ status }) => status))).toEqual(
+        new Set(["loading"]),
+      );
+      expect(readMemberHint()).toBe(mockUser.uid);
+      expect(hasMemberFrame()).toBe(true);
+      expect(useBasketStore.getState().items).toEqual([basketItem]);
+      expect(localStorage.getItem("pick-trip-basket-owner")).toBe(mockUser.uid);
+      // 비로그인 대화를 열면 이 회원의 대화 자리에 섞인다.
+      expect(useDamiStore.getState().hydrated).toBe(false);
+    });
+
+    it("1초, 2초, 4초, 그 뒤 10초마다 다시 묻는다", async () => {
+      markMember();
+      const askedAt: number[] = [];
+      mockPost.mockImplementation(async () => {
+        askedAt.push(Date.now());
+        throw unavailable();
+      });
+      await renderSession();
+      await pass(27_000);
+
+      const gaps = askedAt.slice(1).map((time, i) => time - askedAt[i]);
+      expect(gaps).toEqual([1000, 2000, 4000, 10_000, 10_000]);
+    });
+
+    it("탭이 보이지 않는 동안에는 묻지 않는다", async () => {
+      markMember();
+      mockPost.mockRejectedValue(unavailable());
+      await renderSession();
+      await pass(1000);
+      const visibility = vi
+        .spyOn(document, "visibilityState", "get")
+        .mockReturnValue("hidden");
+
+      await pass(60_000);
+      expect(mockPost).toHaveBeenCalledTimes(2);
+
+      visibility.mockReturnValue("visible");
+      await pass(10_000);
+      expect(mockPost.mock.calls.length).toBeGreaterThan(2);
+    });
+
+    it("서버가 돌아오면 저절로 로그인 상태가 된다", async () => {
+      markMember();
+      mockPost.mockRejectedValue(unavailable());
+      const result = await renderSession();
+      await pass(1000);
+      mockPost.mockResolvedValue(member);
+      await pass(2000);
+
+      expect(result.current).toMatchObject({
+        status: "authenticated",
+        isUnverified: false,
+        user: mockUser,
+      });
+      const { length } = mockPost.mock.calls;
+      await pass(60_000);
+      expect(mockPost).toHaveBeenCalledTimes(length);
+    });
+
+    it("다시 시도를 누르면 기다리지 않고 바로 묻는다", async () => {
+      markMember();
+      mockPost.mockRejectedValue(unavailable());
+      const result = await renderSession();
+      await pass(8000);
+      const { length } = mockPost.mock.calls;
+      mockPost.mockResolvedValue(member);
+
+      await act(async () => {
+        void result.current.refresh();
+        await vi.advanceTimersByTimeAsync(1);
+      });
+
+      expect(mockPost).toHaveBeenCalledTimes(length + 1);
+      expect(result.current.status).toBe("authenticated");
+    });
+
+    it("다시 묻는 동안 isUnverified가 그대로다", async () => {
+      markMember();
+      mockPost.mockRejectedValue(unavailable());
+      const result = await renderSession();
+      await pass(1000);
+      seen = [];
+      let fail: (error: Error) => void = () => {};
+      mockPost.mockReturnValue(
+        new Promise((_, reject) => {
+          fail = reject;
+        }),
+      );
+
+      await pass(5000);
+      expect(mockPost).toHaveBeenCalledTimes(3);
+      expect(result.current.isUnverified).toBe(true);
+      fail(unavailable());
+      await pass(0);
+
+      expect(result.current.isUnverified).toBe(true);
+      expect(seen.every(({ isUnverified }) => isUnverified)).toBe(true);
+    });
+
+    it("회원이던 표시가 없으면 비회원이다", async () => {
+      mockPost.mockRejectedValue(new Error("network"));
+      const result = await renderSession();
+      expect(result.current.status).toBe("loading");
+      await pass(1000);
+
+      expect(result.current).toMatchObject({
+        status: "unauthenticated",
+        isUnverified: false,
+      });
+      expect(useDamiStore.getState().hydrated).toBe(true);
+      await pass(60_000);
+      expect(mockPost).toHaveBeenCalledTimes(2);
+    });
+
+    it("200 비회원 답은 바로 비회원이다", async () => {
+      markMember();
+      mockPost.mockResolvedValue(
+        sessionData({ accessToken: null, user: null }),
+      );
+      const result = await renderSession();
+
+      expect(result.current).toMatchObject({
+        status: "unauthenticated",
+        isUnverified: false,
+      });
+      expect(mockPost).toHaveBeenCalledTimes(1);
+      expect(hasMemberFrame()).toBe(false);
+    });
+
+    it("거듭 실패하다 온 200 비회원 답도 비회원이다", async () => {
+      markMember();
+      mockPost.mockRejectedValue(unavailable());
+      const result = await renderSession();
+      await pass(1000);
+      mockPost.mockResolvedValue(
+        sessionData({ accessToken: null, user: null }),
+      );
+      await pass(2000);
+
+      expect(result.current).toMatchObject({
+        status: "unauthenticated",
+        isUnverified: false,
+      });
+      expect(hasMemberFrame()).toBe(false);
+    });
+
+    it("받은 세션이 있으면 다시 확인하다 실패해도 로그인 상태이고 되풀이해 묻지 않는다", async () => {
+      mockPost.mockResolvedValueOnce(member).mockRejectedValue(unavailable());
+      const result = await renderSession();
+      await act(async () => {
+        void result.current.refresh();
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(mockPost).toHaveBeenCalledTimes(3);
+      await pass(60_000);
+
+      expect(result.current).toMatchObject({
+        status: "authenticated",
+        isUnverified: false,
+      });
+      expect(mockPost).toHaveBeenCalledTimes(3);
+    });
+
+    it("서버가 그린 화면을 회원이던 브라우저에서 오류 없이 이어받는다", async () => {
+      mockPost.mockRejectedValue(unavailable());
+      const Wrapper = createWrapper();
+      const container = document.createElement("div");
+      container.innerHTML = renderToString(
+        <Wrapper>
+          <SessionProbe />
+        </Wrapper>,
+      );
+      expect(container).toHaveTextContent("loading false");
+      markMember();
+      const onRecoverableError = vi.fn();
+      const root = await act(async () =>
+        hydrateRoot(
+          container,
+          <Wrapper>
+            <SessionProbe />
+          </Wrapper>,
+          { onRecoverableError },
+        ),
+      );
+      await pass(1000);
+
+      expect(onRecoverableError).not.toHaveBeenCalled();
+      expect(container).toHaveTextContent("loading true");
+      act(() => root.unmount());
     });
   });
 
