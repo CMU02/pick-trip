@@ -74,7 +74,7 @@ class ItineraryPlannerTest {
         assertThat(itinerary.days().get(1).stops())
                 .extracting(ScheduledStop::contentId).containsExactly("x", "m");
         assertThat(itinerary.adjustments())
-                .containsExactly("'월요일휴무관'은 1일차(월요일)에 휴무여서 2일차로 옮겼습니다.");
+                .containsExactly("1일차(월요일)에 휴무인 '월요일휴무관' 방문을 2일차로 옮겼습니다.");
     }
 
     @Test
@@ -118,7 +118,7 @@ class ItineraryPlannerTest {
         assertThat(itinerary.days().get(1).stops())
                 .extracting(ScheduledStop::contentId).contains("m");
         assertThat(itinerary.adjustments())
-                .containsExactly("'박물관'은 1일차(1월 1일)에 휴무여서 2일차로 옮겼습니다.");
+                .containsExactly("1일차(1월 1일)에 휴무인 '박물관' 방문을 2일차로 옮겼습니다.");
     }
 
     @Test
@@ -159,7 +159,7 @@ class ItineraryPlannerTest {
         assertThat(itinerary.days().get(2).stops())
                 .extracting(ScheduledStop::contentId).containsExactly("m");
         assertThat(itinerary.adjustments())
-                .containsExactly("'박물관'은 1일차(목요일)에 휴무여서 3일차로 옮겼습니다.");
+                .containsExactly("1일차(목요일)에 휴무인 '박물관' 방문을 3일차로 옮겼습니다.");
     }
 
     @Test
@@ -396,7 +396,7 @@ class ItineraryPlannerTest {
         assertThat(itinerary.days().get(1).stops())
                 .extracting(ScheduledStop::contentId).containsExactlyInAnyOrder("b", "m");
         assertThat(itinerary.adjustments())
-                .containsExactly("'월요일휴무관'은 1일차(월요일)에 휴무여서 2일차로 옮겼습니다.");
+                .containsExactly("1일차(월요일)에 휴무인 '월요일휴무관' 방문을 2일차로 옮겼습니다.");
     }
 
     @Test
@@ -435,7 +435,7 @@ class ItineraryPlannerTest {
         // then
         assertThat(itinerary.days().get(1).stops()).extracting(ScheduledStop::contentId).containsExactly("x", "m");
         assertThat(itinerary.adjustments())
-                .containsExactly("'박물관'은 1일차(3월 1일)에 휴무여서 2일차로 옮겼습니다.");
+                .containsExactly("1일차(3월 1일)에 휴무인 '박물관' 방문을 2일차로 옮겼습니다.");
     }
 
     @Test
@@ -453,7 +453,7 @@ class ItineraryPlannerTest {
         // then
         assertThat(itinerary.days().get(0).stops()).extracting(ScheduledStop::contentId).containsExactly("x", "m");
         assertThat(itinerary.adjustments())
-                .containsExactly("'박물관'은 2일차(3월 2일)에 휴무여서 1일차로 옮겼습니다.");
+                .containsExactly("2일차(3월 2일)에 휴무인 '박물관' 방문을 1일차로 옮겼습니다.");
     }
 
     private static Map<String, SchedulingPlace> coordinatePlaces() {

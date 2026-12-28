@@ -190,15 +190,24 @@ public final class ItineraryPlanner {
                 }
                 daysPlan.get(day).remove(contentId);
                 daysPlan.get(target).add(contentId);
-                adjustments.add("'%s'은 %d일차(%s)에 휴무여서 %d일차로 옮겼습니다."
-                        .formatted(place.title(), day + 1, closedReason(place, date), target + 1));
+                adjustments.add("%d일차(%s)에 %s %d일차로 옮겼습니다."
+                        .formatted(day + 1, closedReason(place, date), closedVisitOf(place), target + 1));
             }
         }
     }
 
     /** 그 장소를 휴무일을 피해 옮겼다는 안내인지. */
     static boolean isMoveNoticeOf(String adjustment, SchedulingPlace place) {
-        return adjustment.startsWith("'%s'은 ".formatted(place.title()));
+        return adjustment.contains(closedVisitOf(place));
+    }
+
+    /**
+     * 옮긴 안내에서 장소를 가리키는 부분. 안내를 만들 때와 찾을 때 함께 쓴다.
+     * 이름의 받침에 따라 조사가 달라지지 않게 이름 바로 뒤에 조사를 두지 않고, 이름 일부만 같은 장소와 섞이지 않게
+     * 따옴표까지 넣는다.
+     */
+    private static String closedVisitOf(SchedulingPlace place) {
+        return "휴무인 '%s' 방문을".formatted(place.title());
     }
 
     /** 옮긴 안내에 적을 휴무 근거. 요일 휴무면 요일, 날짜로 정해진 휴무면 날짜다. */
