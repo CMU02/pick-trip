@@ -94,4 +94,57 @@ describe("CongestionSuggestions", () => {
       screen.queryByRole("button", { name: "순서 바꾸기" }),
     ).not.toBeInTheDocument();
   });
+
+  it("서버가 함께 적은 조사를 이름에 맞는 것으로 바꾼다", () => {
+    render(
+      <CongestionSuggestions
+        suggestions={[
+          makeSuggestion({
+            message:
+              "1일차 · 12시쯤 구성공원은(는) 너무 붐빕니다. 카페 봄(영주)을(를) 먼저 방문하도록 순서를 바꿀까요?",
+          }),
+        ]}
+        onAccept={vi.fn()}
+        onReject={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByText(
+        "1일차 · 12시쯤 구성공원은 너무 붐빕니다. 카페 봄(영주)를 먼저 방문하도록 순서를 바꿀까요?",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    "12시쯤 은(는) 너무 붐빕니다. 을(를) 먼저 방문하도록 순서를 바꿀까요?",
+    "1일차 · 12시쯤 은(는) 너무 붐빕니다. 부석사을(를) 먼저 방문하도록 순서를 바꿀까요?",
+    "12시쯤 부석사은(는) 너무 붐빕니다. 을(를) 먼저 방문하도록 순서를 바꿀까요?",
+    "12시쯤 null은(는) 너무 붐빕니다. null을(를) 먼저 방문하도록 순서를 바꿀까요?",
+  ])("이름이 빠진 제안만 있으면 아무것도 렌더하지 않는다: %s", (message) => {
+    const { container } = render(
+      <CongestionSuggestions
+        suggestions={[makeSuggestion({ message })]}
+        onAccept={vi.fn()}
+        onReject={vi.fn()}
+      />,
+    );
+
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("이름이 빠진 제안만 빼고 나머지는 보여준다", () => {
+    render(
+      <CongestionSuggestions
+        suggestions={[
+          makeSuggestion({ message: "12시쯤 은(는) 너무 붐빕니다." }),
+          makeSuggestion({ dayIndex: 2 }),
+        ]}
+        onAccept={vi.fn()}
+        onReject={vi.fn()}
+      />,
+    );
+
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  });
 });

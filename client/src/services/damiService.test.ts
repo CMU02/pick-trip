@@ -293,6 +293,13 @@ describe("sendDamiMessage", () => {
     expect(result.actions[0]).toMatchObject({ styles: [], region: null });
   });
 
+  it("답에 함께 적힌 조사를 앞말에 맞는 것으로 바꾼다", async () => {
+    post.mockResolvedValueOnce({
+      data: { text: "카페 B은(는) 1월 11일(월)에 쉬어요." },
+    });
+    expect((await send()).text).toBe("카페 B는 1월 11일(월)에 쉬어요.");
+  });
+
   it("text가 문자열이 아니면 던진다", async () => {
     for (const data of [null, "<html>", { text: 1 }]) {
       post.mockResolvedValueOnce({ data });

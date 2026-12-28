@@ -4,6 +4,7 @@ import {
   parseDamiSurface,
 } from "@/lib/dami/parseSurface";
 import { tripRegionOf } from "@/lib/dami/snapshot";
+import { fillJosa } from "@/lib/dami/surfaceRules";
 import { getDeviceId } from "@/lib/deviceId";
 import { ApiError } from "@/lib/errors";
 import { authHeaders } from "@/lib/http";
@@ -159,7 +160,7 @@ function parseReply(data: unknown): DamiReply {
     throw new ApiError(502, "담이의 답을 읽지 못했어요. 다시 보내 주세요.");
   }
   return {
-    text: data.text,
+    text: fillJosa(data.text),
     mood: MOODS.find((mood) => mood === data.mood) ?? "neutral",
     places: toArray(data.places).flatMap(
       (place) => parseDamiPlace(place) ?? [],

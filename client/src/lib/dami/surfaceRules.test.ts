@@ -10,6 +10,7 @@ import { EMPTY_TRIP } from "./snapshot";
 import {
   companionAction,
   dateAction,
+  fillJosa,
   formatMinutes,
   formatTripRange,
   nextDateSelection,
@@ -236,5 +237,31 @@ describe("문구", () => {
     ["", "를"],
   ])("이름이 괄호나 문장부호로 끝나면 그 앞 글자를 본다: %s", (name, josa) => {
     expect(withEulReul(name)).toBe(`${name}${josa}`);
+  });
+
+  it.each([
+    [
+      "구성공원은(는) 붐빕니다. 김영남손짜장을(를) 먼저",
+      "구성공원은 붐빕니다. 김영남손짜장을 먼저",
+    ],
+    [
+      "쌍계사은(는) 붐빕니다. 부석사을(를) 먼저",
+      "쌍계사는 붐빕니다. 부석사를 먼저",
+    ],
+    [
+      "부석사 [유네스코 세계유산]은(는) 쉬어요.",
+      "부석사 [유네스코 세계유산]은 쉬어요.",
+    ],
+    ["덕산서원(영주)은(는) 쉬어요.", "덕산서원(영주)는 쉬어요."],
+    [
+      "카페 B은(는) 붐빕니다. 카페 24을(를) 먼저",
+      "카페 B는 붐빕니다. 카페 24를 먼저",
+    ],
+    [
+      "'부석사'에서 '회룡포(예천)'까지 약 60km",
+      "'부석사'에서 '회룡포(예천)'까지 약 60km",
+    ],
+  ])("서버가 함께 적은 조사만 앞말에 맞게 바꾼다: %s", (text, filled) => {
+    expect(fillJosa(text)).toBe(filled);
   });
 });

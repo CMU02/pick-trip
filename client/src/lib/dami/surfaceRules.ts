@@ -172,3 +172,18 @@ export function jongseongOf(word: string): number {
 export function withEulReul(word: string): string {
   return jongseongOf(word) === 0 ? `${word}를` : `${word}을`;
 }
+
+function withEunNeun(word: string): string {
+  return jongseongOf(word) === 0 ? `${word}는` : `${word}은`;
+}
+
+// 서버는 받침을 모를 때 "구성공원은(는)", "부석사을(를)"처럼 둘 다 적어 보낸다. 그 자리만
+// 앞말에 맞는 조사로 바꾸고 나머지 문구는 그대로 둔다.
+export function fillJosa(text: string): string {
+  return text.replace(/은\(는\)|을\(를\)/g, (slot, offset: number) => {
+    const before = text.slice(0, offset);
+    const filled =
+      slot === "은(는)" ? withEunNeun(before) : withEulReul(before);
+    return filled.slice(before.length);
+  });
+}
