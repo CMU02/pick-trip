@@ -10,10 +10,9 @@ import type { ItineraryStop } from '../types/itinerary';
 const MAX_PHOTO_CANDIDATES = 3;
 
 function sortStops(stops: ItineraryStop[]): ItineraryStop[] {
-  // day → startTime 순으로 한 번 더 정렬해 실제 방문 순서를 고른다 — daysToStops가
-  // day별로는 이미 순서대로 내려주지만, 여러 날짜가 섞인 배열 전체 기준으로는
-  // 일차 오름차순이 우선이어야 한다.
-  return [...stops].sort((a, b) => a.day - b.day || a.startTime.localeCompare(b.startTime));
+  // daysToStops가 하루 안에서는 이미 방문 순서대로 주므로 일차로만 정렬한다(정렬은 같은
+  // 일차의 순서를 지킨다). 시각은 비어 있을 수 있어 순서의 기준으로 쓰지 않는다.
+  return [...stops].sort((a, b) => a.day - b.day);
 }
 
 // "저장한 여행" 카드의 대표 사진을 itineraryId별로 가져온다. 목록 API(GET /itineraries)는

@@ -15,6 +15,9 @@ interface ApiItem {
   title: string | null;
   order: number;
   reason: string;
+  // "HH:mm". 예전에 저장한 일정처럼 시각이 없으면 null이다.
+  startTime?: string | null;
+  endTime?: string | null;
 }
 
 interface ApiDay {
@@ -44,19 +47,18 @@ function daysToStops(days: ApiDay[]): ItineraryStop[] {
   const stops: ItineraryStop[] = [];
   for (const day of days) {
     const sorted = [...day.items].sort((a, b) => a.order - b.order);
-    sorted.forEach((item, index) => {
-      const startHour = 10 + index * 2;
+    for (const item of sorted) {
       stops.push({
         contentId: item.contentId,
         day: day.dayIndex,
-        startTime: `${String(startHour).padStart(2, '0')}:00`,
-        endTime: `${String(startHour + 2).padStart(2, '0')}:00`,
+        startTime: item.startTime ?? '',
+        endTime: item.endTime ?? '',
         reason: item.reason,
         // 저장된 일정 조회(SavedResponse)엔 이 필드가 없다 — 항상 false로 채운다.
         addedByAi: false,
         addedForRest: false,
       });
-    });
+    }
   }
   return stops;
 }
@@ -74,6 +76,9 @@ function stopsToDays(stops: ItineraryStop[], titleByContentId: Record<string, st
         order,
         reason: s.reason,
         pinned: false,
+        // ''는 서버가 시각으로 읽지 못한다. undefined로 바꿔 요청에서 뺀다.
+        startTime: s.startTime || undefined,
+        endTime: s.endTime || undefined,
       })),
   }));
 }
@@ -157,7 +162,7 @@ export async function listItineraryPlans(): Promise<SavedItinerarySummary[]> {
 }
 
 // /itineraries/generate 전용 응답 모양이다. 저장된 일정(SavedResponse)과 달리 이동수단별
-// variants가 있고, 각 아이템에 실제 방문 시각(startTime/endTime)과 AI 추가 여부가 그대로
+// variants가 있고, 각 아이템에 방문 시각(startTime/endTime)이 늘 있으며 AI 추가 여부도
 // 온다 — 그래서 SavedResponse/daysToStops를 재사용하지 않고 이 응답 전용 매핑을 따로 둔다.
 interface GenerateApiItem {
   contentId: string;
@@ -216,8 +221,7 @@ export interface ItineraryPreview {
   suggestions: ItinerarySuggestion[];
 }
 
-// 실제 서버가 계산한 방문 시각을 그대로 쓴다(daysToStops처럼 순번 기반으로 10시부터
-// 2시간씩 임의 배정하지 않음 — 이 응답은 진짜 시각을 준다).
+// 서버가 계산한 방문 시각을 그대로 쓴다.
 function generateDaysToStops(days: GenerateApiDay[]): ItineraryStop[] {
   const stops: ItineraryStop[] = [];
   for (const day of days) {

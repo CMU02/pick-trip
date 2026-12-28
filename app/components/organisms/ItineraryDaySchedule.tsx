@@ -6,7 +6,7 @@ import { CATEGORIES } from '../../constants/categories';
 import { COLORS } from '../../constants/colors';
 import { FONT } from '../../constants/typography';
 import { setAddPlaceHandler } from '../../services/addPlaceBridge';
-import { addStop, moveStop, removeStop } from '../../services/scheduleActions';
+import { addStop, moveStop, removeStop, withTravelTimes } from '../../services/scheduleActions';
 import type { Content } from '../../types/content';
 import type { ItineraryStop } from '../../types/itinerary';
 import type { DayRoute } from '../../types/route';
@@ -29,7 +29,7 @@ interface ItineraryDayScheduleProps {
   travelDate: string | null;
   // ▲▼·× 버튼과 "+ 장소 추가"를 보여줄지.
   editable: boolean;
-  // 방문 시각 아래 체류시간 줄. 실제 방문 시각이 없는 일정(저장된 일정)에선 끈다.
+  // 방문 시각 아래 체류시간 줄을 보여줄지.
   showStayDuration: boolean;
   // 구간 거리 앞에 "차로 "를 붙일지. 구간 거리는 항상 카카오 자동차 경로 조회 결과다.
   showCarLegPrefix: boolean;
@@ -256,7 +256,10 @@ export function ItineraryDaySchedule({
   };
   const totalTripDistanceKm = dayList.reduce((sum, day) => sum + getDayDistanceKm(day), 0);
 
-  const activeDayStops = stops.filter((stop) => stop.day === activeDay);
+  const activeDayStops = withTravelTimes(
+    stops.filter((stop) => stop.day === activeDay),
+    routeByDay,
+  );
   const activeDayDate = travelDate ? addDays(fromDateString(travelDate), activeDay - 1) : null;
   const activeDayRoute = routeByDay[activeDay];
   const activeDayLegs =
