@@ -238,6 +238,26 @@ describe("useMapFold 탐색과 상세", () => {
     second.remove();
   });
 
+  it("누른 버튼이 새로 그려졌으면 새 버튼으로 초점을 옮긴다", () => {
+    const explore = render("explore", 390);
+    const makeButton = () => {
+      const button = document.createElement("button");
+      button.dataset.slot = "map-fab";
+      return document.body.appendChild(button);
+    };
+    const before = makeButton();
+    before.focus();
+    act(() => explore.current.toggle());
+
+    // 지도를 연 채 상세에 다녀왔다.
+    before.remove();
+    const after = makeButton();
+    act(() => explore.current.toggle());
+
+    expect(after).toHaveFocus();
+    after.remove();
+  });
+
   it("한 화면의 지도를 되돌려도 다른 화면은 그대로다", () => {
     const explore = render("explore", 390);
     const place = render("place", 390);

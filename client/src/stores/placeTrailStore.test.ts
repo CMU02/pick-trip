@@ -20,15 +20,30 @@ beforeEach(() => {
 });
 
 describe("상세까지 온 자취", () => {
-  it("상세가 아닌 화면에서 상세로 오면 새로 시작하고, 상세끼리는 이어 붙인다", () => {
+  it("이어서 본 상세들의 바로 앞 화면이 돌아갈 곳이다", () => {
     push("/", "/dashboard", "/explore", A);
-    expect(steps()).toEqual({ entries: ["/explore", A], cursor: 1 });
+    expect(trailOrigin(trail())).toEqual({ pathname: "/explore", steps: 1 });
 
     push(B);
-    expect(steps()).toEqual({ entries: ["/explore", A, B], cursor: 2 });
+    expect(trailOrigin(trail())).toEqual({ pathname: "/explore", steps: 2 });
 
     push("/basket", C);
-    expect(steps()).toEqual({ entries: ["/basket", C], cursor: 1 });
+    expect(trailOrigin(trail())).toEqual({ pathname: "/basket", steps: 1 });
+  });
+
+  it("다른 화면에서 또 상세를 열고 뒤로 와도 앞 상세의 돌아갈 곳이 남는다", () => {
+    push("/basket", A, "/regions/hadong", B);
+    pop("/regions/hadong");
+    pop(A);
+    expect(trailOrigin(trail())).toEqual({ pathname: "/basket", steps: 1 });
+  });
+
+  it("오래 돌아다녀도 끝없이 쌓이지 않는다", () => {
+    push("/explore");
+    for (let i = 0; i < 300; i += 1) push(i % 2 ? A : B);
+    const { entries, cursor } = steps();
+    expect(entries).toHaveLength(100);
+    expect(entries[cursor]).toBe(A);
   });
 
   it("주소가 그대로면 아무것도 바꾸지 않는다", () => {
@@ -74,7 +89,7 @@ describe("상세까지 온 자취", () => {
     pop("/explore");
     pop(A);
     expect(steps()).toEqual({ entries: ["/explore", A, B], cursor: 1 });
-    expect(trailOrigin(trail())).toBe("/explore");
+    expect(trailOrigin(trail())?.pathname).toBe("/explore");
   });
 
   it("상세에서 다른 화면에 다녀와도 처음 화면을 잊지 않는다", () => {
@@ -82,7 +97,7 @@ describe("상세까지 온 자취", () => {
     pop("/dashboard");
     pop(A);
     expect(trail().cursor).toBe(1);
-    expect(trailOrigin(trail())).toBe("/explore");
+    expect(trailOrigin(trail())?.pathname).toBe("/explore");
   });
 
   it("주소를 바로 열었으면 이어서 연 곳에서도 처음 화면이 없다", () => {

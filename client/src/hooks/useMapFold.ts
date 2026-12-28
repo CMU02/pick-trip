@@ -157,9 +157,11 @@ export function useMapFold(route: FoldRoute): {
     const left = takeLeftList();
     if (!left) return;
     window.scrollTo(0, left.scrollY);
-    if (left.focused instanceof HTMLElement) {
-      left.focused.focus({ preventScroll: true });
-    }
+    // 지도를 연 채 상세에 다녀왔으면 누른 버튼은 이미 사라졌고 새로 그린 것이 있다.
+    const target = left.focused?.isConnected
+      ? left.focused
+      : document.querySelector('[data-slot="map-fab"]');
+    if (target instanceof HTMLElement) target.focus({ preventScroll: true });
   }, [isFolded, takeLeftList]);
 
   return { isReady: fold !== null, isFolded, toggle };

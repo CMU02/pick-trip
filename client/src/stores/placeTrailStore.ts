@@ -3,11 +3,14 @@ import { create } from "zustand";
 import { mapRouteOf } from "@/lib/mapRoutes";
 
 interface PlaceTrailState {
-  // 장소 상세까지 온 길. 0번이 처음 화면이고 cursor가 지금 화면이다.
+  // 지나온 화면. cursor가 지금 화면이다.
   entries: string[];
   cursor: number;
   enter: (pathname: string, isPop: boolean) => void;
 }
+
+// 오래 돌아다녀도 끝없이 쌓이지 않게 앞에서부터 버린다.
+const MAX = 100;
 
 const isPlace = (pathname: string) => mapRouteOf(pathname) === "place";
 
@@ -37,19 +40,24 @@ export const usePlaceTrailStore = create<PlaceTrailState>((set) => ({
           ? { entries: [pathname], cursor: 0 }
           : { cursor: found };
       }
-      if (from !== undefined && isPlace(pathname) && !isPlace(from)) {
-        return { entries: [from, pathname], cursor: 1 };
-      }
       // 다른 화면도 이어 적어야 뒤로 가기로 상세에 돌아왔을 때 처음 화면을 안다.
-      const next = [...entries.slice(0, cursor + 1), pathname];
+      const next = [...entries.slice(0, cursor + 1), pathname].slice(-MAX);
       return { entries: next, cursor: next.length - 1 };
     }),
 }));
 
-/** 상세를 처음 연 화면. 주소를 바로 열었으면 null이다. */
+/** 이어서 본 상세들의 바로 앞 화면과 그까지의 칸 수. 주소를 바로 열었으면 null이다. */
 export function trailOrigin({
   entries,
   cursor,
-}: Pick<PlaceTrailState, "entries" | "cursor">): string | null {
-  return cursor > 0 && !isPlace(entries[0]) ? entries[0] : null;
+}: Pick<PlaceTrailState, "entries" | "cursor">): {
+  pathname: string;
+  steps: number;
+} | null {
+  for (let i = cursor - 1; i >= 0; i -= 1) {
+    if (!isPlace(entries[i])) {
+      return { pathname: entries[i], steps: cursor - i };
+    }
+  }
+  return null;
 }
