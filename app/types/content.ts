@@ -28,6 +28,9 @@ export interface Content {
   // 상세 화면 사진 넘기기(캐러셀)용 전체 사진 목록. 목록 조회는 대표 사진 1장(firstImage)만
   // 내려줘서, 카드 목록에서 만든 Content는 이 배열이 [imageUrl] 아니면 [] 하나뿐이다.
   images: string[];
+  // TourAPI 관광타입(12 관광지, 14 문화시설, 15 축제, 28 레포츠, 38 쇼핑, 39 음식점).
+  contentTypeId?: number;
+  // 서버가 분류로 추정한 값이라 틀릴 수 있다. 화면에 보일 때는 isSurelyIndoor로 거른다.
   indoor: boolean;
   latitude: number;
   longitude: number;
