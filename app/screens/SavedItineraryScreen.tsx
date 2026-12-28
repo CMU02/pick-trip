@@ -23,6 +23,7 @@ import {
   type ItineraryPlan,
   updateItineraryPlan,
 } from '../services/itineraryService';
+import { withTravelTimes } from '../services/scheduleActions';
 import { shareItinerary } from '../services/shareItinerary';
 import { createShareLink } from '../services/shareService';
 import type { ItineraryStop } from '../types/itinerary';
@@ -304,7 +305,7 @@ export function SavedItineraryScreen({
         region: plan.region,
         travelDate: plan.travelDate,
         duration: plan.duration,
-        stops,
+        stops: withTravelTimes(stops, routeByDay),
         titleByContentId: buildTitleByContentId(),
       });
       setPlan(saved);
@@ -345,7 +346,7 @@ export function SavedItineraryScreen({
         region: plan.region,
         travelDate: plan.travelDate,
         duration: plan.duration,
-        stops,
+        stops: withTravelTimes(stops, routeByDay),
         titleByContentId: buildTitleByContentId(),
       });
       setPlan(saved);
@@ -466,10 +467,6 @@ export function SavedItineraryScreen({
           activeDay={activeDay}
           travelDate={plan.travelDate}
           editable={isEditing}
-          // 저장된 일정 응답(SavedResponse)엔 실제 방문 시각이 없어서 itineraryService.ts의
-          // daysToStops가 10시부터 2시간씩 순번 기반으로 합성한 값이다 — 체류시간을 실제
-          // 데이터처럼 보여주면 안 되므로(모든 정류지가 항상 "2시간") 시작 시각만 보여주고
-          // 체류시간 줄은 없앤다.
           showStayDuration={false}
           showCarLegPrefix
           addPlaceRegionIds={[plan.region]}

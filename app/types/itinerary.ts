@@ -6,6 +6,9 @@ export interface ItineraryStop {
   endTime: string;
   // 머무는 시간(분). 앱이 시각을 계산한 스톱에만 있다 — 시각이 비어도 순서를 바꿀 때 쓴다.
   stayMinutes?: number;
+  // 앱에서 순서를 고쳐 시각을 다시 매겼고, 아직 이동 시간을 넣지 않은 스톱이면 true.
+  // 보여 주거나 저장할 때 withTravelTimes가 이동 시간을 넣는다.
+  excludesTravel?: boolean;
   reason: string;
   // AUGMENT 모드에서 AI가 바구니 밖 장소를 추가 제안한 경우 true. 저장된 일정(SavedResponse)
   // 응답엔 없는 필드라 daysToStops에서는 항상 false로 채운다.
