@@ -14,16 +14,23 @@ import {
   useMemo,
 } from "react";
 import { parseApiError } from "@/lib/errors";
+import { dropLegacySavedTrips } from "@/lib/legacySavedTrips";
 import { MEMBER_HINT_KEY, saveMemberHint } from "@/lib/memberHint";
-import { FAVORITES_QUERY_KEY, SESSION_QUERY_KEY } from "@/lib/queryKeys";
+import {
+  FAVORITES_QUERY_KEY,
+  ITINERARIES_QUERY_KEY,
+  SESSION_QUERY_KEY,
+} from "@/lib/queryKeys";
 import { withSessionLock } from "@/lib/sessionLock";
 import { apiClient } from "@/services/apiClient";
 import { useBasketStore } from "@/stores/basketStore";
 import { useDamiStore } from "@/stores/damiStore";
 import { useDayStartStore } from "@/stores/dayStartStore";
 import { useItineraryDraftStore } from "@/stores/itineraryDraftStore";
+import { useItineraryMapSnapshotStore } from "@/stores/itineraryMapSnapshotStore";
+import { dismissNotice } from "@/stores/noticeStore";
 import { useRecentViewsStore } from "@/stores/recentViewsStore";
-import { useSavedItinerariesStore } from "@/stores/savedItinerariesStore";
+import { useTripEditStore } from "@/stores/tripEditStore";
 import type { UserMeResponse } from "@/types/auth";
 
 type AuthStatus = "loading" | "authenticated" | "unauthenticated";
@@ -50,19 +57,22 @@ interface AuthProviderProps {
   children: React.ReactNode;
 }
 
-// 만료되거나 다른 탭에서 바뀐 앞 회원의 것을 화면에서 뺀다. 저장한 일정은 회원별로
-// 보관돼 있어 다시 로그인하면 돌아온다.
+// 만료되거나 다른 탭에서 바뀐 앞 회원의 것을 화면에서 뺀다. 찜과 저장한 일정은 서버에
+// 있어 다시 로그인하면 돌아온다.
 function dropPreviousMember(queryClient: QueryClient) {
   queryClient.removeQueries({ queryKey: FAVORITES_QUERY_KEY });
-  useSavedItinerariesStore.getState().release();
+  queryClient.removeQueries({ queryKey: ITINERARIES_QUERY_KEY });
   useBasketStore.getState().resync();
   useRecentViewsStore.getState().resync();
 }
 
-// 만들던 일정은 세션이 끝난 것만으로는 비우지 않는다. 다시 로그인해 이어 가야 한다.
+// 만들거나 고치던 일정은 세션이 끝난 것만으로는 비우지 않는다. 다시 로그인해 이어 가야 한다.
 function dropDraft() {
   useItineraryDraftStore.getState().reset();
   useDayStartStore.getState().reset();
+  useTripEditStore.getState().reset();
+  // 남은 알림의 `되돌리기`가 앞 회원의 것을 되살린다.
+  dismissNotice();
 }
 
 export function AuthProvider({ children }: AuthProviderProps) {
@@ -92,8 +102,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
       if (data.user) {
         useBasketStore.getState().claim(data.user.uid);
         useDamiStore.getState().claim(data.user.uid);
-        useSavedItinerariesStore.getState().claim(data.user.uid);
         useRecentViewsStore.getState().claim(data.user.uid);
+        dropLegacySavedTrips();
       }
       return data;
     },
@@ -165,7 +175,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
   // 같은 기기의 다음 사람에게 앞사람의 것이 보이지 않게 하기 위해서다.
   const releaseMember = async () => {
     useBasketStore.getState().release();
-    useSavedItinerariesStore.getState().release();
     useRecentViewsStore.getState().release();
     dropDraft();
     // 다른 탭은 이 표시를 보고 저장소를 다시 읽으므로 모두 비운 뒤에 지운다.
@@ -190,9 +199,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
         user: null,
       });
       useDamiStore.getState().release();
-      // 다음 로그인(다른 계정 포함) 때 이전 사용자의 찜 캐시가 재사용되지
+      // 다음 로그인(다른 계정 포함) 때 이전 사용자의 찜과 일정 캐시가 재사용되지
       // 않도록 함께 비운다.
       queryClient.removeQueries({ queryKey: FAVORITES_QUERY_KEY });
+      queryClient.removeQueries({ queryKey: ITINERARIES_QUERY_KEY });
       return releaseMember();
     },
   });
@@ -222,6 +232,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
       });
       useDamiStore.getState().forget();
       queryClient.removeQueries({ queryKey: FAVORITES_QUERY_KEY });
+      queryClient.removeQueries({ queryKey: ITINERARIES_QUERY_KEY });
+      useItineraryMapSnapshotStore.getState().clear();
       await releaseMember();
       return true;
     } catch {

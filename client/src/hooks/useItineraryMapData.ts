@@ -15,10 +15,15 @@ const placesKey = ({ dayIndex, items }: Day) =>
   [dayIndex, ...items.map((item) => item.contentId)].join(",");
 
 /** 길을 찾아도 되는 날인지. 처음 받은 일정은 바로, 고친 날은 멈춘 뒤에 찾는다. */
-function useSettledDays(days: Day[]): (day: Day) => boolean {
+function useSettledDays(
+  days: Day[],
+  isSettled: boolean,
+): (day: Day) => boolean {
   const current = days.map(placesKey).join("\n");
   const [settled, setSettled] = useState(current);
-  if (settled === "" && current !== "") setSettled(current);
+  // isSettled여도 지금 날들로 맞춰 둔다. 그러지 않으면 고치기를 시작하는 순간 바꾸지
+  // 않은 날의 길까지 사라진다.
+  if ((settled === "" || isSettled) && current !== settled) setSettled(current);
 
   useEffect(() => {
     if (current === settled) return;
@@ -32,8 +37,12 @@ function useSettledDays(days: Day[]): (day: Day) => boolean {
 
 // 일정 days → 지도 데이터. contentId 를 좌표로 해석해 일차별 마커 목록을 만들고,
 // 일차마다 Kakao 길찾기로 실제 도로 경로를 붙인다. 길찾기가 없거나 실패하면
-// route 는 null 이고 ItineraryMap 이 마커 + 직선 폴백만 그린다.
-export function useItineraryMapData(days: Day[]): ItineraryMapData {
+// route 는 null 이고 ItineraryMap 이 마커 + 직선 폴백만 그린다. 고치는 중이 아니면
+// isSettled를 켜, 바뀐 날도 기다리지 않고 길을 찾는다.
+export function useItineraryMapData(
+  days: Day[],
+  { isSettled = false }: { isSettled?: boolean } = {},
+): ItineraryMapData {
   const allContentIds = days.flatMap((d) => d.items.map((it) => it.contentId));
   const { coords, isLoading, isError } = useContentCoordinates(allContentIds);
 
@@ -42,9 +51,11 @@ export function useItineraryMapData(days: Day[]): ItineraryMapData {
     points: toRoutePoints(d.items, (id) => coords.get(id)),
   }));
 
-  const isSettled = useSettledDays(days);
+  const isDaySettled = useSettledDays(days, isSettled);
   const routes = useItineraryRoutes(
-    daysPoints.map((d, i) => (isSettled(days[i]) ? d : { ...d, points: [] })),
+    daysPoints.map((d, i) =>
+      isDaySettled(days[i]) ? d : { ...d, points: [] },
+    ),
   );
 
   const resolvedDays = daysPoints.map((d) => ({

@@ -16,13 +16,19 @@ import {
   readMemberHint,
   saveMemberHint,
 } from "@/lib/memberHint";
-import { FAVORITES_QUERY_KEY } from "@/lib/queryKeys";
+import {
+  FAVORITES_QUERY_KEY,
+  itineraryDetailKey,
+  itineraryListKey,
+} from "@/lib/queryKeys";
 import { useBasketStore } from "@/stores/basketStore";
 import { useDamiStore } from "@/stores/damiStore";
 import { useDayStartStore } from "@/stores/dayStartStore";
 import { useItineraryDraftStore } from "@/stores/itineraryDraftStore";
+import { useItineraryMapSnapshotStore } from "@/stores/itineraryMapSnapshotStore";
+import { showNotice, useNoticeStore } from "@/stores/noticeStore";
 import { useRecentViewsStore } from "@/stores/recentViewsStore";
-import { useSavedItinerariesStore } from "@/stores/savedItinerariesStore";
+import { useTripEditStore } from "@/stores/tripEditStore";
 import type { UserMeResponse } from "@/types/auth";
 import { AuthProvider, useAuth } from "./useAuth";
 
@@ -399,7 +405,7 @@ describe("useAuth", () => {
     const hasMemberFrame = () =>
       document.documentElement.dataset.member !== undefined;
     const spyStores = () =>
-      [useSavedItinerariesStore, useRecentViewsStore].map((store) => ({
+      [useBasketStore, useRecentViewsStore].map((store) => ({
         claim: vi.spyOn(store.getState(), "claim"),
         release: vi.spyOn(store.getState(), "release"),
       }));
@@ -535,7 +541,6 @@ describe("useAuth", () => {
       });
       await waitFor(() => expect(result.current.status).toBe("authenticated"));
       queryClient.setQueryData(FAVORITES_QUERY_KEY, ["앞 회원의 찜"]);
-      const release = vi.spyOn(useSavedItinerariesStore.getState(), "release");
       mockPost.mockResolvedValueOnce(
         sessionData({ accessToken: next ? "access-2" : null, user: next }),
       );
@@ -544,7 +549,6 @@ describe("useAuth", () => {
         await result.current.refresh();
       });
 
-      expect(release).toHaveBeenCalledTimes(1);
       expect(queryClient.getQueryData(FAVORITES_QUERY_KEY)).toBeUndefined();
     });
 
@@ -766,6 +770,142 @@ describe("useAuth", () => {
       await logOutElsewhere();
 
       expectEmptied();
+    });
+  });
+
+  describe("저장한 일정", () => {
+    const other: UserMeResponse = { ...mockUser, uid: "uid-other" };
+    const days = [{ dayId: "day-1", dayIndex: 1, items: [] }];
+    let client: QueryClient;
+
+    beforeEach(() => {
+      localStorage.clear();
+      sessionStorage.clear();
+      useDamiStore.getState().release();
+      useTripEditStore.getState().reset();
+      useItineraryMapSnapshotStore
+        .getState()
+        .set("trip-1", { v: 1, savedAt: 1, days: [] });
+      client = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+    });
+
+    afterEach(() => {
+      useTripEditStore.getState().reset();
+      useItineraryMapSnapshotStore.getState().clear();
+      useDamiStore.getState().release();
+    });
+
+    // 일정을 고치던 회원의 화면.
+    async function renderMember() {
+      mockPost.mockResolvedValueOnce(
+        sessionData({ accessToken: "access-1", user: mockUser }),
+      );
+      const { result } = renderHook(() => useAuth(), {
+        wrapper: createWrapper(client),
+      });
+      await waitFor(() => expect(result.current.status).toBe("authenticated"));
+      client.setQueryData(itineraryListKey(mockUser.uid), ["앞 회원의 목록"]);
+      client.setQueryData(
+        itineraryDetailKey(mockUser.uid, "trip-1"),
+        "앞 회원의 일정",
+      );
+      useTripEditStore.getState().begin("trip-1", days);
+      return result;
+    }
+
+    const cached = () => [
+      client.getQueryData(itineraryListKey(mockUser.uid)),
+      client.getQueryData(itineraryDetailKey(mockUser.uid, "trip-1")),
+    ];
+    const hasMapRecord = () =>
+      "trip-1" in useItineraryMapSnapshotStore.getState().snapshots &&
+      (localStorage.getItem("pick-trip-itinerary-maps") ?? "").includes(
+        "trip-1",
+      );
+
+    it.each([
+      ["logout", true],
+      ["withdraw", false],
+    ] as const)(
+      "%s에 성공하면 목록·상세와 고치던 내용을 비운다. 지도 기록이 남는지: %s",
+      async (action, isMapKept) => {
+        const result = await renderMember();
+        showNotice("바꾼 내용을 버렸어요", {
+          label: "되돌리기",
+          onAction: vi.fn(),
+        });
+        mockPost.mockResolvedValueOnce({ data: { ok: true } });
+
+        await act(async () => {
+          await result.current[action]();
+        });
+
+        expect(cached()).toEqual([undefined, undefined]);
+        expect(useTripEditStore.getState().edits).toEqual({});
+        expect(useNoticeStore.getState().notice).toBeNull();
+        expect(hasMapRecord()).toBe(isMapKept);
+      },
+    );
+
+    it("탈퇴가 거절되면 모두 남긴다", async () => {
+      const result = await renderMember();
+      mockPost.mockResolvedValueOnce({ data: { ok: false } });
+
+      await act(async () => {
+        await result.current.withdraw();
+      });
+
+      expect(cached()).toEqual([["앞 회원의 목록"], "앞 회원의 일정"]);
+      expect(useTripEditStore.getState().edits).toEqual({ "trip-1": days });
+      expect(hasMapRecord()).toBe(true);
+    });
+
+    it("다른 회원이 로그인하면 목록·상세와 고치던 내용을 비운다", async () => {
+      const result = await renderMember();
+      mockPost.mockResolvedValueOnce(
+        sessionData({ accessToken: "access-2", user: other }),
+      );
+
+      await act(async () => {
+        await result.current.refresh();
+      });
+
+      expect(cached()).toEqual([undefined, undefined]);
+      expect(useTripEditStore.getState().edits).toEqual({});
+    });
+
+    it("세션이 끝나면 목록·상세만 비우고, 고치던 내용은 다른 회원이 로그인할 때 비운다", async () => {
+      const result = await renderMember();
+      const refreshAs = async (user: UserMeResponse | null) => {
+        mockPost.mockResolvedValueOnce(
+          sessionData({ accessToken: user && "access-2", user }),
+        );
+        await act(async () => {
+          await result.current.refresh();
+        });
+      };
+
+      await refreshAs(null);
+      expect(cached()).toEqual([undefined, undefined]);
+      expect(useTripEditStore.getState().edits).toEqual({ "trip-1": days });
+
+      await refreshAs(other);
+      expect(useTripEditStore.getState().edits).toEqual({});
+    });
+
+    it("다른 탭에서 로그아웃하면 목록·상세와 고치던 내용을 비운다", async () => {
+      await renderMember();
+
+      await act(async () => {
+        window.dispatchEvent(
+          new StorageEvent("storage", { key: MEMBER_HINT_KEY, newValue: null }),
+        );
+      });
+
+      expect(cached()).toEqual([undefined, undefined]);
+      expect(useTripEditStore.getState().edits).toEqual({});
     });
   });
 

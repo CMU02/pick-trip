@@ -264,15 +264,15 @@ export interface ItineraryGenerateResponse {
   suggestions: ItinerarySuggestion[];
 }
 
-// ── 저장한 일정 목록 (브라우저 로컬 저장, 서버 계약 아님) ───────────
-// 로그인 + 서버 목록 조회 API가 없어 이 브라우저에 저장한 기록만 관리한다.
-export interface SavedItinerarySummary {
+// ── 저장한 일정 목록 (GET /api/v1/itineraries) ───────────────────────
+export interface ItinerarySummary {
   itineraryId: string;
   title: string;
   region: Region;
-  travelDate: string;
+  travelDate: string | null;
   duration: number;
-  savedAt: number; // Date.now()
+  // 고친 때다. 저장한 때가 아니다.
+  lastModifiedAt: string;
 }
 
 // ── 공유 (POST /api/v1/itineraries/{itineraryId}/share) ─────────────

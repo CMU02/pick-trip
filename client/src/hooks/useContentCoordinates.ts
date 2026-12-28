@@ -2,8 +2,8 @@
 
 import { useQueries } from "@tanstack/react-query";
 
+import { contentDetailQuery } from "@/hooks/contentDetailQuery";
 import { toLatLng } from "@/lib/geo";
-import { getContentById } from "@/services/contentService";
 import type { LatLng } from "@/types/map";
 
 interface UseContentCoordinatesResult {
@@ -15,21 +15,14 @@ interface UseContentCoordinatesResult {
 
 // 일정 항목의 contentId 목록을 좌표로 해석한다. 다건 조회 엔드포인트가 없어
 // GET /api/v1/contents/{id} 를 항목마다 부르되(백엔드가 상세 응답을 캐시함),
-// React Query 로 dedupe + 캐시한다. 상세 자체는 ["content-detail", id] 키로
-// 재사용 가능하게 둔다.
+// React Query 로 dedupe + 캐시한다(contentDetailQuery).
 export function useContentCoordinates(
   contentIds: string[],
 ): UseContentCoordinatesResult {
   const uniqueIds = [...new Set(contentIds)];
 
   const queries = useQueries({
-    queries: uniqueIds.map((id) => ({
-      queryKey: ["content-detail", id] as const,
-      queryFn: () => getContentById(id),
-      staleTime: 1000 * 60 * 30,
-      gcTime: 1000 * 60 * 60,
-      retry: 1,
-    })),
+    queries: uniqueIds.map((id) => contentDetailQuery(id)),
   });
 
   const coords = new Map<string, LatLng | null>();

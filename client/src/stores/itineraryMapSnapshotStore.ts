@@ -14,8 +14,8 @@ interface ItineraryMapSnapshotState {
   hydrate: () => void;
   set: (itineraryId: string, snapshot: ItineraryMapSnapshot) => void;
   remove: (itineraryId: string) => void;
+  clear: () => void;
   // 저장 목록에 없는 itineraryId 스냅샷을 정리한다.
-  pruneTo: (keepIds: string[]) => void;
 }
 
 function byRecent(snapshots: SnapshotMap): [string, ItineraryMapSnapshot][] {
@@ -92,15 +92,13 @@ export const useItineraryMapSnapshotStore = create<ItineraryMapSnapshotState>(
       set({ snapshots: rest, hydrated: true });
     },
 
-    pruneTo: (keepIds) => {
-      const keep = new Set(keepIds);
-      const current = readStored() ?? get().snapshots;
-      const next = Object.fromEntries(
-        Object.entries(current).filter(([id]) => keep.has(id)),
-      );
-      if (Object.keys(next).length === Object.keys(current).length) return;
-      persist(next);
-      set({ snapshots: next });
+    clear: () => {
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // 저장소를 쓸 수 없으면 남은 것도 없다.
+      }
+      set({ snapshots: {}, hydrated: true });
     },
   }),
 );
