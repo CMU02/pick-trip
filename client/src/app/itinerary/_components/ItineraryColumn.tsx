@@ -3,7 +3,13 @@
 import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import Link from "next/link";
-import { type ReactNode, type RefObject, useEffect, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 
 import { PageHeading } from "@/components/PageHeading";
@@ -16,6 +22,7 @@ import {
   replaceItem,
   togglePinned,
 } from "@/lib/itineraryEdit";
+import { hasUnknownTravel, withTravel } from "@/lib/itineraryTravel";
 import { cn } from "@/lib/utils";
 import { useMapStageStore } from "@/stores/mapStageStore";
 import type { Content } from "@/types/content";
@@ -31,6 +38,7 @@ import {
   lastPlaceNear,
   serverTravel,
 } from "../_lib/itinerarySummary";
+import { timeNoteOf } from "../_lib/legLabels";
 import { useItemPlaces } from "../_lib/useItemPlaces";
 import { DayCard } from "./DayCard";
 import { DayRouteInfo } from "./DayRouteInfo";
@@ -48,8 +56,6 @@ interface ItineraryColumnProps {
   };
   // 장소가 없는 날까지 여행 일수만큼.
   days: Day[];
-  // 고쳐서 시각이 어림값인 날인지.
-  isEditedDay: (day: Day) => boolean;
   mapData: ItineraryMapData;
   // 지도에 놓을 장면의 주인.
   owner: "itinerary" | "trip";
@@ -90,7 +96,6 @@ export const TOP_LINK_CLASS = cn(
 export function ItineraryColumn({
   trip,
   days,
-  isEditedDay,
   mapData,
   owner,
   selectedDay,
@@ -113,9 +118,17 @@ export function ItineraryColumn({
   const [picker, setPicker] = useState<PickerTarget | null>(null);
 
   const dayIndex = Math.max(0, Math.min(selectedDay, days.length - 1));
-  const day = days[dayIndex];
+  const rawDay = days[dayIndex];
   const mapDaysByIndex = new Map(mapData.days.map((d) => [d.dayIndex, d]));
-  const mapDay = mapDaysByIndex.get(day.dayIndex);
+  const mapDay = mapDaysByIndex.get(rawDay.dayIndex);
+  // 그릴 때마다 새 값이면 지도 장면을 다시 놓는다.
+  const day = useMemo(
+    () => withTravel(rawDay, mapDay, travelMode),
+    [rawDay, mapDay, travelMode],
+  );
+  const timedDays = days.map((d) =>
+    withTravel(d, mapDaysByIndex.get(d.dayIndex), travelMode),
+  );
   const places = useItemPlaces(day);
   const isLocating = mapData.status === "loading";
 
@@ -161,9 +174,11 @@ export function ItineraryColumn({
     if (item) setPicker({ kind: "replace", day, item });
   }
 
-  const isEdited = days.some(isEditedDay);
+  const isTravelUnknown = days.some((d) =>
+    hasUnknownTravel(d, mapDaysByIndex.get(d.dayIndex)),
+  );
   const placeCount = days.reduce((sum, d) => sum + d.items.length, 0);
-  const travelSummary = serverTravel(days);
+  const travelSummary = serverTravel(timedDays);
   // 자동차는 길찾기, 대중교통은 서버 값으로 더한다. 한 날이라도 모르면 전체보다 짧다.
   const canSumDistance =
     travelMode === "CAR"
@@ -214,7 +229,7 @@ export function ItineraryColumn({
             mapDay={mapDay}
             places={places}
             travelMode={travelMode}
-            isEdited={day.items.length > 0 && isEditedDay(day)}
+            timeNote={timeNoteOf(rawDay, mapDay, travelMode)}
             isDisabled={isLocked}
             isMapLinked
             // 같은 장소를 나중에 다시 들러도 첫날에만 출발이라고 적는다.
@@ -244,19 +259,19 @@ export function ItineraryColumn({
           items={[]}
           showItemList={false}
           itemCount={placeCount}
-          days={days}
+          days={timedDays}
           travelSummary={{
             ...travelSummary,
             // 기준이 다른 거리가 두 번 나오면 어느 쪽이 맞는지 알 수 없다.
             totalKm: hasDistance ? null : travelSummary.totalKm,
           }}
           departureTime={days[0]?.items[0]?.startTime ?? null}
-          walkingMinutes={isEdited ? null : walkingMinutes}
+          walkingMinutes={walkingMinutes}
         />
         {hasDistance && <TripDistanceCard {...distance} />}
-        {isEdited && (
+        {isTravelUnknown && (
           <p className="mt-3 text-[13px] text-muted-foreground">
-            일정을 바꿔 이동 시간을 다시 계산해야 해요
+            이동 시간을 모르는 구간이 있어 총 이동 시간을 적지 않았어요
           </p>
         )}
       </div>

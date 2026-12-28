@@ -71,6 +71,8 @@ async function remove(title: string) {
   await userEvent.click(row(title).getByRole("button", { name: "빼기" }));
 }
 
+const TRAVEL_MISSING = "이동 시간을 모르는 구간은 빼고 이은 시각이에요";
+
 describe("DraftView", () => {
   let server: ItineraryServer;
 
@@ -120,33 +122,34 @@ describe("DraftView", () => {
   const savedBody = () =>
     server.sent(SAVE)[0].body as unknown as SaveItineraryRequest;
 
-  it("순서를 바꾸면 그날 시각만 다시 흘려 보내고, 다른 날은 그대로 둔다", async () => {
+  it("순서를 바꾸면 그날 시각에 새 순서의 이동 시간을 넣고, 다른 날은 그대로 둔다", async () => {
     await open();
     expect(shownDay()).toEqual([
       ["1", "장소 a", "10:00"],
       ["2", "장소 b", "11:30"],
     ]);
-    expect(
-      screen.queryByText("머무는 시간만 이어 본 시각이에요"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(TRAVEL_MISSING)).not.toBeInTheDocument();
 
     await move("장소 a", "아래로 옮기기");
 
+    // 길을 찾는 동안에는 머무는 시간만 잇고 그렇다고 적는다.
     expect(shownDay()).toEqual([
       ["1", "장소 b", "10:00"],
       ["2", "장소 a", "11:00"],
     ]);
-    expect(
-      screen.getAllByText("머무는 시간만 이어 본 시각이에요"),
-    ).toHaveLength(1);
+    expect(screen.getAllByText(TRAVEL_MISSING)).toHaveLength(1);
+    await waitFor(() =>
+      expect(shownDay()).toEqual([
+        ["1", "장소 b", "10:00"],
+        ["2", "장소 a", "11:10"],
+      ]),
+    );
+    expect(screen.queryByText(TRAVEL_MISSING)).not.toBeInTheDocument();
     await openDay(2);
     expect(shownDay()).toEqual([
       ["1", "장소 c", "10:00"],
       ["2", "장소 d", "11:30"],
     ]);
-    expect(
-      screen.queryByText("머무는 시간만 이어 본 시각이에요"),
-    ).not.toBeInTheDocument();
   });
 
   it("고정만 하면 시각은 서버가 준 그대로다", async () => {
@@ -157,9 +160,7 @@ describe("DraftView", () => {
       row("장소 a").getByRole("button", { name: /고정$/ }),
     ).toHaveAttribute("aria-pressed", "true");
     expect(shownDay()[1][2]).toBe("11:30");
-    expect(
-      screen.queryByText("머무는 시간만 이어 본 시각이에요"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(TRAVEL_MISSING)).not.toBeInTheDocument();
   });
 
   it("상세에 다녀와도 고친 순서가 남고, 만들기는 한 번만 부른다", async () => {
@@ -215,11 +216,12 @@ describe("DraftView", () => {
         title: "장소 e",
         order: 1,
         pinned: false,
-        startTime: "11:00",
-        endTime: "12:00",
+        // 고치자마자 저장해도 그 순서의 길을 기다려 이동 시간을 넣는다.
+        startTime: "11:10",
+        endTime: "12:10",
       }),
     ]);
-    expect(first.totalTravelMinutes).toBeUndefined();
+    expect(first.totalTravelMinutes).toBe(10);
     expect(second).toMatchObject({
       dayIndex: 2,
       totalTravelMinutes: 30,

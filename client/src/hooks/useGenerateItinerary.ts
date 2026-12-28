@@ -2,12 +2,16 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 
+import { loadDaysWithTravel } from "@/hooks/loadDaysWithTravel";
 import { useAuth } from "@/hooks/useAuth";
 import { stayDefaultsQuery, unknownStayIds } from "@/hooks/useStayDefaults";
 import { syncBasket } from "@/lib/basketSync";
 import { type ParsedApiError, parseApiError } from "@/lib/errors";
 import { toSaveDays } from "@/lib/itinerary";
-import { buildLoginPreviewItinerary } from "@/lib/itineraryVariants";
+import {
+  activeVariantOf,
+  buildLoginPreviewItinerary,
+} from "@/lib/itineraryVariants";
 import {
   itineraryDetailKey,
   itineraryListKey,
@@ -162,16 +166,20 @@ export function useGenerateItinerary() {
   }
 
   async function save(title: string): Promise<ItineraryResponse | null> {
-    const days = toSaveDays(draftDays(draft()));
-    if (days.length === 0) return null;
+    const edited = draftDays(draft());
+    if (toSaveDays(edited).length === 0) return null;
     const begun = draft().beginSave();
     if (!begun) return null;
     const { turn: current, data } = begun;
-    const { request } = draft();
+    const { request, variantIndex } = draft();
+    const { travelMode } = activeVariantOf(data, variantIndex);
     const { region, travelDate, duration } = data;
     let saved: ItineraryResponse;
     let uid: string | undefined;
     try {
+      const days = toSaveDays(
+        await loadDaysWithTravel(queryClient, edited, travelMode),
+      );
       saved = await runInTurn(current, (token) => {
         // 세션이 끝난 채로 눌러도 보내면서 회원으로 이어질 수 있어, 보낼 때마다 본다.
         uid = sessionUser()?.uid;

@@ -124,6 +124,9 @@ export interface Item {
   // 테스트 픽스처 호환을 위해 옵셔널로 둔다.
   elevationGainMeters?: number;
   inclinePenaltyMinutes?: number;
+  // 화면에서만 쓰고 저장하지 않는다. 고친 뒤 앞 장소에서 오는 이동 시간을 아직 넣지 않은
+  // 시각인지. 보이거나 저장할 때 withTravel이 넣는다.
+  excludesTravel?: boolean;
 }
 
 // ── 생성 응답 (POST /api/v1/itineraries/generate) ───────────────────

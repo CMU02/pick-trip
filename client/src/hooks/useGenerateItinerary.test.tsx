@@ -61,8 +61,8 @@ const item = (id: string): BasketItem => ({
 const rawDay = (ids: string[]) => ({
   dayIndex: 1,
   date: "2026-08-01",
-  totalTravelMinutes: null,
-  totalTravelKm: null,
+  totalTravelMinutes: 0,
+  totalTravelKm: 0,
   dayNotes: [],
   items: ids.map((contentId, index) => ({
     contentId,
@@ -474,6 +474,7 @@ describe("useGenerateItinerary", () => {
         void hook().save("하동 여행");
         void hook().save("하동 여행");
       });
+      await waitFor(() => expect(sent(SAVE)).toHaveLength(1));
       await answer(() => savedData(["a", "b"]));
 
       await waitFor(() => expect(draft().phase.status).toBe("saved"));

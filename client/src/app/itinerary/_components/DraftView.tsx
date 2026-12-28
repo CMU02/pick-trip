@@ -197,7 +197,6 @@ export function DraftView({
           companions: request.companions,
         }}
         days={days}
-        isEditedDay={(day) => isEditedDay(day, variant.days)}
         timetableRef={timetableRef}
         mapData={mapData}
         owner="itinerary"
@@ -206,7 +205,8 @@ export function DraftView({
         onEdit={draft.edit}
         travelMode={variant.travelMode}
         travel={travel}
-        walkingMinutes={variant.metrics.totalWalkingMinutes}
+        // 고치면 서버가 준 합계가 맞지 않는다.
+        walkingMinutes={isEdited ? null : variant.metrics.totalWalkingMinutes}
         // 예시는 담은 순서대로 놓았을 뿐이라 그곳에서 출발하지 않을 수 있다.
         startContentId={isExample ? undefined : request.options.startContentId}
         isLocked={isSaving}
