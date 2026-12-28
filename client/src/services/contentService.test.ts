@@ -345,6 +345,7 @@ describe("getContentById (apiClient 이관)", () => {
     ["있음", true],
     ["주차요금 없음", true],
     ["가능 (요금 없음)", true],
+    ["주차 가능 (대형버스 불가)", true],
     ["", null],
     [" ", null],
     [null, null],
