@@ -50,7 +50,7 @@ interface ServerBasketItem {
   contentId: string;
   title?: string | null;
   priority: string;
-  desiredStayMinutes: number | null;
+  desiredStayMinutes?: number | null;
 }
 
 interface ServerBasketResponse {
@@ -75,8 +75,8 @@ async function addItem(item: BasketSyncItem): Promise<boolean> {
   }
 }
 
-// 이름 없이 들어간 항목을 이름과 함께 다시 담는다. 서버의 수정(PATCH)은 이름을 받지 않아서
-// 지우고 담는 수밖에 없다. 지우지 못해 옛 항목이 그대로면 false를 돌려준다.
+// 서버의 수정(PATCH)은 이름을 받지 않고 머무는 시간을 비울 수도 없다. 이런 것이 다르면 지우고
+// 다시 담는다. 지우지 못해 옛 항목이 그대로면 false를 돌려준다.
 async function replaceItem(item: BasketSyncItem, itemId: string): Promise<boolean> {
   // 지우기가 실패해도 담아 본다. 옛 항목이 남아 있으면 담기가 중복으로 끝나 알 수 있다.
   await apiClient.delete(`/baskets/items/${itemId}`).catch(() => {});
@@ -93,13 +93,17 @@ async function replaceItem(item: BasketSyncItem, itemId: string): Promise<boolea
 // 서버에 이미 있는 항목을 로컬과 맞춘다.
 async function matchItem(item: BasketSyncItem, existing: ServerBasketItem): Promise<void> {
   // 이름이 없으면 AI가 어떤 곳인지 모르고 일정을 짜고, 안내 문구에도 이름이 빠진다.
-  if (item.title && !existing.title && (await replaceItem(item, existing.itemId))) return;
+  const needsTitle = !!item.title && !existing.title;
+  // 기기에서는 기본값으로 돌아갔는데 서버에 전에 정한 시간이 남아 있으면 그 시간으로 일정이 짜인다.
+  const needsDefaultStay = item.desiredStayMinutes == null && existing.desiredStayMinutes != null;
+  if (needsTitle || needsDefaultStay) {
+    const renewed = { ...item, title: item.title || existing.title || null };
+    if (await replaceItem(renewed, existing.itemId)) return;
+  }
 
   // PATCH는 priority·desiredStayMinutes 둘 다 선택 필드인 부분 갱신이라, 값을 보낸
   // 필드만 바뀌고 나머지는 유지된다 — 바뀐 필드만 골라 담는다(둘 다 없으면 400이라
-  // 안 보낸다). desiredStayMinutes가 null이면 "지우기"가 아니라 "안 보냄"으로 다뤄야
-  // 한다 — 서버가 null 필드를 미변경으로 처리하므로 한번 지정한 값은 되돌릴 수 없다
-  // (types/basket.ts의 BasketItem.desiredStayMinutes 주석 참고).
+  // 안 보낸다).
   const patch: { priority?: string; desiredStayMinutes?: number } = {};
   const priority = PRIORITY_TO_API[item.priority];
   if (existing.priority !== priority) patch.priority = priority;
@@ -116,11 +120,7 @@ async function matchItem(item: BasketSyncItem, existing: ServerBasketItem): Prom
  *
  * `/itineraries/generate`는 요청 body를 받지 않고 서버에 저장된 바구니만 읽어서 AI를 호출하므로,
  * 로그인 사용자가 AI 일정을 생성하려면 이 동기화가 먼저 끝나 있어야 한다.
- *
- * 참고: 백엔드 `BasketRepository.findByUserId`가 items+companions를 한 EntityGraph로 같이
- * 로딩하면서 companions가 2개 이상이면 items가 그만큼 중복되는 버그가 있다. 이 때문에 아래
- * "서버에만 남은 항목 삭제"가 항상 반영되진 않을 수 있다 — 알려진 백엔드 이슈이며 프론트에서
- * 고칠 수 없다.
+ * 일정은 만드는 기기의 바구니가 기준이라, 웹 등 다른 곳에서 정한 값도 이 기기의 값으로 맞춘다.
  */
 export async function syncBasketToServer(input: BasketSyncInput): Promise<void> {
   const { data: current } = await apiClient.get<ServerBasketResponse>('/baskets');
@@ -141,15 +141,11 @@ export async function syncBasketToServer(input: BasketSyncInput): Promise<void> 
   const currentByContentId = new Map(current.items.map((item) => [item.contentId, item]));
   const nextContentIds = new Set(input.items.map((item) => item.contentId));
 
-  // 로컬에서 이미 빠진 서버 항목 제거 (베스트 에포트: 위 EntityGraph 버그로 실패할 수 있음)
+  // 로컬에서 이미 빠진 서버 항목 제거 (실패해도 동기화는 계속한다)
   await Promise.all(
     current.items
       .filter((item) => !nextContentIds.has(item.contentId))
-      .map((item) =>
-        apiClient.delete(`/baskets/items/${item.itemId}`).catch(() => {
-          // 알려진 백엔드 버그로 삭제가 반영 안 될 수 있다. 동기화 자체는 계속 진행한다.
-        }),
-      ),
+      .map((item) => apiClient.delete(`/baskets/items/${item.itemId}`).catch(() => {})),
   );
 
   await Promise.all(
