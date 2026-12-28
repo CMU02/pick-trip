@@ -108,6 +108,29 @@ export async function getContents(
   return { contents, total };
 }
 
+// TourAPI의 축제 분류.
+const FESTIVAL_TYPE_ID = "15";
+// 서버가 한 번에 주는 최대 개수. 넘기면 20개로 되돌아간다.
+const FESTIVAL_SIZE = 40;
+
+export async function getFestivals(
+  region: Region,
+  signal?: AbortSignal,
+): Promise<Content[]> {
+  const query = new URLSearchParams({
+    region,
+    contentTypeId: FESTIVAL_TYPE_ID,
+    size: String(FESTIVAL_SIZE),
+  });
+  const { data } = await apiClient.get<RawContentsResponse>(
+    `/api/v1/contents?${query.toString()}`,
+    { signal },
+  );
+  return data.items
+    .filter((item) => !item.everydayStore)
+    .map((item) => toContent(item, region));
+}
+
 // 백엔드 /api/v1/contents/{id} 상세 응답의 실제 필드 구조.
 interface RawContentDetail {
   contentId: string;
@@ -128,6 +151,9 @@ interface RawContentDetail {
   longitude: number;
   // v2: 없으면 null(지표 조회 실패 또는 지역 통계·프록시 모두 없음).
   visitorStats?: VisitorStats | null;
+  // 축제가 아니거나 서버가 날짜를 읽지 못하면 null.
+  eventStartDate?: string | null;
+  eventEndDate?: string | null;
 }
 
 // 덮어쓴 대표 사진은 https인데 서버(TourAPI)는 같은 사진을 http로 내려주므로
@@ -136,9 +162,24 @@ function isSameImage(a: string, b: string): boolean {
   return a.replace(/^https?:/, "") === b.replace(/^https?:/, "");
 }
 
+// "주차요금 없음"은 주차가 된다는 말이라, 주차 자체가 없다고 시작할 때만 없는 것으로 본다.
+const NO_PARKING =
+  /불가|^\s*(주차\s*(장|시설|공간)?(은|이)?\s*)?없(음|습니다|어요|다)/;
+
 function toParkingAvailable(parking: string | null): boolean | null {
-  if (!parking) return null;
-  return !parking.includes("불가");
+  if (!parking?.trim()) return null;
+  // "가능 (대형버스 불가)"처럼 일부만 막는 말이 뒤에 붙기도 한다.
+  if (/^\s*(주차\s*)?(가능(?!\s*여부)|있음)/.test(parking)) return true;
+  return !NO_PARKING.test(parking);
+}
+
+function toEventPeriod({
+  eventStartDate,
+  eventEndDate,
+}: RawContentDetail): ContentDetail["eventPeriod"] {
+  return eventStartDate && eventEndDate
+    ? { start: eventStartDate, end: eventEndDate }
+    : null;
 }
 
 function toContentDetail(raw: RawContentDetail): ContentDetail {
@@ -170,6 +211,7 @@ function toContentDetail(raw: RawContentDetail): ContentDetail {
     latitude: raw.latitude,
     longitude: raw.longitude,
     visitorStats: raw.visitorStats,
+    eventPeriod: toEventPeriod(raw),
   };
 }
 

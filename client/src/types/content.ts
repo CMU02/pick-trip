@@ -119,6 +119,8 @@ export interface ContentDetail extends Content {
   // (유효성 판단은 src/lib/geo.ts isValidKoreaCoord 가 담당).
   latitude: number;
   longitude: number;
+  // 축제가 열리는 기간("YYYY-MM-DD"). 축제가 아니거나 시작과 끝 중 하나라도 모르면 null.
+  eventPeriod: { start: string; end: string } | null;
 }
 
 export interface ContentsResponse {

@@ -58,7 +58,6 @@ describe("useLoadMoreContents", () => {
     );
 
     expect(result.current.contents).toHaveLength(2);
-    expect(result.current.total).toBe(5);
     expect(result.current.hasMore).toBe(true);
     expect(mockGetContents).not.toHaveBeenCalled();
   });
@@ -137,31 +136,6 @@ describe("useLoadMoreContents", () => {
     await waitFor(() => expect(result.current.hasMore).toBe(false));
   });
 
-  it("다음 페이지의 total이 첫 페이지와 달라도 표시 total은 첫 페이지 값으로 고정된다", async () => {
-    // 백엔드 totalCount가 재동기화로 흔들리는 상황을 흉내낸다.
-    mockGetContents.mockResolvedValueOnce({
-      contents: [makeContent("3")],
-      total: 226,
-    } satisfies ContentsResponse);
-
-    const { result } = renderHook(
-      () =>
-        useLoadMoreContents({
-          queryKey: ["contents", queryParams],
-          queryParams,
-          initialContents: [makeContent("1"), makeContent("2")],
-          initialTotal: 222,
-        }),
-      { wrapper: createWrapper() },
-    );
-
-    expect(result.current.total).toBe(222);
-    act(() => result.current.loadMore());
-
-    await waitFor(() => expect(result.current.contents).toHaveLength(3));
-    expect(result.current.total).toBe(222);
-  });
-
   it("일부 지역이 소진돼 빈 페이지를 받으면 예외 없이 처리되고 더 요청하지 않는다", async () => {
     mockGetContents.mockResolvedValueOnce({
       contents: [],
@@ -187,10 +161,10 @@ describe("useLoadMoreContents", () => {
     expect(result.current.contents).toHaveLength(1);
   });
 
-  it("API 호출이 실패하면 errorMessage가 채워지고 isLoadingMore는 false로 돌아온다", async () => {
-    mockGetContents.mockRejectedValueOnce(
-      new ApiError(500, "콘텐츠를 더 불러오지 못했습니다."),
-    );
+  it("더 받다 실패하면 받은 것을 지키고, 다시 시도하면 이어서 받는다", async () => {
+    mockGetContents
+      .mockRejectedValueOnce(new ApiError(500, "실패"))
+      .mockResolvedValueOnce({ contents: [makeContent("2")], total: 2 });
 
     const { result } = renderHook(
       () =>
@@ -198,19 +172,82 @@ describe("useLoadMoreContents", () => {
           queryKey: ["contents", queryParams],
           queryParams,
           initialContents: [makeContent("1")],
-          initialTotal: 5,
+          initialTotal: 2,
         }),
       { wrapper: createWrapper() },
     );
 
+    expect(result.current.canLoadMore).toBe(true);
     act(() => result.current.loadMore());
 
-    await waitFor(() =>
-      expect(result.current.errorMessage).toBe(
-        "콘텐츠를 더 불러오지 못했습니다.",
-      ),
+    await waitFor(() => expect(result.current.failedStep).toBe("more"));
+    expect(result.current).toMatchObject({
+      isLoadingMore: false,
+      hasMore: true,
+      canLoadMore: false,
+    });
+    expect(result.current.contents).toHaveLength(1);
+
+    act(() => result.current.retry());
+
+    await waitFor(() => expect(result.current.contents).toHaveLength(2));
+    expect(result.current.failedStep).toBeNull();
+    expect(mockGetContents).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 1 }),
     );
-    expect(result.current.isLoadingMore).toBe(false);
+  });
+
+  it("첫 요청이 실패하면 처음부터 다시 받는다", async () => {
+    mockGetContents
+      .mockRejectedValueOnce(new ApiError(500, "실패"))
+      .mockResolvedValueOnce({ contents: [makeContent("1")], total: 1 });
+
+    const { result } = renderHook(
+      () =>
+        useLoadMoreContents({
+          queryKey: ["contents", queryParams],
+          queryParams,
+        }),
+      { wrapper: createWrapper() },
+    );
+
+    await waitFor(() => expect(result.current.failedStep).toBe("first"));
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.canLoadMore).toBe(false);
+
+    act(() => result.current.retry());
+
+    await waitFor(() => expect(result.current.contents).toHaveLength(1));
+    expect(result.current.failedStep).toBeNull();
+    expect(mockGetContents).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 0 }),
+    );
+  });
+
+  it("거듭 불러도 한 번에 하나만 받는다", async () => {
+    mockGetContents.mockResolvedValue({
+      contents: [makeContent("2")],
+      total: 2,
+    });
+
+    const { result } = renderHook(
+      () =>
+        useLoadMoreContents({
+          queryKey: ["contents", queryParams],
+          queryParams,
+          initialContents: [makeContent("1")],
+          initialTotal: 2,
+        }),
+      { wrapper: createWrapper() },
+    );
+
+    act(() => {
+      result.current.loadMore();
+      result.current.loadMore();
+    });
+
+    await waitFor(() => expect(result.current.contents).toHaveLength(2));
+    expect(mockGetContents).toHaveBeenCalledTimes(1);
   });
 
   it("initialContents/initialTotal을 넘기지 않으면 마운트 즉시 0페이지를 요청한다", async () => {

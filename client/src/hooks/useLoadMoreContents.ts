@@ -2,15 +2,9 @@
 
 import { useInfiniteQuery } from "@tanstack/react-query";
 
-import {
-  CONTENT_PAGE_SIZE,
-  getContentFetchErrorMessage,
-  mergeUniqueContents,
-} from "@/lib/content";
+import { CONTENT_PAGE_SIZE, mergeUniqueContents } from "@/lib/content";
 import { type GetContentsParams, getContents } from "@/services/contentService";
 import type { Content, ContentsResponse } from "@/types/content";
-
-export { CONTENT_PAGE_SIZE };
 
 // 지역 탭(시드 없는 조건)도 이 시간 동안은 신선한 것으로 간주해, 같은 조건으로
 // 다시 마운트해도(탭 재선택) 즉시 백그라운드 refetch를 걸지 않는다. 콘텐츠
@@ -30,18 +24,21 @@ interface UseLoadMoreContentsParams {
   // 둘 다 생략한다 — 훅이 마운트 즉시 네트워크로 0페이지를 받아온다.
   initialContents?: Content[];
   initialTotal?: number;
-  pageSize?: number;
 }
 
 interface UseLoadMoreContentsResult {
   contents: Content[];
-  total: number;
   hasMore: boolean;
   // 시드도 없고 아직 아무 페이지도 못 받은 첫 로딩 상태(스켈레톤 표시용).
   isLoading: boolean;
   isLoadingMore: boolean;
-  errorMessage: string | null;
+  // 지금 loadMore를 부르면 다음 페이지를 받는지. 받는 중이거나 실패해 멈췄으면 아니다.
+  canLoadMore: boolean;
+  // 받지 못한 요청. 첫 요청이면 보여 줄 것이 없고, 더 받기면 앞서 받은 것이 남아 있다.
+  failedStep: "first" | "more" | null;
   loadMore: () => void;
+  // 받지 못한 요청만 다시 보낸다.
+  retry: () => void;
 }
 
 export function useLoadMoreContents({
@@ -49,7 +46,6 @@ export function useLoadMoreContents({
   queryParams,
   initialContents,
   initialTotal,
-  pageSize = CONTENT_PAGE_SIZE,
 }: UseLoadMoreContentsParams): UseLoadMoreContentsResult {
   const hasSeed = initialContents !== undefined && initialTotal !== undefined;
 
@@ -59,7 +55,7 @@ export function useLoadMoreContents({
       getContents({
         ...queryParams,
         page: pageParam as number,
-        size: pageSize,
+        size: CONTENT_PAGE_SIZE,
       }),
     initialPageParam: 0,
     // 이번 페이지에서 아무 항목도 못 받았거나, 지금까지 받은 개수가 total에
@@ -91,26 +87,33 @@ export function useLoadMoreContents({
     staleTime: hasSeed ? Number.POSITIVE_INFINITY : CONTENT_LIST_STALE_TIME,
   });
 
-  const pages = query.data?.pages ?? [];
-  const contents = mergeUniqueContents(pages.flatMap((p) => p.contents));
-  // total은 첫 페이지(0페이지 = 모든 지역을 한 번에 조회) 값으로 고정한다.
-  // 마지막 페이지 값을 쓰면 백엔드 totalCount가 재동기화 등으로 조금이라도
-  // 흔들릴 때 "더보기"를 누를 때마다 표시 개수(222 ↔ 226)가 달라진다.
-  const total = pages[0]?.total ?? initialTotal ?? 0;
+  const hasData = query.data !== undefined;
+  const contents = mergeUniqueContents(
+    query.data?.pages.flatMap((page) => page.contents) ?? [],
+  );
+
+  let failedStep: UseLoadMoreContentsResult["failedStep"] = null;
+  if (query.isError && !hasData) failedStep = "first";
+  else if (query.isFetchNextPageError) failedStep = "more";
+
+  // cancelRefetch의 기본값은 받던 요청을 버리고 다시 보내는 것이다.
+  const loadMore = () => {
+    void query.fetchNextPage({ cancelRefetch: false });
+  };
 
   return {
     contents,
-    total,
-    // 다음 페이지 존재 여부는 React Query의 판단(getNextPageParam 결과)을
-    // 따른다. total이 흔들려도 눌리지 않는 "더보기" 버튼이 생기지 않는다.
-    hasMore: query.hasNextPage ?? contents.length < total,
-    isLoading: query.isLoading,
-    isLoadingMore: query.isFetchingNextPage,
-    errorMessage: query.isError
-      ? getContentFetchErrorMessage(query.error)
-      : null,
-    loadMore: () => {
-      void query.fetchNextPage();
+    hasMore: query.hasNextPage,
+    // 인터넷이 끊기면 요청이 멈춘 채 기다리다 이어진다. 그동안도 받는 중으로 본다.
+    isLoading: query.isPending,
+    isLoadingMore: query.isFetchingNextPage || (hasData && query.isPaused),
+    canLoadMore:
+      query.hasNextPage && query.fetchStatus === "idle" && failedStep === null,
+    failedStep,
+    loadMore,
+    retry: () => {
+      if (failedStep === "first") void query.refetch();
+      else loadMore();
     },
   };
 }

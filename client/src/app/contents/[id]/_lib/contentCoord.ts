@@ -1,10 +1,8 @@
 import { isValidKoreaCoord } from "@/lib/geo";
 import type { ContentDetail } from "@/types/content";
 
-// 콘텐츠 상세가 좌표 기반 UI(지도·근처 콘텐츠)를 그리는지 판정한다.
-// ContentDetailView가 지도를 그릴지, page.tsx가 Kakao Maps SDK를 미리 받을지를
-// 같은 조건으로 정해야 하므로 한 곳에 둔다. ContentDetailView는 "use client"
-// 모듈이라 거기서 export하면 서버 컴포넌트인 page.tsx가 호출할 수 없다.
+// 좌표로 하는 것(지도, 길찾기, 가까운 곳)을 보일지 판정한다. 서버의 page.tsx와 브라우저의
+// 화면이 같은 조건을 써야 하고, "use client" 모듈의 함수는 서버가 부를 수 없어 따로 둔다.
 export function hasContentCoord(
   content: Pick<ContentDetail, "latitude" | "longitude">,
 ): boolean {

@@ -127,15 +127,23 @@ html:has([data-scroll="page"]) {
     --map-h: 0px;
   }
 }
-/* 휴대폰의 바구니는 지도와 목록을 번갈아 본다. 지도를 열면 남은 높이를 다 쓴다. */
+/* 휴대폰의 바구니, 탐색, 상세는 지도와 본문을 번갈아 본다. 지도를 열면 남은 높이를 다 쓴다. */
 @media (max-width: 767px) {
-  html:has([data-map-route="basket"]) {
+  html:has(
+    :is(
+      [data-map-route="basket"],
+      [data-map-route="explore"],
+      [data-map-route="place"]
+    )
+  ) {
     --map-h: calc(100dvh - var(--header-h) - var(--tabbar-h));
   }
 }
-/* 지도를 접었거나, 저장한 일정에 보일 지도가 없다. 휴대폰의 일정 목록에는 늘 없다. */
+/* 지도를 접었거나 보일 지도가 없다. 휴대폰의 일정 목록에는 늘 없다. */
 html[data-basket-map="folded"]:has([data-map-route="basket"]),
-html:has([data-map-blank]),
+html[data-explore-map="folded"]:has([data-map-route="explore"]),
+html[data-place-map="folded"]:has([data-map-route="place"]),
+html:has(:is([data-map-blank], [data-slot="no-map"])),
 html:not([data-member]):has(
   :is([data-map-route="saved"], [data-map-route="trip"])
 ) {

@@ -24,21 +24,47 @@ export interface PinLayer {
 }
 
 const Z_SMALL = 1;
+const Z_CURRENT = 100;
 const Z_HOT = 101;
 const Z_SELECTED = 102;
 // 이름표는 앞 번호의 것이 남으므로 원도 앞 번호가 위에 온다. 아니면 2번 옆에 1번의
 // 이름이 붙어 보인다.
-const baseZIndex = ({ number }: ScenePin) =>
-  number === null ? Z_SMALL : Math.max(Z_SMALL + 1, 100 - number);
+function baseZIndex({ number, hasName, isCurrent }: ScenePin): number {
+  if (isCurrent) return Z_CURRENT;
+  if (number !== null) return Math.max(Z_SMALL + 1, 100 - number);
+  return hasName ? Z_SMALL + 1 : Z_SMALL;
+}
 
-const NAME_GAP = 20;
+const isNamed = ({ number, hasName }: ScenePin) =>
+  number !== null || hasName === true;
+
+// 이름표 자리를 잡는 차례. 자리가 모자라면 앞의 것이 남는다.
+function nameOrder({ number, hasName, isCurrent }: ScenePin): number {
+  if (number !== null) return number;
+  if (!hasName) return Number.MAX_VALUE;
+  return isCurrent ? 1e6 : 2e6;
+}
+
+// 핀 한가운데에서 이름표까지. map-stage.module.css의 --name-gap과 같다.
+function nameGap({ number, hasName, isCurrent }: ScenePin): number {
+  if (isCurrent) return 18;
+  return number === null && hasName ? 15 : 20;
+}
+
 // 그리기 전이라 폭은 글자 수로 어림한다.
 const nameWidth = ({ content }: ScenePin) =>
   Math.min(content.name.length * 13 + 22, 180);
 
-const dotRadius = ({ number }: ScenePin) => (number === null ? 7 : 14);
+function dotRadius({ number, isCurrent }: ScenePin): number {
+  if (isCurrent) return 10;
+  return number === null ? 7 : 14;
+}
 
-function pinLabel({ content, number, isInBasket, status }: ScenePin): string {
+function pinLabel(pin: ScenePin): string {
+  const { content, number, isInBasket, status, isCurrent } = pin;
+  if (number === null) {
+    return isCurrent ? `${content.name}, 지금 보고 있는 곳` : content.name;
+  }
   const state = status ?? (isInBasket ? "바구니에 담음" : "담이 추천");
   return `${number} ${content.name}, ${state}`;
 }
@@ -63,6 +89,9 @@ export function createPinLayer(
     const isNumbered = pin.number !== null;
     button.dataset.kind = isNumbered ? "number" : "small";
     button.dataset.inBasket = String(pin.isInBasket);
+    button.toggleAttribute("data-named", !isNumbered && isNamed(pin));
+    button.toggleAttribute("data-current", pin.isCurrent === true);
+    button.toggleAttribute("data-faint", pin.isFaint === true);
     dot.textContent = isNumbered ? String(pin.number) : "";
     name.textContent = pin.content.name;
     if (isNumbered) {
@@ -84,7 +113,7 @@ export function createPinLayer(
     const isRaised = isSelected || key === hot;
     button.toggleAttribute("data-raised", isRaised);
     button.toggleAttribute("data-selected", isSelected);
-    name.hidden = !isRaised && (pin.number === null || entry.isNameCovered);
+    name.hidden = !isRaised && (!isNamed(pin) || entry.isNameCovered);
 
     const zIndex = isSelected ? Z_SELECTED : isRaised ? Z_HOT : baseZIndex(pin);
     if (entry.zIndex !== zIndex) {
@@ -92,7 +121,7 @@ export function createPinLayer(
       overlay.setZIndex(zIndex);
     }
     if (isRaised) {
-      const right = pointOf(pin).x + NAME_GAP + nameWidth(pin);
+      const right = pointOf(pin).x + nameGap(pin) + nameWidth(pin);
       button.toggleAttribute("data-flipped", right > width);
     } else {
       button.removeAttribute("data-flipped");
@@ -159,7 +188,7 @@ export function createPinLayer(
     button.onfocus = () => {
       button.removeAttribute("aria-hidden");
       if (entry.pin.number === null) {
-        button.setAttribute("aria-label", entry.pin.content.name);
+        button.setAttribute("aria-label", pinLabel(entry.pin));
       }
     };
     button.onblur = () => paint(entry);
@@ -173,9 +202,9 @@ export function createPinLayer(
 
   function layoutNames(mapWidth: number): void {
     width = mapWidth;
-    // 자리가 모자라면 앞 번호의 이름표를 남긴다.
-    const orderOf = ({ pin }: PinEntry) => pin.number ?? Number.MAX_VALUE;
-    const all = [...entries.values()].sort((a, b) => orderOf(a) - orderOf(b));
+    const all = [...entries.values()].sort(
+      (a, b) => nameOrder(a.pin) - nameOrder(b.pin),
+    );
     let points: kakao.maps.Point[];
     try {
       points = all.map(({ pin }) => pointOf(pin));
@@ -185,9 +214,9 @@ export function createPinLayer(
     const shown: { left: number; right: number; y: number }[] = [];
     const isNear = (y: number, otherY: number) => Math.abs(otherY - y) < 28;
     all.forEach((entry, i) => {
-      if (entry.pin.number === null) return;
+      if (!isNamed(entry.pin)) return;
       const { x, y } = points[i];
-      const left = x + NAME_GAP;
+      const left = x + nameGap(entry.pin);
       const right = left + nameWidth(entry.pin);
       entry.isNameCovered =
         right > mapWidth ||
@@ -256,6 +285,9 @@ export function createPinLayer(
           before.number !== pin.number ||
           before.isInBasket !== pin.isInBasket ||
           before.status !== pin.status ||
+          before.hasName !== pin.hasName ||
+          before.isCurrent !== pin.isCurrent ||
+          before.isFaint !== pin.isFaint ||
           before.content.name !== pin.content.name
         ) {
           paint(entry);

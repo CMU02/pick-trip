@@ -36,6 +36,11 @@ interface Screen {
   scroll: "page" | "inside";
   size: [number, number];
   basketMap?: "open" | "folded";
+  exploreMap?: "open" | "folded";
+  placeMap?: "open" | "folded";
+  hasNoMap?: boolean;
+  hasMapFab?: boolean;
+  hasPlaceHeader?: boolean;
   panel?: "open" | "floating";
   hasTalk?: boolean;
   isMember?: boolean;
@@ -48,6 +53,11 @@ function setup({
   scroll,
   size,
   basketMap,
+  exploreMap,
+  placeMap,
+  hasNoMap,
+  hasMapFab,
+  hasPlaceHeader,
   panel,
   hasTalk,
   isMember,
@@ -55,6 +65,8 @@ function setup({
 }: Screen) {
   const { dataset } = document.documentElement;
   if (basketMap) dataset.basketMap = basketMap;
+  if (exploreMap) dataset.exploreMap = exploreMap;
+  if (placeMap) dataset.placeMap = placeMap;
   if (hasTalk) dataset.talk = "";
   if (isMember) dataset.member = "";
   document.body.innerHTML = `
@@ -64,7 +76,10 @@ function setup({
         ${isBlank ? "data-map-blank" : ""}>
         <div class="column">
           <div class="body">
-            ${scroll === "page" ? '<div data-slot="action-bar"></div>' : ""}
+            ${scroll === "page" && route !== "explore" ? '<div data-slot="action-bar"></div>' : ""}
+            ${hasNoMap ? '<span hidden data-slot="no-map"></span>' : ""}
+            ${hasPlaceHeader ? '<header data-slot="place-header"></header>' : ""}
+            ${hasMapFab ? '<button data-slot="map-fab"></button>' : ""}
           </div>
         </div>
         <div class="map"><div data-slot="docked-peek"></div></div>
@@ -84,6 +99,8 @@ afterEach(() => {
   document.head.innerHTML = "";
   document.body.innerHTML = "";
   delete document.documentElement.dataset.basketMap;
+  delete document.documentElement.dataset.exploreMap;
+  delete document.documentElement.dataset.placeMap;
   delete document.documentElement.dataset.talk;
   delete document.documentElement.dataset.member;
 });
@@ -241,6 +258,150 @@ describe("shell.module.css 저장한 일정", () => {
       expect(style(".column").width).toBe("var(--column-w)");
     },
   );
+});
+
+describe("shell.module.css 탐색과 상세", () => {
+  const explore = { route: "explore", scroll: "page" } as const;
+  const place = { route: "place", scroll: "page" } as const;
+  const LOW: [number, number] = [800, 360];
+  const mapHeight = (style: ReturnType<typeof setup>) =>
+    style("html").getPropertyValue("--map-h");
+
+  it.each([
+    ["explore", TABLET, "42"],
+    ["explore", DESKTOP, null],
+    ["place", TABLET, "42"],
+    ["place", DESKTOP, null],
+  ] as const)(
+    "%s의 지도는 %j에서 회원이 아니어도 붙어 있다",
+    (route, size, share) => {
+      const style = setup({
+        route,
+        scroll: "page",
+        size: [...size],
+        [`${route}Map`]: "open",
+      });
+
+      expect(style(".map").display).toBe("grid");
+      expect(style(".map").position).toBe("sticky");
+      expect(style(".column").display).toBe("flex");
+      if (share) expect(mapHeight(style)).toContain(`0.${share}`);
+      else expect(mapHeight(style)).toBe("0px");
+    },
+  );
+
+  it("본문 열의 너비를 화면마다 정한다", () => {
+    const widthOf = (route: string) => {
+      document.head.innerHTML = "";
+      return setup({ route, scroll: "page", size: DESKTOP })(".stage")
+        .getPropertyValue("--column-w")
+        .replace(/\s/g, "");
+    };
+
+    expect(widthOf("explore")).toBe("clamp(420px,39vw,580px)");
+    expect(widthOf("place")).toBe("clamp(400px,36vw,520px)");
+  });
+
+  it.each([TABLET, DESKTOP])(
+    "%j에서 접은 탐색은 지도 없이 전체 폭을 쓴다",
+    (...size) => {
+      const style = setup({
+        ...explore,
+        size: size as [number, number],
+        exploreMap: "folded",
+      });
+
+      expect(style(".map").display).toBe("none");
+      expect(mapHeight(style)).toBe("0px");
+      expect(style(".column").width).toBe("auto");
+      expect(style(".body").maxWidth).toBe("none");
+    },
+  );
+
+  it("세션 안내는 상세의 머리와 휴대폰 지도의 버튼 아래로 비킨다", () => {
+    const gapOf = (screen: Omit<Screen, "scroll">) => {
+      document.head.innerHTML = "";
+      return setup({ ...screen, scroll: "page" })(".frame")
+        .getPropertyValue("--session-gap")
+        .trim();
+    };
+    const place = { route: "place", hasPlaceHeader: true };
+
+    expect(gapOf({ route: "explore", size: DESKTOP })).toBe("12px");
+    expect(gapOf({ ...place, size: MOBILE, placeMap: "folded" })).toBe("76px");
+    expect(gapOf({ ...place, size: DESKTOP })).toBe("72px");
+    expect(gapOf({ ...place, size: MOBILE, placeMap: "open" })).toBe("68px");
+    expect(gapOf({ route: "explore", size: MOBILE, exploreMap: "open" })).toBe(
+      "68px",
+    );
+  });
+
+  it("탐색을 접은 것이 바구니의 폭을 바꾸지 않는다", () => {
+    const style = setup({
+      route: "basket",
+      scroll: "page",
+      size: DESKTOP,
+      basketMap: "folded",
+      exploreMap: "folded",
+    });
+    expect(style(".body").maxWidth).toBe("760px");
+  });
+
+  it.each([
+    ["explore", "exploreMap"],
+    ["place", "placeMap"],
+  ] as const)(
+    "휴대폰의 %s는 지도와 본문 가운데 하나만 보이고, 알림은 보이는 것을 비킨다",
+    (route, mark) => {
+      const base = { route, scroll: "page", size: MOBILE } as const;
+      const hasMapFab = route === "explore";
+      const open = setup({ ...base, hasMapFab, [mark]: "open" });
+      expect(open(".column").display).toBe("none");
+      expect(open(".map").display).toBe("grid");
+      expect(open(".map").height).toBe("var(--map-h)");
+      expect(mapHeight(open)).toContain("100dvh");
+      expect(open(".frame").getPropertyValue("--notice-gap")).toBe("16px");
+      expect(open(".notice").bottom).toBe("auto");
+
+      document.head.innerHTML = "";
+      const folded = setup({ ...base, hasMapFab, [mark]: "folded" });
+      expect(folded(".column").display).toBe("flex");
+      expect(folded(".map").display).toBe("none");
+      expect(mapHeight(folded)).toBe("0px");
+      expect(folded(".notice").bottom).not.toBe("auto");
+      expect(folded(".frame").getPropertyValue("--notice-gap")).toBe(
+        hasMapFab ? "88px" : "112px",
+      );
+    },
+  );
+
+  it("탐색의 지도를 연 채 상세로 가도 상세의 본문이 보인다", () => {
+    const style = setup({
+      ...place,
+      size: MOBILE,
+      exploreMap: "open",
+      placeMap: "folded",
+    });
+    expect(style(".column").display).toBe("flex");
+    expect(style(".map").display).toBe("none");
+  });
+
+  it.each([
+    ["서버가 그린 표시만 있어도", { hasNoMap: true }],
+    ["화면이 알린 뒤에도", { hasNoMap: true, isBlank: true }],
+  ])("지도가 없는 장소에는 %s 어느 폭에서나 지도 자리가 없다", (_, mark) => {
+    for (const size of [MOBILE, TABLET, DESKTOP, LOW]) {
+      document.head.innerHTML = "";
+      const placeMap = size === MOBILE ? "folded" : "open";
+      const style = setup({ ...place, ...mark, size, placeMap });
+
+      expect(style(".map").display).toBe("none");
+      expect(mapHeight(style)).toBe("0px");
+      expect(style(".column").display).toBe("flex");
+      expect(style(".column").width).toBe("auto");
+      expect(style(".body").maxWidth).toBe("760px");
+    }
+  });
 });
 
 describe("shell.module.css 대화 화면", () => {

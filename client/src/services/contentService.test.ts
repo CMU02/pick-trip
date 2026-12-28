@@ -5,6 +5,7 @@ import {
   getContentById,
   getContentSummaries,
   getContents,
+  getFestivals,
   getNearbyContents,
 } from "./contentService";
 
@@ -286,6 +287,7 @@ describe("getContentById (apiClient 이관)", () => {
       imageUrls: ["https://example.com/2.jpg"],
       latitude: 35.2345,
       longitude: 127.6789,
+      eventPeriod: null,
     });
   });
 
@@ -315,53 +317,60 @@ describe("getContentById (apiClient 이관)", () => {
     expect(result.longitude).toBe(0);
   });
 
-  it("parking에 '불가'가 없으면 true로 변환한다", async () => {
-    mockGet.mockResolvedValueOnce({
-      data: {
-        contentId: "c-1",
-        title: "쌍계사",
-        address: "하동군",
-        summary: "천년 고찰",
-        useTime: null,
-        restDate: null,
-        parking: "가능",
-        stayDuration: null,
-        reservationRequired: null,
-        dataSource: null,
-        images: [],
-        region: "HADONG",
-      },
-    });
+  const rawDetail = {
+    contentId: "c-2",
+    title: "부석사",
+    address: "영주시",
+    summary: "",
+    useTime: null,
+    restDate: null,
+    parking: null,
+    stayDuration: null,
+    reservationRequired: null,
+    dataSource: null,
+    images: [],
+    region: "YEONGJU",
+    latitude: 36.99,
+    longitude: 128.68,
+  };
 
-    const result = await getContentById("c-1");
+  it.each([
+    ["없음", false],
+    ["주차장 없음", false],
+    ["주차 시설 없음", false],
+    ["주차시설이 없습니다", false],
+    ["불가", false],
+    ["주차 불가능", false],
+    ["주차 가능 여부: 불가", false],
+    ["가능", true],
+    ["있음", true],
+    ["주차요금 없음", true],
+    ["가능 (요금 없음)", true],
+    ["주차 가능 (대형버스 불가)", true],
+    ["", null],
+    [" ", null],
+    [null, null],
+  ])("주차 안내가 %j이면 parking은 %s다", async (parking, expected) => {
+    mockGet.mockResolvedValueOnce({ data: { ...rawDetail, parking } });
 
-    expect(result.parking).toBe(true);
-    expect(result.imageUrl).toBeNull();
-    expect(result.imageUrls).toEqual([]);
+    expect((await getContentById("c-2")).parking).toBe(expected);
   });
 
-  it("parking이 없으면 null로 변환한다", async () => {
-    mockGet.mockResolvedValueOnce({
-      data: {
-        contentId: "c-1",
-        title: "쌍계사",
-        address: "하동군",
-        summary: "천년 고찰",
-        useTime: null,
-        restDate: null,
-        parking: null,
-        stayDuration: null,
-        reservationRequired: null,
-        dataSource: null,
-        images: [],
-        region: "HADONG",
-      },
-    });
+  it.each([
+    ["2027-05-01", "2027-05-05", { start: "2027-05-01", end: "2027-05-05" }],
+    ["2027-05-01", null, null],
+    [null, "2027-05-05", null],
+    [undefined, undefined, null],
+  ])(
+    "축제 기간이 %s ~ %s이면 둘 다 있을 때만 싣는다",
+    async (eventStartDate, eventEndDate, expected) => {
+      mockGet.mockResolvedValueOnce({
+        data: { ...rawDetail, eventStartDate, eventEndDate },
+      });
 
-    const result = await getContentById("c-1");
-
-    expect(result.parking).toBeNull();
-  });
+      expect((await getContentById("c-2")).eventPeriod).toEqual(expected);
+    },
+  );
 
   it("API가 오류를 반환하면 그대로 throw한다", async () => {
     mockGet.mockRejectedValueOnce(new ApiError(404, "Not Found"));
@@ -647,5 +656,35 @@ describe("getContentSummaries", () => {
   it("id가 없으면 요청하지 않는다", async () => {
     expect(await getContentSummaries([])).toEqual([]);
     expect(apiClient.post).not.toHaveBeenCalled();
+  });
+});
+
+describe("getFestivals", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("그 지역의 축제만 묻고, 여행지로 보기 어려운 매장은 뺀다", async () => {
+    const item = { address: "하동군", firstImage: "", category: "FESTIVAL" };
+    mockGet.mockResolvedValueOnce({
+      data: {
+        totalCount: 2,
+        items: [
+          { ...item, contentId: "f-1", title: "야생차문화축제" },
+          { ...item, contentId: "f-2", title: "마트", everydayStore: true },
+        ],
+      },
+    });
+    const { signal } = new AbortController();
+
+    const festivals = await getFestivals("HADONG", signal);
+
+    expect(mockGet).toHaveBeenCalledExactlyOnceWith(
+      "/api/v1/contents?region=HADONG&contentTypeId=15&size=40",
+      { signal },
+    );
+    expect(festivals).toMatchObject([
+      { id: "f-1", name: "야생차문화축제", region: "HADONG" },
+    ]);
   });
 });

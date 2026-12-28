@@ -85,8 +85,8 @@ src/
 - route-level 로딩은 `loading.tsx`, 오류는 `error.tsx`, 404는 `not-found.tsx`를 사용한다.
 - 여러 라우트에서 공유되기 전까지는 라우트 내부 `_components`에 둔다.
 - 공유가 확실해진 컴포넌트만 `src/components`로 이동한다.
-- `/chat`, `/chat/history`, `/basket`, `/itinerary`, `/itineraries`, `/itineraries/[id]`는 `AppShell`의 이어지는 지도를 쓴다. 지도를 따로 만들지 않고 `mapStageStore`에 장면을 놓는다. 이어지는 지도를 쓰는 주소는 `src/lib/mapRoutes.ts`에 적는다. (`docs/adr/client/0002-one-map-in-app-shell.md`)
-- `/contents`는 조건(지역 · 날짜 · 기간)을 받아 바구니와 함께 보여주는 콘텐츠 목록, `/explore`는 조건 없이 둘러보는 목록이다. 둘 다 정식 라우트이며, `/contents`는 헤더의 바구니 링크처럼 조건 없이 들어와도 전체 지역 · 오늘 기준 기본 조건으로 렌더한다.
+- `/chat`, `/chat/history`, `/explore`, `/contents/[id]`, `/basket`, `/itinerary`, `/itineraries`, `/itineraries/[id]`는 `AppShell`의 이어지는 지도를 쓴다. 지도를 따로 만들지 않고 `mapStageStore`에 장면을 놓는다. 이어지는 지도를 쓰는 주소는 `src/lib/mapRoutes.ts`에 적는다. (`docs/adr/client/0002-one-map-in-app-shell.md`)
+- 장소 목록은 `/explore` 하나다. 예전 목록 주소인 `/contents`와 `/dashboard/for-you`는 조건을 이어 `/explore`로 보낸다. 장소 상세는 `/contents/[id]` 그대로다.
 
 ## API와 타입 경계
 

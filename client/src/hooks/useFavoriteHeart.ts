@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { useFavorites } from "@/hooks/useFavorites";
 import { useRoutePathname } from "@/hooks/useRoutePathname";
+import { SESSION_CHECKING, showNotice } from "@/stores/noticeStore";
 import type { Content } from "@/types/content";
 
 // 콘텐츠 카드/상세의 찜 하트 상태와 토글 동작을 한곳에 모은 얇은 훅.
@@ -30,6 +31,11 @@ export function useFavoriteHeart(content: Content) {
   const pending = isFavoritePending(content.id);
 
   function toggle() {
+    // 확인이 늦어지는 회원을 로그인 화면으로 보내지 않는다.
+    if (status === "loading") {
+      showNotice(SESSION_CHECKING);
+      return;
+    }
     if (!authed) {
       // 고른 지역·날짜·동행은 쿼리에 있다. 버리면 로그인하고 돌아와 다시 골라야 한다.
       const next = `${pathname}${window.location.search}`;

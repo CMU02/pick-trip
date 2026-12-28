@@ -33,7 +33,7 @@ export function FavoritesClient() {
   if (status === "loading") {
     return (
       <div className="member-only">
-        <BrowseSkeleton hasFilter={false} />
+        <BrowseSkeleton />
       </div>
     );
   }

@@ -2,10 +2,12 @@ import { isValidKoreaCoord } from "@/lib/geo";
 import { SITE_URL } from "@/lib/site";
 import type { ContentDetail } from "@/types/content";
 
+import { placePhotos } from "./placePhotos";
+
 // 콘텐츠 상세의 JSON-LD.
 //
-// 카페도 FOOD로 분류돼 있어 Restaurant로 좁히지 않는다. 축제는 Event에 필수인
-// 시작일이 응답에 없어 TouristAttraction으로 둔다.
+// 카페도 FOOD로 분류돼 있어 Restaurant로 좁히지 않는다. 기간(eventPeriod)을 모르는
+// 축제가 있고 Event에는 시작일이 꼭 있어야 하므로, 축제도 모두 TouristAttraction으로 둔다.
 //
 // operatingHours·closedDay를 openingHours로 넣지 않는 이유: TourAPI 원본이
 // "연중무휴", "09:00~18:00 (동절기 17:00)" 같은 자유 텍스트라 schema.org가
@@ -14,11 +16,7 @@ import type { ContentDetail } from "@/types/content";
 export function buildContentJsonLd(content: ContentDetail) {
   const url = new URL(`/contents/${content.id}`, SITE_URL).toString();
 
-  // imageUrls에는 대표 사진이 빠져 있다.
-  const images = [
-    ...(content.imageUrl ? [content.imageUrl] : []),
-    ...content.imageUrls,
-  ];
+  const images = placePhotos(content);
 
   const summary = content.summary?.replace(/\s+/g, " ").trim();
 

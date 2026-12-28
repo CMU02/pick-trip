@@ -15,8 +15,8 @@ export const metadata: Metadata = {
 export default function ChatPage() {
   return (
     <>
-      <KakaoMapsPreload />
       <ChatClient />
+      <KakaoMapsPreload />
     </>
   );
 }

@@ -2,6 +2,10 @@ import { create } from "zustand";
 
 const NOTICE_MS = 4500;
 
+/** 회원인지 아직 몰라 할 수 없을 때. */
+export const SESSION_CHECKING =
+  "로그인 상태를 확인하고 있어요. 잠시 후 다시 눌러 주세요.";
+
 export interface Notice {
   id: number;
   text: string;

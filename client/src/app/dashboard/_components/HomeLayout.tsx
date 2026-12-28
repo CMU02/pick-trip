@@ -4,11 +4,22 @@ import {
   HOME_VIEW_TOGGLE_SIZE,
   HomeViewToggle,
 } from "@/components/layout/HomeViewToggle";
+import { CARD_HEAD_CLASS } from "@/components/surfaceStyles";
 import { cn } from "@/lib/utils";
 
+import { HomeSearch } from "./HomeSearch";
 import styles from "./home.module.css";
 
 const CONTAINER_CLASS = "mx-auto w-full max-w-[1104px] px-4 md:px-8";
+const PLACEHOLDER_CLASS = "rounded-lg bg-muted";
+
+// 추천 카드의 머리. 좁은 폭에서는 두 줄 이름에 맞춰 둬, 이름 길이에 따라 사진 크기가
+// 바뀌지 않는다. 아주 좁으면 이름 아래 줄도 두 줄이 된다.
+// loading.tsx도 자리표시에 쓰므로 "use client"가 없는 이 파일에 둔다.
+export const WEEK_HEAD_CLASS = cn(
+  CARD_HEAD_CLASS,
+  "min-h-[92px] py-3 @sm:min-h-0 @max-[340px]:min-h-[112px]",
+);
 
 interface HomeLayoutProps {
   // 추천을 못 받으면 없다. 그때는 지역 카드가 두 칸을 다 쓴다.
@@ -47,22 +58,31 @@ export function HomeLayout({
                 고른 곳을 하루 길로 이어 드려요
               </h1>
               <p className="mt-1 text-base leading-6 text-muted-foreground">
-                어디로, 며칠, 누구와 가는지 아래에 적어 주세요. 담이가 고른 곳은
-                지도에 바로 표시돼요.
+                담이에게 묻거나, 지역을 골라 직접 둘러보세요.
               </p>
             </div>
-            {isPlaceholder ? (
-              <div className={HOME_VIEW_TOGGLE_SIZE} />
-            ) : (
-              <HomeViewToggle current="dashboard" />
-            )}
+            <div className="flex gap-3 max-md:w-full max-md:flex-col md:items-center">
+              <div
+                className={cn(
+                  "h-[46px] w-full flex-none md:h-9 md:w-[260px] pointer-coarse:h-[46px]",
+                  isPlaceholder && PLACEHOLDER_CLASS,
+                )}
+              >
+                {!isPlaceholder && <HomeSearch />}
+              </div>
+              {isPlaceholder ? (
+                <div className={cn(HOME_VIEW_TOGGLE_SIZE, PLACEHOLDER_CLASS)} />
+              ) : (
+                <HomeViewToggle current="dashboard" />
+              )}
+            </div>
           </div>
           <div className="grid grid-cols-1 gap-6 @min-[860px]:grid-cols-[minmax(0,1fr)_420px]">
             {week && (
               <div
                 className={cn(
                   styles.rise,
-                  "h-[400px] min-w-0 @2xl:h-(--row-h)",
+                  "h-[418px] min-w-0 @2xl:h-(--row-h)",
                 )}
               >
                 {week}
@@ -94,12 +114,12 @@ export function HomeLayout({
       {/* 세로가 낮은 화면(가로로 든 휴대폰, 화면 키보드)에서는 붙이지 않는다. */}
       <div
         data-slot="home-dock"
-        className="pointer-events-none sticky bottom-(--tabbar-h) z-10 bg-linear-to-t from-background from-75% to-transparent [@media(max-height:559px)]:static"
+        className="pointer-events-none sticky bottom-(--tabbar-h) z-10 bg-linear-to-t from-background from-90% to-transparent [@media(max-height:559px)]:static"
       >
         <div
           className={cn(
             CONTAINER_CLASS,
-            "pt-2 pb-[max(14px,var(--bottom-inset))] md:pb-7",
+            "pt-4 pb-[max(14px,var(--bottom-inset))] md:pb-7",
           )}
         >
           {dock}

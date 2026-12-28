@@ -13,7 +13,10 @@ export default function NotFound() {
     <main className={PAGE_CLASS}>
       <div className="flex flex-col items-center py-12 text-center md:py-16">
         <DamiFace mood="surprised" className="size-24 rounded-full" />
-        <h1 className="mt-6 text-[26px] leading-8 font-semibold tracking-[-0.025em] break-keep md:text-[30px] md:leading-9">
+        <h1
+          tabIndex={-1}
+          className="mt-6 text-[26px] leading-8 font-semibold tracking-[-0.025em] break-keep outline-none md:text-[30px] md:leading-9"
+        >
           찾는 페이지가 없어요
         </h1>
         <p className="mt-1.5 text-[15px] leading-6 break-keep text-muted-foreground">

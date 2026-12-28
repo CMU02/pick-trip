@@ -1,10 +1,16 @@
 "use client";
 
+import {
+  ArrowLeft01Icon,
+  LeftToRightListBulletIcon,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { useRouter } from "next/navigation";
 import {
   type CSSProperties,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -14,10 +20,13 @@ import { FOCUS_CLASS } from "@/components/surfaceStyles";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { useAuth } from "@/hooks/useAuth";
 import {
-  resetNarrowBasketMap,
-  useBasketMapFold,
-} from "@/hooks/useBasketMapFold";
+  type FoldRoute,
+  isFoldRoute,
+  resetNarrowMap,
+  useMapFold,
+} from "@/hooks/useMapFold";
 import { useIsMobile } from "@/hooks/useMediaQuery";
+import { useTrackPlaceTrail } from "@/hooks/usePlaceTrail";
 import { useRoutePathname } from "@/hooks/useRoutePathname";
 import {
   setSidebarCollapsed,
@@ -27,6 +36,7 @@ import { isPageScrolled, mapRouteOf } from "@/lib/mapRoutes";
 import { MEMBER_HOME, readMemberHint } from "@/lib/memberHint";
 import { cn } from "@/lib/utils";
 import { useMapStageStore } from "@/stores/mapStageStore";
+import { usePlaceTrailStore } from "@/stores/placeTrailStore";
 
 import { AppSidebar } from "./AppSidebar";
 import { BottomTabBar } from "./BottomTabBar";
@@ -35,6 +45,7 @@ import { MemberTopBar } from "./MemberTopBar";
 import { MY_PAGE_NAV } from "./memberNav";
 import { NoticeHost } from "./NoticeHost";
 import { RegionConfirmHost } from "./RegionConfirmHost";
+import { SessionNotice } from "./SessionNotice";
 import styles from "./shell.module.css";
 
 // 화면 높이에 맞춘 화면이라 푸터를 두지 않는다.
@@ -68,31 +79,43 @@ export function AppShell({ header, footer, children }: AppShellProps) {
   const chatPanel = useMapStageStore((s) => s.panel);
   const blankOwner = useMapStageStore((s) => s.blankOwner);
   const isMobile = useIsMobile();
-  const basketMap = useBasketMapFold();
+  const folds = {
+    basket: useMapFold("basket"),
+    explore: useMapFold("explore"),
+    place: useMapFold("place"),
+  };
 
   const mapRoute = mapRouteOf(pathname);
   const scroll = mapRoute && (isPageScrolled(mapRoute) ? "page" : "inside");
-  const isBasket = mapRoute === "basket";
   const isLoading = status === "loading";
   const isMember = status === "authenticated";
   // 저장한 일정은 회원의 것이라 비회원에게는 지도에 보일 것이 없다.
   const isSavedMap = mapRoute === "saved" || mapRoute === "trip";
   const isBlank =
-    isSavedMap && (status === "unauthenticated" || blankOwner === mapRoute);
+    mapRoute !== null &&
+    (blankOwner === mapRoute || (isSavedMap && status === "unauthenticated"));
+  const foldRoute = isFoldRoute(mapRoute) ? mapRoute : null;
+  const fold = foldRoute && folds[foldRoute];
   // 대화를 접어 둔 상태가 다른 화면의 알림 자리를 바꾸지 않게 대화 화면에만 적는다.
   let panel: typeof chatPanel = null;
   if (mapRoute === "chat") panel = chatPanel;
   else if (mapRoute === "history") panel = "open";
   let isMapShown = mapRoute !== null;
-  if (isBasket) isMapShown = basketMap.isReady && !basketMap.isFolded;
+  if (fold) isMapShown = fold.isReady && !fold.isFolded && !isBlank;
   else if (isSavedMap) {
     isMapShown = isMember && !isBlank && !(mapRoute === "saved" && isMobile);
   }
   // 지도는 처음 보일 때 만들고, 그 뒤에는 지우지 않고 감춘다. 다시 만들면 깜박이고 보던
   // 곳을 잃는다. 감춘 채로도 만들면 SDK를 받으므로, 접힌 바구니나 휴대폰의 일정 목록에서는
   // 만들지 않는다.
-  const [hasShownMap, setHasShownMap] = useState(isMapShown);
-  if (isMapShown && !hasShownMap) setHasShownMap(true);
+  // 상세는 본문이 붙어야 지도가 없는 곳인지(NoMap) 안다. 주소를 적는 것이 그 바로
+  // 뒤이므로, 적힌 다음에 만든다.
+  const isBodyKnown = usePlaceTrailStore(
+    (s) => mapRoute !== "place" || s.entries[s.cursor] === pathname,
+  );
+  const shouldHaveMap = isMapShown && isBodyKnown;
+  const [hasShownMap, setHasShownMap] = useState(shouldHaveMap);
+  if (shouldHaveMap && !hasShownMap) setHasShownMap(true);
 
   const isBare = pathname === "/login" || pathname.startsWith("/share/");
   const hasGuestFrame = !isBare && !isMember;
@@ -110,9 +133,23 @@ export function AppShell({ header, footer, children }: AppShellProps) {
     if (shouldGoHome) router.replace(MEMBER_HOME);
   }, [shouldGoHome, router]);
 
-  useEffect(() => {
-    if (isBasket) return resetNarrowBasketMap;
-  }, [isBasket]);
+  useTrackPlaceTrail(pathname);
+
+  // 휴대폰에서 연 지도는 떠날 때 접는다. 탐색의 지도는 거기서 연 상세에 다녀오는 동안
+  // 열어 두어야 해서, 정리 함수가 아니라 앞뒤 화면을 견줘 정한다.
+  const pathnameBeforeRef = useRef(pathname);
+  useLayoutEffect(() => {
+    const before = pathnameBeforeRef.current;
+    if (before === pathname) return;
+    pathnameBeforeRef.current = pathname;
+    const from = mapRouteOf(before);
+    const to = mapRouteOf(pathname);
+    if (from === "basket") resetNarrowMap("basket");
+    if (from === "place") resetNarrowMap("place");
+    const wasExploring = from === "explore" || from === "place";
+    const isExploring = to === "explore" || to === "place";
+    if (wasExploring && !isExploring) resetNarrowMap("explore");
+  }, [pathname]);
 
   // 뒤로 가기로 되살아난 화면은 떠날 때의 회원 그대로다.
   const uid = user?.uid ?? null;
@@ -182,11 +219,15 @@ export function AppShell({ header, footer, children }: AppShellProps) {
               </div>
             )}
           </div>
-          {/* 바구니의 지도는 확정된 뒤에야 그리므로 자리는 늘 두어 배치가 튀지 않게 한다. */}
+          {/* 접을 수 있는 지도는 확정된 뒤에야 그리므로 자리는 늘 두어 배치가 튀지 않게 한다. */}
           <div className={styles.map}>
             {hasShownMap && <MapStage isVisible={isMapShown} />}
-            {isBasket && isMapShown && isMobile && (
-              <ShowListButton onClick={basketMap.toggle} />
+            {foldRoute && isMapShown && isMobile && (
+              <MapCloseButton
+                key={foldRoute}
+                route={foldRoute}
+                onClick={folds[foldRoute].toggle}
+              />
             )}
           </div>
         </div>
@@ -195,6 +236,7 @@ export function AppShell({ header, footer, children }: AppShellProps) {
             <BottomTabBar />
           </div>
         )}
+        <SessionNotice />
         <NoticeHost />
         <RegionConfirmHost />
       </div>
@@ -202,8 +244,15 @@ export function AppShell({ header, footer, children }: AppShellProps) {
   );
 }
 
-// 휴대폰의 바구니에서 지도를 열면 누른 버튼이 목록과 함께 감춰지므로 초점을 여기로 옮긴다.
-function ShowListButton({ onClick }: { onClick: () => void }) {
+interface MapCloseButtonProps {
+  route: FoldRoute;
+  onClick: () => void;
+}
+
+// 휴대폰에서 지도를 열면 누른 버튼이 본문과 함께 감춰지므로 초점을 여기로 옮긴다.
+function MapCloseButton({ route, onClick }: MapCloseButtonProps) {
+  const isPill = route !== "basket";
+  const isPlace = route === "place";
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => ref.current?.focus({ preventScroll: true }), []);
   return (
@@ -213,10 +262,21 @@ function ShowListButton({ onClick }: { onClick: () => void }) {
       onClick={onClick}
       className={cn(
         FOCUS_CLASS,
-        "absolute top-3 left-3 z-10 flex h-11 items-center rounded-[10px] border border-border bg-background px-4 text-sm font-medium shadow-sm",
+        "absolute top-3 z-10 flex h-11 items-center text-sm font-medium",
+        isPill
+          ? "left-1/2 -translate-x-1/2 gap-2 rounded-full bg-foreground px-5 text-background shadow-lg"
+          : "left-3 rounded-[10px] border border-border bg-background px-4 shadow-sm",
       )}
     >
-      목록 보기
+      {isPill && (
+        <HugeiconsIcon
+          icon={isPlace ? ArrowLeft01Icon : LeftToRightListBulletIcon}
+          size={16}
+          strokeWidth={2}
+          aria-hidden="true"
+        />
+      )}
+      {isPlace ? "상세 보기" : "목록 보기"}
     </button>
   );
 }

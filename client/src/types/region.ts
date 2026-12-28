@@ -30,5 +30,3 @@ export const REGION_IMAGE_URLS: Record<Region, string> = {
   YEONGJU: "https://tong.visitkorea.or.kr/cms/resource/53/3572453_image2_1.JPG",
   YECHEON: "https://tong.visitkorea.or.kr/cms/resource/11/3542711_image2_1.jpg",
 };
-
-export const ALL_REGIONS_QUERY = REGIONS.join(",");

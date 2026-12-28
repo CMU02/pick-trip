@@ -20,6 +20,9 @@ import {
 // src 기준으로 중복을 제거하므로, 한 화면에 지도가 여러 개여도 한 번만 실린다.
 // react-dom의 preinit/preconnect 대신 태그로 렌더하는 이유는 그쪽이 라우트에
 // 따라 preconnect를 HTML에 넣지 않고 RSC 페이로드에만 남기는 경우가 있어서다.
+//
+// 화면의 본문 뒤에 둔다. 맨 앞에 두면 화면을 옮길 때 Next가 <head>로 올라간 이 태그를
+// 새 화면의 시작으로 보고 맨 위로 올리기를 포기한다.
 export function KakaoMapsPreload() {
   // 키가 없으면 SDK를 받아도 쓸 수 없다. 받아 두기만 하는 요청을 만들지 않는다.
   if (!KAKAO_JS_KEY) return null;

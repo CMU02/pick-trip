@@ -264,6 +264,10 @@ const pannedDown = () => {
   const [to] = panTo.mock.lastCall ?? [];
   return (instances.maps[0].center.lat - to.lat) * 5000;
 };
+const shownNames = (container: HTMLElement) =>
+  [...container.querySelectorAll("button > span + span:not([hidden])")].map(
+    (name) => name.textContent,
+  );
 const expectStill = (map: MockMap) => {
   expect(map.setCenter).not.toHaveBeenCalled();
   expect(map.setBounds).not.toHaveBeenCalled();
@@ -369,6 +373,111 @@ describe("MapStage", () => {
       expect(map.setBounds).toHaveBeenCalledTimes(1);
     },
   );
+
+  it.each([
+    ["옮기는 중에", false],
+    ["나중에", true],
+  ])(
+    "idle이 %s 와도, explore에서 place로 갔다 오면 지도가 보던 곳으로 돌아간다",
+    async (_, isLate) => {
+      isIdleLate = isLate;
+      const { map } = await setup(scene("explore", "HADONG||", two));
+      moveTo(map, 35.5, 127.5, 7);
+
+      show(scene("place", "a", [two[0]]));
+      expect(map.level).toBe(5);
+      show(scene("place", "a:near", two));
+      show(scene("place", "b", [two[1]]));
+      forgetMoves(map);
+
+      // 돌아온 화면은 목록을 다 받기 전에 빈 장면을 먼저 놓을 수 있다.
+      show(scene("explore", "HADONG||", []));
+      expect(viewOf(map)).toEqual([35.5, 127.5, 7]);
+      show(scene("explore", "HADONG||", two));
+      expect(viewOf(map)).toEqual([35.5, 127.5, 7]);
+      expect(map.setBounds).not.toHaveBeenCalled();
+    },
+  );
+
+  it("이름을 보이라고 한 핀은 번호가 없어도 이름표가 있고, 나머지 작은 핀에는 없다", async () => {
+    const { container } = await setup(
+      scene("place", "k", [
+        pin("current", 0, { hasName: true, isCurrent: true }),
+        pin("near", 0.05, { hasName: true }),
+        pin("small", 0.1),
+      ]),
+    );
+    expect(shownNames(container)).toEqual(["장소current", "장소near"]);
+  });
+
+  it("이름표가 겹치면 번호 핀, 보고 있는 곳, 나머지 차례로 남긴다", async () => {
+    // 세로로 24px씩 떨어져 원은 닿지 않지만 이름표끼리는 닿는다.
+    const step = 24 / 5000;
+    const at = (id: string, row: number, extra: Partial<ScenePin>) =>
+      pin(id, 0, { lat: 35.9 - row * step, ...extra });
+    const near = at("near", 0, { hasName: true });
+    const { container } = await setup(
+      scene("place", "k", [
+        near,
+        at("current", 1, { hasName: true, isCurrent: true }),
+      ]),
+    );
+    expect(shownNames(container)).toEqual(["장소current"]);
+
+    show(
+      scene("place", "k", [
+        at("current", 1, { hasName: true, isCurrent: true }),
+        { ...near, number: 1 },
+      ]),
+    );
+    expect(shownNames(container)).toEqual(["장소near"]);
+  });
+
+  it("보고 있는 곳과 흐린 매장을 핀에 적고, 달라지면 같은 핀을 고쳐 쓴다", async () => {
+    const { container } = await setup(
+      scene("place", "k", [
+        pin("a", 0, { hasName: true, isCurrent: true }),
+        pin("b", 0.1, { isFaint: true }),
+      ]),
+    );
+    const buttons = () =>
+      [...container.querySelectorAll("button[data-kind]")] as HTMLElement[];
+    const [a, b] = buttons();
+    expect(a.dataset).toMatchObject({ kind: "small", current: "", named: "" });
+    expect(b.dataset).toMatchObject({ kind: "small", faint: "" });
+    expect(b.dataset.current).toBeUndefined();
+    for (const button of [a, b]) {
+      expect(button.tabIndex).toBe(-1);
+      expect(button).toHaveAttribute("aria-hidden", "true");
+    }
+    const zIndexes = instances.overlays.map((o) => Number(o.options.zIndex));
+    expect(zIndexes[0]).toBeGreaterThan(zIndexes[1]);
+
+    show(
+      scene("place", "k", [
+        pin("a", 0, { hasName: true }),
+        pin("b", 0.1, { hasName: true, isCurrent: true }),
+      ]),
+    );
+    expect(buttons()).toEqual([a, b]);
+    expect(a.dataset.current).toBeUndefined();
+    expect(b.dataset).toMatchObject({ current: "", named: "" });
+    expect(b.dataset.faint).toBeUndefined();
+  });
+
+  it("보고 있는 곳의 핀은 고를 수 있고, 포커스를 돌려받으면 그렇다고 읽는다", async () => {
+    const { container } = await setup(
+      scene("place", "k", [pin("a", 0, { hasName: true, isCurrent: true })]),
+    );
+    const current = container.querySelector<HTMLElement>("[data-current]");
+    if (current) fireEvent.click(current);
+    expect(screen.getByRole("dialog", { name: "장소a" })).toHaveFocus();
+    expect(screen.queryByRole("link", { name: /자세히 보기/ })).toBeNull();
+
+    await userEvent.keyboard("{Escape}");
+    expect(current).toHaveFocus();
+    expect(current).toHaveAccessibleName("장소a, 지금 보고 있는 곳");
+  });
 
   it("맞출 곳이 없는 장면은 보던 곳을 지키고, 다음 장면은 새로 맞춘다", async () => {
     const { map } = await setup();

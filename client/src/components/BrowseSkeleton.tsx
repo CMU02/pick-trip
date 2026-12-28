@@ -46,37 +46,16 @@ export function PlaceSkeletons({ count }: { count: number }) {
   ));
 }
 
-interface BrowseSkeletonProps {
-  /** 지역 선택과 검색 줄이 있는 화면인지. */
-  hasFilter?: boolean;
-}
-
 /** 목록 화면 전체의 자리표시. */
-export function BrowseSkeleton({ hasFilter = true }: BrowseSkeletonProps) {
+export function BrowseSkeleton() {
   return (
     <div aria-hidden="true" className="flex flex-col gap-7 md:gap-9">
-      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-        <div>
-          <div className={cn(BLOCK_CLASS, "h-8 w-44 md:h-9")} />
-          <div className={cn(BLOCK_CLASS, "mt-1.5 h-6 w-64 max-w-full")} />
-        </div>
-        {hasFilter && (
-          <div className={cn(BLOCK_CLASS, "h-11 w-36 rounded-md")} />
-        )}
+      <div>
+        <div className={cn(BLOCK_CLASS, "h-8 w-44 md:h-9")} />
+        <div className={cn(BLOCK_CLASS, "mt-1.5 h-6 w-64 max-w-full")} />
       </div>
       <div className={BASKET_LAYOUT_CLASS}>
         <div className="@container min-w-0">
-          {hasFilter && (
-            <>
-              <div
-                className={cn(
-                  BLOCK_CLASS,
-                  "h-[108px] rounded-lg @min-[620px]:h-9",
-                )}
-              />
-              <div className={cn(BLOCK_CLASS, "my-5 h-5 w-20")} />
-            </>
-          )}
           <div className={PLACE_GRID_CLASS}>
             <PlaceSkeletons count={9} />
           </div>

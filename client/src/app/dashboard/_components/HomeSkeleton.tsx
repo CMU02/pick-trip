@@ -1,19 +1,30 @@
+import type { ReactNode } from "react";
+
 import { CARD_CLASS, CARD_HEAD_CLASS } from "@/components/surfaceStyles";
 import { cn } from "@/lib/utils";
-import { HomeLayout } from "./HomeLayout";
+import { HomeLayout, WEEK_HEAD_CLASS } from "./HomeLayout";
 
 const BLOCK_CLASS = "rounded bg-muted";
 
-function CardPlaceholder({ headClassName }: { headClassName?: string }) {
+interface CardPlaceholderProps {
+  headClassName?: string;
+  foot?: ReactNode;
+}
+
+function CardPlaceholder({
+  headClassName = CARD_HEAD_CLASS,
+  foot,
+}: CardPlaceholderProps) {
   return (
     <div className={cn(CARD_CLASS, "@container flex h-full flex-col")}>
-      <div className={cn(CARD_HEAD_CLASS, headClassName)}>
+      <div className={headClassName}>
         <div className="flex h-11 flex-col justify-center gap-2">
           <div className={cn(BLOCK_CLASS, "h-4 w-32")} />
           <div className={cn(BLOCK_CLASS, "h-3.5 w-24")} />
         </div>
       </div>
       <div className="flex-1 bg-muted" />
+      {foot}
     </div>
   );
 }
@@ -39,13 +50,28 @@ function ShortcutPlaceholder() {
 export function skeletonSlots(hasPicks = true) {
   return {
     week: hasPicks && (
-      <CardPlaceholder headClassName="min-h-[124px] @sm:min-h-0" />
+      <CardPlaceholder
+        headClassName={WEEK_HEAD_CLASS}
+        foot={
+          <div className="h-13 flex-none max-md:h-15 max-[479px]:h-26 pointer-coarse:h-15 pointer-coarse:max-[479px]:h-26" />
+        }
+      />
     ),
     region: <CardPlaceholder />,
     shortcuts: ["basket", "explore", "itineraries"].map((key) => (
       <ShortcutPlaceholder key={key} />
     )),
-    dock: <div className={cn(CARD_CLASS, "h-[110px] max-md:h-[120px]")} />,
+    // 위에는 예시 칩이 한 줄 놓인다.
+    dock: (
+      <div className="pt-[42px] max-md:pt-[54px] pointer-coarse:pt-[54px]">
+        <div
+          className={cn(
+            CARD_CLASS,
+            "h-[50px] rounded-lg max-md:h-[58px] pointer-coarse:h-[58px]",
+          )}
+        />
+      </div>
+    ),
     isPlaceholder: true,
   };
 }

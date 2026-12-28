@@ -1,10 +1,10 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { renderToString } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { installKakaoMock, uninstallKakaoMock } from "@/test/kakaoMapMock";
 import type { Content, ContentDetail } from "@/types/content";
 
 const mockBack = vi.fn();
@@ -45,20 +45,14 @@ vi.mock("@/hooks/useFavorites", () => ({
   },
 }));
 
-const loadKakaoMaps = vi.fn(() => Promise.resolve());
-vi.mock("@/lib/kakaoMapLoader", () => ({
-  loadKakaoMaps: () => loadKakaoMaps(),
-  onKakaoMapsLateReady: () => () => {},
-}));
-
-// 근처 콘텐츠는 useQuery(네트워크)에 의존한다 — 이 화면 테스트에서는 렌더만
-// 확인하면 되므로 빈 컴포넌트로 대체하고, 자체 동작은 NearbyContents.test.tsx에서 검증한다.
-vi.mock("./NearbyContents", () => ({
-  NearbyContents: () => null,
-}));
+const getNearbyContents = vi.hoisted(() => vi.fn());
+vi.mock("@/services/contentService", () => ({ getNearbyContents }));
 
 import { useBasketStore } from "@/stores/basketStore";
 import { useDamiStore } from "@/stores/damiStore";
+import { useMapStageStore } from "@/stores/mapStageStore";
+import { dismissNotice, useNoticeStore } from "@/stores/noticeStore";
+import { usePlaceTrailStore } from "@/stores/placeTrailStore";
 import { useRecentViewsStore } from "@/stores/recentViewsStore";
 
 import { ContentDetailView } from "./ContentDetailView";
@@ -76,6 +70,7 @@ const stub: ContentDetail = {
   operatingHours: "09:00 - 18:00",
   closedDay: "연중무휴",
   parking: true,
+  eventPeriod: null,
   stayDuration: "1시간",
   reservationRequired: false,
   dataSource: "한국관광공사",
@@ -83,6 +78,19 @@ const stub: ContentDetail = {
   latitude: 35.2345,
   longitude: 127.6789,
 };
+
+function View(props: Partial<ComponentProps<typeof ContentDetailView>>) {
+  const [client] = useState(
+    () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  );
+  return (
+    <QueryClientProvider client={client}>
+      <ContentDetailView content={stub} today="2026-12-28" {...props} />
+    </QueryClientProvider>
+  );
+}
+
+const noticeText = () => useNoticeStore.getState().notice?.text;
 
 describe("ContentDetailView", () => {
   const clipboardWriteText = vi.fn().mockResolvedValue(undefined);
@@ -94,8 +102,10 @@ describe("ContentDetailView", () => {
     mockBack.mockClear();
     mockPush.mockClear();
     mockUseAuth.mockReturnValue({ status: "authenticated" });
-    loadKakaoMaps.mockReturnValue(Promise.resolve());
-    installKakaoMock();
+    getNearbyContents.mockReset().mockResolvedValue({ contents: [] });
+    useMapStageStore.setState(useMapStageStore.getInitialState(), true);
+    usePlaceTrailStore.setState(usePlaceTrailStore.getInitialState(), true);
+    dismissNotice();
     // jsdom 에는 navigator.clipboard 가 없다 — 주소 복사 버튼용으로 주입한다.
     clipboardWriteText.mockClear();
     Object.assign(navigator, { clipboard: { writeText: clipboardWriteText } });
@@ -107,40 +117,88 @@ describe("ContentDetailView", () => {
     useRecentViewsStore.setState({ items: [], hydrated: false });
   });
 
-  afterEach(() => {
-    uninstallKakaoMock();
-  });
-
   it("콘텐츠 이름을 렌더한다", () => {
-    render(<ContentDetailView content={stub} />);
+    render(<View />);
     expect(
       screen.getByRole("heading", { level: 1, name: "쌍계사" }),
     ).toBeInTheDocument();
   });
 
+  // jsdom은 배치를 재지 않아, 배치를 정하는 표시와 클래스만 본다.
+  it("틀의 안내가 비킬 머리를 표시하고, 내용이 짧아도 화면 높이를 채운다", () => {
+    render(<View />);
+
+    expect(
+      screen
+        .getByRole("button", { name: "찜하기" })
+        .closest('[data-slot="place-header"]'),
+    ).not.toBeNull();
+    expect(screen.getByRole("main")).toHaveClass(
+      "min-h-[calc(100dvh-var(--header-h)-var(--map-h)-var(--tabbar-h))]",
+    );
+  });
+
   it("운영시간을 렌더한다", () => {
-    render(<ContentDetailView content={stub} />);
+    render(<View />);
     expect(screen.getByText("09:00 - 18:00")).toBeInTheDocument();
   });
 
   it("주차 가능이면 '가능'을 렌더한다", () => {
-    render(<ContentDetailView content={stub} />);
+    render(<View />);
     expect(screen.getByText("가능")).toBeInTheDocument();
   });
 
   it("예약 불필요이면 '불필요'를 렌더한다", () => {
-    render(<ContentDetailView content={stub} />);
+    render(<View />);
     expect(screen.getByText("불필요")).toBeInTheDocument();
   });
 
-  it("운영시간이 null이면 정보 없음을 표시한다", () => {
-    render(<ContentDetailView content={{ ...stub, operatingHours: null }} />);
-    expect(screen.getAllByText("정보 없음").length).toBeGreaterThan(0);
+  it("값이 없는 이용 정보는 줄째 뺀다", () => {
+    render(<View content={{ ...stub, operatingHours: null, parking: null }} />);
+    expect(screen.queryByText("운영시간")).not.toBeInTheDocument();
+    expect(screen.queryByText("주차")).not.toBeInTheDocument();
+    expect(screen.queryByText("정보 없음")).not.toBeInTheDocument();
+    expect(screen.getByText("휴무일")).toBeInTheDocument();
+  });
+
+  it("이용 정보가 하나도 없으면 확인해 달라고 적고 출처는 남긴다", () => {
+    render(
+      <View
+        content={{
+          ...stub,
+          operatingHours: "<br>",
+          closedDay: null,
+          parking: null,
+          stayDuration: "",
+          reservationRequired: null,
+        }}
+      />,
+    );
+    expect(
+      screen.getByText("이용 정보가 아직 없어요. 가기 전에 확인해 주세요."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("한국관광공사")).toBeInTheDocument();
+  });
+
+  it("축제 기간을 이용 정보 맨 위에 적고, 끝났으면 알린다", () => {
+    const eventPeriod = { start: "2026-04-03", end: "2026-04-05" };
+    const content = { ...stub, eventPeriod };
+    const { rerender } = render(<View content={content} today="2026-04-05" />);
+
+    const info = screen
+      .getByRole("heading", { name: "이용 정보" })
+      .closest("section") as HTMLElement;
+    expect(within(info).getAllByRole("term")[0]).toHaveTextContent("축제 기간");
+    expect(screen.getByText("2026년 4월 3일 ~ 4월 5일")).toBeInTheDocument();
+    expect(screen.queryByText("지난 축제예요")).not.toBeInTheDocument();
+
+    rerender(<View content={content} today="2026-04-06" />);
+    expect(screen.getByText("지난 축제예요")).toBeInTheDocument();
   });
 
   it("운영시간 원문에 <br> 태그가 있으면 여러 줄로 나눠 렌더한다", () => {
     render(
-      <ContentDetailView
+      <View
         content={{
           ...stub,
           operatingHours: "평일 09:00~18:00<br>주말 10:00~17:00",
@@ -155,23 +213,23 @@ describe("ContentDetailView", () => {
   });
 
   it("데이터 출처를 렌더한다", () => {
-    render(<ContentDetailView content={stub} />);
+    render(<View />);
     expect(screen.getByText("한국관광공사")).toBeInTheDocument();
   });
 
   it("백엔드가 내려주는 원본 dataSource 값과 무관하게 데이터 출처를 한국관광공사로 표시한다", () => {
-    render(<ContentDetailView content={{ ...stub, dataSource: "TourAPI" }} />);
+    render(<View content={{ ...stub, dataSource: "TourAPI" }} />);
     expect(screen.getByText("한국관광공사")).toBeInTheDocument();
     expect(screen.queryByText("TourAPI")).not.toBeInTheDocument();
   });
 
   it("dataSource가 없으면 데이터 출처 행을 렌더하지 않는다", () => {
-    render(<ContentDetailView content={{ ...stub, dataSource: null }} />);
+    render(<View content={{ ...stub, dataSource: null }} />);
     expect(screen.queryByText("데이터 출처")).not.toBeInTheDocument();
   });
 
   it("visitorStats가 없으면 방문자수 관련 항목을 렌더하지 않는다", () => {
-    render(<ContentDetailView content={{ ...stub, visitorStats: null }} />);
+    render(<View content={{ ...stub, visitorStats: null }} />);
 
     expect(screen.queryByText("하동 방문자")).not.toBeInTheDocument();
     expect(screen.queryByText("관심도")).not.toBeInTheDocument();
@@ -179,7 +237,7 @@ describe("ContentDetailView", () => {
 
   it("지역 통계가 있으면 누적·하루 평균과 기간, 근삿값, 출처를 보여준다", () => {
     render(
-      <ContentDetailView
+      <View
         content={{
           ...stub,
           visitorStats: {
@@ -205,7 +263,7 @@ describe("ContentDetailView", () => {
 
   it("자체 지표면 방문자수가 아니라 '관심도'로 담긴 횟수를 보여준다", () => {
     render(
-      <ContentDetailView
+      <View
         content={{
           ...stub,
           visitorStats: {
@@ -226,7 +284,7 @@ describe("ContentDetailView", () => {
   });
 
   it("담기 버튼을 누르면 새로고침 없이 '담았어요'로 바뀌고 다시 누르면 뺀다", async () => {
-    render(<ContentDetailView content={stub} />);
+    render(<View />);
 
     await userEvent.click(
       screen.getByRole("button", { name: "바구니에 담기" }),
@@ -249,7 +307,7 @@ describe("ContentDetailView", () => {
       imageUrl: null,
       address: "",
     });
-    render(<ContentDetailView content={stub} />);
+    render(<View />);
 
     await userEvent.click(
       screen.getByRole("button", { name: "바구니에 담기" }),
@@ -265,24 +323,27 @@ describe("ContentDetailView", () => {
     ]);
   });
 
-  it("경로 표시에 탐색, 지역, 이름을 보여준다", () => {
-    render(<ContentDetailView content={stub} />);
+  it("이름 아래에 지역과 읍·면을 적고 지역 페이지로 잇는다", () => {
+    render(<View />);
 
-    const crumb = screen.getByRole("navigation", { name: "현재 위치" });
-    expect(crumb).toHaveTextContent("탐색하동쌍계사");
-    expect(screen.getByRole("link", { name: "탐색" })).toHaveAttribute(
-      "href",
-      "/explore",
-    );
-    expect(screen.getByRole("link", { name: "하동" })).toHaveAttribute(
-      "href",
-      "/regions/hadong",
-    );
+    const region = screen.getByRole("link", { name: "하동" });
+    expect(region).toHaveAttribute("href", "/regions/hadong");
+    expect(region.parentElement).toHaveTextContent("하동 화개면");
   });
 
-  it("다루지 않는 지역의 콘텐츠면 경로 표시에서 지역을 뺀다", () => {
+  it("실내인 곳은 분류 옆에 적는다", () => {
+    render(<View content={{ ...stub, indoor: true }} />);
+
+    expect(
+      within(screen.getByRole("list", { name: "분류" }))
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["문화", "실내"]);
+  });
+
+  it("다루지 않는 지역의 콘텐츠면 지역과 담기를 빼고 길찾기만 둔다", () => {
     render(
-      <ContentDetailView
+      <View
         content={{
           ...stub,
           region: null as unknown as ContentDetail["region"],
@@ -290,24 +351,23 @@ describe("ContentDetailView", () => {
       />,
     );
 
-    const trail = screen.getByRole("navigation", { name: "현재 위치" });
-    expect(trail).toHaveTextContent(`탐색${stub.name}`);
+    expect(screen.queryByRole("link", { name: "하동" })).toBeNull();
     expect(screen.queryByRole("button", { name: "바구니에 담기" })).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "카카오맵으로 길찾기" }),
+    ).toBeInTheDocument();
   });
 
   it("서버가 만든 지역 콘텐츠 목록을 위치 뒤에 보여준다", () => {
     render(
-      <ContentDetailView
-        content={stub}
-        moreContents={<h2>하동의 다른 콘텐츠</h2>}
-      />,
+      <View content={stub} moreContents={<h2>하동에서 더 둘러보기</h2>} />,
     );
 
     expect(
       screen
         .getByRole("heading", { name: "위치" })
         .compareDocumentPosition(
-          screen.getByRole("heading", { name: "하동의 다른 콘텐츠" }),
+          screen.getByRole("heading", { name: "하동에서 더 둘러보기" }),
         ),
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
@@ -316,7 +376,7 @@ describe("ContentDetailView", () => {
     const share = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { share });
     window.history.replaceState(null, "", "/contents/1?from=explore");
-    render(<ContentDetailView content={stub} />);
+    render(<View />);
 
     await userEvent.click(screen.getByRole("button", { name: "공유하기" }));
 
@@ -333,7 +393,7 @@ describe("ContentDetailView", () => {
       .fn()
       .mockRejectedValue(new DOMException("cancel", "AbortError"));
     Object.assign(navigator, { share });
-    render(<ContentDetailView content={stub} />);
+    render(<View />);
 
     await userEvent.click(screen.getByRole("button", { name: "공유하기" }));
 
@@ -342,14 +402,14 @@ describe("ContentDetailView", () => {
   });
 
   it("공유 기능이 없으면 주소를 복사하고 알린다", async () => {
-    render(<ContentDetailView content={stub} />);
+    render(<View />);
 
     await userEvent.click(screen.getByRole("button", { name: "공유하기" }));
 
     expect(clipboardWriteText).toHaveBeenCalledWith(
       `${window.location.origin}${window.location.pathname}`,
     );
-    expect(await screen.findByText("주소를 복사했어요")).toBeInTheDocument();
+    await waitFor(() => expect(noticeText()).toBe("링크를 복사했어요"));
   });
 
   // jsdom은 배치를 하지 않아 잘림 여부를 높이 값으로 흉내 낸다.
@@ -362,7 +422,7 @@ describe("ContentDetailView", () => {
 
   it("소개가 잘리면 전체 글을 담은 채 '더 보기'로 편다", async () => {
     mockSummaryHeight(280);
-    render(<ContentDetailView content={stub} />);
+    render(<View />);
 
     expect(screen.getByText(stub.summary as string)).toBeInTheDocument();
     const more = screen.getByRole("button", { name: "더 보기" });
@@ -376,13 +436,32 @@ describe("ContentDetailView", () => {
     );
   });
 
+  it("지도를 보느라 본문이 감춰져도 '더 보기'를 빼지 않는다", () => {
+    let resize = () => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(onResize: () => void) {
+          resize = onResize;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    mockSummaryHeight(280);
+    render(<ContentSummary text="천년 고찰" />);
+
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(0);
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(0);
+    act(() => resize());
+    vi.unstubAllGlobals();
+
+    expect(screen.getByRole("button", { name: "더 보기" })).toBeInTheDocument();
+  });
+
   it("소개가 잘리지 않으면 '더 보기'가 없다", () => {
     mockSummaryHeight(112);
-    render(
-      <ContentDetailView
-        content={{ ...stub, summary: "마을 이야기. ".repeat(40) }}
-      />,
-    );
+    render(<View content={{ ...stub, summary: "마을 이야기. ".repeat(40) }} />);
 
     expect(
       screen.queryByRole("button", { name: "더 보기" }),
@@ -397,7 +476,7 @@ describe("ContentDetailView", () => {
   });
 
   it("DOM 순서가 좁은 화면의 읽는 순서(소개, 이용 정보, 위치)와 같다", () => {
-    render(<ContentDetailView content={stub} />);
+    render(<View />);
 
     const summary = screen.getByText(stub.summary as string);
     const info = screen.getByRole("heading", { name: "이용 정보" });
@@ -411,28 +490,30 @@ describe("ContentDetailView", () => {
     );
   });
 
-  it("앱 내 히스토리가 있으면 '목록으로'가 router.back으로 직전 화면에 복귀한다", async () => {
-    vi.spyOn(window.history, "length", "get").mockReturnValue(3);
-    render(<ContentDetailView content={stub} />);
+  it("온 화면의 이름을 적고, 누르면 그 화면으로 돌아간다", async () => {
+    const go = vi.spyOn(window.history, "go").mockImplementation(() => {});
+    usePlaceTrailStore.setState({
+      entries: ["/dashboard", "/contents/9", "/contents/1"],
+      cursor: 2,
+    });
+    render(<View />);
 
-    await userEvent.click(screen.getByRole("button", { name: /목록으로/ }));
+    await userEvent.click(screen.getByRole("button", { name: "홈으로" }));
 
-    expect(mockBack).toHaveBeenCalledOnce();
+    expect(go).toHaveBeenCalledExactlyOnceWith(-2);
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  it("직접 진입(히스토리 없음)이면 '목록으로'가 /explore로 이동한다", async () => {
-    vi.spyOn(window.history, "length", "get").mockReturnValue(1);
-    render(<ContentDetailView content={stub} />);
+  it("주소를 바로 열었으면 '탐색으로'가 /explore로 간다", async () => {
+    render(<View />);
 
-    await userEvent.click(screen.getByRole("button", { name: /목록으로/ }));
+    await userEvent.click(screen.getByRole("button", { name: "탐색으로" }));
 
     expect(mockPush).toHaveBeenCalledWith("/explore");
-    expect(mockBack).not.toHaveBeenCalled();
   });
 
   it("찜 버튼을 렌더하고 클릭하면 찜 상태가 토글된다", async () => {
-    render(<ContentDetailView content={stub} />);
+    render(<View />);
 
     const heart = screen.getByRole("button", { name: "찜하기" });
     expect(heart).toHaveAttribute("aria-pressed", "false");
@@ -447,7 +528,7 @@ describe("ContentDetailView", () => {
     mockUseAuth.mockReturnValue({ status: "unauthenticated" });
     mockFavoriteItems = [stub];
 
-    render(<ContentDetailView content={stub} />);
+    render(<View />);
 
     const heart = screen.getByRole("button", { name: "찜하기" });
     expect(heart).toHaveAttribute("aria-pressed", "false");
@@ -462,96 +543,111 @@ describe("ContentDetailView", () => {
     );
   });
 
+  it("로그인을 확인하는 동안에는 찜을 눌러도 로그인 화면으로 보내지 않는다", async () => {
+    mockUseAuth.mockReturnValue({ status: "loading", isUnverified: true });
+    render(<View />);
+
+    await userEvent.click(screen.getByRole("button", { name: "찜하기" }));
+
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(noticeText()).toMatch(/로그인 상태를 확인하고 있어요/);
+  });
+
   it("마운트 시 최근 본 콘텐츠로 기록한다", () => {
-    render(<ContentDetailView content={stub} />);
+    render(<View />);
 
     const items = useRecentViewsStore.getState().items;
     expect(items).toHaveLength(1);
     expect(items[0].content.id).toBe("1");
   });
 
-  it("사진이 여러 장이면 갤러리 화살표와 썸네일 버튼을 렌더한다", () => {
+  it("같은 사진이 두 번 나오지 않는다", () => {
     render(
-      <ContentDetailView
+      <View
         content={{
           ...stub,
           imageUrl: "https://example.com/1.jpg",
-          imageUrls: ["https://example.com/2.jpg", "https://example.com/3.jpg"],
+          imageUrls: ["http://example.com/1.jpg", "https://example.com/2.jpg"],
         }}
       />,
     );
 
-    expect(
-      screen.getByRole("button", { name: "다음 사진" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getAllByRole("button", { name: /번 사진 보기$/ }),
-    ).toHaveLength(3);
-  });
-
-  it("사진이 한 장뿐이면 갤러리 화살표를 렌더하지 않는다", () => {
-    render(
-      <ContentDetailView
-        content={{ ...stub, imageUrl: "https://example.com/1.jpg" }}
-      />,
+    expect(screen.getByText("1 / 2")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /크게 보기$/ })).toHaveLength(
+      2,
     );
-
-    expect(
-      screen.queryByRole("button", { name: "다음 사진" }),
-    ).not.toBeInTheDocument();
   });
 
-  it("좌표가 유효하면 지도 패널과 '카카오맵 길찾기' 버튼을 렌더한다", () => {
-    render(<ContentDetailView content={stub} />);
+  it("좌표가 있으면 지도에서 보기와 새 탭으로 여는 길찾기를 둔다", () => {
+    render(<View />);
 
-    expect(screen.getByTestId("content-map")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "카카오맵 길찾기" }),
+      screen.getByRole("button", { name: "지도에서 보기" }),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/위치 좌표가 없어요/)).not.toBeInTheDocument();
+    const directions = screen.getByRole("link", {
+      name: "카카오맵으로 길찾기",
+    });
+    expect(directions).toHaveAttribute(
+      "href",
+      `https://map.kakao.com/link/to/${encodeURIComponent("쌍계사")},35.2345,127.6789`,
+    );
+    expect(directions).toHaveAttribute("target", "_blank");
+    expect(directions).toHaveAttribute("rel", "noopener noreferrer");
   });
 
-  it("좌표가 (0, 0)이면 안내 문구를 보이고 길찾기 버튼을 숨긴다", () => {
-    render(
-      <ContentDetailView content={{ ...stub, latitude: 0, longitude: 0 }} />,
-    );
+  it("좌표가 (0, 0)이면 지도와 길찾기, 가까운 곳을 빼고 주소는 남긴다", () => {
+    render(<View content={{ ...stub, latitude: 0, longitude: 0 }} />);
 
-    expect(screen.getByText(/위치 좌표가 없어요/)).toBeInTheDocument();
-    expect(screen.queryByTestId("content-map")).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "카카오맵 길찾기" }),
-    ).not.toBeInTheDocument();
-    // 좌표가 없어도 주소 복사는 남는다.
+      screen.getByText("정확한 위치 정보가 아직 없어요"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "지도에서 보기" })).toBeNull();
+    expect(screen.queryByRole("link", { name: /길찾기/ })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "가까운 곳" })).toBeNull();
+    expect(getNearbyContents).not.toHaveBeenCalled();
+    expect(useMapStageStore.getState().scene).toBeNull();
     expect(
       screen.getByRole("button", { name: "주소 복사" }),
     ).toBeInTheDocument();
   });
 
-  it("'주소 복사' 클릭 시 clipboard.writeText가 주소로 호출되고 라벨이 바뀐다", async () => {
-    render(<ContentDetailView content={stub} />);
+  it("주소를 복사하고 결과를 알린다", async () => {
+    render(<View />);
+    const copy = screen.getByRole("button", { name: "주소 복사" });
 
-    await userEvent.click(screen.getByRole("button", { name: "주소 복사" }));
-
+    await userEvent.click(copy);
     expect(clipboardWriteText).toHaveBeenCalledWith("경남 하동군 화개면");
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "복사됨" }),
-      ).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(noticeText()).toBe("주소를 복사했어요"));
+
+    clipboardWriteText.mockRejectedValueOnce(new Error("denied"));
+    await userEvent.click(copy);
+    await waitFor(() => expect(noticeText()).toBe("주소를 복사하지 못했어요"));
   });
 
-  it("'카카오맵 길찾기' 클릭 시 카카오맵 길찾기 URL을 새 창으로 연다", async () => {
-    const open = vi.spyOn(window, "open").mockImplementation(() => null);
-    render(<ContentDetailView content={stub} />);
+  it("가까운 곳을 받으면 장면에 더하고, 떠나면 장면을 지운다", async () => {
+    getNearbyContents.mockResolvedValue({
+      contents: [
+        {
+          id: "2",
+          name: "화개장터",
+          region: "HADONG",
+          imageUrl: null,
+          address: "",
+          latitude: 35.13,
+          longitude: 127.62,
+          distanceKm: 1.4,
+          distanceBasis: "STRAIGHT",
+        },
+      ],
+    });
+    const { unmount } = render(<View />);
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "카카오맵 길찾기" }),
-    );
+    const scene = () => useMapStageStore.getState().scene;
+    expect(scene()?.fit?.key).toBe("1");
+    await waitFor(() => expect(scene()?.fit?.key).toBe("1:near"));
+    expect(scene()?.pins.map((pin) => pin.content.id)).toEqual(["1", "2"]);
 
-    expect(open).toHaveBeenCalledWith(
-      `https://map.kakao.com/link/to/${encodeURIComponent("쌍계사")},35.2345,127.6789`,
-      "_blank",
-      "noopener,noreferrer",
-    );
+    unmount();
+    expect(scene()).toBeNull();
   });
 });

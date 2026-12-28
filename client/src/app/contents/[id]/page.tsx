@@ -3,16 +3,18 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { JsonLd } from "@/components/JsonLd";
 import { KakaoMapsPreload } from "@/components/layout/KakaoMapsPreload";
-import { getContentFetchErrorMessage } from "@/lib/content";
+import { NoMap } from "@/components/map/NoMap";
 import { parseApiError } from "@/lib/errors";
 import { buildBreadcrumbJsonLd } from "@/lib/jsonLd";
 import { getRegionContents } from "@/lib/regionContents";
 import { isServiceRegion, regionPath } from "@/lib/regionPages";
 import { SITE_URL } from "@/lib/site";
+import { koreanDate } from "@/lib/weekPicks";
 import { getContentById } from "@/services/contentService";
 import { REGION_LABELS } from "@/types/region";
 
 import { ContentDetailView } from "./_components/ContentDetailView";
+import { PlaceError } from "./_components/PlaceError";
 import { RegionContents } from "./_components/RegionContents";
 import { hasContentCoord } from "./_lib/contentCoord";
 import { buildContentJsonLd } from "./_lib/contentJsonLd";
@@ -48,9 +50,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   } catch (err) {
     // 없는 주소의 canonical이 404 응답에 실리지 않게 본문과 같은 기준으로 끝낸다.
     if (parseApiError(err).code === "CONTENT_NOT_FOUND") notFound();
-    // 상세를 못 불러와도 화면은 안내 문구로 렌더되므로, 메타데이터만 기본값으로 둔다.
+    // 화면은 200으로 안내를 그린다. 그 안내가 이 장소의 내용으로 색인되지 않게 한다.
     return {
       title: "여행 콘텐츠",
+      robots: { index: false },
       alternates: {
         canonical: new URL(`/contents/${id}`, SITE_URL).toString(),
       },
@@ -98,13 +101,7 @@ export default async function ContentDetailPage({ params }: Props) {
     if (parseApiError(err).code === "CONTENT_NOT_FOUND") {
       notFound();
     }
-    return (
-      <main className="mx-auto w-full max-w-2xl px-4 py-16 text-center">
-        <p className="text-sm text-destructive">
-          {getContentFetchErrorMessage(err)}
-        </p>
-      </main>
-    );
+    return <PlaceError />;
   }
 
   // 지역을 알아야 해서 상세 뒤에 읽는다. 곁들이는 목록이라 실패하면 섹션만 뺀다.
@@ -118,11 +115,7 @@ export default async function ContentDetailPage({ params }: Props) {
 
   return (
     <>
-      {/* 좌표가 있을 때만 상세 화면이 지도를 그린다. ContentDetailView와 같은
-          판정(hasContentCoord)을 써서 조건이 어긋나지 않게 한다. 하이드레이션을
-          기다리지 않고 HTML 파싱 시점부터 Kakao Maps SDK를 받기 시작하게 한다. */}
-      {hasContentCoord(content) && <KakaoMapsPreload />}
-
+      {!hasContentCoord(content) && <NoMap />}
       <JsonLd data={buildContentJsonLd(content)} />
       <JsonLd
         data={buildBreadcrumbJsonLd([
@@ -140,13 +133,18 @@ export default async function ContentDetailPage({ params }: Props) {
       />
 
       <ContentDetailView
+        // 가까운 곳을 이어서 열면 넘긴 사진과 펼친 글이 앞 장소의 것으로 남는다.
+        key={content.id}
         content={content}
+        today={koreanDate(new Date())}
         moreContents={
           others.length > 0 && (
             <RegionContents region={content.region} contents={others} />
           )
         }
       />
+      {/* 하이드레이션을 기다리지 않고 HTML 파싱 시점부터 Kakao Maps SDK를 받는다. */}
+      {hasContentCoord(content) && <KakaoMapsPreload />}
     </>
   );
 }

@@ -3,7 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useBasketStore } from "@/stores/basketStore";
 import { useDamiStore } from "@/stores/damiStore";
-import { dismissNotice, useNoticeStore } from "@/stores/noticeStore";
+import {
+  dismissNotice,
+  SESSION_CHECKING,
+  useNoticeStore,
+} from "@/stores/noticeStore";
 import { BASKET_BUSY, BASKET_WAITING } from "@/types/basket";
 import type { Content } from "@/types/content";
 import type { Region } from "@/types/region";
@@ -124,7 +128,7 @@ describe("useBasketToggle", () => {
     useDamiStore.setState({ hydrated: false });
     const { press } = setup(content("a"));
     await press();
-    expect(notice()).toBe(BASKET_BUSY);
+    expect(notice()).toBe(SESSION_CHECKING);
     dismissNotice();
 
     // 마운트하면서 읽으므로 그 전에 누른 것을 흉내 낸다.
@@ -178,5 +182,129 @@ describe("useBasketToggle", () => {
     act(() => void result.current.toggle());
     await act(async () => finish("담았어요"));
     expect(slow).toHaveBeenCalledTimes(1);
+  });
+
+  describe("되돌리기", () => {
+    const action = () => useNoticeStore.getState().notice?.action;
+    const undo = () =>
+      act(() => {
+        const undoing = action();
+        expect(undoing?.label).toBe("되돌리기");
+        dismissNotice();
+        undoing?.onAction();
+      });
+    const store = (...targets: Content[]) =>
+      act(() =>
+        useBasketStore.getState().save(
+          targets.map((target) => ({
+            content: target,
+            addedAt: 1,
+            priority: "MUST",
+            desiredStayMinutes: 90,
+          })),
+        ),
+      );
+    const storedIds = () =>
+      JSON.parse(localStorage.getItem(BASKET_KEY) ?? "[]").map(
+        (item: { content: Content }) => item.content.id,
+      );
+
+    it("담은 것을 되돌리면 그것만 빠진다", async () => {
+      store(content("a"));
+      await setup(content("b")).press();
+      undo();
+
+      expect(ids()).toEqual(["a"]);
+      expect(notice()).toBe("되돌렸어요");
+    });
+
+    it("뺀 것을 되돌리면 정해 둔 값과 함께 원래 자리로 돌아온다", async () => {
+      store(content("a"), content("b"), content("c"));
+      const before = useBasketStore.getState().items;
+      await setup(content("b")).press();
+      expect(ids()).toEqual(["a", "c"]);
+      undo();
+
+      expect(useBasketStore.getState().items).toEqual(before);
+      expect(notice()).toBe("되돌렸어요");
+    });
+
+    it("그사이 다른 탭에서 바꾼 것은 덮지 않는다", async () => {
+      store(content("a"), content("b"));
+      const full = localStorage.getItem(BASKET_KEY) ?? "";
+      await setup(content("b")).press();
+      // 다른 탭이 b를 다시 담았다.
+      localStorage.setItem(BASKET_KEY, full);
+      undo();
+      expect(ids()).toEqual(["a", "b"]);
+      expect(notice()).toBe("그사이 바구니가 바뀌어 되돌리지 않았어요");
+
+      await setup(content("c")).press();
+      // 다른 탭이 c를 이미 뺐다.
+      localStorage.setItem(BASKET_KEY, full);
+      undo();
+      expect(storedIds()).toEqual(["a", "b"]);
+      expect(notice()).toBe("그사이 바구니가 바뀌어 되돌리지 않았어요");
+    });
+
+    it("지역을 바꾸면서 다른 곳이 빠졌으면 되돌리기를 붙이지 않는다", async () => {
+      await setup(content("a")).press();
+      const { result } = setup(content("y", "YEONGJU"));
+      let toggling = Promise.resolve();
+      act(() => {
+        toggling = result.current.toggle();
+      });
+      await answer(true);
+      await act(() => toggling);
+
+      expect(notice()).toBe("장소y를 바구니에 담았어요");
+      expect(action()).toBeUndefined();
+    });
+
+    it("그사이 회원이 바뀌었으면 아무것도 하지 않는다", async () => {
+      store(content("a"));
+      await setup(content("a")).press();
+      act(() => useDamiStore.setState({ owner: "uid-other" }));
+      undo();
+
+      expect(ids()).toEqual([]);
+      expect(notice()).toBeUndefined();
+    });
+
+    it("바구니가 빈 뒤 여행 지역이 바뀌었으면 앞 지역의 장소를 되살리지 않는다", async () => {
+      await setup(content("a")).press();
+      await setup(content("a")).press();
+      const undoing = action();
+      await act(async () => {
+        await useDamiStore.getState().prepareRegion("YEONGJU");
+      });
+      act(() => undoing?.onAction());
+
+      expect(ids()).toEqual([]);
+      expect(notice()).toBe("그사이 바구니가 바뀌어 되돌리지 않았어요");
+    });
+
+    it("저장하지 못하면 그대로 두고 알린다", async () => {
+      store(content("a"));
+      await setup(content("a")).press();
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const undoing = action();
+      vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+        throw new DOMException("가득 참", "QuotaExceededError");
+      });
+      act(() => undoing?.onAction());
+
+      expect(ids()).toEqual([]);
+      expect(notice()).toBe("바구니를 바꾸지 못했어요. 다시 시도해 주세요.");
+      expect(action()).toBeUndefined();
+    });
+
+    it("바꾸지 못했다는 알림에는 되돌리기가 없다", async () => {
+      useDamiStore.setState({ toggleBasket: async () => "바꾸지 못했어요" });
+      await setup(content("a")).press();
+
+      expect(notice()).toBe("바꾸지 못했어요");
+      expect(action()).toBeUndefined();
+    });
   });
 });

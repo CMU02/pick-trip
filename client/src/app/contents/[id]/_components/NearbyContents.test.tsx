@@ -7,10 +7,12 @@ vi.mock("@/services/contentService", () => ({
   getNearbyContents: vi.fn(),
 }));
 
+import { ApiError } from "@/lib/errors";
 import { getNearbyContents } from "@/services/contentService";
 import { useBasketStore } from "@/stores/basketStore";
 import { useDamiStore } from "@/stores/damiStore";
-import type { NearbyContent } from "@/types/content";
+import { useMapStageStore } from "@/stores/mapStageStore";
+import type { ContentDetail, NearbyContent } from "@/types/content";
 
 import { NearbyContents } from "./NearbyContents";
 
@@ -32,13 +34,20 @@ const makeNearby = (overrides: Partial<NearbyContent> = {}): NearbyContent => ({
   ...overrides,
 });
 
+const origin = {
+  id: "1",
+  name: "가탄마을",
+  latitude: 35.2,
+  longitude: 127.6,
+} as ContentDetail;
+
 function renderNearby() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return render(
     <QueryClientProvider client={client}>
-      <NearbyContents contentId="1" contentName="가탄마을" />
+      <NearbyContents content={origin} />
     </QueryClientProvider>,
   );
 }
@@ -50,6 +59,7 @@ describe("NearbyContents", () => {
     useBasketStore.setState({ items: [], hydrated: false });
     useDamiStore.getState().reset();
     useDamiStore.setState({ hydrated: true });
+    useMapStageStore.setState(useMapStageStore.getInitialState(), true);
   });
 
   it("ROAD 항목은 자동차 소요 시간과 도로 거리를 함께 표시한다", async () => {
@@ -239,21 +249,69 @@ describe("NearbyContents", () => {
 
     const { container } = renderNearby();
 
-    await waitFor(() => expect(mockGetNearbyContents).toHaveBeenCalled());
-    expect(container).toBeEmptyDOMElement();
-    expect(
-      screen.queryByText("같이 가기 좋은 근처 장소"),
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "가까운 곳을 찾고 있어요",
+    );
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 
-  it("조회가 실패하면 섹션을 숨긴다", async () => {
+  it("서버가 이곳의 자리를 모르면 다시 시도할 것이 없어 묶음을 뺀다", async () => {
     mockGetNearbyContents.mockRejectedValueOnce(
-      new Error("CONTENT_LOCATION_UNKNOWN"),
+      new ApiError(404, "", "CONTENT_LOCATION_UNKNOWN"),
     );
 
     const { container } = renderNearby();
 
-    await waitFor(() => expect(mockGetNearbyContents).toHaveBeenCalled());
-    expect(container).toBeEmptyDOMElement();
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+  });
+
+  it("조회가 실패하면 알리고 다시 시도한다", async () => {
+    mockGetNearbyContents.mockRejectedValueOnce(new ApiError(502, "실패"));
+    renderNearby();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "가까운 곳을 불러오지 못했어요",
+    );
+    mockGetNearbyContents.mockResolvedValueOnce({
+      originContentId: "1",
+      radiusKm: 5,
+      source: "LOCAL",
+      contents: [makeNearby()],
+    });
+    await userEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+
+    expect(await screen.findByText("화개장터")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    // 누른 버튼이 사라졌으므로 제목이 초점을 받는다.
+    expect(screen.getByRole("heading", { name: "가까운 곳" })).toHaveFocus();
+  });
+
+  it("줄을 가리키면 핀이, 핀을 가리키거나 고르면 줄이 강조된다", async () => {
+    mockGetNearbyContents.mockResolvedValueOnce({
+      originContentId: "1",
+      radiusKm: 5,
+      source: "LOCAL",
+      contents: [makeNearby()],
+    });
+    renderNearby();
+    const row = (await screen.findByText("화개장터")).closest(
+      "li",
+    ) as HTMLElement;
+    const stage = useMapStageStore.getState();
+
+    await userEvent.hover(row);
+    expect(useMapStageStore.getState().hotId).toBe("2");
+    await userEvent.unhover(row);
+    expect(useMapStageStore.getState().hotId).toBeNull();
+    expect(row).not.toHaveAttribute("data-lit");
+
+    act(() => stage.hover("2"));
+    expect(row).toHaveAttribute("data-lit");
+    act(() => {
+      stage.hover(null);
+      stage.select("2");
+    });
+    expect(row).toHaveAttribute("data-lit");
+    expect(row).toHaveAttribute("aria-current", "true");
   });
 });

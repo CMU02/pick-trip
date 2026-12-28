@@ -1,99 +1,20 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { PAGE_CLASS } from "@/components/PageHeading";
-import { getFirstContents } from "@/lib/firstContents";
-import { formatDuration } from "@/lib/itinerary";
-import { regionNames } from "@/lib/regions";
-import { koreanDate } from "@/lib/weekPicks";
-import { ALL_REGIONS_QUERY, REGIONS } from "@/types/region";
+import { toExploreHref } from "@/lib/exploreHref";
 
-import { ContentGrid } from "../_components/ContentGrid";
-
-// 조건은 searchParams마다 달라지지만 페이지 성격은 고정이라 정적 metadata로 둔다.
-// 조건이 없으면 /explore와 같고 있으면 사람마다 다른 목록이라 색인하지 않는다. 상세
-// 링크는 따라가게 둔다.
 export const metadata: Metadata = {
   title: "여행 콘텐츠 고르기",
-  description: `선택한 지역과 여행 조건에 맞는 ${regionNames()}의 여행 콘텐츠를 골라 일정에 담아보세요.`,
   robots: { index: false, follow: true },
 };
 
 interface ContentsPageProps {
-  searchParams: Promise<{
-    regions?: string;
-    startDate?: string;
-    nights?: string;
-    companions?: string;
-  }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-// "하동 · 2026년 9월 12일 (토) · 1박 2일" 형태의 조건 요약 한 줄.
-function formatConditionLine(
-  regions: string,
-  startDate: string,
-  nights: string,
-) {
-  const codes = regions.split(",");
-  const knownRegions = REGIONS.filter((region) => codes.includes(region));
-  const regionText = regionNames(", ", knownRegions) || "전체 지역";
-  const dateText = startDate
-    ? new Intl.DateTimeFormat("ko-KR", {
-        year: "numeric",
-        month: "long",
-        day: "numeric",
-        weekday: "short",
-      }).format(new Date(startDate))
-    : "날짜 미선택";
-  const durationText = formatDuration(Number(nights) || 0);
-  return `${regionText} · ${dateText} · ${durationText}`;
-}
-
+// 목록은 탐색으로 합쳤다. 예전에 공유하거나 저장해 둔 주소를 잇는다.
 export default async function ContentsPage({
   searchParams,
 }: ContentsPageProps) {
-  const {
-    regions = "",
-    startDate = "",
-    nights = "0",
-    companions,
-  } = await searchParams;
-
-  // 헤더의 바구니 링크처럼 조건 없이 /contents로 들어오는 경로가 있다. 이때
-  // 빈 조건 그대로 조회하면 결과가 항상 0건이라, 목록 조회에 한해 /explore와
-  // 같은 기본값(전체 지역 · 오늘 출발)으로 채워 목록과 바구니 패널을 보여준다.
-  const hasConditions = Boolean(regions && startDate);
-
-  const queryParams = {
-    regions: (regions || ALL_REGIONS_QUERY).split(","),
-    startDate: startDate || koreanDate(new Date()),
-    nights: Number(nights),
-    companions: companions ? companions.split(",") : undefined,
-  };
-
-  const { contents, total, error } = await getFirstContents(queryParams);
-
-  if (error) {
-    return (
-      <main className={PAGE_CLASS}>
-        <p role="alert" className="py-16 text-center text-sm text-destructive">
-          {error}
-        </p>
-      </main>
-    );
-  }
-
-  return (
-    <main className={PAGE_CLASS}>
-      <ContentGrid
-        initialContents={contents}
-        initialTotal={total}
-        queryParams={queryParams}
-        conditionLine={
-          hasConditions
-            ? formatConditionLine(regions, startDate, nights)
-            : "여행 조건 미선택"
-        }
-      />
-    </main>
-  );
+  redirect(toExploreHref(await searchParams));
 }
