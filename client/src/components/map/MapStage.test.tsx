@@ -17,7 +17,7 @@ import {
   uninstallKakaoMock,
 } from "@/test/kakaoMapMock";
 import { mockViewport } from "@/test/viewport";
-import type { MapScene, ScenePin } from "@/types/mapScene";
+import type { MapScene, SceneLine, ScenePin } from "@/types/mapScene";
 
 const loadKakaoMaps = vi.fn(() => Promise.resolve());
 const lateReadyListeners = new Set<() => void>();
@@ -195,14 +195,15 @@ const scene = (
   fit: key === null ? null : { key, points: pins },
 });
 
+const lineOf = (path: [number, number][], isRoad = true): SceneLine => ({
+  path: path.map(([lat, lng]) => ({ lat, lng })),
+  isRoad,
+});
 const withLine = (
   next: MapScene,
   path: [number, number][],
   isRoad = true,
-): MapScene => ({
-  ...next,
-  line: { path: path.map(([lat, lng]) => ({ lat, lng })), isRoad },
-});
+): MapScene => ({ ...next, lines: [lineOf(path, isRoad)] });
 
 const show = (next: MapScene) => {
   act(() => useMapStageStore.getState().setScene(next));
@@ -910,6 +911,38 @@ describe("MapStage", () => {
     change();
     expect(instances.polylines).toHaveLength(1);
     expect(instances.polylines[0].setMap).toHaveBeenLastCalledWith(null);
+  });
+
+  it("길이 여러 갈래면 모두 그리고, 바뀐 길만 다시 그리며, 줄면 남은 길을 뺀다", async () => {
+    const base = scene("saved", "k", two);
+    const first = (): SceneLine =>
+      lineOf([
+        [35.9, 127],
+        [35.8, 127.1],
+      ]);
+    const second = (lat: number): SceneLine =>
+      lineOf([
+        [35.7, 127.2],
+        [lat, 127.3],
+      ]);
+    const { map } = await setup({ ...base, lines: [first(), second(35.6)] });
+    const [day1, day2] = instances.polylines;
+    expect(instances.polylines).toHaveLength(2);
+    expect(day1.setMap).toHaveBeenLastCalledWith(map);
+    expect(day2.setMap).toHaveBeenLastCalledWith(map);
+
+    show({ ...base, lines: [first(), second(35.5)] });
+    expect(instances.polylines).toHaveLength(3);
+    const changed = instances.polylines[2];
+    expect(day1.setMap).toHaveBeenCalledExactlyOnceWith(map);
+    expect(day2.setMap).toHaveBeenLastCalledWith(null);
+    expect(changed.setMap).toHaveBeenLastCalledWith(map);
+
+    // 첫 갈래가 빠져 차례가 당겨져도 남은 길은 그대로다.
+    show({ ...base, lines: [second(35.5)] });
+    expect(instances.polylines).toHaveLength(3);
+    expect(day1.setMap).toHaveBeenLastCalledWith(null);
+    expect(changed.setMap).toHaveBeenCalledExactlyOnceWith(map);
   });
 
   it("낮은 지도에서는 아래에 붙은 간단 정보가 떠 있는 동안 확대 버튼을 감춘다", async () => {

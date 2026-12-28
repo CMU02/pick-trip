@@ -57,6 +57,10 @@ describe("BottomTabBar", () => {
     ["/chat/history", "대화"],
     ["/basket", "바구니 담은 곳 1곳"],
     ["/mypage", "내 정보"],
+    ["/itineraries", "내 정보"],
+    ["/itineraries/abc", "내 정보"],
+    ["/collection", "내 정보"],
+    ["/favorites", "내 정보"],
   ])("%s에서는 %s만 현재 위치로 표시한다", (pathname, name) => {
     nav.pathname = pathname;
     render(<BottomTabBar />);

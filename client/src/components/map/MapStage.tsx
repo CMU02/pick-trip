@@ -20,7 +20,12 @@ import { lineColor } from "@/lib/mapLine";
 import { useMapStageStore } from "@/stores/mapStageStore";
 import type { DamiMapView } from "@/types/dami";
 import type { LatLng } from "@/types/map";
-import { type MapScene, pinKey, type ScenePin } from "@/types/mapScene";
+import {
+  type MapScene,
+  pinKey,
+  type SceneLine,
+  type ScenePin,
+} from "@/types/mapScene";
 
 import styles from "./map-stage.module.css";
 import { PlacePeek } from "./PlacePeek";
@@ -37,8 +42,6 @@ interface View {
   level: number;
 }
 
-type SceneLine = NonNullable<MapScene["line"]>;
-
 interface Memory {
   // 마지막으로 그린 크기. 감췄거나 자리가 없으면 null이다.
   size: { width: number; height: number } | null;
@@ -47,7 +50,7 @@ interface Memory {
   applied: { owner: MapScene["owner"]; key: string | null } | null;
   byOwner: Partial<Record<MapScene["owner"], View & { key: string | null }>>;
   // 지금 그려 둔 길.
-  line: (SceneLine & { polyline: kakao.maps.Polyline }) | null;
+  lines: (SceneLine & { polyline: kakao.maps.Polyline })[];
   // 장면에 맞췄거나 사용자가 옮겼다. 그 전의 처음 구도는 누가 고른 곳이 아니다.
   isAimed: boolean;
   isSyncing: boolean;
@@ -158,28 +161,29 @@ function isSameLine(a: SceneLine, b: SceneLine): boolean {
 }
 
 // 화면은 장면을 놓을 때마다 새 배열을 준다. 내용이 같은 길을 다시 그리면 깜박인다.
-function drawLine(
+function drawLines(
   { maps, map }: Stage,
   memory: Memory,
-  next: MapScene["line"],
+  next: SceneLine[],
 ): void {
-  const line = next && next.path.length > 1 ? next : null;
-  const drawn = memory.line;
-  if (line && drawn && isSameLine(line, drawn)) return;
-  drawn?.polyline.setMap(null);
-  memory.line = null;
-  if (!line) return;
+  const unused = [...memory.lines];
+  memory.lines = next.flatMap((line) => {
+    const { path, isRoad } = line;
+    if (path.length < 2) return [];
+    const same = unused.findIndex((drawn) => isSameLine(line, drawn));
+    if (same >= 0) return unused.splice(same, 1);
 
-  const { path, isRoad } = line;
-  const polyline = new maps.Polyline({
-    path: path.map(({ lat, lng }) => new maps.LatLng(lat, lng)),
-    strokeWeight: 5,
-    strokeColor: lineColor(),
-    strokeOpacity: 0.9,
-    strokeStyle: isRoad ? "solid" : "shortdash",
+    const polyline = new maps.Polyline({
+      path: path.map(({ lat, lng }) => new maps.LatLng(lat, lng)),
+      strokeWeight: 5,
+      strokeColor: lineColor(),
+      strokeOpacity: 0.9,
+      strokeStyle: isRoad ? "solid" : "shortdash",
+    });
+    polyline.setMap(map);
+    return [{ path, isRoad, polyline }];
   });
-  polyline.setMap(map);
-  memory.line = { path, isRoad, polyline };
+  for (const { polyline } of unused) polyline.setMap(null);
 }
 
 function readBounds({ map }: Stage): DamiMapView | null {
@@ -245,7 +249,7 @@ export function MapStage({ isVisible }: MapStageProps): ReactElement {
     view: null,
     applied: null,
     byOwner: {},
-    line: null,
+    lines: [],
     isAimed: false,
     isSyncing: false,
   });
@@ -300,7 +304,7 @@ export function MapStage({ isVisible }: MapStageProps): ReactElement {
     setIsLow(size.height < CONTROLS_MIN_HEIGHT);
     // 하단 탭이 있으면 닿지 않는다. 그때는 탭이 안전 영역을 맡는다.
     setIsAtBottom(box.getBoundingClientRect().bottom >= window.innerHeight - 1);
-    drawLine(stage, memory, scene?.line);
+    drawLines(stage, memory, scene?.lines ?? []);
     pins.update(scene?.pins ?? []);
     pins.layoutNames(size.width);
     reportBounds(stage, memory);

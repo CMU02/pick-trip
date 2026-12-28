@@ -4,7 +4,6 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { Slot } from "radix-ui";
 import * as React from "react";
 
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import {
   Tooltip,
   TooltipContent,
@@ -13,17 +12,11 @@ import {
 import { useIsMobile } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
 
-const SIDEBAR_NAME = "사이드바";
 const EDITABLE_SELECTOR =
   "input, textarea, select, [contenteditable]:not([contenteditable='false'])";
 
 interface SidebarContextValue {
   isCollapsed: boolean;
-  isMobile: boolean;
-  isMobileOpen: boolean;
-  setIsMobileOpen: (isOpen: boolean) => void;
-  // 서랍을 닫으면 초점을 돌려줄 버튼.
-  mobileTriggerRef: React.RefObject<HTMLButtonElement | null>;
   toggleSidebar: () => void;
 }
 
@@ -48,29 +41,10 @@ function SidebarProvider({
   isCollapsed: boolean;
   onCollapsedChange: (isCollapsed: boolean) => void;
 }) {
-  const isMobile = useIsMobile();
-  const [isMobileOpen, setIsMobileOpen] = React.useState(false);
-  const mobileTriggerRef = React.useRef<HTMLButtonElement>(null);
-
-  // 서랍을 연 채 화면이 넓어지면, 다시 좁아졌을 때 저절로 열리지 않게 닫는다.
-  if (!isMobile && isMobileOpen) setIsMobileOpen(false);
-
-  const toggleSidebar = () => {
-    if (isMobile) setIsMobileOpen(!isMobileOpen);
-    else onCollapsedChange(!isCollapsed);
-  };
+  const toggleSidebar = () => onCollapsedChange(!isCollapsed);
 
   return (
-    <SidebarContext.Provider
-      value={{
-        isCollapsed,
-        isMobile,
-        isMobileOpen,
-        setIsMobileOpen,
-        mobileTriggerRef,
-        toggleSidebar,
-      }}
-    >
+    <SidebarContext.Provider value={{ isCollapsed, toggleSidebar }}>
       <div
         data-slot="sidebar-wrapper"
         className={cn(
@@ -83,16 +57,13 @@ function SidebarProvider({
   );
 }
 
+// 768px 미만에서는 감춘다. 그때의 메뉴는 하단 탭과 내 정보다.
 function Sidebar({ children }: { children: React.ReactNode }) {
-  const {
-    isMobile,
-    isMobileOpen,
-    setIsMobileOpen,
-    mobileTriggerRef,
-    toggleSidebar,
-  } = useSidebar();
+  const { toggleSidebar } = useSidebar();
+  const isMobile = useIsMobile();
 
   React.useEffect(() => {
+    if (isMobile) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== "b") return;
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) {
@@ -108,29 +79,11 @@ function Sidebar({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [toggleSidebar]);
-
-  if (isMobile) {
-    return (
-      <Sheet open={isMobileOpen} onOpenChange={setIsMobileOpen}>
-        <SheetContent
-          aria-describedby={undefined}
-          className="bg-sidebar p-3"
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            mobileTriggerRef.current?.focus();
-          }}
-        >
-          <SheetTitle className="sr-only">{SIDEBAR_NAME}</SheetTitle>
-          {children}
-        </SheetContent>
-      </Sheet>
-    );
-  }
+  }, [isMobile, toggleSidebar]);
 
   return (
     <aside
-      aria-label={SIDEBAR_NAME}
+      aria-label="사이드바"
       data-slot="sidebar"
       className="sticky top-0 z-20 hidden h-dvh w-(--sidebar-width) flex-none flex-col self-start overflow-hidden border-r border-border bg-sidebar p-3 transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none md:flex"
     >
@@ -192,7 +145,7 @@ function SidebarButton({
     tooltip: string;
   }) {
   const Comp = asChild ? Slot.Root : "button";
-  const { isCollapsed, isMobile } = useSidebar();
+  const { isCollapsed } = useSidebar();
 
   return (
     <Tooltip>
@@ -204,7 +157,7 @@ function SidebarButton({
           {...props}
         />
       </TooltipTrigger>
-      {isCollapsed && !isMobile && (
+      {isCollapsed && (
         <TooltipContent
           side="right"
           className="bg-[#0a0a0a] font-medium text-white [&_svg]:fill-[#0a0a0a]"

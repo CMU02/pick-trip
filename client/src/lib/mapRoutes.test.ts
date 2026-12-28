@@ -8,6 +8,8 @@ describe("mapRouteOf", () => {
     expect(mapRouteOf("/chat/history")).toBe("history");
     expect(mapRouteOf("/basket")).toBe("basket");
     expect(mapRouteOf("/itinerary")).toBe("itinerary");
+    expect(mapRouteOf("/itineraries")).toBe("saved");
+    expect(mapRouteOf("/itineraries/abc")).toBe("trip");
   });
 
   it.each([
@@ -18,16 +20,19 @@ describe("mapRouteOf", () => {
     "/dashboard",
     "/basket/x",
     "/itinerary/x",
-    "/itineraries",
+    "/itineraries/",
+    "/itineraries/abc/x",
   ])("%s는 지도를 쓰지 않는다", (pathname) => {
     expect(mapRouteOf(pathname)).toBeNull();
   });
 });
 
 describe("isPageScrolled", () => {
-  it("바구니와 일정은 문서 전체가 스크롤된다", () => {
+  it("바구니와 일정, 저장한 일정은 문서 전체가 스크롤된다", () => {
     expect(isPageScrolled("basket")).toBe(true);
     expect(isPageScrolled("itinerary")).toBe(true);
+    expect(isPageScrolled("saved")).toBe(true);
+    expect(isPageScrolled("trip")).toBe(true);
     expect(isPageScrolled("chat")).toBe(false);
     expect(isPageScrolled("history")).toBe(false);
   });

@@ -118,7 +118,7 @@ html:has([data-scroll="page"]) {
   scroll-padding-bottom: calc(var(--tabbar-h) + var(--bottom-inset) + 100px);
 }
 @media (max-width: 767px) {
-  html:has([data-map-route="itinerary"]) {
+  html:has(:is([data-map-route="itinerary"], [data-map-route="trip"])) {
     --map-h: calc((100svh - var(--header-h) - var(--tabbar-h)) * 0.38);
   }
 }
@@ -133,8 +133,18 @@ html:has([data-scroll="page"]) {
     --map-h: calc(100dvh - var(--header-h) - var(--tabbar-h));
   }
 }
-html[data-basket-map="folded"]:has([data-map-route="basket"]) {
+/* 지도를 접었거나, 저장한 일정에 보일 지도가 없다. 휴대폰의 일정 목록에는 늘 없다. */
+html[data-basket-map="folded"]:has([data-map-route="basket"]),
+html:has([data-map-blank]),
+html:not([data-member]):has(
+  :is([data-map-route="saved"], [data-map-route="trip"])
+) {
   --map-h: 0px;
+}
+@media (max-width: 767px) {
+  html:has([data-map-route="saved"]) {
+    --map-h: 0px;
+  }
 }
 
 /* 세션을 확인하는 동안에는 헤더와 사이드바가 모두 있고 하나만 보인다. data-member는

@@ -53,3 +53,16 @@ describe("장면의 주인", () => {
     expect(stage()).toMatchObject({ selectedId: null, hotId: null });
   });
 });
+
+describe("지도가 없다는 표시", () => {
+  it("앞 화면이 늦게 정리해도 새 화면의 표시를 지우지 않는다", () => {
+    stage().setBlank("saved", true);
+    stage().setBlank("trip", true);
+
+    stage().setBlank("saved", false);
+    expect(stage().blankOwner).toBe("trip");
+
+    stage().setBlank("trip", false);
+    expect(stage().blankOwner).toBeNull();
+  });
+});

@@ -38,17 +38,30 @@ interface Screen {
   basketMap?: "open" | "folded";
   panel?: "open" | "floating";
   hasTalk?: boolean;
+  isMember?: boolean;
+  isBlank?: boolean;
 }
 
 // AppShell이 그리는 틀에 고른 핀의 간단 정보와 아래 버튼 줄까지 둔다.
-function setup({ route, scroll, size, basketMap, panel, hasTalk }: Screen) {
+function setup({
+  route,
+  scroll,
+  size,
+  basketMap,
+  panel,
+  hasTalk,
+  isMember,
+  isBlank,
+}: Screen) {
   const { dataset } = document.documentElement;
   if (basketMap) dataset.basketMap = basketMap;
   if (hasTalk) dataset.talk = "";
+  if (isMember) dataset.member = "";
   document.body.innerHTML = `
     <div class="frame">
       <div class="stage" data-map-route="${route}" data-scroll="${scroll}"
-        ${panel ? `data-panel="${panel}"` : ""}>
+        ${panel ? `data-panel="${panel}"` : ""}
+        ${isBlank ? "data-map-blank" : ""}>
         <div class="column">
           <div class="body">
             ${scroll === "page" ? '<div data-slot="action-bar"></div>' : ""}
@@ -72,6 +85,7 @@ afterEach(() => {
   document.body.innerHTML = "";
   delete document.documentElement.dataset.basketMap;
   delete document.documentElement.dataset.talk;
+  delete document.documentElement.dataset.member;
 });
 
 describe("shell.module.css 바구니와 일정", () => {
@@ -146,6 +160,87 @@ describe("shell.module.css 바구니와 일정", () => {
     expect(folded(".notice").bottom).not.toBe("auto");
     expect(folded(".frame").getPropertyValue("--notice-gap")).toBe("112px");
   });
+});
+
+describe("shell.module.css 저장한 일정", () => {
+  const LOW: [number, number] = [800, 360];
+  const base = { scroll: "page", isMember: true } as const;
+  const mapHeight = (style: ReturnType<typeof setup>) =>
+    style("html").getPropertyValue("--map-h");
+
+  it.each([
+    ["saved", TABLET],
+    ["saved", DESKTOP],
+    ["trip", MOBILE],
+    ["trip", TABLET],
+    ["trip", DESKTOP],
+  ] as const)("회원의 %s에는 %j에서 지도가 붙어 있다", (route, size) => {
+    const style = setup({ ...base, route, size: [...size] });
+
+    expect(style(".map").display).toBe("grid");
+    expect(style(".map").position).toBe("sticky");
+    expect(mapHeight(style) === "0px").toBe(size === DESKTOP);
+    expect(style(".body").maxWidth).not.toBe("760px");
+  });
+
+  it("일정 화면의 크기는 만드는 일정과 같고, 목록의 열은 따로 정한다", () => {
+    const read = (route: string, size: [number, number]) => {
+      document.head.innerHTML = "";
+      const style = setup({ ...base, route, size });
+      return [
+        mapHeight(style),
+        style(".stage").getPropertyValue("--column-w").replace(/\s/g, ""),
+      ];
+    };
+
+    expect(read("trip", MOBILE)).toEqual(read("itinerary", MOBILE));
+    expect(read("trip", DESKTOP)).toEqual(read("itinerary", DESKTOP));
+    expect(read("saved", DESKTOP)[1]).toBe("clamp(420px,41vw,580px)");
+  });
+
+  it.each([
+    ["보일 것이 없는 목록", { route: "saved", isBlank: true }],
+    ["보일 것이 없는 일정", { route: "trip", isBlank: true }],
+    ["비회원의 목록", { route: "saved", isMember: false }],
+    ["비회원의 일정", { route: "trip", isMember: false }],
+  ])(
+    "%s에는 어느 폭에서도 지도 자리가 없고 본문이 가운데로 온다",
+    (_, screen) => {
+      for (const size of [MOBILE, TABLET, DESKTOP, LOW]) {
+        document.head.innerHTML = "";
+        const style = setup({ ...base, ...screen, size });
+
+        expect(style(".map").display).toBe("none");
+        expect(mapHeight(style)).toBe("0px");
+        expect(style(".column").flexGrow).toBe("1");
+        expect(style(".column").width).toBe("auto");
+        expect(style(".body").maxWidth).toBe("760px");
+      }
+    },
+  );
+
+  it("휴대폰의 목록에는 회원이어도 지도 자리가 없다", () => {
+    const style = setup({ ...base, route: "saved", size: MOBILE });
+
+    expect(style(".map").display).toBe("none");
+    expect(mapHeight(style)).toBe("0px");
+  });
+
+  it.each(["basket", "itinerary"])(
+    "비회원의 %s는 그대로 지도가 있다",
+    (route) => {
+      const style = setup({
+        ...base,
+        isMember: false,
+        route,
+        size: DESKTOP,
+        basketMap: "open",
+      });
+
+      expect(style(".map").display).toBe("grid");
+      expect(style(".column").width).toBe("var(--column-w)");
+    },
+  );
 });
 
 describe("shell.module.css 대화 화면", () => {

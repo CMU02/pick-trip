@@ -9,7 +9,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useEffect } from "react";
+import type { ReactNode } from "react";
 
 import {
   Sidebar,
@@ -42,7 +42,6 @@ interface SidebarLinkProps {
 }
 
 function SidebarLink({ item, children }: SidebarLinkProps) {
-  const { setIsMobileOpen } = useSidebar();
   const pathname = useRoutePathname();
   const { href, label, icon } = item;
 
@@ -52,7 +51,6 @@ function SidebarLink({ item, children }: SidebarLinkProps) {
         <Link
           href={href}
           aria-current={isCurrentNav(item, pathname) ? "page" : undefined}
-          onClick={() => setIsMobileOpen(false)}
         >
           <HugeiconsIcon icon={icon} strokeWidth={2} />
           {/* 가운데 공백은 화면에 보이지 않고, 이름을 읽을 때 뒤의 말과 떼어 준다. */}
@@ -66,23 +64,14 @@ function SidebarLink({ item, children }: SidebarLinkProps) {
 export function AppSidebar() {
   const { status, user, logout } = useAuth();
   const { items: basket, hydrated: isBasketReady } = useBasket();
-  const pathname = useRoutePathname();
   const router = useRouter();
-  const { isCollapsed, isMobile, setIsMobileOpen, toggleSidebar } =
-    useSidebar();
+  const { isCollapsed, toggleSidebar } = useSidebar();
 
   // 바구니는 앞 회원의 것일 수 있어 로그인이 확인된 뒤에만 보인다.
   const isMember = status === "authenticated";
   const toggleLabel = isCollapsed ? "사이드바 펼치기" : "사이드바 접기";
 
-  // 서랍을 연 채 뒤로 가기로 화면이 바뀌면 닫는다.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 주소가 바뀔 때만 닫는다
-  useEffect(() => {
-    setIsMobileOpen(false);
-  }, [pathname]);
-
   function handleNewChat() {
-    setIsMobileOpen(false);
     if (!useDamiStore.getState().newTalk()) {
       showNotice("답을 기다리는 중이에요. 답이 오면 새로 시작할 수 있어요.");
       return;
@@ -91,7 +80,6 @@ export function AppSidebar() {
   }
 
   async function handleLogout() {
-    setIsMobileOpen(false);
     await logout();
     // 홈의 가드도 "/"로 옮기므로 방문 기록이 겹치지 않게 한다.
     router.replace("/");
@@ -104,7 +92,6 @@ export function AppSidebar() {
           href={MEMBER_HOME}
           aria-label="PickTrip 홈"
           className="flex min-h-11 flex-none items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-foreground md:min-h-0 md:in-data-[sidebar=collapsed]:hidden"
-          onClick={() => setIsMobileOpen(false)}
         >
           <Image
             src="/wordmark.png"
@@ -118,8 +105,8 @@ export function AppSidebar() {
         <SidebarButton
           variant="icon"
           tooltip={toggleLabel}
-          aria-label={isMobile ? "메뉴 닫기" : toggleLabel}
-          aria-expanded={isMobile ? undefined : !isCollapsed}
+          aria-label={toggleLabel}
+          aria-expanded={!isCollapsed}
           onClick={toggleSidebar}
         >
           <HugeiconsIcon icon={SidebarLeftIcon} strokeWidth={2} />

@@ -7,9 +7,22 @@ import { useAuth } from "@/hooks/useAuth";
 import { useBasket } from "@/hooks/useBasket";
 import { useRoutePathname } from "@/hooks/useRoutePathname";
 
-import { BASKET_HREF, isCurrentNav, MAIN_NAV, MY_PAGE_NAV } from "./memberNav";
+import {
+  BASKET_HREF,
+  isCurrentNav,
+  KEPT_NAV,
+  MAIN_NAV,
+  MY_PAGE_NAV,
+} from "./memberNav";
 
-const TABS = [...MAIN_NAV, MY_PAGE_NAV];
+const TABS = [
+  ...MAIN_NAV,
+  // 모아 둔 것은 탭에 없고 내 정보에서 간다.
+  {
+    ...MY_PAGE_NAV,
+    matchPaths: [MY_PAGE_NAV, ...KEPT_NAV].flatMap((item) => item.matchPaths),
+  },
+];
 
 // 로그인한 좁은 화면의 메뉴. 높이는 globals.css의 --tabbar-h와 같다.
 export function BottomTabBar() {
