@@ -29,6 +29,7 @@ import travel_agency.pick_trip.domain.share.dto.response.ShareCreateResponse;
 import travel_agency.pick_trip.domain.share.dto.response.SharedItineraryResponse;
 import travel_agency.pick_trip.domain.share.entity.ShareToken;
 import travel_agency.pick_trip.domain.share.repository.ShareTokenRepository;
+import travel_agency.pick_trip.domain.user.repository.UserRepository;
 import travel_agency.pick_trip.gloal.error.ErrorCode;
 import travel_agency.pick_trip.gloal.error.exception.PickTripException;
 
@@ -38,6 +39,7 @@ class ShareServiceTest {
 
     @Mock private ShareTokenRepository shareTokenRepository;
     @Mock private ItineraryRepository itineraryRepository;
+    @Mock private UserRepository userRepository;
     @InjectMocks private ShareService shareService;
 
     private static final UUID USER_ID = UUID.randomUUID();
@@ -128,12 +130,30 @@ class ShareServiceTest {
             given(shareTokenRepository.findByTokenAndActiveTrue("tok")).willReturn(Optional.of(shareToken));
             given(itineraryRepository.findWithDaysById(ITINERARY_ID))
                     .willReturn(Optional.of(itineraryOwnedBy(USER_ID)));
+            given(userRepository.existsByUidAndDeletedFalse(USER_ID)).willReturn(true);
 
             SharedItineraryResponse response = shareService.getSharedItinerary("tok");
 
             assertThat(response.title()).isEqualTo("하동 1박 2일");
             assertThat(response.days().get(0).items().get(0).contentId()).isEqualTo("c1");
             assertThat(response.days().get(0).items().get(0).reason()).isEqualTo("오전 배치");
+        }
+
+        @Test
+        @DisplayName("일정 주인이 탈퇴했으면 SHARE_ITINERARY_NOT_FOUND 예외를 던진다")
+        void withdrawnOwner_throws() {
+            ShareToken shareToken = ShareToken.builder().itineraryId(ITINERARY_ID).token("tok").build();
+            given(shareTokenRepository.findByTokenAndActiveTrue("tok")).willReturn(Optional.of(shareToken));
+            given(itineraryRepository.findWithDaysById(ITINERARY_ID))
+                    .willReturn(Optional.of(itineraryOwnedBy(USER_ID)));
+            given(userRepository.existsByUidAndDeletedFalse(USER_ID)).willReturn(false);
+
+            ThrowingCallable action = () -> shareService.getSharedItinerary("tok");
+
+            assertThatThrownBy(action)
+                    .isInstanceOf(PickTripException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ErrorCode.SHARE_ITINERARY_NOT_FOUND);
         }
 
         @Test
