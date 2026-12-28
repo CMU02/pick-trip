@@ -1,7 +1,5 @@
 "use client";
 
-import type { ReactNode } from "react";
-
 import {
   BasketAction,
   BasketCount,
@@ -18,8 +16,6 @@ interface BasketPanelProps {
   onRemove: (contentId: string) => void;
   onSetPriority: (contentId: string, priority: BasketPriority | null) => void;
   onClear: () => void;
-  /** 바구니 위에 붙는 지도. */
-  map?: ReactNode;
 }
 
 export function BasketPanel({
@@ -27,18 +23,15 @@ export function BasketPanel({
   onRemove,
   onSetPriority,
   onClear,
-  map,
 }: BasketPanelProps) {
   return (
-    // 화면 높이를 넘지 않게 지도가 먼저 줄고, 그다음 목록이 안에서 스크롤된다.
-    // 제목과 주된 버튼은 항상 보인다.
+    // 화면 높이를 넘지 않게 목록이 안에서 스크롤된다. 제목과 주된 버튼은 항상 보인다.
     <div
       className={cn(
         CARD_CLASS,
         "sticky top-[calc(var(--header-h)+20px)] flex max-h-[calc(100dvh-var(--header-h)-40px)] flex-col",
       )}
     >
-      {map}
       <div className="flex-none px-6 pt-5 pb-2">
         <div className="flex min-h-8 items-center gap-2">
           <h2 className="text-base leading-6 font-semibold">바구니</h2>

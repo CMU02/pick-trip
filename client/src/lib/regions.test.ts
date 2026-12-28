@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { REGIONS } from "@/types/region";
 
-import { groupByArea, regionNames, toRegionOptions } from "./regions";
+import { groupByArea, regionNames } from "./regions";
 
 describe("regionNames", () => {
   it("몇 곳 안 되면 이름을 나열한다", () => {
@@ -19,10 +19,11 @@ describe("regionNames", () => {
 
 describe("groupByArea", () => {
   it("국내, 해외 순으로 묶고 지역이 없는 묶음은 뺀다", () => {
+    const hadong = { id: "HADONG", name: "하동", area: "국내" as const };
     const abroad = { id: "KYOTO", name: "교토", area: "해외" as const };
 
-    expect(groupByArea([abroad, ...toRegionOptions(["HADONG"])])).toEqual([
-      { area: "국내", regions: [{ id: "HADONG", name: "하동", area: "국내" }] },
+    expect(groupByArea([abroad, hadong])).toEqual([
+      { area: "국내", regions: [hadong] },
       { area: "해외", regions: [abroad] },
     ]);
     expect(groupByArea([abroad]).map((group) => group.area)).toEqual(["해외"]);

@@ -1,24 +1,9 @@
 import {
-  REGION_AREAS,
   REGION_LABELS,
   REGIONS,
   type Region,
   type RegionArea,
 } from "@/types/region";
-
-export interface RegionOption {
-  id: string;
-  name: string;
-  area: RegionArea;
-}
-
-export function toRegionOptions(regions: readonly Region[]): RegionOption[] {
-  return regions.map((region) => ({
-    id: region,
-    name: REGION_LABELS[region],
-    area: REGION_AREAS[region],
-  }));
-}
 
 /** 국내, 해외 순으로 묶는다. 지역이 없는 묶음은 뺀다. */
 export function groupByArea<T extends { area: RegionArea }>(

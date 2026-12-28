@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
 
-import { PAGE_CLASS } from "@/components/PageHeading";
 import { getStaticFirstContents } from "@/lib/firstContents";
 import { regionNames } from "@/lib/regions";
 import { SITE_URL } from "@/lib/site";
 import { koreanDate } from "@/lib/weekPicks";
 import { REGIONS } from "@/types/region";
 
-import { ExploreGrid } from "./_components/ExploreGrid";
+import { ExploreClient } from "./_components/ExploreClient";
 
 export const metadata: Metadata = {
   title: "콘텐츠 둘러보기",
@@ -20,26 +19,19 @@ export const revalidate = 3600;
 
 export default async function ExplorePage() {
   const startDate = koreanDate(new Date());
-  const queryParams = { regions: [...REGIONS], startDate, nights: 0 };
+  const { contents, total, error } = await getStaticFirstContents({
+    regions: [...REGIONS],
+    startDate,
+    nights: 0,
+  });
 
-  const { contents, total, error } = await getStaticFirstContents(queryParams);
-
-  if (error) {
-    return (
-      <main className={PAGE_CLASS}>
-        <p role="alert" className="py-16 text-center text-sm text-destructive">
-          {error}
-        </p>
-      </main>
-    );
-  }
-
+  // 받지 못했으면 오류를 굳히지 않고 브라우저가 처음부터 받게 한다. 본문의 폭은 옆에
+  // 지도가 있는지에 따라 달라 화면 틀이 정한다.
   return (
-    <main className={PAGE_CLASS}>
-      <ExploreGrid
-        initialContents={contents}
-        initialTotal={total}
-        queryParams={queryParams}
+    <main className="flex flex-1 flex-col">
+      <ExploreClient
+        seed={error ? null : { contents, total }}
+        startDate={startDate}
       />
     </main>
   );
