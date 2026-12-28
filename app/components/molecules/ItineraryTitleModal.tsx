@@ -95,10 +95,15 @@ export function ItineraryTitleModal({
     onConfirm(trimmed);
   };
 
+  // 저장하는 동안 닫으면 뒤에서 일정을 고칠 수 있는데, 그 내용은 저장되지 않고 사라진다.
+  const handleClose = () => {
+    if (!isSaving) onClose();
+  };
+
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={handleClose}>
       {/* 배경(카드 바깥) 탭하면 닫힘. 카드 자체도 터치 가능한 컴포넌트로 감싸서 탭이 배경까지 안 뚫고 가게 한다. */}
-      <ModalOverlay activeOpacity={1} onPress={onClose}>
+      <ModalOverlay activeOpacity={1} onPress={handleClose}>
         <ModalSheet activeOpacity={1} onPress={() => {}}>
           <ModalTitle>{heading}</ModalTitle>
           <ModalSubtitle>{subtitle}</ModalSubtitle>

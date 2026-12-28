@@ -15,7 +15,7 @@ import { REGIONS } from '../constants/regions';
 import { FONT } from '../constants/typography';
 import { useContents } from '../hooks/useContents';
 import { useContentsByIds } from '../hooks/useContentsByIds';
-import { useItineraryRoutes } from '../hooks/useItineraryRoutes';
+import { loadStopsWithTravel, useItineraryRoutes } from '../hooks/useItineraryRoutes';
 import { toErrorMessage } from '../services/apiError';
 import type { SavedItinerarySummary } from '../services/itineraryHistoryStorage';
 import {
@@ -23,7 +23,6 @@ import {
   type ItineraryPlan,
   updateItineraryPlan,
 } from '../services/itineraryService';
-import { withTravelTimes } from '../services/scheduleActions';
 import { shareItinerary } from '../services/shareItinerary';
 import { createShareLink } from '../services/shareService';
 import type { ItineraryStop } from '../types/itinerary';
@@ -305,7 +304,7 @@ export function SavedItineraryScreen({
         region: plan.region,
         travelDate: plan.travelDate,
         duration: plan.duration,
-        stops: withTravelTimes(stops, routeByDay),
+        stops: await loadStopsWithTravel(queryClient, stops, contentById, isLoadingStopContents),
         titleByContentId: buildTitleByContentId(),
       });
       setPlan(saved);
@@ -346,7 +345,7 @@ export function SavedItineraryScreen({
         region: plan.region,
         travelDate: plan.travelDate,
         duration: plan.duration,
-        stops: withTravelTimes(stops, routeByDay),
+        stops,
         titleByContentId: buildTitleByContentId(),
       });
       setPlan(saved);
@@ -466,7 +465,8 @@ export function SavedItineraryScreen({
           totalDays={totalDays}
           activeDay={activeDay}
           travelDate={plan.travelDate}
-          editable={isEditing}
+          // 저장하는 동안 고친 내용은 저장 응답으로 덮여 사라지므로 편집 버튼을 숨긴다.
+          editable={isEditing && editSaveState !== 'saving'}
           showStayDuration={false}
           showCarLegPrefix
           addPlaceRegionIds={[plan.region]}

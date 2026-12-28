@@ -45,7 +45,7 @@ import { FONT } from '../constants/typography';
 import { loadStayDurations } from '../hooks/useContentSummaries';
 import { useContents } from '../hooks/useContents';
 import { useContentsByIds } from '../hooks/useContentsByIds';
-import { useItineraryRoutes } from '../hooks/useItineraryRoutes';
+import { loadStopsWithTravel, useItineraryRoutes } from '../hooks/useItineraryRoutes';
 import { toErrorMessage } from '../services/apiError';
 import { syncBasketToServer } from '../services/basketService';
 import { generateItinerary } from '../services/generateItinerary';
@@ -56,7 +56,7 @@ import {
   updateItineraryPlan,
 } from '../services/itineraryService';
 import { LIQUID_GLASS } from '../services/liquidGlass';
-import { swapStops, withTravelTimes } from '../services/scheduleActions';
+import { swapStops } from '../services/scheduleActions';
 import { shareItinerary } from '../services/shareItinerary';
 import { createShareLink } from '../services/shareService';
 import type { CompanionType, StylePreference } from '../types/companion';
@@ -749,7 +749,7 @@ export function ItineraryResultScreen({
           plan?.region || selectedRegions[0] || contentById[stops[0]?.contentId]?.regionId || '',
         travelDate: plan?.travelDate ?? travelDate,
         duration: plan?.duration ?? duration,
-        stops: withTravelTimes(stops, routeByDay),
+        stops: await loadStopsWithTravel(queryClient, stops, contentById, isLoadingStopContents),
         titleByContentId,
       };
       const saved = itineraryId
