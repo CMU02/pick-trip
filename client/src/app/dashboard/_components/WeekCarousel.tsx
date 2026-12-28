@@ -111,6 +111,7 @@ export function WeekCarousel({ picks }: WeekCarouselProps) {
   }, [pick.id, isManual]);
 
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const hasSwipedRef = useRef(false);
 
   function handlePick(next: number) {
     setIsManual(true);
@@ -127,6 +128,7 @@ export function WeekCarousel({ picks }: WeekCarouselProps) {
 
   // 마우스로 끌면 브라우저가 링크를 끌어 옮긴다. 마우스에는 화살표가 있다.
   function handlePointerDown(event: PointerEvent) {
+    hasSwipedRef.current = false;
     swipeStartRef.current =
       event.pointerType === "mouse"
         ? null
@@ -140,6 +142,7 @@ export function WeekCarousel({ picks }: WeekCarouselProps) {
     const dx = event.clientX - start.x;
     const dy = event.clientY - start.y;
     if (Math.abs(dx) < SWIPE_PX || Math.abs(dx) < Math.abs(dy)) return;
+    hasSwipedRef.current = true;
     handleMove(dx < 0 ? 1 : -1);
   }
 
@@ -197,6 +200,11 @@ export function WeekCarousel({ picks }: WeekCarouselProps) {
         onPointerCancel={() => {
           swipeStartRef.current = null;
         }}
+        onClick={(event) => {
+          // 펜은 밀고 뗀 뒤에도 누른 것으로 본다.
+          if (hasSwipedRef.current) event.preventDefault();
+          hasSwipedRef.current = false;
+        }}
         className={cn(
           styles.photo,
           FOCUS_CLASS,
@@ -223,7 +231,7 @@ export function WeekCarousel({ picks }: WeekCarouselProps) {
         ))}
       </Link>
       {/* 휴대폰에서는 점마다 44px을 차지해 한 줄에 다 들어가지 않는다. */}
-      <div className="flex flex-none flex-wrap items-center gap-x-3 px-3 py-2 max-[479px]:flex-col max-[479px]:items-stretch">
+      <div className="flex flex-none flex-wrap items-center gap-x-3 px-3 py-2 max-[359px]:px-1.5 max-[479px]:flex-col max-[479px]:items-stretch">
         {count > 1 && (
           <ul
             aria-label="추천 장소"

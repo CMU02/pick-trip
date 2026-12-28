@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -68,6 +68,41 @@ describe("ContentGallery", () => {
     await userEvent.click(previous);
     await userEvent.click(previous);
     expect(screen.getByText("3 / 3")).toBeInTheDocument();
+  });
+
+  it("다시 그리기 전에 거듭 눌러도 그만큼 넘어간다", () => {
+    render(<ContentGallery photos={PHOTOS} name="쌍계사" />);
+    const next = screen.getByRole("button", { name: "다음 사진" });
+
+    act(() => {
+      next.click();
+      next.click();
+    });
+
+    expect(screen.getByText("3 / 3")).toBeInTheDocument();
+  });
+
+  it("폭이 바뀌어도 보던 사진에 다시 맞춘다", async () => {
+    let notify = () => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          notify = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    render(<ContentGallery photos={PHOTOS} name="쌍계사" />);
+    await userEvent.click(screen.getByRole("button", { name: "다음 사진" }));
+
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(900);
+    act(() => notify());
+
+    expect(trackOf("사진").scrollLeft).toBe(900);
+    expect(screen.getByText("2 / 3")).toBeInTheDocument();
+    vi.unstubAllGlobals();
   });
 
   it("손으로 넘긴 만큼 번호가 바뀐다", () => {

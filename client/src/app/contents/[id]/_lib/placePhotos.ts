@@ -6,10 +6,11 @@ export function placePhotos({
   imageUrls,
 }: Pick<ContentDetail, "imageUrl" | "imageUrls">): string[] {
   const seen = new Set<string>();
-  return [imageUrl, ...imageUrls].filter((url): url is string => {
-    const key = url?.trim().replace(/^https?:/, "");
-    if (!key || seen.has(key)) return false;
+  return [imageUrl, ...imageUrls].flatMap((raw) => {
+    const url = raw?.trim();
+    const key = url?.replace(/^https?:/, "");
+    if (!url || !key || seen.has(key)) return [];
     seen.add(key);
-    return true;
+    return [url];
   });
 }

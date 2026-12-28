@@ -62,8 +62,9 @@ export function PlaceInfo({ content, today }: PlaceInfoProps) {
           >
             <dt className="flex-none text-muted-foreground">{label}</dt>
             <dd className="min-w-0 text-right font-medium [overflow-wrap:anywhere]">
-              {lines.map((line) => (
-                <span key={line} className="block">
+              {lines.map((line, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: 순서가 바뀌지 않고 같은 줄이 두 번 올 수 있다
+                <span key={i} className="block">
                   {line}
                 </span>
               ))}

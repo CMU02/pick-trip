@@ -5,9 +5,16 @@ import {
   render,
   screen,
 } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Content } from "@/types/content";
+
+// Next의 링크는 누르면 늘 기본 동작을 막아, 우리가 막은 것과 가를 수 없다.
+vi.mock("next/link", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/link")>()),
+  default: (props: ComponentProps<"a">) => <a {...props} />,
+}));
 
 import { resetLastSeen, WeekCarousel } from "./WeekCarousel";
 
@@ -253,6 +260,26 @@ describe("WeekCarousel", () => {
     wait(20_000);
 
     expect(shown()).toBe("장소 2");
+  });
+
+  it("밀고 뗀 자리가 눌려도 상세를 열지 않고, 그냥 누르면 연다", () => {
+    render(<WeekCarousel picks={PICKS} />);
+    // 막았는지만 보고 이동은 여기서 멈춘다. jsdom은 이동하지 못한다.
+    const isClickBlocked = () => {
+      let isBlocked = false;
+      const stop = (event: Event) => {
+        isBlocked = event.defaultPrevented;
+        event.preventDefault();
+      };
+      document.addEventListener("click", stop, { once: true });
+      fireEvent.click(photo());
+      return isBlocked;
+    };
+
+    swipe(-80);
+    expect(isClickBlocked()).toBe(true);
+    swipe(0);
+    expect(isClickBlocked()).toBe(false);
   });
 
   it("오른쪽으로 밀면 앞 장소로 돌아간다", () => {

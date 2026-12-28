@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 
 interface SlidesOptions {
   initialIndex?: number;
@@ -17,10 +17,29 @@ export function useSlides(
   const trackRef = useRef<HTMLDivElement>(null);
   // 버튼으로 넘기는 중이면 갈 곳. 지나가는 동안의 스크롤로 번호가 되돌아가지 않게 한다.
   const targetRef = useRef<number | null>(null);
+  // 화면을 다시 그리기 전에 거듭 눌러도 이어서 넘어가게 지금 번호를 바로 적는다.
+  const indexRef = useRef(initialIndex);
+
+  // 폭이 바뀌면 같은 스크롤 자리에 다른 사진이 온다. 보던 사진에 다시 맞춘다.
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track) return;
+    let width = track.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (track.clientWidth === width) return;
+      width = track.clientWidth;
+      targetRef.current = null;
+      track.scrollLeft = indexRef.current * width;
+    });
+    observer.observe(track);
+    return () => observer.disconnect();
+  }, []);
 
   function show(next: number) {
     setIndex(next);
-    if (next !== index) onChange?.(next);
+    if (next === indexRef.current) return;
+    indexRef.current = next;
+    onChange?.(next);
   }
 
   /** 움직임 없이 바로 그 사진에 맞춘다. */
@@ -34,7 +53,7 @@ export function useSlides(
   function move(delta: 1 | -1) {
     const track = trackRef.current;
     if (!track || count < 2) return;
-    const next = (index + delta + count) % count;
+    const next = (indexRef.current + delta + count) % count;
     const isStill = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;

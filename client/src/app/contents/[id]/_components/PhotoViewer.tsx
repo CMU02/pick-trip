@@ -89,7 +89,7 @@ function Photos({
     >
       <DialogClose
         aria-label="닫기"
-        className="absolute z-10 top-[max(12px,env(safe-area-inset-top))] right-3 grid size-11 place-items-center rounded-full bg-background/95 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2"
+        className="absolute z-10 top-[max(12px,env(safe-area-inset-top))] right-3 grid size-11 place-items-center rounded-full bg-background/95 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black"
       >
         <Icon name="close" size={20} />
       </DialogClose>
@@ -116,7 +116,11 @@ function Photos({
       </div>
       {hasMany && (
         <>
-          <PhotoArrows onMove={move} />
+          <PhotoArrows
+            onMove={move}
+            // 사진 밖은 검은 바탕이라 검은 테두리가 묻힌다.
+            className="focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black"
+          />
           <p
             aria-live="polite"
             className="absolute bottom-[max(16px,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-3 py-1 text-sm text-white tabular-nums"
