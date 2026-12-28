@@ -16,6 +16,8 @@ export function useFestivals(region: Region | null): {
     queryKey: ["festivals", region],
     queryFn: region ? ({ signal }) => getFestivals(region, signal) : skipToken,
     staleTime: CONTENT_LIST_STALE_TIME,
+    // 먼저 지워지면 상세에서 돌아왔을 때 자리표시가 끼어 보던 자리가 밀린다.
+    gcTime: CONTENT_LIST_STALE_TIME,
   });
   return { festivals: data ?? NONE, isLoading };
 }

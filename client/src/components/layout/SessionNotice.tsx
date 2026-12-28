@@ -10,7 +10,7 @@ export function SessionNotice() {
     // 낭독기가 바뀐 내용을 읽으려면 알릴 것이 없을 때도 자리가 있어야 한다.
     <div
       role="status"
-      className="pointer-events-none fixed inset-x-4 top-[calc(var(--header-h)+12px)] z-40 flex justify-center"
+      className="pointer-events-none fixed inset-x-4 top-[calc(var(--header-h)+var(--session-gap))] z-40 flex justify-center"
     >
       {isUnverified && (
         <div className="pointer-events-auto flex min-h-12 items-center gap-3 rounded-xl bg-foreground py-2 pr-2 pl-4 text-sm font-medium break-keep text-background shadow-lg motion-safe:animate-in motion-safe:duration-300 motion-safe:fade-in motion-safe:slide-in-from-top-4">

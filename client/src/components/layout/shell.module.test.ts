@@ -40,6 +40,7 @@ interface Screen {
   placeMap?: "open" | "folded";
   hasNoMap?: boolean;
   hasMapFab?: boolean;
+  hasPlaceHeader?: boolean;
   panel?: "open" | "floating";
   hasTalk?: boolean;
   isMember?: boolean;
@@ -56,6 +57,7 @@ function setup({
   placeMap,
   hasNoMap,
   hasMapFab,
+  hasPlaceHeader,
   panel,
   hasTalk,
   isMember,
@@ -76,6 +78,7 @@ function setup({
           <div class="body">
             ${scroll === "page" && route !== "explore" ? '<div data-slot="action-bar"></div>' : ""}
             ${hasNoMap ? '<span hidden data-slot="no-map"></span>' : ""}
+            ${hasPlaceHeader ? '<header data-slot="place-header"></header>' : ""}
             ${hasMapFab ? '<button data-slot="map-fab"></button>' : ""}
           </div>
         </div>
@@ -300,7 +303,7 @@ describe("shell.module.css 탐색과 상세", () => {
   });
 
   it.each([TABLET, DESKTOP])(
-    "%j에서 접은 탐색은 지도 없이 1104px까지 쓴다",
+    "%j에서 접은 탐색은 지도 없이 전체 폭을 쓴다",
     (...size) => {
       const style = setup({
         ...explore,
@@ -311,9 +314,27 @@ describe("shell.module.css 탐색과 상세", () => {
       expect(style(".map").display).toBe("none");
       expect(mapHeight(style)).toBe("0px");
       expect(style(".column").width).toBe("auto");
-      expect(style(".body").maxWidth).toBe("1104px");
+      expect(style(".body").maxWidth).toBe("none");
     },
   );
+
+  it("세션 안내는 상세의 머리와 휴대폰 지도의 버튼 아래로 비킨다", () => {
+    const gapOf = (screen: Omit<Screen, "scroll">) => {
+      document.head.innerHTML = "";
+      return setup({ ...screen, scroll: "page" })(".frame")
+        .getPropertyValue("--session-gap")
+        .trim();
+    };
+    const place = { route: "place", hasPlaceHeader: true };
+
+    expect(gapOf({ route: "explore", size: DESKTOP })).toBe("12px");
+    expect(gapOf({ ...place, size: MOBILE, placeMap: "folded" })).toBe("76px");
+    expect(gapOf({ ...place, size: DESKTOP })).toBe("72px");
+    expect(gapOf({ ...place, size: MOBILE, placeMap: "open" })).toBe("68px");
+    expect(gapOf({ route: "explore", size: MOBILE, exploreMap: "open" })).toBe(
+      "68px",
+    );
+  });
 
   it("탐색을 접은 것이 바구니의 폭을 바꾸지 않는다", () => {
     const style = setup({

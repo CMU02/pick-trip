@@ -1,5 +1,6 @@
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useNoticeStore } from "@/stores/noticeStore";
 import type { Content } from "@/types/content";
 import { useFavoriteHeart } from "./useFavoriteHeart";
 
@@ -97,6 +98,19 @@ describe("useFavoriteHeart", () => {
     expect(mockPush).toHaveBeenCalledWith("/login?next=%2Fexplore");
     expect(add).not.toHaveBeenCalled();
     expect(remove).not.toHaveBeenCalled();
+  });
+
+  it("세션을 확인하는 동안에는 로그인으로 보내지 않고 알린다", () => {
+    mockUseAuth.mockReturnValue({ status: "loading" });
+
+    const { result } = renderHook(() => useFavoriteHeart(stub));
+    result.current.toggle();
+
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(add).not.toHaveBeenCalled();
+    expect(useNoticeStore.getState().notice?.text).toMatch(
+      /로그인 상태를 확인하고 있어요/,
+    );
   });
 
   it("로그인하고 보던 조건으로 돌아오도록 쿼리까지 next에 담는다", () => {

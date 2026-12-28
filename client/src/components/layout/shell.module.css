@@ -166,9 +166,9 @@
   max-width: 760px;
   margin-inline: auto;
 }
-/* 카드를 여러 열로 늘어놓는 화면이라 더 넓게 쓴다. */
+/* 구분선이 끝까지 이어져야 해서 안쪽 폭은 화면이 정한다. */
 :where(html[data-explore-map="folded"]) .stage[data-map-route="explore"] .body {
-  max-width: 1104px;
+  max-width: none;
 }
 /* 휴대폰의 일정 목록. 이 폭에서는 본문이 이미 전체를 쓴다. */
 @media (max-width: 767px) {
@@ -271,6 +271,11 @@
 /* ---------- 알림: 화면 아래에 붙은 버튼과 입력창 위로 비킨다 ---------- */
 .frame {
   --notice-gap: 16px;
+  /* 위에서 내려오는 세션 안내. 돌아가기 같은 버튼을 덮지 않게 그 아래로 비킨다. */
+  --session-gap: 12px;
+}
+.frame:has([data-slot="place-header"]) {
+  --session-gap: 76px;
 }
 .notice {
   bottom: calc(var(--tabbar-h) + var(--bottom-inset) + var(--notice-gap));
@@ -278,6 +283,9 @@
 @media (min-width: 768px) {
   .frame {
     --notice-gap: 24px;
+  }
+  .frame:has([data-slot="place-header"]) {
+    --session-gap: 72px;
   }
 }
 .frame:has([data-slot="action-bar"]) {
@@ -298,6 +306,7 @@
     html[data-explore-map="open"] :has(> [data-map-route="explore"]),
     html[data-place-map="open"] :has(> [data-map-route="place"])
   ) {
+    --session-gap: 68px;
     --notice-gap: 16px;
   }
 }
