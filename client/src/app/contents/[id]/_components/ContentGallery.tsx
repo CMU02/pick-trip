@@ -1,213 +1,113 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { ContentImage } from "@/components/ContentImage";
-import { Icon } from "@/components/ui/icon";
+import { ContentImageFallback } from "@/components/ContentImageFallback";
 import type { ContentCategory } from "@/types/content";
 
+import { useSlides } from "../_lib/useSlides";
+import { PhotoArrows } from "./PhotoArrows";
+import { PhotoViewer } from "./PhotoViewer";
+
 interface ContentGalleryProps {
-  // 대표 이미지 + 갤러리 이미지를 합친 목록(부모가 계산). 비어 있으면
-  // 폴백 히어로만 보여준다.
-  images: string[];
+  // 같은 사진을 뺀 목록(placePhotos).
+  photos: string[];
   name: string;
   category?: ContentCategory;
 }
 
-// 썸네일로 노출하는 최대 칸 수. 이보다 많으면 마지막 칸을 "+N" 버튼으로
-// 바꿔 전체 사진 라이트박스를 연다.
-const MAX_THUMBS = 4;
+// 사진이 단추를 덮어 바깥 테두리가 보이지 않으므로 사진 위에 그린다.
+const PHOTO_FOCUS_CLASS =
+  "outline-none after:pointer-events-none after:absolute after:inset-1 after:rounded-md focus-visible:after:border-2 focus-visible:after:border-foreground focus-visible:after:ring-2 focus-visible:after:ring-background focus-visible:after:ring-inset";
 
-// 콘텐츠 상세 왼쪽 열의 사진 영역. 사진이 여러 장이면 히어로 양옆 화살표
-// (기본 반투명 → 히어로 hover 시 불투명)와 아래 썸네일 클릭으로 넘긴다.
-// 사진이 MAX_THUMBS를 넘으면 마지막 썸네일이 "+N"이 되고, 누르면 전체
-// 사진을 격자로 펼친 라이트박스에서 고른다.
+/** 맨 위의 사진. 옆으로 넘기고, 누르면 화면 가득 본다. */
 export function ContentGallery({
-  images,
+  photos,
   name,
   category,
 }: ContentGalleryProps) {
-  // 다른 콘텐츠로 이동하면 부모가 key={content.id} 로 remount 하므로 인덱스
-  // 초기화를 위한 effect 는 두지 않는다.
-  const [index, setIndex] = useState(0);
-  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const { index, trackRef, jump, move, handleKeyDown, trackHandlers } =
+    useSlides(photos.length);
+  const [openIndex, setOpenIndex] = useState<number | null>(null);
+  const hasMany = photos.length > 1;
 
-  const count = images.length;
-  const hasMultiple = count > 1;
-  const activeIndex = count > 0 ? Math.min(index, count - 1) : 0;
-  const overflowing = count > MAX_THUMBS;
-  // 오버플로우면 마지막 칸을 "+N" 버튼으로 쓰므로 앞 (MAX_THUMBS - 1)칸만
-  // 개별 썸네일로 보여준다.
-  const visibleThumbCount = overflowing ? MAX_THUMBS - 1 : count;
-
-  function move(delta: number) {
-    setIndex((i) => (i + delta + count) % count);
+  if (photos.length === 0) {
+    return (
+      <div className="h-75 flex-none bg-muted md:max-lg:h-65">
+        <ContentImageFallback category={category} size="xl" />
+      </div>
+    );
   }
 
-  function pick(i: number) {
-    setIndex(i);
-    setLightboxOpen(false);
+  function focusPhoto() {
+    const slide = trackRef.current?.children[index];
+    if (slide instanceof HTMLElement) slide.focus({ preventScroll: true });
   }
-
-  // 라이트박스가 열려 있는 동안 Esc 로 닫고 배경 스크롤을 잠근다.
-  useEffect(() => {
-    if (!lightboxOpen) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setLightboxOpen(false);
-    }
-    document.addEventListener("keydown", onKey);
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [lightboxOpen]);
-
-  // 기본은 반투명(opacity-40), 히어로에 마우스를 올리거나 버튼이 포커스되면
-  // 불투명해진다. 터치 기기(hover 없음)에서도 기본값 덕에 항상 보인다.
-  const arrowClass =
-    "absolute top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-background/85 text-foreground opacity-60 transition-opacity hover:bg-background group-hover:opacity-100 focus-visible:opacity-100";
 
   return (
-    <div>
-      <div className="group relative aspect-[16/10] overflow-hidden rounded-xl bg-muted">
-        <ContentImage
-          // src 가 바뀌어도 ContentImage 내부 실패 상태가 남지 않도록 remount.
-          key={images[activeIndex] ?? "fallback"}
-          src={images[activeIndex]}
-          alt={hasMultiple ? `${name} 사진 ${activeIndex + 1}` : name}
-          category={category}
-          size="xl"
-          sizes="(max-width: 1024px) 100vw, 660px"
-        />
-
-        {hasMultiple && (
-          <>
+    <>
+      <section
+        aria-label="사진"
+        onKeyDown={handleKeyDown}
+        className="group relative h-75 flex-none overflow-hidden bg-muted md:max-lg:h-65"
+      >
+        <div
+          ref={trackRef}
+          {...trackHandlers}
+          className="flex h-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {photos.map((src, i) => (
             <button
-              type="button"
-              aria-label="이전 사진"
-              onClick={() => move(-1)}
-              className={`${arrowClass} left-3`}
-            >
-              <Icon name="chevron-left" size={20} />
-            </button>
-            <button
-              type="button"
-              aria-label="다음 사진"
-              onClick={() => move(1)}
-              className={`${arrowClass} right-3`}
-            >
-              <Icon name="chevron-right" size={20} />
-            </button>
-            {/* 오른쪽 아래는 사진의 출처 표시가 있어 왼쪽에 둔다. */}
-            <span className="absolute bottom-3 left-3 rounded-full border border-border bg-background px-2 text-xs leading-5 font-medium tabular-nums">
-              {activeIndex + 1} / {count}
-            </span>
-          </>
-        )}
-      </div>
-
-      {hasMultiple && (
-        <div className="mt-2.5 grid grid-cols-4 gap-2.5">
-          {images.slice(0, visibleThumbCount).map((src, i) => (
-            <button
-              type="button"
               key={src}
-              aria-label={`${i + 1}번 사진 보기`}
-              aria-current={i === activeIndex}
-              onClick={() => setIndex(i)}
-              className={`relative aspect-[4/3] overflow-hidden rounded-lg bg-muted transition-opacity ${
-                i === activeIndex
-                  ? "ring-2 ring-foreground"
-                  : "opacity-70 hover:opacity-100"
-              }`}
+              type="button"
+              // 여러 장이어도 Tab으로는 한 번만 멈추고 좌우 키로 넘긴다.
+              tabIndex={i === index ? 0 : -1}
+              aria-label={
+                hasMany
+                  ? `${name} 사진 ${i + 1} 크게 보기`
+                  : `${name} 사진 크게 보기`
+              }
+              onClick={() => setOpenIndex(i)}
+              className={`relative h-full w-full flex-none cursor-zoom-in snap-start snap-always ${PHOTO_FOCUS_CLASS}`}
             >
               <ContentImage
                 src={src}
-                alt=""
+                alt={hasMany ? `${name} 사진 ${i + 1}` : name}
                 category={category}
-                size="sm"
-                sizes="120px"
+                size="xl"
+                sizes="(min-width: 1024px) 520px, 100vw"
+                isFirst={i === 0}
               />
             </button>
           ))}
-
-          {overflowing && (
-            <button
-              type="button"
-              aria-label={`사진 ${count}장 모두 보기`}
-              onClick={() => setLightboxOpen(true)}
-              className="relative aspect-[4/3] overflow-hidden rounded-lg bg-muted"
+        </div>
+        {hasMany && (
+          <>
+            <PhotoArrows
+              onMove={move}
+              className="opacity-0 group-hover:opacity-100"
+            />
+            {/* 오른쪽 아래에는 사진의 출처 표시가 있다. 휴대폰에서는 본문이 아래를 덮는다. */}
+            <p
+              aria-live="polite"
+              className="absolute bottom-3 left-3 rounded-full bg-black/60 px-2.5 py-0.5 text-[13px] text-white tabular-nums max-md:bottom-8 max-md:left-4"
             >
-              <ContentImage
-                src={images[MAX_THUMBS - 1]}
-                alt=""
-                category={category}
-                size="sm"
-                sizes="120px"
-              />
-              <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-[15px] font-semibold text-white">
-                +{count - (MAX_THUMBS - 1)}
-              </span>
-            </button>
-          )}
-        </div>
-      )}
-
-      {lightboxOpen && (
-        <div className="fixed inset-0 z-50 flex flex-col p-4 sm:p-8">
-          <div
-            aria-hidden="true"
-            onClick={() => setLightboxOpen(false)}
-            className="absolute inset-0 bg-black/85 backdrop-blur-sm"
-          />
-
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={`${name} 사진 모두 보기`}
-            className="relative z-10 flex min-h-0 flex-1 flex-col"
-          >
-            <div className="mb-3 flex items-center justify-between text-white">
-              <span className="min-w-0 text-sm font-medium">
-                {name} · 사진 {count}장
-              </span>
-              <button
-                type="button"
-                aria-label="사진 목록 닫기"
-                onClick={() => setLightboxOpen(false)}
-                className="flex size-11 flex-none items-center justify-center rounded-full bg-white/15 hover:bg-white/25"
-              >
-                <Icon name="close" size={18} />
-              </button>
-            </div>
-
-            <div className="grid min-h-0 flex-1 grid-cols-2 content-start gap-2.5 overflow-y-auto p-0.5 sm:grid-cols-3 lg:grid-cols-4">
-              {images.map((src, i) => (
-                <button
-                  type="button"
-                  key={src}
-                  aria-label={`${i + 1}번 사진 선택`}
-                  aria-current={i === activeIndex}
-                  onClick={() => pick(i)}
-                  className={`relative aspect-[4/3] self-start overflow-hidden rounded-lg bg-muted transition-opacity hover:opacity-90 ${
-                    i === activeIndex ? "ring-2 ring-background" : ""
-                  }`}
-                >
-                  <ContentImage
-                    src={src}
-                    alt=""
-                    category={category}
-                    size="md"
-                    sizes="(max-width: 640px) 50vw, 240px"
-                  />
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+              {index + 1} / {photos.length}
+            </p>
+          </>
+        )}
+      </section>
+      {/* 안에 두면 크게 볼 때 누른 좌우 키가 바깥의 사진까지 넘긴다. */}
+      <PhotoViewer
+        photos={photos}
+        name={name}
+        category={category}
+        openIndex={openIndex}
+        onChange={jump}
+        onClose={() => setOpenIndex(null)}
+        onReturnFocus={focusPhoto}
+      />
+    </>
   );
 }
