@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -27,5 +27,26 @@ describe("SessionNotice", () => {
     auth.isUnverified = false;
     rerender(<SessionNotice />);
     expect(status).toBeEmptyDOMElement();
+  });
+
+  it("다시 확인하는 동안에는 거듭 묻지 않는다", async () => {
+    auth.isUnverified = true;
+    let finish = () => {};
+    auth.refresh.mockReset();
+    auth.refresh.mockReturnValue(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    render(<SessionNotice />);
+    const retry = screen.getByRole("button", { name: "다시 시도" });
+
+    await userEvent.click(retry);
+    expect(retry).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(retry);
+    expect(auth.refresh).toHaveBeenCalledTimes(1);
+
+    await act(async () => finish());
+    expect(retry).toHaveAttribute("aria-disabled", "false");
   });
 });

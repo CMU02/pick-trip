@@ -6,7 +6,7 @@ import { useBasket } from "@/hooks/useBasket";
 import { putBack } from "@/lib/basketEdit";
 import { latestBasketItems, useBasketStore } from "@/stores/basketStore";
 import { useDamiStore } from "@/stores/damiStore";
-import { showNotice } from "@/stores/noticeStore";
+import { SESSION_CHECKING, showNotice } from "@/stores/noticeStore";
 import { BASKET_BUSY, BASKET_WAITING, type BasketItem } from "@/types/basket";
 import type { Content } from "@/types/content";
 import { REGIONS } from "@/types/region";
@@ -84,7 +84,11 @@ export function useBasketToggle(content: Content) {
     if (!inBasket) {
       if (!canAdd) return;
       // 누구의 여행인지 모를 때 지역을 저장하면 다른 회원의 여행에 섞인다.
-      if (isPending || !isBasketReady || !isTripReady) {
+      if (!isTripReady) {
+        showNotice(SESSION_CHECKING);
+        return;
+      }
+      if (isPending || !isBasketReady) {
         showNotice(isAwaitingReply ? BASKET_WAITING : BASKET_BUSY);
         return;
       }

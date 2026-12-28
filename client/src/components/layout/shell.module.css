@@ -273,6 +273,11 @@
   --notice-gap: 16px;
   /* 위에서 내려오는 세션 안내. 돌아가기 같은 버튼을 덮지 않게 그 아래로 비킨다. */
   --session-gap: 12px;
+  --peek-notice-top: 72px;
+}
+/* 세션 안내와 같은 자리에 뜨지 않게 그 아래로 내린다. */
+.frame:has([data-slot="session-notice"]) {
+  --peek-notice-top: 156px;
 }
 .frame:has([data-slot="place-header"]) {
   --session-gap: 76px;
@@ -334,7 +339,7 @@
     html[data-place-map="open"] :has(> [data-map-route="place"])
   ):has([data-slot="docked-peek"])
   .notice {
-  top: calc(var(--header-h) + 72px);
+  top: calc(var(--header-h) + var(--peek-notice-top));
   right: 72px;
   bottom: auto;
 }

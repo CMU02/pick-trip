@@ -3,7 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useBasketStore } from "@/stores/basketStore";
 import { useDamiStore } from "@/stores/damiStore";
-import { dismissNotice, useNoticeStore } from "@/stores/noticeStore";
+import {
+  dismissNotice,
+  SESSION_CHECKING,
+  useNoticeStore,
+} from "@/stores/noticeStore";
 import { BASKET_BUSY, BASKET_WAITING } from "@/types/basket";
 import type { Content } from "@/types/content";
 import type { Region } from "@/types/region";
@@ -124,7 +128,7 @@ describe("useBasketToggle", () => {
     useDamiStore.setState({ hydrated: false });
     const { press } = setup(content("a"));
     await press();
-    expect(notice()).toBe(BASKET_BUSY);
+    expect(notice()).toBe(SESSION_CHECKING);
     dismissNotice();
 
     // 마운트하면서 읽으므로 그 전에 누른 것을 흉내 낸다.

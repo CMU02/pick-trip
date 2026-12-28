@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { useFavorites } from "@/hooks/useFavorites";
 import { useRoutePathname } from "@/hooks/useRoutePathname";
-import { showNotice } from "@/stores/noticeStore";
+import { SESSION_CHECKING, showNotice } from "@/stores/noticeStore";
 import type { Content } from "@/types/content";
 
 // 콘텐츠 카드/상세의 찜 하트 상태와 토글 동작을 한곳에 모은 얇은 훅.
@@ -33,7 +33,7 @@ export function useFavoriteHeart(content: Content) {
   function toggle() {
     // 확인이 늦어지는 회원을 로그인 화면으로 보내지 않는다.
     if (status === "loading") {
-      showNotice("로그인 상태를 확인하고 있어요. 잠시 후 다시 눌러 주세요.");
+      showNotice(SESSION_CHECKING);
       return;
     }
     if (!authed) {
