@@ -1,7 +1,8 @@
-import { createElement, type ReactNode } from "react";
+import { createElement, isValidElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { KakaoMapsPreload } from "@/components/layout/KakaoMapsPreload";
 import { ApiError } from "@/lib/errors";
 import { getRegionContents } from "@/lib/regionContents";
 import { getContentById } from "@/services/contentService";
@@ -99,6 +100,27 @@ async function renderPage() {
 
 const hrefs = (doc: Document) =>
   [...doc.querySelectorAll("a")].map((a) => a.getAttribute("href"));
+
+describe("콘텐츠 상세를 열 때의 스크롤", () => {
+  it("<head>로 올라가는 지도 태그를 맨 앞에 두지 않는다", async () => {
+    vi.mocked(getRegionContents).mockResolvedValue([]);
+    // 맨 앞이면 Next가 새 화면의 시작을 찾지 못해 맨 위로 올리지 않는다.
+    vi.mocked(getContentById).mockResolvedValue({
+      ...detail,
+      latitude: 35.1,
+      longitude: 127.7,
+    });
+    const { children } = (await ContentDetailPage(props("3"))).props as {
+      children: ReactNode[];
+    };
+    const kinds = children
+      .filter(isValidElement)
+      .map((child) => child.type as unknown);
+
+    expect(kinds.at(-1)).toBe(KakaoMapsPreload);
+    expect(kinds[0]).not.toBe(KakaoMapsPreload);
+  });
+});
 
 describe("콘텐츠 상세의 서버 HTML", () => {
   beforeEach(() => {

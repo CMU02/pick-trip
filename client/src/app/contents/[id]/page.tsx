@@ -115,10 +115,7 @@ export default async function ContentDetailPage({ params }: Props) {
 
   return (
     <>
-      {/* 좌표가 있을 때만 지도에 보일 것이 있다. 하이드레이션을 기다리지 않고 HTML 파싱
-          시점부터 Kakao Maps SDK를 받기 시작하게 한다. */}
-      {hasContentCoord(content) ? <KakaoMapsPreload /> : <NoMap />}
-
+      {!hasContentCoord(content) && <NoMap />}
       <JsonLd data={buildContentJsonLd(content)} />
       <JsonLd
         data={buildBreadcrumbJsonLd([
@@ -146,6 +143,8 @@ export default async function ContentDetailPage({ params }: Props) {
           )
         }
       />
+      {/* 하이드레이션을 기다리지 않고 HTML 파싱 시점부터 Kakao Maps SDK를 받는다. */}
+      {hasContentCoord(content) && <KakaoMapsPreload />}
     </>
   );
 }
