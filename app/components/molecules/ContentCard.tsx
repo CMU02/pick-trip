@@ -6,6 +6,7 @@ import { COLORS } from '../../constants/colors';
 import { REGIONS } from '../../constants/regions';
 import { FONT } from '../../constants/typography';
 import type { Content } from '../../types/content';
+import { isSurelyIndoor } from '../../utils/contentMeta';
 import { PlacePhoto } from '../atoms/PlacePhoto';
 
 interface ContentCardProps {
@@ -200,7 +201,7 @@ export function ContentCard({
           <ContentName>{content.name}</ContentName>
           <Address numberOfLines={1}>{content.address}</Address>
           <InfoRow>
-            {content.indoor && (
+            {isSurelyIndoor(content) && (
               <InfoChip>
                 <Ionicons name="home-outline" size={13} color={COLORS.gray500} />
                 <InfoText>실내</InfoText>
