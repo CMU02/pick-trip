@@ -14,8 +14,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
 import com.zaxxer.hikari.HikariDataSource;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -233,6 +235,48 @@ class ItineraryConnectionTest {
         // then
         result.andExpect(status().isOk());
         assertStored(id, "새 일정", "a", "b");
+    }
+
+    @Test
+    @DisplayName("수정한 답에 새로 만든 날과 장소의 id를 담고, 장소만 바꿔도 수정 시각을 새로 적는다.")
+    void modify_returnsStoredIds() throws Exception {
+        // given
+        UUID id = saveItinerary(userId);
+        LocalDateTime before = itineraryService.getItinerary(userId, id).lastModifiedAt();
+
+        // when - 제목은 그대로 두고 장소만 바꾼다
+        String body = call(patch(BASE + "/{id}", id).content("""
+                {"title":"저장한 일정","region":"HADONG","duration":1,"days":[{"dayIndex":1,"items":[
+                  {"contentId":"a","title":"장소 a","order":1,"pinned":false},
+                  {"contentId":"b","title":"장소 b","order":2,"pinned":false}]}]}"""))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+        // then
+        ItineraryResponse stored = itineraryService.getItinerary(userId, id);
+        assertThat(JsonPath.<List<String>>read(body, "$.days[*].dayId"))
+                .containsExactly(stored.days().getFirst().dayId().toString());
+        assertThat(JsonPath.<List<String>>read(body, "$.days[*].items[*].itemId"))
+                .containsExactlyElementsOf(stored.days().getFirst().items().stream()
+                        .map(item -> item.itemId().toString()).toList());
+        assertThat(stored.lastModifiedAt()).isAfter(before);
+    }
+
+    @Test
+    @DisplayName("다시 만든 답에도 새 날과 장소의 id를 담는다.")
+    void regenerate_returnsStoredIds() throws Exception {
+        // given
+        saveBasket();
+        UUID id = saveItinerary(userId);
+        givenAi(() -> { }, "a", "b");
+
+        // when
+        ResultActions result = call(post(BASE + "/{id}/regenerate", id));
+
+        // then
+        result.andExpect(status().isOk())
+                .andExpect(jsonPath("$.days[0].dayId").isNotEmpty())
+                .andExpect(jsonPath("$.days[0].items[0].itemId").isNotEmpty())
+                .andExpect(jsonPath("$.days[0].items[1].itemId").isNotEmpty());
     }
 
     private void record(String call) {

@@ -94,6 +94,8 @@ public class Itinerary {
         for (ItineraryDay day : newDays) {
             addDay(day);
         }
+        // 일차만 바뀌면 일정 행은 그대로라 @UpdateTimestamp 가 돌지 않는다. 행도 바뀌게 직접 적는다.
+        this.lastModifiedAt = LocalDateTime.now();
     }
 
     public void updateTitle(String title) {
