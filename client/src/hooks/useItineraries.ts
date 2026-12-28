@@ -2,6 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { loadDaysWithTravel } from "@/hooks/loadDaysWithTravel";
 import { useAuth } from "@/hooks/useAuth";
 import { ApiError } from "@/lib/errors";
 import { toSaveDays } from "@/lib/itinerary";
@@ -230,7 +231,9 @@ export function useModifyItinerary(): {
     const { startSaving, endSaving } = useTripEditStore.getState();
     if (!startSaving(id)) throw new Error("이미 저장하는 중");
     try {
-      const saved = await modify(id, { days });
+      const saved = await modify(id, {
+        days: await loadDaysWithTravel(queryClient, days),
+      });
       endSaving(id, true);
       return saved;
     } catch (err) {

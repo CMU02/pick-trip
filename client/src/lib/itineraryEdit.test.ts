@@ -76,6 +76,37 @@ describe("reflowDay", () => {
     ]);
   });
 
+  it("시각이 빈 곳이 뒤에만 있으면 그 앞은 그대로 두고 이어 매긴다", () => {
+    const before = day(1, [
+      item("a", "10:00", "11:00"),
+      item("b", "11:30", "12:30"),
+      item("c", null, null),
+    ]);
+    const next = reflowDay(before, [...before.items, item("d", null, null)]);
+    expect(timeline(next)).toEqual([
+      "a 10:00-11:00",
+      "b 11:30-12:30",
+      "c 12:30-13:30",
+      "d 13:30-14:30",
+    ]);
+    expect(next.items.map((i) => Boolean(i.excludesTravel))).toEqual([
+      false,
+      false,
+      true,
+      true,
+    ]);
+  });
+
+  it("앞 장소에 끝나는 시각이 없어도 되감기지 않는다", () => {
+    const before = day(1, [
+      item("a", "10:00", null),
+      item("b", "11:00", "12:00"),
+    ]);
+    expect(timeline(reflowDay(before, [before.items[0]]))).toEqual([
+      "a 10:00-11:00",
+    ]);
+  });
+
   it("자정을 넘기면 23:59에서 멈춘다", () => {
     const before = day(1, [item("a", "21:00", "23:00")]);
     const added = [
@@ -106,7 +137,7 @@ describe("reflowDay", () => {
         dayNotes: ["일정이 21:00을 넘깁니다."],
       },
     );
-    const next = reflowDay(before, before.items);
+    const next = reflowDay(before, [item("b", null, null), ...before.items]);
     expect(next).toMatchObject({
       dayId: "d1",
       date: "2027-01-09",
@@ -114,8 +145,8 @@ describe("reflowDay", () => {
       totalTravelKm: null,
     });
     expect(next.dayNotes).toBeUndefined();
-    expect(next.items[0].elevationGainMeters).toBeUndefined();
-    expect(next.items[0].inclinePenaltyMinutes).toBeUndefined();
+    expect(next.items[1].elevationGainMeters).toBeUndefined();
+    expect(next.items[1].inclinePenaltyMinutes).toBeUndefined();
   });
 });
 

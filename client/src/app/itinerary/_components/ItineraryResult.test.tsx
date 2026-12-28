@@ -306,4 +306,64 @@ describe("ItineraryResult", () => {
       ).toBeInTheDocument();
     });
   });
+
+  describe("이동 시간 없이 저장된 날", () => {
+    const TRAVEL_MISSING = "이동 시간을 모르는 구간은 빼고 이은 시각이에요";
+    const [place] = makeDay().items;
+    const day = makeDay({
+      totalTravelMinutes: null,
+      items: [
+        { ...place, startTime: "09:00", endTime: "11:00" },
+        {
+          ...place,
+          itemId: "item-2",
+          contentId: "content-2",
+          title: "구재봉",
+          startTime: "11:00",
+          endTime: "13:00",
+        },
+      ],
+    });
+    const mapData = (isRouteKnown: boolean): ItineraryMapData => ({
+      status: "ready",
+      days: [
+        {
+          dayIndex: 1,
+          points: day.items.map(({ contentId, title }, i) => ({
+            contentId,
+            title,
+            number: i + 1,
+            lat: 35.1 + i / 10,
+            lng: 127.7,
+          })),
+          route: isRouteKnown
+            ? {
+                totalDistanceMeters: 30_000,
+                totalDurationSeconds: 49 * 60,
+                segments: [
+                  { distanceMeters: 30_000, durationSeconds: 49 * 60 },
+                ],
+                path: [],
+              }
+            : null,
+        },
+      ],
+    });
+
+    it("길을 알면 이동 시간을 넣어 보인다", () => {
+      render(
+        <ItineraryResult data={{ days: [day] }} mapData={mapData(true)} />,
+      );
+      expect(screen.getByText("11:49")).toBeInTheDocument();
+      expect(screen.getByText("13:49")).toBeInTheDocument();
+      expect(screen.queryByText(TRAVEL_MISSING)).not.toBeInTheDocument();
+    });
+
+    it("길을 모르면 이동 시간이 빠진 시각이라고 적는다", () => {
+      render(
+        <ItineraryResult data={{ days: [day] }} mapData={mapData(false)} />,
+      );
+      expect(screen.getByText(TRAVEL_MISSING)).toBeInTheDocument();
+    });
+  });
 });

@@ -1,5 +1,6 @@
 import { haversineKm } from "@/lib/geo";
 import { formatDistanceKm, formatTravelMinutes } from "@/lib/itinerary";
+import { hasUnknownTravel } from "@/lib/itineraryTravel";
 import type { Day, TravelMode } from "@/types/itinerary";
 import type { ItineraryMapDay, RouteSegment } from "@/types/map";
 
@@ -20,6 +21,21 @@ function roadLabel(
   return [distance && `도로 ${distance}`, minutes && `차로 약 ${minutes}`]
     .filter(Boolean)
     .join(" · ");
+}
+
+/** 고친 날의 시각에 붙일 말. 이동 시간까지 맞으면 null이다. */
+export function timeNoteOf(
+  day: Day,
+  mapDay: ItineraryMapDay | undefined,
+  travelMode: TravelMode,
+): string | null {
+  if (hasUnknownTravel(day, mapDay)) {
+    return "이동 시간을 모르는 구간은 빼고 이은 시각이에요";
+  }
+  const isRetimed = day.items.some((item, i) => i > 0 && item.excludesTravel);
+  return isRetimed && travelMode !== "CAR"
+    ? "바꾼 곳부터는 자동차로 갈 때의 시각이에요"
+    : null;
 }
 
 /** 장소마다 다음 장소까지의 이동. 둘 중 한 곳의 위치라도 모르면 null이다. */

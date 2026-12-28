@@ -37,6 +37,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 const ID = "11111111-1111-4111-8111-111111111111";
 const DETAIL = `get /api/v1/itineraries/${ID}`;
 const PATCH = `patch /api/v1/itineraries/${ID}`;
+const TRAVEL_MISSING = "이동 시간을 모르는 구간은 빼고 이은 시각이에요";
 const EDITING = "고치는 중이에요. 저장해야 일정에 남아요.";
 
 /** 서버에 저장된 일정. 1박 2일이고 첫째 날 a·b, 둘째 날 c·d다. */
@@ -244,9 +245,7 @@ describe("TripClient", () => {
       await userEvent.click(
         await screen.findByRole("button", { name: "장소 e 더하기" }),
       );
-      expect(
-        screen.getByText("머무는 시간만 이어 본 시각이에요"),
-      ).toBeInTheDocument();
+      expect(screen.getByText(TRAVEL_MISSING)).toBeInTheDocument();
 
       await click("변경사항 저장");
       await screen.findByRole("button", { name: "일정 수정" });
@@ -254,10 +253,12 @@ describe("TripClient", () => {
       expect(modified().days).toMatchObject([
         {
           dayIndex: 1,
+          totalTravelMinutes: 20,
+          totalTravelKm: 10,
           items: [
             { contentId: "b", pinned: true, startTime: "10:00" },
-            { contentId: "a", pinned: false, startTime: "11:00" },
-            { contentId: "e", pinned: false, startTime: "12:00" },
+            { contentId: "a", pinned: false, startTime: "11:10" },
+            { contentId: "e", pinned: false, startTime: "12:20" },
           ],
         },
         {
@@ -267,14 +268,31 @@ describe("TripClient", () => {
         },
       ]);
       expect(titles()).toEqual(["장소 b", "장소 a", "장소 e"]);
-      // 저장해도 이동 시간을 넣어 다시 계산한 시각이 되지는 않는다.
-      expect(
-        screen.getByText("머무는 시간만 이어 본 시각이에요"),
-      ).toBeInTheDocument();
-      await openDay(2);
-      expect(
-        screen.queryByText("머무는 시간만 이어 본 시각이에요"),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByText(TRAVEL_MISSING)).not.toBeInTheDocument();
+      expect(screen.getByText("총 이동 시간")).toBeInTheDocument();
+    });
+
+    it("이동 시간 없이 저장된 날도 열면 이동 시간을 넣어 보인다", async () => {
+      const days = detail().days.map((day) =>
+        day.dayIndex === 1
+          ? {
+              ...day,
+              totalTravelMinutes: null,
+              totalTravelKm: null,
+              items: day.items.map((item, i) =>
+                i === 0
+                  ? item
+                  : { ...item, startTime: "11:00", endTime: "12:00" },
+              ),
+            }
+          : day,
+      );
+      server.answers[DETAIL] = () => detail({ days });
+      await open();
+
+      expect(await row("장소 b").findByText("11:10")).toBeInTheDocument();
+      expect(row("장소 a").getByText("10:00")).toBeInTheDocument();
+      expect(screen.queryByText(TRAVEL_MISSING)).not.toBeInTheDocument();
     });
 
     it("바꾼 것이 없거나 되돌려 놓았으면 저장이 꺼져 있다", async () => {
@@ -477,12 +495,14 @@ describe("TripClient", () => {
     });
 
     it("고친 날의 이동값이 없으면, 나머지 날만 더해 전체처럼 보이지 않는다", async () => {
-      server.directions.mockImplementation(() => new Promise(() => {}));
+      server.directions.mockResolvedValue({ ok: false });
       await openEditing();
       expect(screen.getByText("총 이동 시간")).toBeInTheDocument();
       await moveDown("장소 a");
       expect(
-        screen.getByText("일정을 바꿔 이동 시간을 다시 계산해야 해요"),
+        screen.getByText(
+          "이동 시간을 모르는 구간이 있어 총 이동 시간을 적지 않았어요",
+        ),
       ).toBeInTheDocument();
       expect(screen.queryByText("총 이동 시간")).not.toBeInTheDocument();
 

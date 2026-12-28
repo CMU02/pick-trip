@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { useItineraryMapData } from "@/hooks/useItineraryMapData";
+import { markStayOnly, withTravel } from "@/lib/itineraryTravel";
 import { cn } from "@/lib/utils";
 import type { Day } from "@/types/itinerary";
 import type { ItineraryMapData } from "@/types/map";
+import { timeNoteOf } from "../_lib/legLabels";
 import { type ItemPlaces, useItemPlaces } from "../_lib/useItemPlaces";
 import { AdjustmentsNotice } from "./AdjustmentsNotice";
 import { DayCard } from "./DayCard";
@@ -32,7 +34,8 @@ export function ItineraryResult({
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [isMapExpanded, setIsMapExpanded] = useState(false);
 
-  const { days, adjustments = [] } = data;
+  const { adjustments = [] } = data;
+  const days = useMemo(() => markStayOnly(data.days), [data.days]);
 
   // mapData 가 오면 라이브 해석은 건너뛴다(빈 배열 → 쿼리 0개).
   const liveMapData = useItineraryMapData(mapData ? [] : days);
@@ -77,9 +80,10 @@ export function ItineraryResult({
         {selectedDay ? (
           <div className={cn(days.length > 1 && "pt-6")}>
             <DayCard
-              day={selectedDay}
+              day={withTravel(selectedDay, mapDay)}
               mapDay={mapDay}
               places={resolvedPlaces}
+              timeNote={timeNoteOf(selectedDay, mapDay, "CAR")}
             />
             <DayRouteInfo
               mapDay={mapDay}

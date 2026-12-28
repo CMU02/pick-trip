@@ -1,47 +1,56 @@
 import { minutesToTime, stayMinutes, timeToMinutes } from "@/lib/itinerary";
+import { clock, withTimes } from "@/lib/itineraryTravel";
 import type { Content } from "@/types/content";
 import type { Day, Item } from "@/types/itinerary";
 
 const DEFAULT_START = 9 * 60;
 const DEFAULT_STAY = 60;
-const LAST_MINUTE = 24 * 60 - 1;
-const LAST_TIME = minutesToTime(LAST_MINUTE);
-// "12:00까지 대기"처럼 방문 시각을 전제로 한 메모. 휴무처럼 날짜만 보는 메모에는
-// 시각이 없다.
-const TIME_IN_NOTE = /\d{1,2}:\d{2}/;
-
-const clock = (minutes: number) =>
-  minutesToTime(Math.min(minutes, LAST_MINUTE));
+const LAST_TIME = minutesToTime(24 * 60 - 1);
 
 /**
- * 고친 날의 시각을 다시 흘려 보낸다. before는 고치기 전의 날이다. 고친 뒤의 첫 장소가
- * 갖고 있던 시각은 그날의 시작이 아니다.
+ * 고친 날의 시각을 순서가 달라진 곳부터 다시 흘려 보낸다. before는 고치기 전의 날이다.
+ * 고친 뒤의 첫 장소가 갖고 있던 시각은 그날의 시작이 아니다. 그 앞은 서버가 이동 시간까지
+ * 넣어 준 시각이 여전히 맞아 둔다. 새 순서의 이동 시간은 길을 찾아야 알 수 있어 여기서는
+ * excludesTravel로 표시만 한다.
  */
 export function reflowDay(before: Day, items: Item[]): Day {
-  let cursor = timeToMinutes(before.items[0]?.startTime) ?? DEFAULT_START;
-  return {
+  const cleared = {
     ...before,
     totalTravelMinutes: null,
     totalTravelKm: null,
     // 이동 거리와 끝나는 시각을 말하는 문장뿐이라 고친 날에는 맞지 않는다.
     dayNotes: undefined,
+  };
+  // 시각이 빈 곳이 앞에 있으면 거기서부터 매긴다. 앱은 자정을 넘긴 곳의 시각을 비운다.
+  const from = items.findIndex(
+    (item, i) =>
+      item.contentId !== before.items[i]?.contentId ||
+      !item.startTime ||
+      !item.endTime,
+  );
+  if (from === -1) {
+    return {
+      ...cleared,
+      items: items.map((item, order) => ({ ...item, order })),
+    };
+  }
+  let cursor =
+    timeToMinutes(
+      from === 0 ? before.items[0]?.startTime : items[from - 1].endTime,
+    ) ?? DEFAULT_START;
+  return {
+    ...cleared,
     items: items.map((item, order) => {
+      if (order < from) return { ...item, order };
       const startTime = clock(cursor);
       cursor += stayMinutes(item.startTime, item.endTime) ?? DEFAULT_STAY;
-      const endTime = clock(cursor);
-      const isSameTime =
-        startTime === item.startTime && endTime === item.endTime;
       return {
-        ...item,
+        ...withTimes(item, startTime, clock(cursor)),
         order,
-        startTime,
-        endTime,
-        notes: isSameTime
-          ? item.notes
-          : item.notes?.filter((note) => !TIME_IN_NOTE.test(note)),
         // 앞 장소에서 오는 길의 값이라 순서가 바뀌면 틀린다.
         elevationGainMeters: undefined,
         inclinePenaltyMinutes: undefined,
+        excludesTravel: true,
       };
     }),
   };

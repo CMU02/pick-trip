@@ -4,7 +4,7 @@ import { ArrowLeft01Icon, PencilEdit02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 
 import { ActionBar } from "@/app/itinerary/_components/ActionBar";
 import {
@@ -12,17 +12,14 @@ import {
   TOP_LINK_CLASS,
 } from "@/app/itinerary/_components/ItineraryColumn";
 import { SaveError } from "@/app/itinerary/_components/SaveError";
-import {
-  hasAnyPlace,
-  isEditedDay,
-  NO_PLACES,
-} from "@/app/itinerary/_lib/itinerarySummary";
+import { hasAnyPlace, NO_PLACES } from "@/app/itinerary/_lib/itinerarySummary";
 import { LinkPendingSpinner } from "@/components/LinkPending";
 import { Button } from "@/components/ui/button";
 import { useModifyItinerary } from "@/hooks/useItineraries";
 import { useTripMapData } from "@/hooks/useTripMapData";
 import { type ParsedApiError, parseApiError } from "@/lib/errors";
 import { withEmptyDays } from "@/lib/itineraryEdit";
+import { markStayOnly } from "@/lib/itineraryTravel";
 import { formatTripLine } from "@/lib/savedTrips";
 import { dismissNotice, showNotice } from "@/stores/noticeStore";
 import { useTripEditStore } from "@/stores/tripEditStore";
@@ -30,11 +27,6 @@ import type { Day, ItineraryResponse } from "@/types/itinerary";
 
 import { ShareTripButton } from "../../_components/ShareTripButton";
 import { TripTitle } from "./TripTitle";
-
-// 서버가 짠 날에는 이동 합계가 늘 있고, 고친 날만 비워 보낸다. 그래서 저장한 뒤에도
-// 시각이 어림값인 날을 알 수 있다.
-const wasEdited = ({ items, totalTravelMinutes }: Day) =>
-  items.length > 1 && typeof totalTravelMinutes !== "number";
 
 /** 저장할 것이 있는지 견줄 값. 순서, 장소, 고정만 본다. */
 const contentsOf = (days: Day[]) =>
@@ -59,7 +51,8 @@ export function TripView({ data }: { data: ItineraryResponse }) {
   const [saveError, setSaveError] = useState<ParsedApiError | null>(null);
 
   const isEditing = edit !== undefined;
-  const days = withEmptyDays(edit ?? data.days, duration);
+  const savedDays = useMemo(() => markStayOnly(data.days), [data.days]);
+  const days = withEmptyDays(edit ?? savedDays, duration);
   const mapData = useTripMapData(itineraryId, days, !isEditing);
   const hasPlaces = hasAnyPlace(days);
   const isChanged = isEditing && contentsOf(edit) !== contentsOf(data.days);
@@ -144,7 +137,6 @@ export function TripView({ data }: { data: ItineraryResponse }) {
       // 응답에는 동행이 없다.
       trip={{ region, travelDate, duration, companions: [] }}
       days={days}
-      isEditedDay={(day) => isEditedDay(day, data.days) || wasEdited(day)}
       timetableRef={timetableRef}
       mapData={mapData}
       owner="trip"

@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { useItemPlaces } from "@/app/itinerary/_lib/useItemPlaces";
 import { useItineraryDetail } from "@/hooks/useItineraries";
 import { useTripMapData } from "@/hooks/useTripMapData";
+import { markStayOnly, withTravel } from "@/lib/itineraryTravel";
 import { useMapStageStore } from "@/stores/mapStageStore";
 import type { Day, ItinerarySummary } from "@/types/itinerary";
 
@@ -18,7 +19,10 @@ const NO_DAYS: Day[] = [];
  */
 export function useTripPreview(trip: ItinerarySummary | null): string | null {
   const detail = useItineraryDetail(trip);
-  const days = detail?.days ?? NO_DAYS;
+  const days = useMemo(
+    () => markStayOnly(detail?.days ?? NO_DAYS),
+    [detail?.days],
+  );
   const mapData = useTripMapData(detail?.itineraryId ?? null, days, true);
   const places = useItemPlaces({
     dayId: "all",
@@ -36,7 +40,15 @@ export function useTripPreview(trip: ItinerarySummary | null): string | null {
     const { setScene, clearScene } = useMapStageStore.getState();
     if (tripId === null) clearScene("saved");
     else if (trip && isReady) {
-      setScene(buildTripScene({ summary: trip, days, mapData, places }));
+      const timedDays = days.map((day) =>
+        withTravel(
+          day,
+          mapData.days.find((d) => d.dayIndex === day.dayIndex),
+        ),
+      );
+      setScene(
+        buildTripScene({ summary: trip, days: timedDays, mapData, places }),
+      );
     }
   }, [trip, tripId, isReady, days, mapData, places]);
 

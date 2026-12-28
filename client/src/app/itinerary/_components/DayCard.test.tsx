@@ -495,15 +495,12 @@ describe("DayCard", () => {
     expect(onAddPlace).toHaveBeenCalledExactlyOnceWith("day-1");
   });
 
-  it("고친 날이면 시각이 무엇인지 제목 아래에 한 번 적는다", () => {
-    const { rerender } = render(<DayCard day={makeDay()} isEdited />);
-    expect(
-      screen.getByText("머무는 시간만 이어 본 시각이에요"),
-    ).toBeInTheDocument();
+  it("시각에 붙일 말이 있으면 제목 아래에 한 번 적는다", () => {
+    const note = "이동 시간을 모르는 구간은 빼고 이은 시각이에요";
+    const { rerender } = render(<DayCard day={makeDay()} timeNote={note} />);
+    expect(screen.getByText(note)).toBeInTheDocument();
 
     rerender(<DayCard day={makeDay()} />);
-    expect(
-      screen.queryByText("머무는 시간만 이어 본 시각이에요"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
   });
 });

@@ -31,8 +31,8 @@ interface DayCardProps {
   onTogglePinned?: (dayId: string, itemId: string) => void;
   onOpenReplacePicker?: (dayId: string, itemId: string) => void;
   onAddPlace?: (dayId: string) => void;
-  // 고친 날이라 시각이 머무는 시간만 이은 값인지.
-  isEdited?: boolean;
+  // 시각이 무엇을 뺀 값인지. 없으면 이동 시간까지 든 시각이다.
+  timeNote?: string | null;
   isDisabled?: boolean;
   isMapLinked?: boolean;
   // 일정 생성 요청에 startContentId로 지정한 장소의 contentId. 신규 생성
@@ -49,7 +49,7 @@ export function DayCard({
   onTogglePinned,
   onOpenReplacePicker,
   onAddPlace,
-  isEdited = false,
+  timeNote = null,
   isDisabled = false,
   isMapLinked = false,
   startContentId,
@@ -91,9 +91,9 @@ export function DayCard({
         ))}
       </dl>
 
-      {isEdited && (
+      {timeNote && (
         <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
-          머무는 시간만 이어 본 시각이에요
+          {timeNote}
         </p>
       )}
 
