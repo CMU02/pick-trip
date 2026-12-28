@@ -2,8 +2,9 @@
 
 import { ArrowUp02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 
 import { DamiFace } from "@/components/DamiFace";
 import { FOCUS_CLASS, SMALL_BUTTON_CLASS } from "@/components/surfaceStyles";
@@ -22,32 +23,66 @@ const EXAMPLES = EXAMPLE_TAILS.map(
   (tail, i) => `${REGION_LABELS[REGIONS[i % REGIONS.length]]}${tail}`,
 );
 
+const CHIP_CLASS = cn(SMALL_BUTTON_CLASS, "rounded-full");
+
 // 랜딩의 AskForm처럼 첫 문장을 주소에 싣지 않고 스토어로 넘긴다.
 export function AskDock() {
   const router = useRouter();
   const [text, setText] = useState("");
-
-  function ask(question: string) {
-    if (question.trim()) useDamiStore.getState().queueDraft(question.trim());
-    router.push("/chat");
-  }
+  const inputRef = useRef<HTMLInputElement>(null);
+  const hasTalk = useDamiStore((s) => s.hydrated && s.messages.length > 0);
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    ask(text);
+    if (text.trim()) useDamiStore.getState().queueDraft(text.trim());
+    router.push("/chat");
+  }
+
+  function handleExample(example: string) {
+    setText(example);
+    inputRef.current?.focus();
   }
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="pointer-events-auto rounded-lg border border-input bg-background shadow-md transition-shadow focus-within:border-ring has-[input:focus]:ring-[3px] has-[input:focus]:ring-foreground/20"
-    >
-      <div className="flex items-center gap-3 px-4 pt-3 pb-0.5">
+    <div className="flex flex-col gap-2.5">
+      {/* 옆으로 넘기는 칸이 잘라 내는 focus 테두리만큼 안쪽에 여백을 두고, 휴대폰에서는
+          화면 끝까지 넘긴다. */}
+      <ul
+        aria-label="이렇게 물어보세요"
+        className="pointer-events-auto -mx-4 -my-1 flex gap-1.5 overflow-x-auto px-4 py-1 [scrollbar-width:none] md:-mx-1 md:w-fit md:max-w-[calc(100%+8px)] md:px-1 [&::-webkit-scrollbar]:hidden"
+      >
+        {hasTalk && (
+          <li className="flex-none">
+            <Link
+              href="/chat"
+              className={cn(CHIP_CLASS, "border-primary text-primary")}
+            >
+              담이와 하던 대화 잇기
+            </Link>
+          </li>
+        )}
+        {EXAMPLES.map((example) => (
+          <li key={example} className="flex-none">
+            <button
+              type="button"
+              onClick={() => handleExample(example)}
+              className={CHIP_CLASS}
+            >
+              {example}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <form
+        onSubmit={handleSubmit}
+        className="pointer-events-auto flex items-center gap-3 rounded-lg border border-input bg-background py-1.5 pr-1.5 pl-3.5 shadow-md transition-shadow focus-within:border-ring has-[input:focus]:ring-[3px] has-[input:focus]:ring-foreground/20"
+      >
         <DamiFace className="size-8 flex-none rounded-full" />
         <label htmlFor="home-ask" className="sr-only">
           담이에게 물어보기
         </label>
         <input
+          ref={inputRef}
           id="home-ask"
           value={text}
           maxLength={500}
@@ -55,23 +90,8 @@ export function AskDock() {
           enterKeyHint="send"
           placeholder={`예: ${EXAMPLES[0]} 가요`}
           onChange={(event) => setText(event.target.value)}
-          className="h-9 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
+          className="h-9 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground max-md:h-11 pointer-coarse:h-11"
         />
-      </div>
-      <div className="flex items-center gap-2 py-2 pr-2.5 pl-3 md:pb-2.5">
-        {/* 옆으로 넘기는 칸이 잘라 내는 focus 테두리만큼 안쪽에 여백을 둔다. */}
-        <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {EXAMPLES.map((example) => (
-            <button
-              key={example}
-              type="button"
-              onClick={() => ask(example)}
-              className={SMALL_BUTTON_CLASS}
-            >
-              {example}
-            </button>
-          ))}
-        </div>
         <button
           type="submit"
           aria-label="보내기"
@@ -82,7 +102,7 @@ export function AskDock() {
         >
           <HugeiconsIcon icon={ArrowUp02Icon} size={16} strokeWidth={2.4} />
         </button>
-      </div>
-    </form>
+      </form>
+    </div>
   );
 }

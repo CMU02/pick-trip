@@ -1,5 +1,4 @@
 .home {
-  --ease: cubic-bezier(0.22, 1, 0.36, 1);
   /* 지도와 라벨이 잘리지 않는 가장 낮은 높이가 480px이다. */
   --row-h: clamp(480px, calc(100dvh - 420px), 600px);
 }
@@ -19,8 +18,8 @@
   }
 }
 
-/* 새 사진이 앞 사진 위로 떠오르고, 앞 사진은 다 가려진 뒤에 사라진다. 둘을 함께
-   흐리면 바뀌는 중간에 바탕이 비친다. */
+/* 새 사진이 앞 사진 위로 떠오르고, 앞 사진은 다 가려진 뒤에 사라지며 제 크기로
+   돌아간다. 둘을 함께 흐리면 바뀌는 중간에 바탕이 비친다. */
 .photo {
   isolation: isolate;
 }
@@ -36,10 +35,17 @@
   transition: opacity 600ms ease;
 }
 .slide img {
-  transition: transform 900ms var(--ease);
+  transition: transform 0s 600ms;
 }
-.photo:hover .slide img {
+.slide[data-active] img {
   transform: scale(1.05);
+  transition: transform 6000ms linear;
+}
+/* 처음 보이는 사진도 제 크기에서 커진다. */
+@starting-style {
+  .slide[data-active] img {
+    transform: none;
+  }
 }
 
 /* 지도의 기준점. 넓으면 카드 가운데, 좁으면 오른쪽 지역이 잘리지 않는 곳에 둔다. */
@@ -76,10 +82,9 @@
   }
   .slide,
   .slide[data-active],
-  .slide img {
-    transition: none;
-  }
-  .photo:hover .slide img {
+  .slide img,
+  .slide[data-active] img {
     transform: none;
+    transition: none;
   }
 }
