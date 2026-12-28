@@ -8,8 +8,8 @@ export interface BasketItem {
   thumbnailUrl: string | null;
   priority: Priority;
   // 사용자가 직접 지정한 희망 체류시간(분, 10~480). null이면 콘텐츠 타입별 기본값을 따른다.
-  // 한번 지정하면 API 상 다시 null로 되돌릴 방법이 없다(서버 PATCH가 null 필드를 "미변경"으로
-  // 다루기 때문) — services/basketService.ts의 동기화 로직 참고.
+  // 서버 PATCH는 null을 "미변경"으로 다루므로, 지정했던 값이 null로 돌아가면 동기화할 때 지우고
+  // 다시 담는다(services/basketService.ts).
   desiredStayMinutes: number | null;
 }
 

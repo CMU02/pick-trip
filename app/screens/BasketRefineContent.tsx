@@ -413,8 +413,7 @@ export function BasketRefineContent({
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   // 처음 커스터마이즈를 시작할 때는 기본 체류시간(defaultMinutes)에서 시작한다. 목록·일괄 조회 카드는 서버 기본값(defaultStayMinutes)을 쓰고, 그 값이 없을 때만 60분이다.
-  // 예전엔 60분 고정이라, 기본 2시간인 곳을 누르기만 해도 1시간으로 덮어써졌다 —
-  // 한 번 정한 값은 서버 제약상 null로 되돌릴 수 없어 그대로 일정에 반영됐다.
+  // 예전엔 60분 고정이라, 기본 2시간인 곳을 누르기만 해도 1시간으로 덮어써졌다.
   const handleAdjustStay = (id: string, delta: number, defaultMinutes: number) => {
     const base = stayMinutes[id] ?? defaultMinutes;
     onChangeStayMinutes(id, Math.min(STAY_MAX_MINUTES, Math.max(STAY_MIN_MINUTES, base + delta)));

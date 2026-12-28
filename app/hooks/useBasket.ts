@@ -107,9 +107,8 @@ export function useBasket() {
     [persist],
   );
 
-  // 한번 지정하면 null로 되돌릴 방법이 없다(BasketItem.desiredStayMinutes 주석의 서버 제약 참고) —
-  // 그래서 minutes는 항상 10~480 범위의 값만 받고, 호출부(BasketRefineContent)도 "지우기"는
-  // 제공하지 않고 조정만 제공한다.
+  // minutes는 10~480 범위의 값만 받는다. 화면(BasketRefineContent)은 조정만 제공하고, 기본값(null)
+  // 으로는 장소를 다시 담거나 담이가 바꾼 것을 되돌릴 때 돌아간다.
   const updateItemStayMinutes = useCallback(
     async (itemId: string, minutes: number) => {
       await persist((current) => ({

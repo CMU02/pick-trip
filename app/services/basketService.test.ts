@@ -131,4 +131,46 @@ describe('syncBasketToServer', () => {
 
     await expect(sync([local()], [onServer({ title: null })])).rejects.toThrow('NETWORK_ERROR');
   });
+
+  it('머무는 시간이 기기에만 없으면 우선순위가 바뀌었어도 지우고 다시 담는다', async () => {
+    await sync([local({ priority: 'must' })], [onServer({ desiredStayMinutes: 130 })]);
+
+    expect(api.delete).toHaveBeenCalledExactlyOnceWith('/baskets/items/item-a');
+    expect(api.post).toHaveBeenCalledExactlyOnceWith(
+      '/baskets/items',
+      expect.objectContaining({
+        title: '부석사',
+        priority: 'MUST_VISIT',
+        desiredStayMinutes: null,
+      }),
+    );
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  // 서버가 머무는 시간을 null로 주든 아예 빼든 같은 뜻이다.
+  it.each([null, undefined])(
+    '둘 다 정한 시간이 없으면(서버 %j) 아무것도 고치지 않는다',
+    async (desiredStayMinutes) => {
+      await sync([local()], [onServer({ desiredStayMinutes })]);
+
+      expect(api.delete).not.toHaveBeenCalled();
+      expect(api.post).not.toHaveBeenCalled();
+      expect(api.patch).not.toHaveBeenCalled();
+    },
+  );
+
+  it('기기에 정한 시간이 있으면 다시 담지 않고 그 값으로 고친다', async () => {
+    await sync([local({ desiredStayMinutes: 90 })], [onServer({ desiredStayMinutes: 130 })]);
+
+    expect(api.patch).toHaveBeenCalledExactlyOnceWith('/baskets/items/item-a', {
+      desiredStayMinutes: 90,
+    });
+    expect(api.delete).not.toHaveBeenCalled();
+  });
+
+  it('시간 때문에 다시 담을 때 앱이 이름을 모르면 서버에 있던 이름을 쓴다', async () => {
+    await sync([local({ title: null })], [onServer({ desiredStayMinutes: 130 })]);
+
+    expect(api.post).toHaveBeenCalledExactlyOnceWith('/baskets/items', withName);
+  });
 });
