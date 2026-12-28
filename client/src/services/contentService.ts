@@ -169,7 +169,7 @@ const NO_PARKING =
 function toParkingAvailable(parking: string | null): boolean | null {
   if (!parking?.trim()) return null;
   // "가능 (대형버스 불가)"처럼 일부만 막는 말이 뒤에 붙기도 한다.
-  if (/^\s*(주차\s*)?(가능|있음)/.test(parking)) return true;
+  if (/^\s*(주차\s*)?(가능(?!\s*여부)|있음)/.test(parking)) return true;
   return !NO_PARKING.test(parking);
 }
 

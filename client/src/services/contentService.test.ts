@@ -341,6 +341,7 @@ describe("getContentById (apiClient 이관)", () => {
     ["주차시설이 없습니다", false],
     ["불가", false],
     ["주차 불가능", false],
+    ["주차 가능 여부: 불가", false],
     ["가능", true],
     ["있음", true],
     ["주차요금 없음", true],

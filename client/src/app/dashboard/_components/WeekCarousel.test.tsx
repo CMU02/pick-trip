@@ -265,14 +265,14 @@ describe("WeekCarousel", () => {
   it("밀고 뗀 자리가 눌려도 상세를 열지 않고, 그냥 누르면 연다", () => {
     render(<WeekCarousel picks={PICKS} />);
     // 막았는지만 보고 이동은 여기서 멈춘다. jsdom은 이동하지 못한다.
-    const isClickBlocked = () => {
+    const isClickBlocked = (detail = 1) => {
       let isBlocked = false;
       const stop = (event: Event) => {
         isBlocked = event.defaultPrevented;
         event.preventDefault();
       };
       document.addEventListener("click", stop, { once: true });
-      fireEvent.click(photo());
+      fireEvent.click(photo(), { detail });
       return isBlocked;
     };
 
@@ -280,6 +280,10 @@ describe("WeekCarousel", () => {
     expect(isClickBlocked()).toBe(true);
     swipe(0);
     expect(isClickBlocked()).toBe(false);
+
+    // 키보드로 연 것은 앞서 밀었더라도 막지 않는다.
+    swipe(-80);
+    expect(isClickBlocked(0)).toBe(false);
   });
 
   it("오른쪽으로 밀면 앞 장소로 돌아간다", () => {

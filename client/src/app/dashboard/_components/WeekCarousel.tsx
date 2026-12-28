@@ -201,8 +201,8 @@ export function WeekCarousel({ picks }: WeekCarouselProps) {
           swipeStartRef.current = null;
         }}
         onClick={(event) => {
-          // 펜은 밀고 뗀 뒤에도 누른 것으로 본다.
-          if (hasSwipedRef.current) event.preventDefault();
+          // 펜은 밀고 뗀 뒤에도 누른 것으로 본다. 키보드로 연 것(detail 0)은 막지 않는다.
+          if (hasSwipedRef.current && event.detail > 0) event.preventDefault();
           hasSwipedRef.current = false;
         }}
         className={cn(
