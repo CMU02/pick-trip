@@ -36,7 +36,7 @@ import {
   formatTripMeta,
   hasAllRoutes,
   lastPlaceNear,
-  serverTravel,
+  tripTravel,
 } from "../_lib/itinerarySummary";
 import { timeNoteOf } from "../_lib/legLabels";
 import { useItemPlaces } from "../_lib/useItemPlaces";
@@ -178,7 +178,7 @@ export function ItineraryColumn({
     hasUnknownTravel(d, mapDaysByIndex.get(d.dayIndex)),
   );
   const placeCount = days.reduce((sum, d) => sum + d.items.length, 0);
-  const travelSummary = serverTravel(timedDays);
+  const travelSummary = tripTravel(timedDays, mapData.days, travelMode);
   // 자동차는 길찾기, 대중교통은 서버 값으로 더한다. 한 날이라도 모르면 전체보다 짧다.
   const canSumDistance =
     travelMode === "CAR"

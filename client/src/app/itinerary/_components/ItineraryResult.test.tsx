@@ -366,4 +366,86 @@ describe("ItineraryResult", () => {
       expect(screen.getByText(TRAVEL_MISSING)).toBeInTheDocument();
     });
   });
+
+  describe("서버와 길찾기의 이동 시간이 다를 때", () => {
+    const [place] = makeDay().items;
+    const day = (over: Partial<Day> = {}) =>
+      makeDay({
+        totalTravelMinutes: 50,
+        totalTravelKm: 31,
+        items: [
+          { ...place, startTime: "10:00", endTime: "11:00" },
+          {
+            ...place,
+            itemId: "item-2",
+            contentId: "content-2",
+            title: "구재봉",
+            startTime: "11:50",
+            endTime: "13:00",
+          },
+        ],
+        ...over,
+      });
+    const mapData: ItineraryMapData = {
+      status: "ready",
+      days: [
+        {
+          dayIndex: 1,
+          points: day().items.map(({ contentId, title }, i) => ({
+            contentId,
+            title,
+            number: i + 1,
+            lat: 35.1 + i / 10,
+            lng: 127.7,
+          })),
+          route: {
+            totalDistanceMeters: 30_000,
+            totalDurationSeconds: 55 * 60,
+            segments: [{ distanceMeters: 30_000, durationSeconds: 55 * 60 }],
+            path: [],
+          },
+        },
+      ],
+    };
+
+    it.each([
+      ["서버 합계가 있는 날", day()],
+      [
+        "합계 없이 저장된 날",
+        day({ totalTravelMinutes: null, totalTravelKm: null }),
+      ],
+    ])("%s: 구간, 하루 합계, 지도 요약이 모두 시각표와 같다", (_, shown) => {
+      const { container } = render(
+        <ItineraryResult data={{ days: [shown] }} mapData={mapData} />,
+      );
+
+      expect(screen.getByText("11:50")).toBeInTheDocument();
+      expect(screen.getByText("차로 50분 · 30km")).toBeInTheDocument();
+      expect(screen.getByText("50분 · 30km")).toBeInTheDocument();
+      expect(screen.getByText("2곳 · 50분 · 30km")).toBeInTheDocument();
+      expect(container).not.toHaveTextContent("55분");
+    });
+
+    it("대중교통으로 저장한 날은 그 시간을 차로 걸린다고 적지 않는다", () => {
+      const [first, second] = day().items;
+      const { container } = render(
+        <ItineraryResult
+          data={{
+            days: [
+              day({
+                totalTravelMinutes: 150,
+                items: [first, { ...second, startTime: "13:30" }],
+              }),
+            ],
+          }}
+          mapData={mapData}
+        />,
+      );
+
+      expect(screen.getByText("차로 55분 · 30km")).toBeInTheDocument();
+      expect(screen.getByText("55분 · 30km")).toBeInTheDocument();
+      expect(screen.getByText("2곳 · 55분 · 30km")).toBeInTheDocument();
+      expect(container).not.toHaveTextContent("2시간 30분");
+    });
+  });
 });

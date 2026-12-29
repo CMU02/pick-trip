@@ -49,6 +49,9 @@ export function ItineraryResult({
 
   const dayIndex = Math.max(0, Math.min(selectedIndex, days.length - 1));
   const selectedDay = days[dayIndex];
+  const timedDays = days.map((day) =>
+    withTravel(day, mapDaysByIndex.get(day.dayIndex)),
+  );
 
   const resolvedPlaces = useItemPlaces(selectedDay, places);
   const mapDay = selectedDay && mapDaysByIndex.get(selectedDay.dayIndex);
@@ -80,7 +83,7 @@ export function ItineraryResult({
         {selectedDay ? (
           <div className={cn(days.length > 1 && "pt-6")}>
             <DayCard
-              day={withTravel(selectedDay, mapDay)}
+              day={timedDays[dayIndex]}
               mapDay={mapDay}
               places={resolvedPlaces}
               timeNote={timeNoteOf(selectedDay, mapDay, "CAR")}
@@ -103,7 +106,7 @@ export function ItineraryResult({
         // 위로 올린다. 두 번 그리면 SDK와 상태가 중복된다.
         <div className={isTwoColumn ? "max-lg:order-first" : "order-first"}>
           <DayMapPanel
-            days={days}
+            days={timedDays}
             mapData={resolvedMapData}
             selectedDayIndex={dayIndex}
             className={cn(

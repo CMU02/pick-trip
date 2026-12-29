@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import type { Day } from "@/types/itinerary";
 
 import {
-  dayTravelLabel,
   formatDayDate,
   formatDistanceKm,
   formatDuration,
@@ -34,62 +33,6 @@ const makeDay = (overrides: Partial<Day> = {}): Day => ({
   dayIndex: 1,
   items: [makeItem()],
   ...overrides,
-});
-
-describe("dayTravelLabel", () => {
-  it("CAR는 route가 있으면 route 거리·시간을 쓴다", () => {
-    const label = dayTravelLabel(
-      makeDay({ totalTravelMinutes: 75, totalTravelKm: 12.4 }),
-      "CAR",
-      {
-        dayIndex: 1,
-        points: [],
-        route: {
-          totalDistanceMeters: 8300,
-          totalDurationSeconds: 1200,
-          segments: [],
-          path: [],
-        },
-      },
-    );
-    expect(label).toBe("20분 · 8.3km");
-  });
-
-  it("CAR는 route가 없으면 day.totalTravel* 로 폴백한다", () => {
-    expect(
-      dayTravelLabel(
-        makeDay({ totalTravelMinutes: 75, totalTravelKm: 12.4 }),
-        "CAR",
-      ),
-    ).toBe("1시간 15분 · 12.4km");
-  });
-
-  it("둘 다 없으면 null", () => {
-    expect(
-      dayTravelLabel(
-        makeDay({ totalTravelMinutes: null, totalTravelKm: null }),
-        "CAR",
-      ),
-    ).toBeNull();
-  });
-
-  it("TRANSIT은 route가 있어도 항상 day.totalTravel* 로 백엔드 대중교통 모델 값을 쓴다", () => {
-    const label = dayTravelLabel(
-      makeDay({ totalTravelMinutes: 75, totalTravelKm: 12.4 }),
-      "TRANSIT",
-      {
-        dayIndex: 1,
-        points: [],
-        route: {
-          totalDistanceMeters: 8300,
-          totalDurationSeconds: 1200,
-          segments: [],
-          path: [],
-        },
-      },
-    );
-    expect(label).toBe("1시간 15분 · 12.4km");
-  });
 });
 
 describe("sumRouteTravel", () => {

@@ -1,4 +1,9 @@
-import { minutesToTime, timeToMinutes } from "@/lib/itinerary";
+import {
+  formatDistanceKm,
+  formatTravelMinutes,
+  minutesToTime,
+  timeToMinutes,
+} from "@/lib/itinerary";
 import type { Day, Item, TravelMode } from "@/types/itinerary";
 import type { ItineraryMapDay, RouteSegment } from "@/types/map";
 
@@ -6,6 +11,14 @@ const LAST_MINUTE = 24 * 60 - 1;
 // "12:00까지 대기"처럼 방문 시각을 전제로 한 메모. 휴무처럼 날짜만 보는 메모에는
 // 시각이 없다.
 const TIME_IN_NOTE = /\d{1,2}:\d{2}/;
+// 서버와 웹이 쓰는 길찾기가 달라 같은 길도 시간이 조금 다르다. 간격이 이보다 더 길면
+// 개장을 기다리는 시간이 섞인 것으로 본다.
+const WAITING_RATIO = 1.3;
+// 저장한 일정에는 이동 수단이 없어 대중교통으로 짠 날도 자동차로 읽힌다. 서버 합계가
+// 길찾기보다 이만큼 길면 자동차 시간이 아니다. 짧은 길은 몇 분 차이로도 2배가 되므로
+// 차이(분)도 함께 본다.
+const OTHER_MODE_RATIO = 2;
+const OTHER_MODE_GAP = 10;
 
 /** 하루를 넘으면 23:59에서 멈춘다. */
 export const clock = (minutes: number) =>
@@ -60,14 +73,122 @@ export const hasUnknownTravel = (
       index > 0 && item.excludesTravel && !legTo(day, mapDay, index),
   );
 
-/** 모든 구간을 알 때의 이동 합계. */
+const sumOf = (values: number[]) =>
+  values.reduce((sum, value) => sum + value, 0);
+
+/** 앞 장소가 끝나고 다음 장소가 시작할 때까지(분). 자정에 잘린 시각은 간격을 말해 주지 않는다. */
+function gapBetween(from: Item, to: Item): number | null {
+  const end = timeToMinutes(from.endTime);
+  const start = timeToMinutes(to.startTime);
+  if (end === null || start === null || start >= LAST_MINUTE) return null;
+  return start >= end ? start - end : null;
+}
+
+/** 구간의 합이 total이 되게 비율로 맞춘다. 어느 구간도 1분보다 짧거나 max보다 길지 않다. */
+function fitTo(
+  total: number,
+  legs: { minutes: number; max: number }[],
+): number[] {
+  const clamp = (minutes: number, max: number) =>
+    Math.min(max, Math.max(1, minutes));
+  const ratio = total / sumOf(legs.map(({ minutes }) => minutes));
+  const fitted = legs.map(({ minutes, max }) =>
+    clamp(Math.round(minutes * ratio), max),
+  );
+  // 반올림으로 남거나 모자란 만큼은 티가 덜 나게 긴 구간부터 준다.
+  const longestFirst = fitted
+    .map((_, index) => index)
+    .sort((a, b) => fitted[b] - fitted[a]);
+  let rest = total - sumOf(fitted);
+  for (const index of longestFirst) {
+    const next = clamp(fitted[index] + rest, legs[index].max);
+    rest -= next - fitted[index];
+    fitted[index] = next;
+  }
+  return fitted;
+}
+
+/** 모든 구간의 길찾기 시간(분). 하나라도 모르면 null이다. */
+function allRoadMinutes(
+  day: Day,
+  mapDay: ItineraryMapDay | undefined,
+): number[] | null {
+  const roads = day.items
+    .slice(1)
+    .map((_, i) => legTo(day, mapDay, i + 1))
+    .filter((leg) => leg !== null);
+  return roads.length === day.items.length - 1 ? roads.map(minutesOf) : null;
+}
+
+/**
+ * 서버 합계를 자동차 시간으로 볼 수 없는 날이면 대신 보일 길찾기 시간들, 아니면 null이다.
+ * "차로 1시간 35분"처럼 틀린 말이 되지 않게 보이는 값만 바꾼다. 저장할 합계는 그대로다.
+ */
+function otherModeRoads(
+  day: Day,
+  mapDay: ItineraryMapDay | undefined,
+): number[] | null {
+  const total = day.totalTravelMinutes;
+  const roads = allRoadMinutes(day, mapDay);
+  if (!roads?.length || typeof total !== "number") return null;
+  const road = sumOf(roads);
+  return total > road * OTHER_MODE_RATIO && total - road > OTHER_MODE_GAP
+    ? roads
+    : null;
+}
+
+/**
+ * 자동차로 items[i]에서 items[i + 1]까지 걸리는 시간(분). 서버가 시각을 매길 때와 웹이 지도에
+ * 길을 그릴 때 쓰는 길찾기는 서로 달라 시간이 다르다. 보이는 시간은 시각표와 맞고, 더하면
+ * 하루 합계가 되어야 하므로 길찾기 시간을 그대로 쓰지 않는다. 모르면 null이다.
+ */
+export function legMinutes(
+  day: Day,
+  mapDay: ItineraryMapDay | undefined,
+): (number | null)[] {
+  const otherMode = otherModeRoads(day, mapDay);
+  if (otherMode) return otherMode;
+  const { items, totalTravelMinutes: total } = day;
+  const gaps = items.slice(1).map((item, i) => gapBetween(items[i], item));
+  const known = gaps.filter((gap) => gap !== null);
+  if (known.length === gaps.length && sumOf(known) === total) return gaps;
+
+  // 서버 합계가 없으면 이 구간들을 더한 것이 하루 합계다(travelTotals).
+  const isSelfTotaled =
+    typeof total !== "number" || items.some((item) => item.excludesTravel);
+  const legs = gaps.map((gap, i) => {
+    const leg = legTo(day, mapDay, i + 1);
+    // 길을 모르면 간격에 대기가 섞였는지 알 수 없다.
+    if (!leg) return null;
+    const road = minutesOf(leg);
+    if (!gap || items[i + 1].excludesTravel) {
+      return { minutes: road, max: Number.POSITIVE_INFINITY };
+    }
+    if (isSelfTotaled) {
+      return { minutes: gap <= road * WAITING_RATIO ? gap : road, max: gap };
+    }
+    return { minutes: Math.min(gap, road), max: gap };
+  });
+  const found = legs.filter((leg) => leg !== null);
+  if (isSelfTotaled || found.length < legs.length || total < legs.length) {
+    return legs.map((leg) => leg?.minutes ?? null);
+  }
+  return fitTo(
+    total,
+    found.map(({ minutes, max }) => ({ minutes: Math.max(1, minutes), max })),
+  );
+}
+
+/** 모든 구간을 알 때의 이동 합계. 저장할 때도 쓰므로 개장을 기다리는 시간은 넣지 않는다. */
 function travelTotals(day: Day, mapDay: ItineraryMapDay | undefined) {
-  const legs = day.items.slice(1).map((_, i) => legTo(day, mapDay, i + 1));
-  const known = legs.filter((leg) => leg !== null);
-  if (known.length < legs.length) return null;
-  const meters = known.reduce((sum, leg) => sum + leg.distanceMeters, 0);
+  const roads = day.items.slice(1).map((_, i) => legTo(day, mapDay, i + 1));
+  const known = roads.filter((leg) => leg !== null);
+  if (known.length < roads.length) return null;
+  const meters = sumOf(known.map((leg) => leg.distanceMeters));
   return {
-    totalTravelMinutes: known.reduce((sum, leg) => sum + minutesOf(leg), 0),
+    totalTravelMinutes: sumOf(
+      legMinutes(day, mapDay).map((minutes) => minutes ?? 0),
+    ),
     totalTravelKm: Math.round(meters / 10) / 100,
   };
 }
@@ -142,4 +263,63 @@ export function markStayOnly(days: Day[]): Day[] {
       ),
     };
   });
+}
+
+/**
+ * 하루의 이동 거리. 자동차는 구간과 같은 길찾기 값이 먼저고, 없으면 서버 값이다. 길찾기는
+ * 자동차 것뿐이라 대중교통은 늘 서버 값이다.
+ */
+export function dayTravelKm(
+  day: Day,
+  travelMode: TravelMode,
+  mapDay: ItineraryMapDay | null | undefined,
+): number | null {
+  return travelMode === "CAR" && mapDay?.route
+    ? mapDay.route.totalDistanceMeters / 1000
+    : (day.totalTravelKm ?? null);
+}
+
+/** 화면에 보일 하루의 이동 시간(분). 구간(legMinutes)을 더한 값과 같다. 모르면 null이다. */
+export function dayTravelMinutes(
+  day: Day,
+  travelMode: TravelMode,
+  mapDay: ItineraryMapDay | null | undefined,
+): number | null {
+  const otherMode =
+    travelMode === "CAR" ? otherModeRoads(day, mapDay ?? undefined) : null;
+  return otherMode ? sumOf(otherMode) : (day.totalTravelMinutes ?? null);
+}
+
+/** 하루 합계가 없을 때 아는 구간만 더한 시간. 시간표의 구간과 같은 시간을 쓴다. */
+function knownRoadMinutes(day: Day, mapDay: ItineraryMapDay): number | null {
+  if (!mapDay.route) return null;
+  const legs = legMinutes(day, mapDay);
+  const numberAt = (index: number) => mapDay.points[index]?.number ?? index + 1;
+  return sumOf(
+    mapDay.route.segments.map((segment, i) => {
+      const isNext = numberAt(i + 1) === numberAt(i) + 1;
+      return (isNext ? legs[numberAt(i) - 1] : null) ?? minutesOf(segment);
+    }),
+  );
+}
+
+/**
+ * 한 날의 이동 합계 "34분 · 27.6km". 시간은 시각표를 매긴 합계가 먼저다
+ * (dayTravelMinutes). day는 withTravel을 거친 날이어야 구간과 맞는다. 보일 것이 없으면 null이다.
+ */
+export function dayTravelLabel(
+  day: Day,
+  travelMode: TravelMode,
+  mapDay?: ItineraryMapDay | null,
+): string | null {
+  const minutes =
+    dayTravelMinutes(day, travelMode, mapDay) ??
+    (travelMode === "CAR" && mapDay ? knownRoadMinutes(day, mapDay) : null);
+  const label = [
+    formatTravelMinutes(minutes),
+    formatDistanceKm(dayTravelKm(day, travelMode, mapDay)),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return label || null;
 }

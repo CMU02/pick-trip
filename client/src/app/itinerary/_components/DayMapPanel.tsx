@@ -6,13 +6,14 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { useMemo } from "react";
 
 import { FOCUS_CLASS } from "@/components/surfaceStyles";
-import { dayTravelLabel } from "@/lib/itinerary";
+import { dayTravelLabel } from "@/lib/itineraryTravel";
 import { cn } from "@/lib/utils";
 import type { Day, TravelMode } from "@/types/itinerary";
 import type { ItineraryMapData } from "@/types/map";
 import { ItineraryMap } from "./ItineraryMap";
 
 interface DayMapPanelProps {
+  // withTravel을 거친 날. 시간표와 같은 이동 합계를 적는다.
   days: Day[];
   mapData: ItineraryMapData;
   selectedDayIndex: number;

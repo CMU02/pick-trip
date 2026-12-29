@@ -1,6 +1,6 @@
 import { haversineKm } from "@/lib/geo";
 import { formatDistanceKm, formatTravelMinutes } from "@/lib/itinerary";
-import { hasUnknownTravel } from "@/lib/itineraryTravel";
+import { hasUnknownTravel, legMinutes } from "@/lib/itineraryTravel";
 import type { Day, TravelMode } from "@/types/itinerary";
 import type { ItineraryMapDay, RouteSegment } from "@/types/map";
 
@@ -12,8 +12,11 @@ const straightLabel = (km: number) =>
 function roadLabel(
   { distanceMeters, durationSeconds }: RouteSegment,
   travelMode: TravelMode,
+  timedMinutes: number | null,
 ): string {
-  const minutes = formatTravelMinutes(Math.round(durationSeconds / 60));
+  const minutes = formatTravelMinutes(
+    timedMinutes ?? Math.round(durationSeconds / 60),
+  );
   const distance = formatDistanceKm(distanceMeters / 1000);
   if (travelMode === "CAR") {
     return `차로 ${[minutes, distance].filter(Boolean).join(" · ")}`;
@@ -40,11 +43,14 @@ export function timeNoteOf(
 
 /** 장소마다 다음 장소까지의 이동. 둘 중 한 곳의 위치라도 모르면 null이다. */
 export function legLabels(
-  { items }: Day,
+  day: Day,
   mapDay: ItineraryMapDay | undefined,
   travelMode: TravelMode,
 ): (string | null)[] {
+  const { items } = day;
   const points = mapDay?.points ?? [];
+  // 대중교통은 시각표가 자동차 시간이 아니라 길찾기 시간을 그대로 밝혀 적는다.
+  const minutes = travelMode === "CAR" ? legMinutes(day, mapDay) : [];
   const indexOf = (number: number) =>
     points.findIndex((point, index) => (point.number ?? index + 1) === number);
   return items.map((_, index) => {
@@ -53,7 +59,7 @@ export function legLabels(
     if (index === items.length - 1 || from < 0 || to < 0) return null;
     const segment = mapDay?.route?.segments[from];
     return segment
-      ? roadLabel(segment, travelMode)
+      ? roadLabel(segment, travelMode, minutes[index] ?? null)
       : straightLabel(haversineKm(points[from], points[to]));
   });
 }
