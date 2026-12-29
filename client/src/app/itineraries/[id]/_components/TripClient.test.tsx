@@ -11,9 +11,11 @@ import {
   createAppFrame,
   createItineraryServer,
   failWith,
+  forgetPage,
   GUEST,
   type ItineraryServer,
   listItem,
+  MEMBER,
   rawDay,
   resetItineraryStores,
   SESSION,
@@ -102,7 +104,6 @@ describe("TripClient", () => {
   beforeEach(() => {
     push.mockReset();
     resetItineraryStores();
-    useTripEditStore.getState().reset();
     server = createItineraryServer();
     let stored: Record<string, unknown> = detail();
     server.answers[DETAIL] = () => stored;
@@ -268,6 +269,91 @@ describe("TripClient", () => {
 
       expect(useItineraryDraftStore.getState().phase.status).toBe("loading");
       expect(document.body).toHaveFocus();
+    });
+  });
+
+  describe("새로 고침", () => {
+    function reload(view: { unmount: () => void }) {
+      view.unmount();
+      forgetPage();
+      return show();
+    }
+
+    it("두 번 이어 고쳐도 고치던 것이 남고 저장할 수 있다", async () => {
+      let view = await openEditing();
+      await moveDown("장소 a");
+      for (let i = 0; i < 2; i += 1) {
+        view = { ...view, ...reload(view) };
+        expect(await screen.findByText(EDITING)).toBeInTheDocument();
+        expect(titles()).toEqual(["장소 b", "장소 a"]);
+      }
+
+      await click("변경사항 저장");
+      await waitFor(() => expect(notice()?.text).toBe("변경사항을 저장했어요"));
+      reload(view);
+      await screen.findByRole("heading", { name: "1일차" });
+      expect(screen.queryByText(EDITING)).not.toBeInTheDocument();
+      expect(titles()).toEqual(["장소 b", "장소 a"]);
+    });
+
+    it("저장하는 중이었어도 잠기지 않고 다시 저장할 수 있다", async () => {
+      const view = await openEditing();
+      await moveDown("장소 a");
+      server.hold(PATCH);
+      await click("변경사항 저장");
+      await waitFor(() => expect(server.sent(PATCH)).toHaveLength(1));
+
+      reload(view);
+
+      expect(await screen.findByText(EDITING)).toBeInTheDocument();
+      expect(titles()).toEqual(["장소 b", "장소 a"]);
+      expect(button("변경사항 저장")).toBeEnabled();
+    });
+
+    it("그사이 지워졌으면 없는 일정이라고 알린다", async () => {
+      const view = await openEditing();
+      await moveDown("장소 a");
+      server.answers[DETAIL] = failWith("ITINERARY_NOT_FOUND", "없음", 404);
+
+      reload(view);
+
+      expect(
+        await screen.findByText("지웠거나 없는 일정이에요"),
+      ).toBeInTheDocument();
+    });
+
+    it("그사이 서버의 날과 장소가 바뀌었어도 고치던 것을 보이고, 그만두면 서버의 것을 보인다", async () => {
+      const view = await openEditing();
+      await moveDown("장소 a");
+      const [first] = detail().days;
+      server.answers[DETAIL] = () =>
+        detail({
+          duration: 1,
+          days: [{ ...first, items: first.items.slice(1) }],
+        });
+
+      reload(view);
+
+      expect(await screen.findByText(EDITING)).toBeInTheDocument();
+      expect(titles()).toEqual(["장소 b", "장소 a"]);
+      await click("취소");
+      expect(titles()).toEqual(["장소 b"]);
+    });
+
+    it("비회원에게는 보이지 않고, 같은 회원이 돌아오면 이어진다", async () => {
+      const view = await openEditing();
+      await moveDown("장소 a");
+      server.answers[SESSION] = () => GUEST;
+      const next = reload(view);
+      expect(
+        await screen.findByRole("link", { name: "로그인하기" }),
+      ).toBeInTheDocument();
+      expect(useTripEditStore.getState().edits).toEqual({});
+
+      server.answers[SESSION] = () => MEMBER;
+      reload(next);
+      expect(await screen.findByText(EDITING)).toBeInTheDocument();
+      expect(titles()).toEqual(["장소 b", "장소 a"]);
     });
   });
 

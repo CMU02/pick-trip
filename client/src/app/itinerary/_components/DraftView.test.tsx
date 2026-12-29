@@ -453,6 +453,23 @@ describe("DraftView", () => {
     expect(input).toHaveValue("가".repeat(30));
   });
 
+  it("지어 준 이름이 없어도 저장 칸이 열리고, 이름을 적어 저장할 수 있다", async () => {
+    server.answers[GENERATE] = () =>
+      generated([
+        rawVariant("CAR", [rawDay(1, ["a", "b"])], {
+          title: null as unknown as string,
+        }),
+      ]);
+    await open();
+    await click("저장하기");
+
+    const input = screen.getByRole("textbox", { name: "일정명" });
+    expect(input).toHaveValue("");
+    expect(button("저장하기")).toBeDisabled();
+    await userEvent.type(input, "나");
+    expect(button("저장하기")).toBeEnabled();
+  });
+
   it("일정명 칸을 연 채 안을 바꾸면 고치지 않은 이름은 고른 안을 따른다", async () => {
     server.answers[GENERATE] = () =>
       generated([

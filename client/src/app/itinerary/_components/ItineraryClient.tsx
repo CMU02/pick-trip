@@ -19,6 +19,7 @@ import { useDamiStore } from "@/stores/damiStore";
 import {
   type DraftPhase,
   type DraftRequest,
+  keptDraftStatus,
   useItineraryDraftStore,
 } from "@/stores/itineraryDraftStore";
 import { useMapStageStore } from "@/stores/mapStageStore";
@@ -41,6 +42,10 @@ import { ItinerarySkeleton } from "./ItinerarySkeleton";
 const PAST_DATE = "이미 지난 날이에요. 바구니에서 날짜를 다시 골라 주세요.";
 const SAVING = "일정을 저장하는 중이에요. 저장이 끝나면 만들 수 있어요.";
 
+const LOGIN_TO_RESUME = "다시 로그인하면 만들던 일정을 이어서 볼 수 있어요.";
+const LOGIN_TO_OPEN_SAVED =
+  "이미 저장한 일정이에요. 다시 로그인하면 내 일정에서 볼 수 있어요.";
+
 const subscribeNothing = () => () => {};
 
 /** 보지 않아도 알 수 있게 읽어 줄 말. 만드는 중과 실패는 그 화면이 알린다. */
@@ -51,7 +56,7 @@ function announcementOf({ status }: DraftPhase): string {
 
 /**
  * 만들어 달라고 남긴 것이 있으면 만들고, 없으면 만들어 둔 일정을 보인다. 저장을 마쳤으면
- * 저장한 일정의 화면으로, 둘 다 없으면 바구니로 보낸다.
+ * 저장한 일정의 화면으로, 둘 다 없으면 바구니로 보낸다. 새로 고쳤으면 되살아난 것을 본다.
  */
 export function ItineraryClient(trip: TripParams) {
   const router = useRouter();
@@ -109,11 +114,24 @@ export function ItineraryClient(trip: TripParams) {
     router.replace(`/itineraries/${itineraryId}`);
   }
 
+  /** 보일 일정이 없다. 로그인이 풀려 숨긴 것이 있으면 어떻게 볼 수 있는지 알린다. */
+  function leaveToBasket() {
+    const kept = keptDraftStatus();
+    if (kept) {
+      showNotice(kept === "saved" ? LOGIN_TO_OPEN_SAVED : LOGIN_TO_RESUME);
+    }
+    router.replace("/basket");
+  }
+
   const enter = useEffectEvent(() => {
     const { phase: now } = useItineraryDraftStore.getState();
     if (!hasPendingGenerate()) {
+      // 새로 고쳤다. 누구인지 알아야 남은 일정을 되살린다.
+      if (now.status === "idle" && status === "loading" && keptDraftStatus()) {
+        return;
+      }
       setHasEntered(true);
-      if (now.status === "idle") router.replace("/basket");
+      if (now.status === "idle") leaveToBasket();
       if (now.status === "saved") openSaved(now.data);
       return;
     }
@@ -128,17 +146,18 @@ export function ItineraryClient(trip: TripParams) {
       start(next);
       return;
     }
-    if (isPastDate(trip.startDate)) showNotice(PAST_DATE);
-    // 만들 조건이 없이 들어왔어도 보던 일정이 있으면 그것을 보인다.
-    else if (now.status !== "idle") {
-      if (now.status === "saved") openSaved(now.data);
+    if (isPastDate(trip.startDate)) {
+      showNotice(PAST_DATE);
+      router.replace("/basket");
       return;
     }
-    router.replace("/basket");
+    // 만들 조건이 없이 들어왔어도 보던 일정이 있으면 그것을 보인다.
+    if (now.status === "saved") openSaved(now.data);
+    if (now.status === "idle") leaveToBasket();
   });
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 준비되었거나 일정이 비워졌을 때 다시 본다
-  useEffect(() => enter(), [isReady, phase.status]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 준비되었거나 일정이 바뀌었을 때 다시 본다. 만들다 끊긴 표시를 지우면 idle에서 idle로 바뀐다
+  useEffect(() => enter(), [isReady, phase]);
 
   // 화면이 바뀔 때마다 지우면 지도가 깜빡이므로 떠날 때만 지운다.
   useEffect(

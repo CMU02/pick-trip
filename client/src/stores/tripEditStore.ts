@@ -1,9 +1,10 @@
 import { create } from "zustand";
 
+import { keepInTab, type OwnedDraft, parseTripEdits } from "@/lib/tabDrafts";
 import type { Day } from "@/types/itinerary";
 
-interface TripEditState {
-  // 일정 id마다 고치던 날들. 남의 일정은 서버가 주지 않으므로 회원을 따로 적지 않는다.
+interface TripEditState extends OwnedDraft {
+  // 일정 id마다 고치던 날들.
   edits: Record<string, Day[]>;
   // 저장을 보내고 답을 기다리는 일정. 그동안 고치면 보낸 것과 달라진다.
   saving: string[];
@@ -24,10 +25,15 @@ function without(edits: Record<string, Day[]>, id: string) {
   return rest;
 }
 
-/** 저장한 일정을 고치던 내용. 화면을 옮겨도 남고, 새로고침하면 사라진다. */
+/** 저장한 일정을 고치던 내용. 화면을 옮기거나 새로 고쳐도 이 탭에 남는다. */
 export const useTripEditStore = create<TripEditState>((set, get) => ({
   edits: {},
   saving: [],
+  owner: null,
+
+  claim: (uid) => tabDraft.claim(uid),
+
+  forgetMember: () => tabDraft.forgetMember(),
 
   begin: (id, days) => {
     const { edits } = get();
@@ -70,4 +76,19 @@ export const useTripEditStore = create<TripEditState>((set, get) => ({
   },
 
   reset: () => set({ edits: {}, saving: [] }),
+
+  release: () => {
+    get().reset();
+    set({ owner: null });
+  },
 }));
+
+// saving은 남기지 않는다. 답을 받을 수 없어 영영 잠긴다. 고치던 것이 그대로 있으므로 다시
+// 저장하면 되고, 이미 저장됐더라도 결과는 같다.
+const tabDraft = keepInTab(useTripEditStore, {
+  name: "trip-edits",
+  groups: [["edits"]],
+  pick: ({ edits }) => (Object.keys(edits).length > 0 ? { edits } : null),
+  parse: parseTripEdits,
+  revive: (kept) => kept,
+});

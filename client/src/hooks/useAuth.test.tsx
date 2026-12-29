@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import {
@@ -879,6 +879,8 @@ describe("useAuth", () => {
       localStorage.clear();
       sessionStorage.clear();
       useDamiStore.getState().release();
+      useItineraryDraftStore.getState().release();
+      useDayStartStore.getState().release();
       useItineraryDraftStore.getState().start({
         region: "HADONG",
         startDate: "2026-08-01",
@@ -891,8 +893,8 @@ describe("useAuth", () => {
     });
 
     afterEach(() => {
-      useItineraryDraftStore.getState().reset();
-      useDayStartStore.getState().reset();
+      useItineraryDraftStore.getState().release();
+      useDayStartStore.getState().release();
       useDamiStore.getState().release();
       useBasketStore.getState().release();
     });
@@ -926,6 +928,11 @@ describe("useAuth", () => {
         );
       });
 
+    const keptDrafts = () =>
+      Object.keys(sessionStorage).filter((key) =>
+        key.startsWith("pick-trip-draft:"),
+      );
+
     function expectKept() {
       expect(useItineraryDraftStore.getState().phase.status).toBe("loading");
       expect(useDayStartStore.getState().times).toEqual(["10:00"]);
@@ -937,6 +944,7 @@ describe("useAuth", () => {
         request: null,
       });
       expect(useDayStartStore.getState().times).toEqual([]);
+      expect(keptDrafts()).toEqual([]);
     }
 
     it.each(["logout", "withdraw"] as const)(
@@ -973,6 +981,32 @@ describe("useAuth", () => {
       expectEmptied();
     });
 
+    it("세션이 풀린 채 새로 고친 탭도, 다른 탭에서 로그아웃하면 저장소에 남은 회원의 것을 지운다", async () => {
+      const refreshPage = () => {
+        useDamiStore.setState(useDamiStore.getInitialState(), true);
+        useItineraryDraftStore.setState(
+          useItineraryDraftStore.getInitialState(),
+          true,
+        );
+        useDayStartStore.setState(useDayStartStore.getInitialState(), true);
+      };
+      await renderAs(mockUser);
+      cleanup();
+      refreshPage();
+      await renderAs(null);
+      expect(useDayStartStore.getState().times).toEqual([]);
+      expect(keptDrafts()).toEqual(["pick-trip-draft:day-start"]);
+
+      await logOutElsewhere();
+      expect(keptDrafts()).toEqual([]);
+
+      // 비회원으로 정한 것은 로그아웃한 회원의 것이 아니다.
+      act(() => useDayStartStore.getState().set("여행", ["11:00"]));
+      await logOutElsewhere();
+      expect(useDayStartStore.getState().times).toEqual(["11:00"]);
+      expect(keptDrafts()).toEqual(["pick-trip-draft:day-start"]);
+    });
+
     it("다른 회원으로 바뀌면 비운다", async () => {
       const result = await renderAs(mockUser);
 
@@ -994,6 +1028,8 @@ describe("useAuth", () => {
 
       await refreshAs(result, guest);
       expectKept();
+      expect(useItineraryDraftStore.getState().owner).toBe(mockUser.uid);
+      expect(useDayStartStore.getState().owner).toBe(mockUser.uid);
 
       await refreshAs(result, { accessToken: "access-2", user: mockUser });
       expectKept();
@@ -1027,7 +1063,7 @@ describe("useAuth", () => {
       localStorage.clear();
       sessionStorage.clear();
       useDamiStore.getState().release();
-      useTripEditStore.getState().reset();
+      useTripEditStore.getState().release();
       useItineraryMapSnapshotStore
         .getState()
         .set("trip-1", { v: 1, savedAt: 1, days: [] });
@@ -1037,7 +1073,7 @@ describe("useAuth", () => {
     });
 
     afterEach(() => {
-      useTripEditStore.getState().reset();
+      useTripEditStore.getState().release();
       useItineraryMapSnapshotStore.getState().clear();
       useDamiStore.getState().release();
     });
@@ -1089,6 +1125,7 @@ describe("useAuth", () => {
 
         expect(cached()).toEqual([undefined, undefined]);
         expect(useTripEditStore.getState().edits).toEqual({});
+        expect(sessionStorage.getItem("pick-trip-draft:trip-edits")).toBeNull();
         expect(useNoticeStore.getState().notice).toBeNull();
         expect(hasMapRecord()).toBe(isMapKept);
       },

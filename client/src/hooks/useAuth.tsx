@@ -71,11 +71,25 @@ function dropPreviousMember(queryClient: QueryClient) {
 
 // 만들거나 고치던 일정은 세션이 끝난 것만으로는 비우지 않는다. 다시 로그인해 이어 가야 한다.
 function dropDraft() {
-  useItineraryDraftStore.getState().reset();
-  useDayStartStore.getState().reset();
-  useTripEditStore.getState().reset();
+  useItineraryDraftStore.getState().release();
+  useDayStartStore.getState().release();
+  useTripEditStore.getState().release();
   // 남은 알림의 `되돌리기`가 앞 회원의 것을 되살린다.
   dismissNotice();
+}
+
+// 화면이 새로 고쳐지기 전에 만들거나 고치던 것을 되살린다.
+function claimDrafts(uid: string | null) {
+  useItineraryDraftStore.getState().claim(uid);
+  useDayStartStore.getState().claim(uid);
+  useTripEditStore.getState().claim(uid);
+}
+
+// 세션이 풀린 채 새로 고친 탭에는 앞 회원의 것이 보이지 않게 남아 있을 수 있다.
+function forgetMemberDrafts() {
+  useItineraryDraftStore.getState().forgetMember();
+  useDayStartStore.getState().forgetMember();
+  useTripEditStore.getState().forgetMember();
 }
 
 // 처음 두 번은 1초 사이로 묻는다(retry). 그것까지 실패한 뒤 다시 묻는 간격이다.
@@ -107,7 +121,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
     queryFn: async () => {
       const { data } = await withSessionLock(() =>
         apiClient.post<SessionResponse>("/auth/session"),
-      );
+      ).catch((err: unknown) => {
+        // 누구인지 몰라도 비회원이 만들던 것은 보여도 된다. 회원의 것은 확인될 때까지
+        // 저장소에 남는다.
+        claimDrafts(null);
+        throw err;
+      });
       // 요청 자체가 실패하면 여기까지 오지 않아 지난 표시가 남는다. 연결이
       // 끊긴 것만으로 회원을 비회원으로 기억하지 않기 위해서다.
       saveMemberHint(data.user?.uid ?? null);
@@ -127,6 +146,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
         useRecentViewsStore.getState().claim(data.user.uid);
         dropLegacySavedTrips();
       }
+      // 일정 화면은 확인이 끝났을 때 일정이 없으면 바구니로 보낸다.
+      claimDrafts(data.user?.uid ?? null);
       return data;
     },
     staleTime: Number.POSITIVE_INFINITY,
@@ -205,7 +226,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
         return;
       }
       // 이 탭의 세션이 먼저 끝났어도 앞 회원의 대화는 화면에 남아 있다. 그것도 비운다.
-      if ((uid ?? useDamiStore.getState().owner) === null) return;
+      if ((uid ?? useDamiStore.getState().owner) === null) {
+        forgetMemberDrafts();
+        return;
+      }
       // 로그아웃은 서버에 묻지 않고 비운다. 다시 물으면 그 답이 또 다른 탭을 부른다.
       queryClient.setQueryData<SessionResponse>(SESSION_QUERY_KEY, {
         accessToken: null,
