@@ -68,7 +68,7 @@ export const hasAllRoutes = (mapDays: ItineraryMapDay[]): boolean =>
 export function tripTravel(
   days: Day[],
   mapDays: ItineraryMapDay[],
-  travelMode: TravelMode,
+  travelMode: TravelMode | undefined,
 ): { totalMinutes: number | null; totalKm: number | null } {
   const shownDays = days.map((day) => {
     const mapDay = mapDays.find((d) => d.dayIndex === day.dayIndex);

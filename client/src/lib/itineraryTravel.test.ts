@@ -315,6 +315,65 @@ describe("legMinutes", () => {
       expect(legs[1]).toBeLessThanOrEqual(130);
     });
 
+    // 9시부터 한 시간씩 머물고, 그 사이의 간격이 gaps인 하루.
+    const dayOf = (gaps: number[], total: number | null) => {
+      let end = 9 * 60;
+      const at = (minutes: number) =>
+        `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+      const items = [0, ...gaps].map((gap, i) => {
+        const start = end + gap;
+        end = start + 60;
+        return item("abcd"[i], at(start), at(end));
+      });
+      return makeDay(items, { totalTravelMinutes: total });
+    };
+    const ids = ["a", "b", "c", "d"];
+
+    it.each([
+      ["대기가 없는 구간은 간격 그대로다", [90, 30], 80, [55, 33], [50, 30]],
+      [
+        "대기가 있는 구간이 여럿이면 남은 합계만 나눈다",
+        [90, 30, 120],
+        110,
+        [44, 33, 44],
+        [40, 30, 40],
+      ],
+      ["간격 0분은 0분이다", [0, 120], 50, [4, 55], [0, 50]],
+      [
+        "모두 대기가 없어 보여 나눌 곳이 없으면 모두 비율로 맞춘다",
+        [33, 33],
+        60,
+        [30, 30],
+        [30, 30],
+      ],
+      [
+        "남은 합계가 모자라면 모두 비율로 맞춘다",
+        [60, 100],
+        60,
+        [60, 20],
+        [45, 15],
+      ],
+    ])("%s", (_, gaps, total, roads, legs) => {
+      const day = dayOf(gaps, total);
+      const mapDay = mapOf(ids.slice(0, gaps.length + 1), roads);
+      expect(legMinutes(day, mapDay)).toEqual(legs);
+    });
+
+    it.each([
+      ["긴 길의 15분까지는 이동", 115, 100, 115],
+      ["긴 길의 15분이 넘으면 대기", 125, 100, 100],
+      ["짧은 길의 3분까지는 이동", 6, 3, 6],
+      ["짧은 길의 3분이 넘으면 대기", 7, 3, 3],
+      ["그 사이는 3할까지 이동", 52, 40, 52],
+      ["3할이 넘으면 대기", 53, 40, 40],
+      ["0분은 모르는 것", 0, 8, 8],
+    ])("합계가 없는 날: %s", (_, gap, road, shown) => {
+      const mapDay = mapOf(["a", "b"], [road]);
+      const day = dayOf([gap], null);
+      expect(legMinutes(day, mapDay)).toEqual([shown]);
+      expect(withTravel(day, mapDay).totalTravelMinutes).toBe(shown);
+    });
+
     it("구간이 하나면 하루 합계가 곧 그 구간이다", () => {
       const day = makeDay(
         [item("a", "09:00", "10:00"), item("b", "12:00", "13:00")],
@@ -495,16 +554,23 @@ describe("대중교통으로 저장한 것으로 보이는 날", () => {
     const mapDay = mapOf(["a", "b"], [road]);
     expect(withTravel(day, mapDay)).toBe(day);
     expect(legMinutes(day, mapDay)).toEqual([shown]);
-    expect(dayTravelLabel(day, "CAR", mapDay)).toBe(
+    expect(dayTravelLabel(day, undefined, mapDay)).toBe(
       `${shown === 80 ? "1시간 20" : shown}분 · 1km`,
     );
   });
 
   it("모르는 길이 있으면 견줄 수 없어 서버 합계를 둔다", () => {
     const day = pair("11:35", 95);
-    expect(dayTravelLabel(day, "CAR", mapOf(["a", "b"], null))).toBe(
+    expect(dayTravelLabel(day, undefined, mapOf(["a", "b"], null))).toBe(
       "1시간 35분 · 12km",
     );
+  });
+
+  it("이동 수단을 아는 자동차 안은 합계가 아무리 길어도 서버 값이다", () => {
+    const day = pair("11:35", 95);
+    const mapDay = mapOf(["a", "b"], [20]);
+    expect(legMinutes(day, mapDay, "CAR")).toEqual([95]);
+    expect(dayTravelLabel(day, "CAR", mapDay)).toBe("1시간 35분 · 1km");
   });
 
   it("대중교통 안은 길찾기와 견주지 않는다", () => {

@@ -22,7 +22,7 @@ interface DayCardProps {
   places?: ItemPlaces;
   // 선택된 일정안의 이동수단. 길찾기는 자동차 전용이라 TRANSIT일 때 헤더 합계는
   // 백엔드 대중교통 모델 값을 쓴다. 저장된 일정 재조회처럼 이동수단을 모르는 경로는
-  // 기존과 같은 CAR 기본값을 쓴다.
+  // 비워 두고, 자동차로 본다.
   travelMode?: TravelMode;
   onMoveItem?: (
     dayId: string,
@@ -55,14 +55,14 @@ export function DayCard({
   isDisabled = false,
   isMapLinked = false,
   startContentId,
-  travelMode = "CAR",
+  travelMode,
 }: DayCardProps) {
   const dateLabel = formatDayDate(day.date);
   const legs = legLabels(day, mapDay, travelMode);
   const departure = day.items[0]?.startTime ?? null;
 
   const travelLabel = dayTravelLabel(day, travelMode, mapDay);
-  const travelName = travelMode === "CAR" ? "차량 이동" : "대중교통 이동";
+  const travelName = travelMode === "TRANSIT" ? "대중교통 이동" : "차량 이동";
   const facts = [
     { label: "출발", value: departure },
     travelLabel

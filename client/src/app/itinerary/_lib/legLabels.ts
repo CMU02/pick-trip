@@ -45,12 +45,13 @@ export function timeNoteOf(
 export function legLabels(
   day: Day,
   mapDay: ItineraryMapDay | undefined,
-  travelMode: TravelMode,
+  travelMode: TravelMode | undefined,
 ): (string | null)[] {
   const { items } = day;
   const points = mapDay?.points ?? [];
   // 대중교통은 시각표가 자동차 시간이 아니라 길찾기 시간을 그대로 밝혀 적는다.
-  const minutes = travelMode === "CAR" ? legMinutes(day, mapDay) : [];
+  const minutes =
+    travelMode === "TRANSIT" ? [] : legMinutes(day, mapDay, travelMode);
   const indexOf = (number: number) =>
     points.findIndex((point, index) => (point.number ?? index + 1) === number);
   return items.map((_, index) => {
@@ -59,7 +60,7 @@ export function legLabels(
     if (index === items.length - 1 || from < 0 || to < 0) return null;
     const segment = mapDay?.route?.segments[from];
     return segment
-      ? roadLabel(segment, travelMode, minutes[index] ?? null)
+      ? roadLabel(segment, travelMode ?? "CAR", minutes[index] ?? null)
       : straightLabel(haversineKm(points[from], points[to]));
   });
 }

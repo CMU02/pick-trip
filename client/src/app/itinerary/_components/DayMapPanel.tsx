@@ -26,8 +26,8 @@ interface DayMapPanelProps {
     // 넓은 화면에서 이미 화면을 채우는 지도라면 버튼을 숨긴다.
     buttonClassName?: string;
   };
-  // 선택된 일정안의 이동수단. 이동수단을 모르는 호출부(저장된 일정 재조회 등)는
-  // 기존과 같은 CAR 기본값을 쓴다.
+  // 선택된 일정안의 이동수단. 모르는 호출부(저장된 일정 재조회 등)는
+  // 비워 두고, 자동차로 본다.
   travelMode?: TravelMode;
 }
 
@@ -51,7 +51,7 @@ export function DayMapPanel({
   className,
   heightClassName,
   expandable,
-  travelMode = "CAR",
+  travelMode,
 }: DayMapPanelProps) {
   const day = days[selectedDayIndex];
   const mapDay = day
