@@ -338,7 +338,7 @@ describe("legMinutes", () => {
         [44, 33, 44],
         [40, 30, 40],
       ],
-      ["간격 0분은 0분이다", [0, 120], 50, [4, 55], [0, 50]],
+      ["바로 옆이면 간격 0분은 0분이다", [0, 120], 50, [3, 55], [0, 50]],
       [
         "모두 대기가 없어 보여 나눌 곳이 없으면 모두 비율로 맞춘다",
         [33, 33],
@@ -535,6 +535,28 @@ describe("dayTravelLabel", () => {
     );
     expect(legMinutes(timed, partial)).toEqual([50, null]);
     expect(dayTravelLabel(timed, "CAR", partial)).toBe("50분 · 1km");
+  });
+});
+
+describe("이동 시간이 빠진 채 합계만 채워진 날", () => {
+  // 앱에서 저장한 날은 앞 구간의 이동 시간이 빠져 있을 수 있다. 합계는 길찾기로 채운다.
+  it.each([
+    ["뒤 구간에 대기가 없는", "12:10", [10, 10], 20],
+    ["뒤 구간에 대기가 있는", "12:30", [10, 10], 20],
+    ["빠진 구간이 1분인", "12:10", [1, 10], 11],
+  ])("%s 날도 채운 뒤의 구간 합이 하루 합계다", (_, start, roads, total) => {
+    const items = [
+      item("a", "10:00", "11:00"),
+      item("b", "11:00", "12:00"),
+      item("c", start, "13:00"),
+    ];
+    const mapDay = mapOf(["a", "b", "c"], roads);
+    const filled = withTravel(
+      makeDay(items, { totalTravelMinutes: null }),
+      mapDay,
+    );
+    expect(filled.totalTravelMinutes).toBe(total);
+    expect(legMinutes(filled, mapDay)).toEqual(roads);
   });
 });
 

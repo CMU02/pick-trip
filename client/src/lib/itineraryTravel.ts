@@ -206,8 +206,11 @@ export function legMinutes(
     // 길을 모르면 간격에 대기가 섞였는지 알 수 없다.
     if (!leg) return null;
     const road = minutesOf(leg);
-    // 합계가 없는 날의 0분은 이동 시간을 넣지 못한 것일 수 있다.
-    const isUnknown = gap === null || (gap === 0 && isSelfTotaled);
+    // 이동 시간을 넣지 못한 채 저장된 구간도 0분이다. 합계를 채운 뒤에도 알아보게, 바로
+    // 옆이 아니거나 다른 간격만으로 합계가 안 되면 모르는 것으로 본다.
+    const isUnknown =
+      gap === null ||
+      (gap === 0 && (isSelfTotaled || road > 3 || total > sumOf(known)));
     if (isUnknown || items[i + 1].excludesTravel) {
       return { minutes: road, max: Number.POSITIVE_INFINITY, isSure: false };
     }
