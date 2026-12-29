@@ -38,8 +38,9 @@ import { type ExploreSeed, useExploreList } from "./useExploreList";
 
 const PADDING_CLASS = "px-4 md:px-5";
 
-// 끝에 닿기 전에 미리 받아 기다리지 않게 하는 거리.
-const NEAR_END_MARGIN = "0px 0px 600px 0px";
+// 끝에 닿기 전에 미리 받아 기다리지 않게 하는 거리. 휴대폰에서는 푸터가 화면만큼 길어,
+// 맨 끝으로 건너뛰면 목록의 끝이 화면 위로 지나간다. 그만큼 위도 살핀다.
+const NEAR_END_MARGIN = "1200px 0px 600px 0px";
 
 /** ref가 화면 아래쪽에 가까우면 onNear를 부른다. step이 달라지면 다시 살핀다. */
 function useNearEnd(

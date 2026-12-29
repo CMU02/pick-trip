@@ -65,7 +65,7 @@ function setup(
 }
 
 // 목록 끝을 살피는 관찰자. 링크의 미리 받기도 IntersectionObserver를 쓴다.
-const END_MARGIN = "0px 0px 600px 0px";
+const END_MARGIN = "1200px 0px 600px 0px";
 let observers: IntersectionObserverCallback[] = [];
 /** 목록의 끝이 가까워졌다고 알린다. */
 const reachEnd = () =>
