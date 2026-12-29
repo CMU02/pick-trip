@@ -412,7 +412,11 @@ export function MapStage({ isVisible }: MapStageProps): ReactElement {
     fitPoints(stage, shownPoints, memory.size, isFloating);
     // 사용자가 눌렀어도 우리가 맞춘 구도다. 뒤에 온 길이 잘리면 다시 맞춘다.
     memory.isAimed = true;
-    if (memory.applied) memory.applied.isMoved = false;
+    if (memory.applied) {
+      memory.applied.isMoved = false;
+      // 길을 받는 중이면 핀만 맞췄다. 앞서 살핀 길이 다시 와도 새로 살핀다.
+      memory.applied.path = scene?.fit?.path ?? [];
+    }
     remember(stage, memory);
   }
 

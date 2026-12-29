@@ -1107,6 +1107,16 @@ describe("MapStage", () => {
       },
     );
 
+    it("길을 받는 중에 모두 보기를 누르면, 앞서 본 길이 다시 와도 잘릴 때 맞춘다", async () => {
+      const { map } = await setupRoad(roadScene(far));
+      show(roadScene());
+      showAll();
+      map.setBounds.mockClear();
+      show(roadScene(far));
+      expect(map.setBounds).toHaveBeenCalledTimes(1);
+      expect(fittedLats(map)).toContain(37.5);
+    });
+
     it("다른 장면에 갔다 오면 이미 본 길로는 다시 맞추지 않는다", async () => {
       const { map } = await setupRoad(roadScene(far));
       const before = viewOf(map);
