@@ -10,6 +10,8 @@ package travel_agency.pick_trip.infra.ai.dto;
  *
  * <p>{@code desiredStayMinutes} 는 바구니 항목에 사용자가 직접 지정한 희망 체류시간(분)이다.
  * 있으면 {@code stayDuration}(카테고리 기본값)보다 우선해서 프롬프트에 실린다.
+ *
+ * <p>{@code about} 은 소개글 앞부분이다. 이유(reason)에 쓸 장소 특징의 유일한 근거라, 없으면 AI 는 특징을 쓰지 않는다.
  */
 public record AiPlace(
         String contentId,
@@ -21,10 +23,11 @@ public record AiPlace(
         String restDate,
         String stayDuration,
         String priority,
-        Integer desiredStayMinutes
+        Integer desiredStayMinutes,
+        String about
 ) {
-    /** AUGMENT 후보처럼 id·이름·분류만 아는 장소를 만든다. 상세·우선순위·지정 체류시간은 없다. */
+    /** AUGMENT 후보처럼 id·이름·분류만 아는 장소를 만든다. 상세·우선순위·지정 체류시간·소개글은 없다. */
     public static AiPlace candidate(String contentId, String title, String category) {
-        return new AiPlace(contentId, title, category, null, null, null, null, null, null, null);
+        return new AiPlace(contentId, title, category, null, null, null, null, null, null, null, null);
     }
 }

@@ -37,6 +37,7 @@ import travel_agency.pick_trip.domain.content.entity.CongestionLevel;
 import travel_agency.pick_trip.domain.content.service.CongestionService;
 import travel_agency.pick_trip.domain.content.service.ContentService;
 import travel_agency.pick_trip.domain.content.service.RoadMatrixResolver;
+import travel_agency.pick_trip.domain.dami.service.DamiText;
 import travel_agency.pick_trip.domain.itinerary.config.ItineraryCostProperties;
 import travel_agency.pick_trip.domain.itinerary.dto.request.GenerateItineraryRequest;
 import travel_agency.pick_trip.domain.itinerary.dto.request.GenerateMode;
@@ -93,6 +94,9 @@ public class ItineraryService {
      * 추천 다양성이 문제로 드러나면 인기·카테고리 기준 샘플링으로 바꾼다.
      */
     private static final int MAX_EXTRA_CANDIDATES = 80;
+
+    /** AI 에 보내는 장소마다의 소개글 길이. 담은 곳이 많아도 프롬프트가 지나치게 길어지지 않게 자른다. */
+    private static final int MAX_ABOUT = 300;
     /** 혼잡 기반 순서변경 제안의 {@code type} 값. */
     private static final String SUGGESTION_CONGESTION_REORDER = "CONGESTION_REORDER";
 
@@ -821,7 +825,7 @@ public class ItineraryService {
 
     /**
      * 바구니 항목을 AI 입력 장소로 변환한다.
-     * 콘텐츠 상세(좌표·운영시간·휴무일·체류시간)를 보강하되, 상세 조회 실패는
+     * 콘텐츠 상세(좌표·운영시간·휴무일·체류시간·소개글)를 보강하되, 상세 조회 실패는
      * 일정 생성을 막지 않고 바구니 스냅샷만으로 대체(best-effort)한다.
      */
     private AiPlace toAiPlace(BasketItem item) {
@@ -833,7 +837,8 @@ public class ItineraryService {
                     item.getContentTypeId(),
                     null, null, null, null, null,
                     item.getPriority().getLabel(),
-                    item.getDesiredStayMinutes()
+                    item.getDesiredStayMinutes(),
+                    null
             );
         }
         return new AiPlace(
@@ -846,7 +851,8 @@ public class ItineraryService {
                 detail.restDate(),
                 detail.stayDuration(),
                 item.getPriority().getLabel(),
-                item.getDesiredStayMinutes()
+                item.getDesiredStayMinutes(),
+                DamiText.intro(detail.summary(), MAX_ABOUT)
         );
     }
 
@@ -923,7 +929,7 @@ public class ItineraryService {
         return extras;
     }
 
-    /** AI 가 추가 제안한 장소. 바구니 스냅샷이 없으므로 우선순위 라벨도 없다. */
+    /** AI 가 추가 제안한 장소. 바구니 스냅샷이 없으므로 우선순위 라벨도 없다. AI 를 부른 뒤에 만들어 소개글도 채우지 않는다. */
     private AiPlace toAiPlace(ContentDetailResponse detail) {
         return new AiPlace(
                 detail.contentId(),
@@ -934,6 +940,7 @@ public class ItineraryService {
                 detail.useTime(),
                 detail.restDate(),
                 detail.stayDuration(),
+                null,
                 null,
                 null
         );

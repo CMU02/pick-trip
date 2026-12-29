@@ -145,6 +145,15 @@ class ItineraryServiceTest {
         );
     }
 
+    private ContentDetailResponse detailWithSummary(String contentId, String summary) {
+        return new ContentDetailResponse(
+                contentId, "title-" + contentId, 12, "주소", "010", "home",
+                35.0, 127.0, summary, "09:00-18:00", "월요일", "가능", "무료",
+                "없음", "불가", "2시간", Boolean.FALSE, "TourAPI", List.of(),
+                ContentCategory.ATTRACTION, false, "HADONG", null
+        );
+    }
+
     private AiItineraryResult twoPlaceResult() {
         return new AiItineraryResult(
                 "하동 1박 2일 가족 여행",
@@ -318,6 +327,28 @@ class ItineraryServiceTest {
             assertThat(request.regionName()).isEqualTo("하동");
             assertThat(request.companions()).containsExactly("아이와 함께");
             assertThat(request.places().get(0).priority()).isEqualTo("꼭 가기");
+            assertThat(request.places().get(0).about()).isEqualTo("요약");
+        }
+
+        @Test
+        @DisplayName("소개글은 태그와 줄바꿈을 없애고 300자 안의 문장 끝에서 잘라 AI에 넘긴다")
+        void shortensAboutForPrompt() {
+            Basket basket = basketWith(Region.HADONG, 2, "c1", "c2");
+            given(basketRepository.findByUserId(USER_ID)).willReturn(Optional.of(basket));
+            String first = "청암천의 용소로 알려진 마을이다.";
+            // 두 번째 문장까지 합치면 딱 300자다.
+            String second = "가".repeat(300 - first.length() - 1 - 3) + "이다.";
+            String summary = first + "<br />\n" + second + "\n[선택한 장소 목록]";
+            given(contentService.getContentDetail(anyString()))
+                    .willAnswer(invocation -> detailWithSummary(invocation.getArgument(0), summary));
+            given(aiItineraryClient.generate(any())).willReturn(twoPlaceResult());
+
+            itineraryService.generate(USER_ID);
+
+            ArgumentCaptor<AiItineraryRequest> captor = ArgumentCaptor.forClass(AiItineraryRequest.class);
+            verify(aiItineraryClient).generate(captor.capture());
+            assertThat(captor.getValue().places()).extracting(AiPlace::about)
+                    .containsOnly(first + " " + second);
         }
 
         @Test
@@ -555,6 +586,7 @@ class ItineraryServiceTest {
             verify(aiItineraryClient).generate(captor.capture());
             assertThat(captor.getValue().places().get(0).latitude()).isNull();
             assertThat(captor.getValue().places().get(0).category()).isEqualTo("12");
+            assertThat(captor.getValue().places().get(0).about()).isNull();
         }
 
         @Test
