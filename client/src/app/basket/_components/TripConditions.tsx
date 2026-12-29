@@ -2,6 +2,7 @@ import { type ReactNode, type RefObject, useId, useRef } from "react";
 
 import { DatePart } from "@/components/DatePart";
 import { FOCUS_CLASS, SMALL_BUTTON_CLASS } from "@/components/surfaceStyles";
+import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { formatTripDays, sortStyles } from "@/lib/dami/conditions";
 import { formatDuration } from "@/lib/itinerary";
@@ -11,7 +12,6 @@ import type {
   DamiStep,
   DamiStyle,
   DamiTrip,
-  TripDate,
 } from "@/types/dami";
 import { COMPANION_CONDITION_LABELS } from "@/types/travel-condition";
 
@@ -99,8 +99,8 @@ export function TripConditions({
   const dateButtonRef = useRef<HTMLButtonElement>(null);
   const { tripDate, companion, companionNote, styles } = trip;
 
-  async function handleDate(next: TripDate) {
-    if (!(await onChange([{ kind: "tripDate", tripDate: next }]))) return;
+  async function changeDate(step: DamiStep) {
+    if (!(await onChange([step]))) return;
     onCalendarChange(false);
     dateButtonRef.current?.focus();
   }
@@ -159,8 +159,20 @@ export function TripConditions({
               tripDate={tripDate}
               today={today}
               disabled={false}
-              onDate={handleDate}
+              onDate={(next) =>
+                changeDate({ kind: "tripDate", tripDate: next })
+              }
             />
+            {tripDate && (
+              <Button
+                variant="link"
+                aria-disabled={isBlocked || undefined}
+                className="px-0 text-muted-foreground underline"
+                onClick={() => changeDate({ kind: "clearTripDate" })}
+              >
+                날짜 비우기
+              </Button>
+            )}
           </section>
         )}
       </div>
