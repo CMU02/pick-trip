@@ -69,8 +69,8 @@ src/main/java/travel_agency/pick_trip/infra/ai/
   사용자가 담지 않은 장소가 일정에 노출되지 않게 `ItineraryService` 에서 걷어낸다.
   제거된 contentId 는 WARN 로그로만 남기고, 일차 구성·순서는 그대로 둔다.
 - 각 장소에 **AI가 생성한, 그 장소를 고른 이유**(`reason`)를 함께 반환한다.
-  - 장소의 특징과 동행·여행 스타일 조건에 맞는 점만 쓴다. 우선순위 이름과 휴무일·운영시간에 맞춰 넣었다는 말은 쓰지 않는다.
-  - 장소의 특징은 소개글에 있는 사실만 쓰고, 소개글이 없으면 지어내지 않는다(ADR `docs/adr/server/0041-itinerary-grounds-reason-in-summary.md`).
+  - 장소의 특징을 쓰고, 동행·여행 스타일 조건은 소개글에 근거가 있을 때만 말한다. 근거가 없으면 말하지 않고, 맞지 않는 사실은 그대로 알려 준다. 우선순위 이름과 휴무일·운영시간에 맞춰 넣었다는 말은 쓰지 않는다.
+  - 장소의 특징은 소개글에 있는 사실만 쓰고, 소개글이 없으면 장소의 종류만 쓴다(ADR `docs/adr/server/0041-itinerary-grounds-reason-in-summary.md`).
   - 일차·시간대·방문 시각·방문 순서는 쓰지 않는다. 서버가 배치를 다시 정하므로 맞을 수 없다(ADR `docs/adr/server/0026-reason-without-placement.md`).
   - 예: 소개글에 강변의 평탄한 산책로가 있으면 "강변을 따라 평탄한 산책로가 있어 걷기 적게 조건에 잘 맞습니다."
 - **`reason` 문구는 서버에서 후처리**한다 (`ReasonSanitizer`). 시스템 프롬프트로 금지를 지시해도
