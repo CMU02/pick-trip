@@ -50,23 +50,28 @@ export interface OwnedDraft {
   claim: (uid: DraftOwner) => void;
   // 로그아웃했거나 다른 회원이 되었다. 저장소에 남은 것과 주인까지 비운다.
   release: () => void;
+  // 다른 탭에서 로그아웃했는데 이 탭은 누구였는지 모른다. 회원의 것일 때만 비운다.
+  forgetMember: () => void;
 }
 
 interface TabDraftOptions<S, T> {
   name: string;
   // 함께 적을 값의 묶음. 바뀐 묶음만 다시 적으므로 작고 자주 바뀌는 값은 따로 둔다.
+  // 첫 묶음만 있으면 되살릴 수 있다. 나머지는 없거나 깨져도 parse가 채운다.
   groups: (keyof S & keyof T & string)[][];
   // 적을 값. 남길 것이 없으면 null이고, 적어 둔 것도 지운다.
   pick: (state: S) => T | null;
   parse: (value: Record<string, unknown>) => T | null;
-  // 스토어에 되살릴 값. null이면 저장소에만 둔다.
-  revive: (kept: T) => Partial<S> | null;
+  // 스토어에 되살릴 값.
+  revive: (kept: T) => Partial<S>;
+  // 무엇을 만들었는지 담겨 있지 않아, 로그인이 풀린 뒤 비회원에게 되살려도 되는지.
+  isBlank?: (kept: T) => boolean;
 }
 
 /** 스토어가 바뀌면 저장소에 적고, 누구인지 확인되면(claim) 되살린다. */
 export function keepInTab<S extends OwnedDraft, T extends object>(
   store: StoreApi<S>,
-  { name, groups, pick, parse, revive }: TabDraftOptions<S, T>,
+  { name, groups, pick, parse, revive, isBlank }: TabDraftOptions<S, T>,
 ) {
   const fields = groups.flat();
   const keys = groups.map((_, i) => `${KEY_PREFIX}${name}${i ? `:${i}` : ""}`);
@@ -114,22 +119,23 @@ export function keepInTab<S extends OwnedDraft, T extends object>(
     }
   }
 
-  function read(): { owner: DraftOwner; kept: T } | null {
+  function readGroup(key: string): Record<string, unknown> | null {
     try {
-      const stored = keys.map((key) => sessionStorage.getItem(key));
-      const parts: unknown[] = stored.map((text) => JSON.parse(text ?? "null"));
-      const [first] = parts;
-      if (isRecord(first) && isNullOr(first.owner, isString)) {
-        const { owner } = first;
-        const isWhole = parts.every(
-          (part) =>
-            isRecord(part) && part.version === VERSION && part.owner === owner,
-        );
-        const kept = isWhole ? parse(Object.assign({}, ...parts)) : null;
-        if (kept) return { owner, kept };
-      }
+      const value: unknown = JSON.parse(sessionStorage.getItem(key) ?? "null");
+      return isRecord(value) && value.version === VERSION ? value : null;
     } catch {
       // JSON이 깨졌거나 저장소를 쓸 수 없다.
+      return null;
+    }
+  }
+
+  function read(): { owner: DraftOwner; kept: T } | null {
+    const [first, ...others] = keys.map(readGroup);
+    if (first && isNullOr(first.owner, isString)) {
+      const { owner } = first;
+      const mine = others.filter((group) => group?.owner === owner);
+      const kept = parse(Object.assign({}, first, ...mine));
+      if (kept) return { owner, kept };
     }
     clear();
     return null;
@@ -142,12 +148,14 @@ export function keepInTab<S extends OwnedDraft, T extends object>(
     let revived: Partial<S> | null = null;
     if (isUntouched(store.getState())) {
       const stored = read();
-      if (stored && (stored.owner === null || stored.owner === uid)) {
-        revived = revive(stored.kept);
-      } else if (stored && uid !== null) {
-        clear();
-      }
-      // 회원의 것인데 지금은 비회원이다. 그 회원이 다시 로그인하면 되살린다.
+      const isShown =
+        stored &&
+        (stored.owner === null ||
+          stored.owner === uid ||
+          (uid === null && isBlank?.(stored.kept)));
+      if (isShown) revived = revive(stored.kept);
+      // 다른 회원의 것은 지운다. 지금 비회원이면 그 회원이 다시 로그인할 때까지 둔다.
+      else if (uid !== null) clear();
     }
     store.setState({
       ...revived,
@@ -155,14 +163,21 @@ export function keepInTab<S extends OwnedDraft, T extends object>(
     } as Partial<S>);
   }
 
+  function forgetMember() {
+    const { owner, release } = store.getState();
+    if (owner !== null) release();
+    else if ((read()?.owner ?? null) !== null) clear();
+  }
+
   store.subscribe((state, prev) => {
     if (!isUntouched(state)) write(state, prev);
   });
 
-  return { claim, peek: () => read()?.kept ?? null };
+  return { claim, forgetMember, peek: () => read()?.kept ?? null };
 }
 
-// ── 모양 검사. 화면이 그대로 그려도 터지지 않는지 본다. ──
+// ── 모양 검사. 화면이 그대로 그려도 터지지 않는지 본다. 서버가 비워 보내도 그릴 수 있는
+// 값이면 비어 있어도 받는다. ──
 
 type Guard<T> = (value: unknown) => value is T;
 
@@ -182,7 +197,7 @@ const isItem = (v: unknown): v is Item =>
   isRecord(v) &&
   isString(v.itemId) &&
   isString(v.contentId) &&
-  isString(v.title) &&
+  isOptional(v.title, isStringOrNull) &&
   isNumber(v.order) &&
   isOptional(v.reason, isStringOrNull) &&
   isOptional(v.startTime, isStringOrNull) &&
@@ -206,14 +221,14 @@ const isDays: Guard<Day[]> = (v) => isListOf(v, isDay);
 const isUnplaced = (v: unknown): v is { contentId: string } =>
   isRecord(v) &&
   isString(v.contentId) &&
-  isString(v.title) &&
+  isOptional(v.title, isStringOrNull) &&
   isString(v.message);
 
 const isVariant = (v: unknown): v is ItineraryVariant =>
   isRecord(v) &&
   isString(v.label) &&
   isTravelMode(v.travelMode) &&
-  isString(v.title) &&
+  isOptional(v.title, isStringOrNull) &&
   isDays(v.days) &&
   isStrings(v.adjustments) &&
   isOptional(v.unplaced, (list) => isListOf(list, isUnplaced)) &&
@@ -232,7 +247,7 @@ const isSuggestion = (v: unknown): v is ItinerarySuggestion =>
 function isGenerated(value: unknown): value is ItineraryGenerateResponse {
   return (
     isRecord(value) &&
-    isString(value.title) &&
+    isOptional(value.title, isStringOrNull) &&
     isRegion(value.region) &&
     isDateKey(value.travelDate) &&
     isCount(value.duration) &&
@@ -244,13 +259,10 @@ function isGenerated(value: unknown): value is ItineraryGenerateResponse {
   );
 }
 
+// 그 일정의 화면으로 보내는 데만 쓴다.
 function isSaved(value: unknown): value is ItineraryResponse {
   return (
-    isRecord(value) &&
-    isString(value.itineraryId) &&
-    value.itineraryId !== "" &&
-    isString(value.title) &&
-    isDays(value.days)
+    isRecord(value) && isString(value.itineraryId) && value.itineraryId !== ""
   );
 }
 
@@ -317,6 +329,10 @@ function parsePhase(value: unknown): KeptPhase | null {
   }
 }
 
+// 고른 안이나 날이 어긋났다고 일정을 버리지 않는다.
+const clampIndex = (value: unknown, length: number): number =>
+  isCount(value) ? Math.min(value, Math.max(0, length - 1)) : 0;
+
 export function parseItineraryDraft(
   value: Record<string, unknown>,
 ): KeptItineraryDraft | null {
@@ -324,8 +340,7 @@ export function parseItineraryDraft(
   if (!phase || phase.status === "loading" || phase.status === "saved") {
     return phase && { phase };
   }
-  const { request, edited, closedSuggestions, variantIndex, selectedDay } =
-    value;
+  const { request, edited, closedSuggestions } = value;
   const { variants, duration } = phase.data;
   if (
     !isRequest(request) ||
@@ -334,25 +349,23 @@ export function parseItineraryDraft(
       ([key, days]) =>
         /^\d+$/.test(key) && Number(key) < variants.length && isDays(days),
     ) ||
-    !isStrings(closedSuggestions) ||
-    !isCount(variantIndex) ||
-    variantIndex >= variants.length ||
-    !isCount(selectedDay)
+    !isStrings(closedSuggestions)
   ) {
     return null;
   }
   const editedDays = edited as Record<number, Day[]>;
+  const variantIndex = clampIndex(value.variantIndex, variants.length);
   const days = editedDays[variantIndex] ?? variants[variantIndex].days;
-  if (selectedDay >= Math.max(1, withEmptyDays(days, duration).length)) {
-    return null;
-  }
   return {
     phase,
     request,
     edited: editedDays,
     closedSuggestions,
     variantIndex,
-    selectedDay,
+    selectedDay: clampIndex(
+      value.selectedDay,
+      withEmptyDays(days, duration).length,
+    ),
   };
 }
 

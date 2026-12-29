@@ -33,6 +33,8 @@ export const useTripEditStore = create<TripEditState>((set, get) => ({
 
   claim: (uid) => tabDraft.claim(uid),
 
+  forgetMember: () => tabDraft.forgetMember(),
+
   begin: (id, days) => {
     const { edits } = get();
     if (!edits[id]) set({ edits: { ...edits, [id]: days } });

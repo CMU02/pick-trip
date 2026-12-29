@@ -13,6 +13,8 @@ const DRAFT = "pick-trip-draft:itinerary";
 const VIEW = "pick-trip-draft:itinerary:1";
 const EDITS = "pick-trip-draft:trip-edits";
 const DAY_START = "pick-trip-draft:day-start";
+const GENERATE_INTERRUPTED =
+  "만드는 중에 화면이 새로 고쳐졌어요. 일정 만들기를 다시 눌러 주세요.";
 const SAVE_INTERRUPTED =
   "저장하는 중에 화면이 새로 고쳐졌어요. 이미 저장됐을 수 있으니 내 일정을 먼저 확인해 주세요.";
 
@@ -94,6 +96,7 @@ const request: DraftRequest = {
   ],
 };
 
+let notices: typeof import("@/stores/noticeStore");
 let itinerary: typeof import("@/stores/itineraryDraftStore");
 let trips: typeof import("@/stores/tripEditStore")["useTripEditStore"];
 let starts: typeof import("@/stores/dayStartStore")["useDayStartStore"];
@@ -101,6 +104,7 @@ let starts: typeof import("@/stores/dayStartStore")["useDayStartStore"];
 // 새로 고침은 모듈을 다시 읽는 것으로 흉내 낸다. 저장소만 남고 메모리는 비워진다.
 async function openPage() {
   vi.resetModules();
+  notices = await import("@/stores/noticeStore");
   itinerary = await import("@/stores/itineraryDraftStore");
   ({ useTripEditStore: trips } = await import("@/stores/tripEditStore"));
   ({ useDayStartStore: starts } = await import("@/stores/dayStartStore"));
@@ -125,6 +129,7 @@ const moveUp = (id: string) =>
   draft().edit((days) => moveItem(days, "day-1", `item-${id}`, "up"));
 const places = () =>
   itinerary.draftDays(draft())[0]?.items.map(({ contentId }) => contentId);
+const notice = () => notices.useNoticeStore.getState().notice?.text;
 const kept = (key: string) => JSON.parse(sessionStorage.getItem(key) ?? "null");
 
 describe("새로 고침해도 남기기", () => {
@@ -208,23 +213,33 @@ describe("새로 고침해도 남기기", () => {
       expect(draft().phase).toEqual({ status: "saved", data: saved });
     });
 
-    it("만드는 중이었다는 것만 남기고 이어 만들지 않는다", async () => {
-      claim("uid-1");
-      draft().start(request);
-      expect(kept(DRAFT)).toEqual({
-        version: 1,
-        owner: "uid-1",
-        phase: { status: "loading" },
-      });
+    it.each([
+      ["같은 회원", "uid-1", true],
+      // 무엇을 만들었는지는 담겨 있지 않아, 로그인이 풀렸어도 알린다.
+      ["비회원", null, true],
+      ["다른 회원", "uid-2", false],
+    ])(
+      "만드는 중이었으면 이어 만들지 않고, %s에게 한 번 알릴지: %s %s",
+      async (_, uid, isTold) => {
+        claim("uid-1");
+        draft().start(request);
+        expect(kept(DRAFT)).toEqual({
+          version: 1,
+          owner: "uid-1",
+          phase: { status: "loading" },
+        });
 
-      for (let i = 0; i < 2; i += 1) {
-        await reloadAs("uid-1");
+        await reloadAs(uid);
         expect(draft().phase.status).toBe("idle");
-        expect(itinerary.keptDraftStatus()).toBe("loading");
-      }
-      draft().reset();
-      expect(itinerary.keptDraftStatus()).toBeNull();
-    });
+        expect(notice()).toBe(isTold ? GENERATE_INTERRUPTED : undefined);
+        expect(sessionStorage).toHaveLength(0);
+
+        notices.dismissNotice();
+        claim(uid);
+        await reloadAs(uid);
+        expect(notice()).toBeUndefined();
+      },
+    );
 
     it("만들지 못했거나 비웠으면 남기지 않는다", () => {
       claim("uid-1");
@@ -380,6 +395,27 @@ describe("새로 고침해도 남기기", () => {
       expect(kept(DRAFT).owner).toBeNull();
     });
 
+    it("로그아웃한 회원의 숨겨 둔 것만 지우고, 비회원의 것은 남긴다", async () => {
+      const forget = () => {
+        draft().forgetMember();
+        trips.getState().forgetMember();
+        starts.getState().forgetMember();
+      };
+      claim("uid-1");
+      makeAll();
+      await reloadAs(null);
+      forget();
+      expect(sessionStorage).toHaveLength(0);
+
+      makeAll();
+      forget();
+      expectShown(true);
+      await openPage();
+      forget();
+      claim(null);
+      expectShown(true);
+    });
+
     it("비우기만 하면 주인은 그대로다", () => {
       claim("uid-1");
       preview();
@@ -453,6 +489,153 @@ describe("새로 고침해도 남기기", () => {
     });
   });
 
+  // 서버가 비워 보낼 수 있는 칸. 저장한 일정의 title과 AI가 지은 title도 비어 올 수 있다.
+  describe("서버가 비워 보낸 값이 있어도 버리지 않는다", () => {
+    const answerWith = async (data: unknown) => {
+      vi.doMock("@/services/apiClient", () => ({
+        apiClient: {
+          get: async () => ({ data }),
+          post: async () => ({ data }),
+        },
+      }));
+      return import("@/services/itineraryService");
+    };
+    const rawItem = {
+      contentId: "a",
+      title: null,
+      order: 1,
+      reason: null,
+      startTime: null,
+      endTime: null,
+    };
+    const rawDay = { dayIndex: 1, date: null, items: [rawItem] };
+    const rawVariant = { label: "자동차", travelMode: "CAR", title: null };
+    const nullMetrics = {
+      totalTravelMinutes: null,
+      totalWalkingMinutes: null,
+      totalTransitCost: null,
+      placeCount: null,
+      unavailableReasons: { totalTransitCost: "UNKNOWN_TRAVEL_DISTANCE" },
+    };
+    const base = {
+      title: null,
+      region: "HADONG",
+      travelDate: "2026-08-01",
+      duration: 2,
+    };
+
+    it.each<[string, Record<string, unknown>]>([
+      [
+        "null",
+        {
+          ...base,
+          days: [],
+          adjustments: null,
+          suggestions: null,
+          variants: [
+            {
+              ...rawVariant,
+              days: [
+                {
+                  ...rawDay,
+                  totalTravelMinutes: null,
+                  totalTravelKm: null,
+                  dayNotes: null,
+                  items: [{ ...rawItem, notes: null }],
+                },
+              ],
+              adjustments: null,
+              unplaced: null,
+              metrics: nullMetrics,
+            },
+          ],
+        },
+      ],
+      [
+        "없음",
+        { ...base, days: [], variants: [{ ...rawVariant, days: [rawDay] }] },
+      ],
+      ["안이 없음", { ...base, days: [rawDay] }],
+      [
+        "넣지 못한 곳의 이름과 바꿀 곳이 null",
+        {
+          ...base,
+          days: [],
+          adjustments: ["점심 시간을 맞췄어요"],
+          suggestions: [{ ...suggestion, swapWithContentId: null }],
+          variants: [
+            {
+              ...rawVariant,
+              days: [],
+              adjustments: [],
+              unplaced: [
+                {
+                  contentId: "b",
+                  title: null,
+                  reasonCode: "CLOSED",
+                  message: "여행 기간 동안 모두 휴무예요.",
+                },
+              ],
+              metrics: nullMetrics,
+            },
+          ],
+        },
+      ],
+    ])("만든 일정: %s", async (_, raw) => {
+      const data = await (await answerWith(raw)).generateItinerary();
+      claim("uid-1");
+      // 화면이 만든 오류에는 code와 traceId가 없을 수 있다.
+      const error = { message: "실패", code: undefined, traceId: undefined };
+      finish({ status: "preview", data, error });
+
+      await reloadAs("uid-1");
+
+      expect(draft().phase).toEqual({
+        status: "preview",
+        data: JSON.parse(JSON.stringify(data)),
+        error: { message: "실패" },
+      });
+    });
+
+    it("저장한 일정과 그것을 고치던 것", async () => {
+      const trip = await (
+        await answerWith({
+          itineraryId: "trip-1",
+          title: null,
+          region: null,
+          travelDate: null,
+          duration: null,
+          lastModifiedAt: "2026-08-01T00:00:00",
+          days: [
+            {
+              dayId: "d",
+              dayIndex: 1,
+              totalTravelMinutes: null,
+              totalTravelKm: null,
+              items: [
+                {
+                  ...rawItem,
+                  itemId: "i",
+                  pinned: false,
+                  elevationGainMeters: 0,
+                  inclinePenaltyMinutes: 0,
+                },
+              ],
+            },
+          ],
+        })
+      ).getItinerary("trip-1");
+      claim("uid-1");
+      trips.getState().begin("trip-1", trip.days);
+      finish({ status: "saved", data: trip });
+
+      await reloadAs("uid-1");
+
+      expect(trips.getState().edits).toEqual({ "trip-1": trip.days });
+      expect(draft().phase).toEqual({ status: "saved", data: trip });
+    });
+  });
+
   describe("깨졌거나 옛 모양이면 지운다", () => {
     type Json = Record<string, unknown>;
     const edit = (change: (value: Json) => void) => (text: string) => {
@@ -503,9 +686,6 @@ describe("새로 고침해도 남기기", () => {
         DRAFT,
         edit((value) => set("error", { code: "A" })(value.phase as Json)),
       ],
-      ["없는 안을 고름", VIEW, edit(set("variantIndex", 2))],
-      ["없는 날을 봄", VIEW, edit(set("selectedDay", 2))],
-      ["가벼운 값만 다른 주인", VIEW, edit(set("owner", "uid-2"))],
     ])("만든 일정: %s", async (_, key, spoil) => {
       claim("uid-1");
       preview();
@@ -521,6 +701,32 @@ describe("새로 고침해도 남기기", () => {
       });
       expect(sessionStorage).toHaveLength(0);
     });
+
+    it.each<[string, (text: string) => string, number, number]>([
+      ["없는 안", edit(set("variantIndex", 9)), 1, 1],
+      ["없는 날", edit(set("selectedDay", 9)), 1, 1],
+      ["음수", edit(set("selectedDay", -1)), 1, 0],
+      ["숫자가 아님", edit(set("variantIndex", "1")), 0, 1],
+      ["다른 주인", edit(set("owner", "uid-2")), 0, 0],
+      ["JSON이 아님", () => "{", 0, 0],
+    ])(
+      "고른 안과 보던 날만 어긋나면 일정은 두고 범위 안으로 맞춘다: %s",
+      async (_, spoil, variantIndex, selectedDay) => {
+        claim("uid-1");
+        preview();
+        draft().chooseVariant(1);
+        draft().selectDay(1);
+        sessionStorage.setItem(VIEW, spoil(sessionStorage.getItem(VIEW) ?? ""));
+
+        await reloadAs("uid-1");
+
+        expect(draft()).toMatchObject({
+          phase: { status: "preview" },
+          variantIndex,
+          selectedDay,
+        });
+      },
+    );
 
     it.each<[string, string, unknown]>([
       ["고치던 일정의 날이 깨짐", EDITS, { edits: { "trip-1": [{}] } }],

@@ -14,6 +14,7 @@ import {
   type OwnedDraft,
   parseItineraryDraft,
 } from "@/lib/tabDrafts";
+import { showNotice } from "@/stores/noticeStore";
 import type { BasketItem } from "@/types/basket";
 import type {
   Day,
@@ -72,6 +73,8 @@ interface ItineraryDraftState extends OwnedDraft {
   reset: () => void;
 }
 
+const GENERATE_INTERRUPTED =
+  "만드는 중에 화면이 새로 고쳐졌어요. 일정 만들기를 다시 눌러 주세요.";
 const SAVE_INTERRUPTED =
   "저장하는 중에 화면이 새로 고쳐졌어요. 이미 저장됐을 수 있으니 내 일정을 먼저 확인해 주세요.";
 
@@ -137,6 +140,8 @@ export const useItineraryDraftStore = create<ItineraryDraftState>(
     ...EMPTY_DRAFT,
 
     claim: (uid) => tabDraft.claim(uid),
+
+    forgetMember: () => tabDraft.forgetMember(),
 
     release: () => {
       get().reset();
@@ -225,12 +230,14 @@ function keptOf(state: ItineraryDraftState): KeptItineraryDraft | null {
   }
 }
 
-function revive(kept: KeptItineraryDraft): Partial<ItineraryDraftState> | null {
+function revive(kept: KeptItineraryDraft): Partial<ItineraryDraftState> {
   const { phase } = kept;
   switch (phase.status) {
-    // 저절로 다시 만들면 AI를 두 번 부른다. 일정 화면이 알리고 지운다.
+    // 저절로 다시 만들면 AI를 두 번 부른다. 어느 화면에서든 바로 알리고, 새 idle을 주어
+    // 저장소의 표시를 지운다. 남겨 두면 한참 뒤 일정 화면에서 까닭 모를 안내가 나온다.
     case "loading":
-      return null;
+      showNotice(GENERATE_INTERRUPTED);
+      return { phase: { status: "idle" } };
     case "saving":
       return {
         ...kept,
@@ -254,11 +261,12 @@ const tabDraft = keepInTab(useItineraryDraftStore, {
   pick: keptOf,
   parse: parseItineraryDraft,
   revive,
+  isBlank: ({ phase }) => phase.status === "loading",
 });
 
 /**
- * 이 탭의 저장소에 남은 일정의 상태. 세션을 확인한 뒤에도 보던 일정이 없는데 남아 있으면,
- * 만들다 끊겼거나(loading) 세션이 풀린 회원의 것이다.
+ * 이 탭의 저장소에 남은 일정의 상태. 세션을 확인한 뒤에도 보던 일정이 없는데 남아 있으면
+ * 세션이 풀린 회원의 것이다.
  */
 export function keptDraftStatus():
   | KeptItineraryDraft["phase"]["status"]

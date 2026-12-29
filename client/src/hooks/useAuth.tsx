@@ -85,6 +85,13 @@ function claimDrafts(uid: string | null) {
   useTripEditStore.getState().claim(uid);
 }
 
+// 세션이 풀린 채 새로 고친 탭에는 앞 회원의 것이 보이지 않게 남아 있을 수 있다.
+function forgetMemberDrafts() {
+  useItineraryDraftStore.getState().forgetMember();
+  useDayStartStore.getState().forgetMember();
+  useTripEditStore.getState().forgetMember();
+}
+
 // 처음 두 번은 1초 사이로 묻는다(retry). 그것까지 실패한 뒤 다시 묻는 간격이다.
 const RECHECK_DELAYS_MS = [2000, 4000, 10_000];
 
@@ -219,7 +226,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
         return;
       }
       // 이 탭의 세션이 먼저 끝났어도 앞 회원의 대화는 화면에 남아 있다. 그것도 비운다.
-      if ((uid ?? useDamiStore.getState().owner) === null) return;
+      if ((uid ?? useDamiStore.getState().owner) === null) {
+        forgetMemberDrafts();
+        return;
+      }
       // 로그아웃은 서버에 묻지 않고 비운다. 다시 물으면 그 답이 또 다른 탭을 부른다.
       queryClient.setQueryData<SessionResponse>(SESSION_QUERY_KEY, {
         accessToken: null,

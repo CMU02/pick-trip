@@ -42,9 +42,9 @@ import { ItinerarySkeleton } from "./ItinerarySkeleton";
 const PAST_DATE = "이미 지난 날이에요. 바구니에서 날짜를 다시 골라 주세요.";
 const SAVING = "일정을 저장하는 중이에요. 저장이 끝나면 만들 수 있어요.";
 
-const GENERATE_INTERRUPTED =
-  "만드는 중에 화면이 새로 고쳐졌어요. 일정 만들기를 다시 눌러 주세요.";
 const LOGIN_TO_RESUME = "다시 로그인하면 만들던 일정을 이어서 볼 수 있어요.";
+const LOGIN_TO_OPEN_SAVED =
+  "이미 저장한 일정이에요. 다시 로그인하면 내 일정에서 볼 수 있어요.";
 
 const subscribeNothing = () => () => {};
 
@@ -114,13 +114,12 @@ export function ItineraryClient(trip: TripParams) {
     router.replace(`/itineraries/${itineraryId}`);
   }
 
-  /** 보일 일정이 없다. 저장소에 남은 것이 있으면 왜 보이지 않는지 알린다. */
+  /** 보일 일정이 없다. 로그인이 풀려 숨긴 것이 있으면 어떻게 볼 수 있는지 알린다. */
   function leaveToBasket() {
     const kept = keptDraftStatus();
-    if (kept === "loading") {
-      showNotice(GENERATE_INTERRUPTED);
-      useItineraryDraftStore.getState().reset();
-    } else if (kept) showNotice(LOGIN_TO_RESUME);
+    if (kept) {
+      showNotice(kept === "saved" ? LOGIN_TO_OPEN_SAVED : LOGIN_TO_RESUME);
+    }
     router.replace("/basket");
   }
 
@@ -157,8 +156,8 @@ export function ItineraryClient(trip: TripParams) {
     if (now.status === "idle") leaveToBasket();
   });
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 준비되었거나 일정이 비워졌을 때 다시 본다
-  useEffect(() => enter(), [isReady, phase.status]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 준비되었거나 일정이 바뀌었을 때 다시 본다. 만들다 끊긴 표시를 지우면 idle에서 idle로 바뀐다
+  useEffect(() => enter(), [isReady, phase]);
 
   // 화면이 바뀔 때마다 지우면 지도가 깜빡이므로 떠날 때만 지운다.
   useEffect(

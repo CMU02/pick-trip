@@ -22,6 +22,7 @@ export const useDayStartStore = create<DayStartState>((set, get) => ({
   times: [],
   owner: null,
   claim: (uid) => tabDraft.claim(uid),
+  forgetMember: () => tabDraft.forgetMember(),
   set: (tripKey, times) => set({ tripKey, times }),
   reset: () => set({ tripKey: "", times: [] }),
   release: () => {

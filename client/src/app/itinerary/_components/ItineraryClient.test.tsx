@@ -498,9 +498,14 @@ describe("ItineraryClient", () => {
       await screen.findByRole("heading", { name: "일정을 만들고 있어요" });
       await waitFor(() => expect(server.sent(GENERATE)).toHaveLength(1));
 
+      const show = vi.spyOn(useNoticeStore, "setState");
       const next = reload(view);
 
       await waitFor(() => expect(replace).toHaveBeenCalledWith("/basket"));
+      await settle();
+      expect(
+        show.mock.calls.filter(([state]) => "notice" in state && state.notice),
+      ).toHaveLength(1);
       expect(notice()).toBe(
         "만드는 중에 화면이 새로 고쳐졌어요. 일정 만들기를 다시 눌러 주세요.",
       );
@@ -537,13 +542,40 @@ describe("ItineraryClient", () => {
       await userEvent.click(screen.getByRole("button", { name: "저장하기" }));
       await waitFor(() => expect(replace).toHaveBeenCalled());
 
-      reload(view);
+      const next = reload(view);
 
       await waitFor(() =>
         expect(replace).toHaveBeenCalledWith("/itineraries/itinerary-1"),
       );
       await settle();
       expect(replace).not.toHaveBeenCalledWith("/basket");
+
+      // 로그인까지 풀렸으면 이미 저장했다고 알린다.
+      server.answers[SESSION] = () => GUEST;
+      reload(next);
+      await waitFor(() => expect(replace).toHaveBeenCalledWith("/basket"));
+      expect(notice()).toBe(
+        "이미 저장한 일정이에요. 다시 로그인하면 내 일정에서 볼 수 있어요.",
+      );
+    });
+
+    it("만드는 중에 다른 화면에서 새로 고쳤으면 그 자리에서 알리고, 일정 화면에서 또 알리지 않는다", async () => {
+      savePendingGenerateOptions(OPTIONS);
+      server.hold(GENERATE);
+      const view = open();
+      await waitFor(() => expect(server.sent(GENERATE)).toHaveLength(1));
+      view.unmount();
+      forgetPage();
+
+      const Frame = createAppFrame();
+      const other = render(<p>바구니</p>, { wrapper: Frame });
+      await waitFor(() => expect(notice()).toMatch(/^만드는 중에/));
+      act(() => useNoticeStore.setState({ notice: null }));
+      other.unmount();
+      open({}, Frame);
+
+      await waitFor(() => expect(replace).toHaveBeenCalledWith("/basket"));
+      expect(notice()).toBeUndefined();
     });
 
     it("로그인이 풀렸으면 까닭을 알리고, 다시 로그인하면 이어서 보인다", async () => {
@@ -632,6 +664,20 @@ describe("ItineraryClient", () => {
         );
         expect(names()).toEqual(["장소 b", "장소 a"]);
       }, 15_000);
+
+      it("만드는 중이었으면 확인되지 않아도 기다리지 않고 바구니로 보낸다", async () => {
+        savePendingGenerateOptions(OPTIONS);
+        server.hold(GENERATE);
+        const view = open();
+        await waitFor(() => expect(server.sent(GENERATE)).toHaveLength(1));
+        document.documentElement.dataset.member = "";
+        server.answers[SESSION] = failWith("DOWN", "실패", 503);
+
+        reload(view);
+
+        await waitFor(() => expect(replace).toHaveBeenCalledWith("/basket"));
+        expect(notice()).toMatch(/^만드는 중에/);
+      });
 
       it("회원이던 표시도 없으면 비회원으로 보고 바구니로 보내되 일정은 남긴다", async () => {
         const view = await openPreview();
