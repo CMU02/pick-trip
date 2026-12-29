@@ -49,6 +49,7 @@ src/main/java/travel_agency/pick_trip/infra/ai/
 | 동행·스타일 조건 | 바구니 조건 | 필수. enum 코드가 아니라 한국어 라벨(`TravelCondition.getLabel()`)로 전달 |
 | 장소명 | `TravelContent.title` | 필수 |
 | 카테고리 | `TravelContent.category` | 필수 |
+| 소개글 | `ContentDetailResponse.summary` | 앞부분 300자. `reason`에 쓸 장소 특징의 유일한 근거 |
 | 좌표 | `latitude`, `longitude` | 동선 계산 필수 |
 | 운영시간 | `ContentDetail.useTime` | 품질 검수 필요 |
 | 휴무일 | `ContentDetail.restDate` | 품질 검수 필요 |
@@ -69,8 +70,9 @@ src/main/java/travel_agency/pick_trip/infra/ai/
   제거된 contentId 는 WARN 로그로만 남기고, 일차 구성·순서는 그대로 둔다.
 - 각 장소에 **AI가 생성한, 그 장소를 고른 이유**(`reason`)를 함께 반환한다.
   - 장소의 특징과 동행·여행 스타일 조건에 맞는 점만 쓴다. 우선순위 이름과 휴무일·운영시간에 맞춰 넣었다는 말은 쓰지 않는다.
+  - 장소의 특징은 소개글에 있는 사실만 쓰고, 소개글이 없으면 지어내지 않는다(ADR `docs/adr/server/0041-itinerary-grounds-reason-in-summary.md`).
   - 일차·시간대·방문 시각·방문 순서는 쓰지 않는다. 서버가 배치를 다시 정하므로 맞을 수 없다(ADR `docs/adr/server/0026-reason-without-placement.md`).
-  - 예: "섬진강 풍경을 평탄한 길에서 즐길 수 있어 걷기 적게 조건에 잘 맞습니다."
+  - 예: 소개글에 강변의 평탄한 산책로가 있으면 "강변을 따라 평탄한 산책로가 있어 걷기 적게 조건에 잘 맞습니다."
 - **`reason` 문구는 서버에서 후처리**한다 (`ReasonSanitizer`). 시스템 프롬프트로 금지를 지시해도
   강제가 아니므로, contentId 표기·괄호 안 숫자 ID·동행/우선순위 enum 코드를 걷어내고 enum 코드는
   한국어 라벨로 치환한다. 생성 미리보기와 저장 경로(`save`·`modify`·`regenerate`) 모두에 적용하며,
