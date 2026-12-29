@@ -234,6 +234,21 @@ describe("BasketPageClient", () => {
       expect(time(2)).toHaveValue("09:00");
     });
 
+    it("날짜를 비우면 출발 시각도 비워지고 나머지 조건은 그대로다", async () => {
+      setup([item("1"), item("2")]);
+      await userEvent.selectOptions(time(1), "10:00");
+      await userEvent.click(button("2일차 출발 시각 30분 늦추기"));
+
+      await userEvent.click(button("1월 9–10일 · 1박 2일"));
+      await userEvent.click(button("날짜 비우기"));
+
+      expect(button("날짜를 골라 주세요")).toHaveFocus();
+      expect(trip()).toEqual({ ...EMPTY_TRIP, ...TRIP, tripDate: null });
+      expect(time(1)).toHaveValue("09:00");
+      expect(screen.getByText("날짜를 고르면 보여요")).toBeInTheDocument();
+      expect(useBasketStore.getState().items).toHaveLength(2);
+    });
+
     it("다른 여행에서 정한 둘째 날 출발 시각은 쓰지 않는다", () => {
       useDayStartStore.getState().set("YEONGJU|2027-01-09|1", ["11:00"]);
       setup([item("1"), item("2")]);
