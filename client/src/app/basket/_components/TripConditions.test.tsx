@@ -101,6 +101,43 @@ describe("TripConditions", () => {
     expect(onCalendarChange).not.toHaveBeenCalled();
   });
 
+  it("정한 날짜를 비우면 달력을 닫고 날짜 버튼으로 돌아간다", async () => {
+    const { onChange, onCalendarChange } = setup(
+      { tripDate: { startDate: "2027-01-09", nights: 1 } },
+      { isCalendarOpen: true },
+    );
+
+    await userEvent.click(chip("날짜 비우기"));
+
+    expect(onChange).toHaveBeenCalledExactlyOnceWith([
+      { kind: "clearTripDate" },
+    ]);
+    expect(onCalendarChange).toHaveBeenCalledExactlyOnceWith(false);
+    expect(chip("1월 9–10일 · 1박 2일")).toHaveFocus();
+  });
+
+  it("비우지 못했으면 달력을 그대로 둔다", async () => {
+    const { onCalendarChange } = setup(
+      { tripDate: { startDate: "2027-01-09", nights: 1 } },
+      {
+        isCalendarOpen: true,
+        isBlocked: true,
+        onChange: vi.fn().mockResolvedValue(false),
+      },
+    );
+
+    expect(chip("날짜 비우기")).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(chip("날짜 비우기"));
+
+    expect(onCalendarChange).not.toHaveBeenCalled();
+  });
+
+  it("날짜를 정하지 않았으면 비우는 버튼이 없다", () => {
+    setup({ tripDate: null }, { isCalendarOpen: true });
+
+    expect(screen.queryByRole("button", { name: "날짜 비우기" })).toBeNull();
+  });
+
   it("막힌 동안에는 흐리게만 하고 누른 것은 알린다", async () => {
     const { onChange } = setup({}, { isBlocked: true });
 
