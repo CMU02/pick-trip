@@ -406,7 +406,7 @@ function VariantButtons({
 }
 
 interface TitleFormProps {
-  defaultTitle: string;
+  defaultTitle: string | null;
   isSaving: boolean;
   canSave: boolean;
   onSave: (title: string) => void;
@@ -422,7 +422,8 @@ function TitleForm({
 }: TitleFormProps) {
   // 고치기 전에는 고른 안의 이름을 따른다.
   const [edited, setEdited] = useState<string | null>(null);
-  const title = edited ?? defaultTitle.slice(0, TITLE_MAX);
+  // AI가 이름을 비워 보내기도 한다.
+  const title = edited ?? (defaultTitle ?? "").slice(0, TITLE_MAX);
   const inputRef = useRef<HTMLInputElement>(null);
   const trimmed = title.trim();
   const isReady = canSave && trimmed !== "";
