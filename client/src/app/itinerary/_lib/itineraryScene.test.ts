@@ -124,6 +124,16 @@ describe("buildDayScene", () => {
     expect(sceneOf(day(["a"])).lines).toEqual([]);
   });
 
+  it("도로를 따라가는 길만 지도를 맞출 때 함께 본다", () => {
+    const target = day(["a", "b"]);
+    const { fit, lines } = sceneOf(target, { route });
+
+    expect(fit?.path).toEqual(lines?.[0].path);
+    expect(fit?.key).toBe(sceneOf(target).fit?.key);
+    // 직선은 핀 사이를 잇기만 해 핀 밖으로 나가지 않는다.
+    expect(sceneOf(target).fit?.path).toEqual([]);
+  });
+
   it("위치를 찾는 동안과 빈 날에는 보던 곳을 지킨다", () => {
     const target = day(["a", "b"]);
     const loading = buildDayScene({

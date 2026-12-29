@@ -143,6 +143,20 @@ describe("buildTripScene", () => {
     );
   });
 
+  it("찾은 날의 길은 모두 지도를 맞출 때 함께 본다", () => {
+    const path = [
+      { lat: 36.8, lng: 128.6 },
+      { lat: 36.9, lng: 128.7 },
+    ];
+
+    expect(sceneOf(TWO_DAYS).fit?.path).toEqual([]);
+    expect(sceneOf(TWO_DAYS, { roads: [1] }).fit?.path).toEqual(path);
+    expect(sceneOf(TWO_DAYS, { roads: [1, 2] }).fit?.path).toEqual([
+      ...path,
+      ...path,
+    ]);
+  });
+
   it("보일 곳이 하나도 없으면 맞출 곳도 없다", () => {
     const scene = sceneOf([day(1, ["a"])], { skip: ["a"] });
 

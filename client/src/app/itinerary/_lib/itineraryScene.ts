@@ -1,5 +1,6 @@
 import { contentCoord } from "@/lib/geo";
 import { formatTimeRange } from "@/lib/itinerary";
+import { roadPath } from "@/lib/mapFit";
 import type { BasketItem } from "@/types/basket";
 import type { Day } from "@/types/itinerary";
 import type { ItineraryMapDay, LatLng } from "@/types/map";
@@ -24,13 +25,16 @@ const sameSet = (ids: string[]) =>
 function linesOf(mapDay: ItineraryMapDay | undefined): SceneLine[] {
   if (!mapDay || mapDay.points.length < 2) return [];
   const { points, route } = mapDay;
-  // 길찾기 결과는 [경도, 위도] 순서다.
   return [
     route
-      ? { isRoad: true, path: route.path.map(([lng, lat]) => ({ lat, lng })) }
+      ? { isRoad: true, path: roadPath(route) }
       : { isRoad: false, path: points.map(({ lat, lng }) => ({ lat, lng })) },
   ];
 }
+
+/** 핀과 함께 지도에 맞출 길. 직선은 핀 밖으로 나가지 않으므로 뺀다. */
+export const fitPathOf = (lines: SceneLine[]): LatLng[] =>
+  lines.flatMap(({ isRoad, path }) => (isRoad ? path : []));
 
 /** 고른 날의 핀과 길. 번호는 목록과 같다. */
 export function buildDayScene({
@@ -71,6 +75,7 @@ export function buildDayScene({
     },
   );
 
+  const lines = isLoading ? [] : linesOf(mapDay);
   return {
     owner,
     pins,
@@ -80,8 +85,9 @@ export function buildDayScene({
         : {
             key: `${day.dayIndex}:${sameSet(day.items.map((i) => i.contentId))}`,
             points: pins,
+            path: fitPathOf(lines),
           },
-    lines: isLoading ? [] : linesOf(mapDay),
+    lines,
   };
 }
 

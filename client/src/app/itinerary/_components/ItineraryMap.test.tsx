@@ -207,6 +207,157 @@ describe("ItineraryMap", () => {
     expect(bounds.points).toHaveLength(3);
   });
 
+  describe("핀보다 멀리 돌아가는 길", () => {
+    let box = { width: 400, height: 240 };
+    let notifyResize = () => {};
+    let notifyIdle = () => {};
+    const roadOf = (lat: number): ItineraryMapDay["route"] => ({
+      totalDistanceMeters: 4200,
+      totalDurationSeconds: 600,
+      segments: [{ distanceMeters: 4200, durationSeconds: 600 }],
+      path: [
+        [127.7, 35.1],
+        [127.72, lat],
+        [127.71, 35.11],
+      ],
+    });
+    const far = mapDay(1, 2, roadOf(37));
+    const near = mapDay(1, 2, roadOf(35.2));
+
+    // 가운데를 기준으로 1도를 300px로 그린다.
+    async function setup(day: ItineraryMapDay) {
+      const view = render(
+        <ItineraryMap variant="day" days={[day]} resetViewKey={false} />,
+      );
+      await waitFor(() => expect(instances.maps).toHaveLength(1));
+      const map = instances.maps[0];
+      const { center } = map;
+      const at = (lat: number, lng: number) =>
+        Object.assign(Object.create(Object.getPrototypeOf(center)), {
+          lat,
+          lng,
+        }) as typeof center;
+      map.center = at(35.105, 127.705);
+      const lastPoints = () =>
+        map.setBounds.mock.lastCall?.[0].points.map(
+          (p: { lat: number }) => p.lat,
+        );
+      return {
+        map,
+        lastPoints,
+        moveTo: (lat: number, lng: number) => {
+          map.center = at(lat, lng);
+        },
+        show: (next: ItineraryMapDay, resetViewKey = false) =>
+          view.rerender(
+            <ItineraryMap
+              variant="day"
+              days={[next]}
+              resetViewKey={resetViewKey}
+            />,
+          ),
+      };
+    }
+
+    beforeEach(() => {
+      box = { width: 400, height: 240 };
+      vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(
+        () => box.width,
+      );
+      vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(
+        () => box.height,
+      );
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(callback: () => void) {
+            notifyResize = callback;
+          }
+          observe() {}
+          disconnect() {}
+        },
+      );
+      // biome-ignore lint/suspicious/noExplicitAny: 테스트에서만 SDK 표면을 바꿔 끼운다
+      const maps = (window as any).kakao.maps;
+      maps.event = {
+        addListener: (_: unknown, _type: string, handler: () => void) => {
+          notifyIdle = handler;
+        },
+        removeListener: () => {},
+      };
+      maps.Map = class extends maps.Map {
+        constructor(container: HTMLElement, options: unknown) {
+          super(container, options);
+          this.setBounds.mockImplementation(() => {
+            this.center = new maps.LatLng(35.105, 127.705);
+            notifyIdle();
+          });
+        }
+        getProjection = () => ({
+          containerPointFromCoords: (p: { lat: number; lng: number }) =>
+            new maps.Point(
+              box.width / 2 + (p.lng - this.center.lng) * 300,
+              box.height / 2 - (p.lat - this.center.lat) * 300,
+            ),
+        });
+      };
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      notifyIdle = () => {};
+    });
+
+    it("맞출 때 핀과 길을 함께 본다", async () => {
+      const { lastPoints } = await setup(far);
+      expect(lastPoints()).toContain(37);
+    });
+
+    it("늦게 온 길이 화면 밖으로 나가면 한 번만 다시 맞춘다", async () => {
+      const { map, show, lastPoints } = await setup(mapDay(1, 2));
+      map.setBounds.mockClear();
+      show(far);
+      expect(map.setBounds).toHaveBeenCalledTimes(1);
+      expect(lastPoints()).toContain(37);
+      show({ ...far });
+      expect(map.setBounds).toHaveBeenCalledTimes(1);
+    });
+
+    it("늦게 온 길이 화면 안이면 움직이지 않는다", async () => {
+      const { map, show } = await setup(mapDay(1, 2));
+      map.setBounds.mockClear();
+      show(near);
+      expect(map.setBounds).not.toHaveBeenCalled();
+    });
+
+    it("사용자가 옮겼으면 길이 와도 두고, 지도를 펼치면 길까지 맞춘다", async () => {
+      const { map, show, moveTo, lastPoints } = await setup(mapDay(1, 2));
+      moveTo(35.3, 127.9);
+      notifyIdle();
+      // 옮긴 뒤에 상자 크기가 바뀌어도 옮긴 것을 잊지 않는다.
+      box = { width: 400, height: 300 };
+      notifyResize();
+      map.setBounds.mockClear();
+      show(far);
+      expect(map.setBounds).not.toHaveBeenCalled();
+
+      show(far, true);
+      expect(map.setBounds).toHaveBeenCalledTimes(1);
+      expect(lastPoints()).toContain(37);
+    });
+
+    it("창 크기가 바뀌어 SDK가 중심을 민 것은 사용자가 옮긴 것으로 치지 않는다", async () => {
+      const { map, show, moveTo } = await setup(mapDay(1, 2));
+      box = { width: 400, height: 300 };
+      moveTo(35.09, 127.705);
+      notifyIdle();
+      notifyResize();
+      map.setBounds.mockClear();
+      show(far);
+      expect(map.setBounds).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("SDK 로드에 실패하면 에러 문구를 보인다", async () => {
     loadKakaoMaps.mockReturnValue(Promise.reject(new Error("fail")));
     render(<ItineraryMap variant="day" days={[mapDay(1, 2)]} />);

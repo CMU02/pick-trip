@@ -956,6 +956,220 @@ describe("MapStage", () => {
     document.documentElement.style.removeProperty("--foreground");
   });
 
+  describe("핀보다 멀리 돌아가는 길", () => {
+    const far = [
+      [35.9, 127.02],
+      [37.5, 127.05],
+      [35.85, 127.07],
+    ] as [number, number][];
+    const near = [
+      [35.9, 127.02],
+      [36.1, 127.05],
+      [35.85, 127.07],
+    ] as [number, number][];
+    const roadScene = (
+      road: [number, number][] = [],
+      key = "k",
+      owner: MapScene["owner"] = "itinerary",
+    ): MapScene => {
+      const line = lineOf(road);
+      return {
+        owner,
+        pins: two,
+        fit: { key, points: two, path: line.path },
+        lines: [line],
+      };
+    };
+    // 핀이 지도 안에 들도록, 가운데를 기준으로 1도를 300px로 그리게 한다.
+    async function setupRoad(first: MapScene) {
+      const view = await setup(first);
+      const { map } = view;
+      map.getProjection = vi.fn(() => ({
+        containerPointFromCoords: ({ lat, lng }) => ({
+          x: size.width / 2 + (lng - map.center.lng) * 300,
+          y: size.height / 2 - (lat - map.center.lat) * 300,
+        }),
+      }));
+      return view;
+    }
+    const fittedLats = (map: MockMap) =>
+      map.setBounds.mock.lastCall?.[0].points.map(
+        (p: { lat: number }) => p.lat,
+      );
+    const showAll = () =>
+      fireEvent.click(
+        screen.getByRole("button", { name: "표시한 곳 모두 보기" }),
+      );
+
+    it("처음 맞출 때와 모두 보기에서 핀과 길을 함께 본다", async () => {
+      const { map } = await setupRoad(roadScene(far));
+      expect(map.setBounds).toHaveBeenCalledTimes(1);
+      expect(fittedLats(map)).toEqual(
+        expect.arrayContaining([35.9, 35.85, 37.5]),
+      );
+
+      forgetMoves(map);
+      showAll();
+      expect(fittedLats(map)).toContain(37.5);
+    });
+
+    it.each([
+      ["옮기는 중에", false],
+      ["나중에", true],
+    ])(
+      "idle이 %s 와도, 늦게 온 길이 화면 밖으로 나가면 한 번만 다시 맞춘다",
+      async (_, isLate) => {
+        isIdleLate = isLate;
+        const { map } = await setupRoad(roadScene());
+        forgetMoves(map);
+        show(roadScene(far));
+        expect(map.setBounds).toHaveBeenCalledTimes(1);
+        expect(fittedLats(map)).toContain(37.5);
+
+        show(roadScene(far));
+        expect(map.setBounds).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it("늦게 온 길이 화면 안이거나, 순서를 바꿔 길이 잠시 없어지면 움직이지 않는다", async () => {
+      const { map } = await setupRoad(roadScene());
+      forgetMoves(map);
+      show(roadScene(near));
+      show(roadScene());
+      show(roadScene([...near].reverse()));
+      expectStill(map);
+    });
+
+    it("길이 바로 바뀌어도 새 길이 잘리면 다시 맞춘다", async () => {
+      const { map } = await setupRoad(roadScene(near));
+      forgetMoves(map);
+      show(roadScene(far));
+      expect(map.setBounds).toHaveBeenCalledTimes(1);
+    });
+
+    it("지도 안이어도 맞출 때 비우는 가장자리에 걸리면 다시 맞춘다", async () => {
+      const { map } = await setupRoad(roadScene());
+      forgetMoves(map);
+      // 위에서 22px 아래를 지난다. 위쪽은 64px을 비운다.
+      show(roadScene([far[0], [36.8, 127.05], far[2]]));
+      expect(map.setBounds).toHaveBeenCalledTimes(1);
+    });
+
+    it("길이 놓인 자리를 재지 못하면 움직이지 않는다", async () => {
+      const { map } = await setupRoad(roadScene());
+      forgetMoves(map);
+      const project = map.getProjection();
+      map.getProjection = vi.fn(() => ({
+        ...project,
+        containerPointFromCoords: () => {
+          throw new Error("x");
+        },
+      }));
+      show(roadScene(far));
+      expectStill(map);
+    });
+
+    it.each([
+      ["끌었으면", (map: MockMap) => moveTo(map, 35.5, 127.5, 9)],
+      [
+        "끌고 나서 idle이 아직 안 왔어도",
+        (map: MockMap) => {
+          map.center = latLng(35.5, 127.5);
+        },
+      ],
+      [
+        "확대했으면",
+        () =>
+          fireEvent.click(screen.getByRole("button", { name: "지도 확대" })),
+      ],
+    ])("사용자가 %s 길이 와도 건드리지 않는다", async (_, move) => {
+      const { map } = await setupRoad(roadScene());
+      move(map);
+      forgetMoves(map);
+      show(roadScene(far));
+      expectStill(map);
+    });
+
+    it.each([
+      ["옮기는 중에", false],
+      ["나중에", true],
+    ])(
+      "idle이 %s 와도, 모두 보기를 누른 뒤에는 우리가 맞춘 것으로 친다",
+      async (_, isLate) => {
+        isIdleLate = isLate;
+        const { map } = await setupRoad(roadScene());
+        moveTo(map, 35.5, 127.5, 7);
+        showAll();
+        flushIdles();
+        forgetMoves(map);
+        show(roadScene(far));
+        expect(map.setBounds).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it("길을 받는 중에 모두 보기를 누르면, 앞서 본 길이 다시 와도 잘릴 때 맞춘다", async () => {
+      const { map } = await setupRoad(roadScene(far));
+      show(roadScene());
+      showAll();
+      map.setBounds.mockClear();
+      show(roadScene(far));
+      expect(map.setBounds).toHaveBeenCalledTimes(1);
+      expect(fittedLats(map)).toContain(37.5);
+    });
+
+    it("다른 장면에 갔다 오면 이미 본 길로는 다시 맞추지 않는다", async () => {
+      const { map } = await setupRoad(roadScene(far));
+      const before = viewOf(map);
+      show(scene("place", "a", [two[0]]));
+      forgetMoves(map);
+      // 이 길은 맞춘 뒤에도 가장자리에 걸리지만, 그때 보던 곳이 먼저다.
+      show(roadScene());
+      show(roadScene(far));
+      expect(map.setBounds).not.toHaveBeenCalled();
+      expect(viewOf(map)).toEqual(before);
+    });
+
+    it("옮기지 않고 다른 장면에 갔다 오면, 그사이 온 길이 잘릴 때 다시 맞춘다", async () => {
+      const { map } = await setupRoad(roadScene());
+      show(scene("place", "a", [two[0]]));
+      map.setBounds.mockClear();
+      show(roadScene(far));
+      expect(map.setBounds).toHaveBeenCalledTimes(1);
+      expect(fittedLats(map)).toContain(37.5);
+    });
+
+    it("옮겨 둔 채 다른 장면에 갔다 오면, 그사이 온 길이 있어도 보던 곳을 지킨다", async () => {
+      const { map } = await setupRoad(roadScene());
+      moveTo(map, 35.5, 127.5, 7);
+      show(scene("place", "a", [two[0]]));
+      map.setBounds.mockClear();
+      show(roadScene(far));
+      expect(map.setBounds).not.toHaveBeenCalled();
+      expect(viewOf(map)).toEqual([35.5, 127.5, 7]);
+    });
+
+    it("창 크기가 바뀌어 SDK가 중심을 민 것은 사용자가 옮긴 것으로 치지 않는다", async () => {
+      const { map } = await setupRoad(roadScene());
+      size = { width: 800, height: 540 };
+      // 창 크기가 바뀌면 SDK가 관찰자보다 먼저 스스로 다시 잰다.
+      act(() => map.relayout());
+      resize();
+      map.setBounds.mockClear();
+      show(roadScene(far));
+      expect(map.setBounds).toHaveBeenCalledTimes(1);
+    });
+
+    it("날이 바뀌면 사용자가 옮겼어도 새 날의 핀과 길에 맞춘다", async () => {
+      const { map } = await setupRoad(roadScene());
+      moveTo(map, 35.5, 127.5, 7);
+      map.setBounds.mockClear();
+      show(roadScene([], "k2"));
+      show(roadScene(far, "k2"));
+      expect(map.setBounds).toHaveBeenCalledTimes(2);
+      expect(fittedLats(map)).toContain(37.5);
+    });
+  });
+
   it("경로 내용이 같으면 길을 다시 만들지 않고, 달라지면 앞 길을 지우고 새로 그린다", async () => {
     const base = scene("itinerary", "k", two);
     const { map } = await setup(

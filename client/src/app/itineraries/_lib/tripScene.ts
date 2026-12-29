@@ -1,4 +1,4 @@
-import { buildDayScene } from "@/app/itinerary/_lib/itineraryScene";
+import { buildDayScene, fitPathOf } from "@/app/itinerary/_lib/itineraryScene";
 import type { ItemPlaces } from "@/app/itinerary/_lib/useItemPlaces";
 import type { Day, ItinerarySummary } from "@/types/itinerary";
 import type { ItineraryMapData } from "@/types/map";
@@ -40,14 +40,19 @@ export function buildTripScene({
   });
 
   const pins = scenes.flatMap((scene) => scene.pins);
+  const lines = scenes.flatMap((scene) => scene.lines);
   const contentIds = days.flatMap((day) => day.items.map((i) => i.contentId));
   return {
     owner: "saved",
     pins,
-    lines: scenes.flatMap((scene) => scene.lines),
+    lines,
     fit:
       pins.length === 0
         ? null
-        : { key: `${itineraryId}:${contentIds.join(",")}`, points: pins },
+        : {
+            key: `${itineraryId}:${contentIds.join(",")}`,
+            points: pins,
+            path: fitPathOf(lines),
+          },
   };
 }
