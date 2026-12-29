@@ -27,7 +27,7 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 export const isString: Guard<string> = (v) => typeof v === "string";
 export const isNumber: Guard<number> = (v) => typeof v === "number";
 
-function isListOf<T>(value: unknown, guard: Guard<T>): value is T[] {
+export function isListOf<T>(value: unknown, guard: Guard<T>): value is T[] {
   return Array.isArray(value) && value.every(guard);
 }
 
@@ -42,7 +42,7 @@ export function isRegion(value: unknown): value is Region {
   return REGIONS.some((region) => region === value);
 }
 
-function isOptional<T>(
+export function isOptional<T>(
   value: unknown,
   guard: Guard<T>,
 ): value is T | undefined {
@@ -147,7 +147,7 @@ function isPlace(value: unknown): value is DamiPlace {
   );
 }
 
-function isBasketItem(value: unknown): value is BasketItem {
+export function isBasketItem(value: unknown): value is BasketItem {
   return (
     isRecord(value) &&
     isContent(value.content) &&

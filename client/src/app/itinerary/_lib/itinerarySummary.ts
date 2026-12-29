@@ -116,7 +116,8 @@ export function lastPlaceNear(days: Day[], day: Day): string | null {
   return (upTo.at(-1) ?? after[0])?.contentId ?? null;
 }
 
-// 이 탭에서 로그인하면 페이지를 새로 열어 저장하지 않은 일정을 잃는다.
+// 이 탭에서 로그인하면 페이지를 새로 연다. 만들던 일정은 저장소에서 되살아나지만, 저장소를
+// 쓸 수 없는 브라우저에서는 잃으므로 어디서나 되는 방법을 알린다.
 export const LOGIN_LOST =
   "로그인이 풀렸어요. 새 탭에서 로그인하고 돌아오면 이어서 저장할 수 있어요.";
 

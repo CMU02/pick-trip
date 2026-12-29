@@ -8,6 +8,12 @@ import {
   openSuggestions,
   suggestionKey,
 } from "@/lib/itineraryVariants";
+import {
+  type KeptItineraryDraft,
+  keepInTab,
+  type OwnedDraft,
+  parseItineraryDraft,
+} from "@/lib/tabDrafts";
 import type { BasketItem } from "@/types/basket";
 import type {
   Day,
@@ -42,7 +48,7 @@ export type DraftPhase =
   | { status: "saved"; data: ItineraryResponse }
   | { status: "error"; error: ParsedApiError };
 
-interface ItineraryDraftState {
+interface ItineraryDraftState extends OwnedDraft {
   phase: DraftPhase;
   request: DraftRequest | null;
   // start와 reset이 올린다. 요청을 보낼 때의 값과 다르면 늦게 온 응답이다.
@@ -65,6 +71,9 @@ interface ItineraryDraftState {
   beginSave: () => { turn: number; data: ItineraryGenerateResponse } | null;
   reset: () => void;
 }
+
+const SAVE_INTERRUPTED =
+  "저장하는 중에 화면이 새로 고쳐졌어요. 이미 저장됐을 수 있으니 내 일정을 먼저 확인해 주세요.";
 
 const EMPTY_DAYS: Day[] = [];
 
@@ -118,13 +127,21 @@ function editDays(
   return { edited: { ...edited, [variantIndex]: days } };
 }
 
-/** 만드는 중이거나 만든 일정. 화면을 옮겨도 남고, 새로고침하면 사라진다. */
+/** 만드는 중이거나 만든 일정. 화면을 옮기거나 새로 고쳐도 이 탭에 남는다. */
 export const useItineraryDraftStore = create<ItineraryDraftState>(
   (set, get) => ({
     phase: { status: "idle" },
     request: null,
     turn: 0,
+    owner: null,
     ...EMPTY_DRAFT,
+
+    claim: (uid) => tabDraft.claim(uid),
+
+    release: () => {
+      get().reset();
+      set({ owner: null });
+    },
 
     start: (request) => {
       const turn = get().turn + 1;
@@ -181,3 +198,70 @@ export const useItineraryDraftStore = create<ItineraryDraftState>(
       })),
   }),
 );
+
+// 새로 고치면 보낸 요청의 답을 받을 수 없다. 만드는 중이던 것은 그랬다는 것만 남긴다.
+function keptOf(state: ItineraryDraftState): KeptItineraryDraft | null {
+  const { phase, request, edited, closedSuggestions } = state;
+  switch (phase.status) {
+    case "idle":
+    case "error":
+      return null;
+    case "loading":
+    case "saved":
+      return { phase };
+    default: {
+      const { variantIndex, selectedDay } = state;
+      return request
+        ? {
+            phase,
+            request,
+            edited,
+            closedSuggestions,
+            variantIndex,
+            selectedDay,
+          }
+        : null;
+    }
+  }
+}
+
+function revive(kept: KeptItineraryDraft): Partial<ItineraryDraftState> | null {
+  const { phase } = kept;
+  switch (phase.status) {
+    // 저절로 다시 만들면 AI를 두 번 부른다. 일정 화면이 알리고 지운다.
+    case "loading":
+      return null;
+    case "saving":
+      return {
+        ...kept,
+        phase: {
+          status: "preview",
+          data: phase.data,
+          error: { message: SAVE_INTERRUPTED },
+        },
+      };
+    default:
+      return kept;
+  }
+}
+
+const tabDraft = keepInTab(useItineraryDraftStore, {
+  name: "itinerary",
+  groups: [
+    ["phase", "request", "edited", "closedSuggestions"],
+    ["variantIndex", "selectedDay"],
+  ],
+  pick: keptOf,
+  parse: parseItineraryDraft,
+  revive,
+});
+
+/**
+ * 이 탭의 저장소에 남은 일정의 상태. 세션을 확인한 뒤에도 보던 일정이 없는데 남아 있으면,
+ * 만들다 끊겼거나(loading) 세션이 풀린 회원의 것이다.
+ */
+export function keptDraftStatus():
+  | KeptItineraryDraft["phase"]["status"]
+  | null {
+  return tabDraft.peek()?.phase.status ?? null;
+}

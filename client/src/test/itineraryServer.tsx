@@ -8,6 +8,7 @@ import { ApiError } from "@/lib/errors";
 import { apiClient } from "@/services/apiClient";
 import { useBasketStore } from "@/stores/basketStore";
 import { useDamiStore } from "@/stores/damiStore";
+import { useDayStartStore } from "@/stores/dayStartStore";
 import {
   type DraftRequest,
   useItineraryDraftStore,
@@ -15,6 +16,7 @@ import {
 import { useItineraryMapSnapshotStore } from "@/stores/itineraryMapSnapshotStore";
 import { useMapStageStore } from "@/stores/mapStageStore";
 import { dismissNotice } from "@/stores/noticeStore";
+import { useTripEditStore } from "@/stores/tripEditStore";
 import type { BasketItem } from "@/types/basket";
 import type { SaveItineraryRequest } from "@/types/itinerary";
 
@@ -189,12 +191,31 @@ export const draftRequest = (
   ...over,
 });
 
+// 저장소에 남은 것을 되살리는 스토어는 비우기만 하면 이미 쓴 것으로 본다. 처음 상태로 돌린다.
+function forgetDrafts() {
+  useItineraryDraftStore.setState(
+    useItineraryDraftStore.getInitialState(),
+    true,
+  );
+  useTripEditStore.setState(useTripEditStore.getInitialState(), true);
+  useDayStartStore.setState(useDayStartStore.getInitialState(), true);
+}
+
+/** 화면을 새로 고친 것처럼 메모리만 비운다. 저장소는 남는다. 화면은 먼저 거둔다. */
+export function forgetPage() {
+  forgetDrafts();
+  useDamiStore.setState(useDamiStore.getInitialState(), true);
+  useBasketStore.setState({ items: [], hydrated: false });
+  useMapStageStore.setState(useMapStageStore.getInitialState(), true);
+  dismissNotice();
+}
+
 /** 스토어와 저장소를 비우고, 시계를 여행 날(2026-08-01)보다 앞에 둔다. */
 export function resetItineraryStores() {
   vi.setSystemTime(new Date(2026, 6, 20, 12));
   localStorage.clear();
+  forgetDrafts();
   sessionStorage.clear();
-  useItineraryDraftStore.getState().reset();
   useDamiStore.getState().release();
   useBasketStore.getState().release();
   useItineraryMapSnapshotStore.setState({ snapshots: {}, hydrated: false });

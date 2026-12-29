@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { ApiError } from "@/lib/errors";
 import { moveItem } from "@/lib/itineraryEdit";
+import { hasPendingGenerate } from "@/lib/pendingGenerate";
 import { itineraryDetailKey, itineraryListKey } from "@/lib/queryKeys";
 import { apiClient } from "@/services/apiClient";
 import { useBasketStore } from "@/stores/basketStore";
@@ -331,7 +332,7 @@ describe("useGenerateItinerary", () => {
       expect(draft().phase.status).toBe("loginPreview");
       expect(placeIds()).toEqual([["a", "b"]]);
       expect(calls).toEqual([]);
-      expect(sessionStorage).toHaveLength(0);
+      expect(hasPendingGenerate()).toBe(false);
       expect(basketIds()).toEqual(["a", "b"]);
     });
 
@@ -398,7 +399,7 @@ describe("useGenerateItinerary", () => {
         await waitFor(() => expect(auth().status).toBe("unauthenticated"));
         expect(draft().request).toEqual(request);
         expect(sent(GENERATE)).toHaveLength(1);
-        expect(sessionStorage).toHaveLength(0);
+        expect(hasPendingGenerate()).toBe(false);
       },
     );
 

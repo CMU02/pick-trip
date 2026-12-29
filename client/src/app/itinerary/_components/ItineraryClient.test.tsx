@@ -17,11 +17,13 @@ import {
   createAppFrame,
   createItineraryServer,
   failWith,
+  forgetPage,
   GENERATE,
   GUEST,
   type ItineraryServer,
   MEMBER,
   resetItineraryStores,
+  SAVE,
   SESSION,
 } from "@/test/itineraryServer";
 
@@ -430,6 +432,221 @@ describe("ItineraryClient", () => {
       await findDay();
       expect(server.sent(GENERATE)).toHaveLength(2);
       expect(replace).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("새로 고침", () => {
+    const notice = () => useNoticeStore.getState().notice?.text;
+    const names = () =>
+      screen.getAllByRole("link", { name: /^장소/ }).map((a) => a.textContent);
+    const moveFirstDown = () =>
+      userEvent.click(
+        screen.getAllByRole("button", { name: /아래로 옮기기$/ })[0],
+      );
+
+    /** 화면을 거두고 메모리를 비운 뒤 같은 주소를 다시 연다. */
+    function reload(view: { unmount: () => void }) {
+      view.unmount();
+      forgetPage();
+      replace.mockReset();
+      return open();
+    }
+    async function openPreview() {
+      savePendingGenerateOptions(OPTIONS);
+      const view = open();
+      await findDay();
+      await moveFirstDown();
+      expect(names()).toEqual(["장소 b", "장소 a"]);
+      return view;
+    }
+
+    it("두 번 이어 고쳐도 만든 일정과 바꾼 순서를 보이고 다시 만들지 않는다", async () => {
+      let view = await openPreview();
+      for (let i = 0; i < 2; i += 1) {
+        const answerSession = server.hold(SESSION);
+        view = reload(view);
+        await settle();
+        // 확인하기 전에는 보이지도, 바구니로 보내지도 않는다.
+        expect(screen.getByRole("status")).toHaveTextContent("불러오고 있어요");
+        await answerSession();
+        await findDay();
+        expect(names()).toEqual(["장소 b", "장소 a"]);
+        expect(replace).not.toHaveBeenCalled();
+      }
+      expect(server.sent(GENERATE)).toHaveLength(1);
+
+      await userEvent.click(screen.getByRole("button", { name: "저장하기" }));
+      await userEvent.click(screen.getByRole("button", { name: "저장하기" }));
+      await waitFor(() =>
+        expect(replace).toHaveBeenCalledWith("/itineraries/itinerary-1"),
+      );
+      expect(server.sent(SAVE)).toHaveLength(1);
+    });
+
+    it("남은 것이 없으면 세션을 기다리지 않고 바구니로 보낸다", async () => {
+      server.hold(SESSION);
+      open();
+
+      await waitFor(() => expect(replace).toHaveBeenCalledWith("/basket"));
+      expect(notice()).toBeUndefined();
+    });
+
+    it("만드는 중이었으면 알리고 바구니로 보낸다. 저절로 다시 만들지 않는다", async () => {
+      savePendingGenerateOptions(OPTIONS);
+      server.hold(GENERATE);
+      const view = open();
+      await screen.findByRole("heading", { name: "일정을 만들고 있어요" });
+      await waitFor(() => expect(server.sent(GENERATE)).toHaveLength(1));
+
+      const next = reload(view);
+
+      await waitFor(() => expect(replace).toHaveBeenCalledWith("/basket"));
+      expect(notice()).toBe(
+        "만드는 중에 화면이 새로 고쳐졌어요. 일정 만들기를 다시 눌러 주세요.",
+      );
+      expect(server.sent(GENERATE)).toHaveLength(1);
+
+      // 한 번 알렸으면 다시 알리지 않는다.
+      reload(next);
+      await waitFor(() => expect(replace).toHaveBeenCalledWith("/basket"));
+      await settle();
+      expect(notice()).toBeUndefined();
+    });
+
+    it("저장하는 중이었으면 일정을 다시 보이고, 이미 저장됐을 수 있다고 적는다", async () => {
+      const view = await openPreview();
+      const answerSave = server.hold(SAVE);
+      await userEvent.click(screen.getByRole("button", { name: "저장하기" }));
+      await userEvent.click(screen.getByRole("button", { name: "저장하기" }));
+      await waitFor(() => expect(server.sent(SAVE)).toHaveLength(1));
+
+      reload(view);
+      await findDay();
+      await answerSave();
+
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "저장하는 중에 화면이 새로 고쳐졌어요. 이미 저장됐을 수 있으니 내 일정을 먼저 확인해 주세요.",
+      );
+      expect(names()).toEqual(["장소 b", "장소 a"]);
+      expect(screen.getByRole("button", { name: "저장하기" })).toBeEnabled();
+    });
+
+    it("저장을 마치고 옮겨 가기 전이었으면 저장한 일정으로 보낸다", async () => {
+      const view = await openPreview();
+      await userEvent.click(screen.getByRole("button", { name: "저장하기" }));
+      await userEvent.click(screen.getByRole("button", { name: "저장하기" }));
+      await waitFor(() => expect(replace).toHaveBeenCalled());
+
+      reload(view);
+
+      await waitFor(() =>
+        expect(replace).toHaveBeenCalledWith("/itineraries/itinerary-1"),
+      );
+      await settle();
+      expect(replace).not.toHaveBeenCalledWith("/basket");
+    });
+
+    it("로그인이 풀렸으면 까닭을 알리고, 다시 로그인하면 이어서 보인다", async () => {
+      const view = await openPreview();
+      server.answers[SESSION] = () => GUEST;
+      const next = reload(view);
+      await waitFor(() => expect(replace).toHaveBeenCalledWith("/basket"));
+      expect(notice()).toBe(
+        "다시 로그인하면 만들던 일정을 이어서 볼 수 있어요.",
+      );
+
+      server.answers[SESSION] = () => MEMBER;
+      reload(next);
+      await findDay();
+      expect(names()).toEqual(["장소 b", "장소 a"]);
+      expect(replace).not.toHaveBeenCalled();
+    });
+
+    it("다른 회원이면 보이지 않고 바구니로 보낸다", async () => {
+      const view = await openPreview();
+      server.answers[SESSION] = () => ({
+        ...MEMBER,
+        user: { ...MEMBER.user, uid: "uid-2" },
+      });
+
+      reload(view);
+
+      await waitFor(() => expect(replace).toHaveBeenCalledWith("/basket"));
+      expect(notice()).toBeUndefined();
+      expect(phase()).toBe("idle");
+    });
+
+    it("비회원의 예시도 남고, 로그인하고 돌아오면 앞의 예시 대신 새로 만든다", async () => {
+      server.answers[SESSION] = () => GUEST;
+      const view = await openPreview();
+      const next = reload(view);
+      await findDay();
+      expect(names()).toEqual(["장소 b", "장소 a"]);
+      expect(server.sent(GENERATE)).toHaveLength(0);
+
+      savePendingGenerateOptions(OPTIONS);
+      server.answers[SESSION] = () => MEMBER;
+      reload(next);
+
+      expect(
+        await screen.findByRole("button", { name: "저장하기" }),
+      ).toBeInTheDocument();
+      expect(names()).toEqual(["장소 a", "장소 b"]);
+      expect(server.sent(GENERATE)).toHaveLength(1);
+    });
+
+    describe("세션을 확인하지 못하면", () => {
+      afterEach(() => {
+        delete document.documentElement.dataset.member;
+      });
+
+      it("비회원의 예시는 보인다", async () => {
+        server.answers[SESSION] = () => GUEST;
+        const view = await openPreview();
+        server.answers[SESSION] = failWith("DOWN", "실패", 503);
+
+        reload(view);
+
+        // 한 번 더 물어보기를 기다리지 않는다.
+        await findDay();
+        expect(replace).not.toHaveBeenCalled();
+      });
+
+      it("회원의 일정은 확인될 때까지 기다렸다가 보인다", async () => {
+        const view = await openPreview();
+        document.documentElement.dataset.member = "";
+        server.answers[SESSION] = failWith("DOWN", "실패", 503);
+        reload(view);
+        await waitFor(
+          () => expect(server.sent(SESSION).length).toBeGreaterThan(2),
+          { timeout: 5000 },
+        );
+        expect(phase()).toBe("idle");
+        expect(replace).not.toHaveBeenCalled();
+
+        server.answers[SESSION] = () => MEMBER;
+        await screen.findByRole(
+          "heading",
+          { name: "1일차" },
+          { timeout: 6000 },
+        );
+        expect(names()).toEqual(["장소 b", "장소 a"]);
+      }, 15_000);
+
+      it("회원이던 표시도 없으면 비회원으로 보고 바구니로 보내되 일정은 남긴다", async () => {
+        const view = await openPreview();
+        delete document.documentElement.dataset.member;
+        server.answers[SESSION] = failWith("DOWN", "실패", 503);
+        const next = reload(view);
+        await waitFor(() => expect(replace).toHaveBeenCalledWith("/basket"), {
+          timeout: 3000,
+        });
+        expect(notice()).toMatch(/^다시 로그인하면/);
+
+        server.answers[SESSION] = () => MEMBER;
+        reload(next);
+        await findDay();
+      });
     });
   });
 
