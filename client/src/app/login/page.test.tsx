@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/font/google", () => ({
-  Roboto: () => ({ variable: "font-google-button" }),
+  Roboto: () => ({ className: "font-google-button" }),
 }));
 
 import { LOGIN_PENDING_KEY, markLoginPending } from "@/lib/memberHint";
