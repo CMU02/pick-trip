@@ -56,8 +56,10 @@ export function Footer() {
 
   // 지도 옆의 좁은 열에도 놓이므로 배치는 화면이 아니라 놓인 너비로 정한다. 누르는 크기는
   // 화면을 따른다.
+  // 휴대폰에서는 화면을 다 채울 만큼 길다. 스크롤의 기준이 되면 위에서 목록이 늘 때마다 화면이
+  // 따라 내려가, 늘어난 것은 보이지 않고 목록의 끝이 계속 가까워 남은 장소를 모두 받는다.
   return (
-    <footer className="@container border-t border-border bg-sidebar">
+    <footer className="@container border-t border-border bg-sidebar [overflow-anchor:none]">
       <div
         className={cn(
           "mx-auto grid grid-cols-2 gap-8 px-4 pt-12 pb-8 @min-[768px]:px-8 @min-[640px]:grid-cols-[1.55fr_0.9fr_0.9fr_1.05fr]",
