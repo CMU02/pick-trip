@@ -38,7 +38,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           />
         </Link>
 
-        <div className="w-full max-w-[360px] lg:m-auto">
+        <div className="w-full max-w-[400px] lg:m-auto lg:max-w-[360px]">
           <h1 className="text-[40px] leading-[50px] font-extrabold tracking-[-0.025em]">
             로그인
           </h1>
@@ -54,7 +54,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
             </Alert>
           )}
 
-          <div className="mt-8 flex flex-col items-start gap-3">
+          <div className="mt-8 flex flex-col gap-2.5">
             <KakaoLoginButton
               href={`/auth/kakao/start?next=${encodeURIComponent(next)}`}
             />
