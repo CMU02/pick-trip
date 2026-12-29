@@ -287,9 +287,9 @@ describe("ItineraryClient", () => {
           }),
         );
       });
-      await userEvent.click(
-        await screen.findByRole("button", { name: "일정 만들기" }),
-      );
+      const button = await screen.findByRole("button", { name: "일정 만들기" });
+      expect(screen.queryByText(/로그인하면/)).not.toBeInTheDocument();
+      await userEvent.click(button);
 
       expect(
         await screen.findByRole("button", { name: "저장하기" }),

@@ -219,8 +219,10 @@ export function DraftView({
           <>
             {isExample && (
               <p className="text-sm leading-5 text-muted-foreground">
-                담은 곳을 순서대로 놓은 예시예요. AI가 짠 일정은 로그인하면 만들
-                수 있어요.
+                담은 곳을 순서대로 놓은 예시예요.{" "}
+                {status === "authenticated"
+                  ? "일정 만들기를 누르면 AI가 다시 짜요."
+                  : "AI가 짠 일정은 로그인하면 만들 수 있어요."}
               </p>
             )}
             {variants.length > 1 && (
