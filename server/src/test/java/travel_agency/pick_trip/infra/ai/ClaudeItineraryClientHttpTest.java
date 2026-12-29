@@ -142,7 +142,7 @@ class ClaudeItineraryClientHttpTest {
 
     private static AiItineraryRequest request() {
         return new AiItineraryRequest("하동", LocalDate.of(2026, 7, 1), 1, List.of(),
-                List.of(new AiPlace("c1", "쌍계사", "12", null, null, null, null, null, null, null)), List.of());
+                List.of(new AiPlace("c1", "쌍계사", "12", null, null, null, null, null, null, null, null)), List.of());
     }
 
     /** 성공하면 null, 실패하면 오류 코드를 돌려준다. */
