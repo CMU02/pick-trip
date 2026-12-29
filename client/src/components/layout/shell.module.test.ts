@@ -45,6 +45,8 @@ interface Screen {
   hasTalk?: boolean;
   isMember?: boolean;
   isBlank?: boolean;
+  hasPeek?: boolean;
+  hasSessionNotice?: boolean;
 }
 
 // AppShell이 그리는 틀에 고른 핀의 간단 정보와 아래 버튼 줄까지 둔다.
@@ -62,6 +64,8 @@ function setup({
   hasTalk,
   isMember,
   isBlank,
+  hasPeek = true,
+  hasSessionNotice,
 }: Screen) {
   const { dataset } = document.documentElement;
   if (basketMap) dataset.basketMap = basketMap;
@@ -82,8 +86,9 @@ function setup({
             ${hasMapFab ? '<button data-slot="map-fab"></button>' : ""}
           </div>
         </div>
-        <div class="map"><div data-slot="docked-peek"></div></div>
+        <div class="map">${hasPeek ? '<div data-slot="docked-peek"></div>' : ""}</div>
       </div>
+      ${hasSessionNotice ? '<div data-slot="session-notice"></div>' : ""}
       <div class="notice"></div>
     </div>`;
   applyCss(...size);
@@ -166,16 +171,126 @@ describe("shell.module.css 바구니와 일정", () => {
     expect(folded(".map").display).toBe("none");
     expect(folded("html").getPropertyValue("--map-h")).toBe("0px");
   });
+});
 
-  it("고른 핀을 둔 채 목록으로 돌아오면 알림은 다시 아래 버튼 줄 위에 뜬다", () => {
-    const base = { route: "basket", scroll: "page" } as const;
-    const open = setup({ ...base, size: MOBILE, basketMap: "open" });
-    expect(open(".notice").bottom).toBe("auto");
+describe("shell.module.css 알림", () => {
+  const LOW_MOBILE: [number, number] = [667, 375];
+  const page = { scroll: "page", size: MOBILE } as const;
+  const inside = { scroll: "inside", size: MOBILE } as const;
+  const read = (style: ReturnType<typeof setup>, name: string) =>
+    style(".frame").getPropertyValue(name).trim();
 
-    document.head.innerHTML = "";
-    const folded = setup({ ...base, size: MOBILE, basketMap: "folded" });
-    expect(folded(".notice").bottom).not.toBe("auto");
-    expect(folded(".frame").getPropertyValue("--notice-gap")).toBe("112px");
+  it.each<[string, Screen, string, string]>([
+    [
+      "탐색 목록",
+      { ...page, route: "explore", hasMapFab: true },
+      "12px",
+      "16px",
+    ],
+    [
+      "탐색 지도",
+      { ...page, route: "explore", exploreMap: "open" },
+      "68px",
+      "72px",
+    ],
+    [
+      "바구니 목록",
+      { ...page, route: "basket", basketMap: "folded" },
+      "12px",
+      "16px",
+    ],
+    [
+      "바구니 지도",
+      { ...page, route: "basket", basketMap: "open" },
+      "68px",
+      "72px",
+    ],
+    [
+      "상세",
+      { ...page, route: "place", hasPlaceHeader: true, placeMap: "folded" },
+      "76px",
+      "16px",
+    ],
+    [
+      "상세 지도",
+      { ...page, route: "place", hasPlaceHeader: true, placeMap: "open" },
+      "68px",
+      "72px",
+    ],
+    ["만든 일정", { ...page, route: "itinerary" }, "12px", "72px"],
+    ["저장한 일정", { ...page, route: "trip", isMember: true }, "12px", "72px"],
+    ["일정 목록", { ...page, route: "saved", isMember: true }, "12px", "16px"],
+    [
+      "접은 대화",
+      { ...inside, route: "chat", panel: "floating" },
+      "68px",
+      "72px",
+    ],
+    [
+      "열린 대화",
+      { ...inside, route: "chat", panel: "open", hasPeek: false },
+      "68px",
+      "72px",
+    ],
+    // 간단 정보가 뜨면 보기 전환을 감춘다. 지도가 낮아 그 자리까지 올린다.
+    [
+      "핀을 고른 열린 대화",
+      { ...inside, route: "chat", panel: "open" },
+      "12px",
+      "72px",
+    ],
+    // 낮은 화면에서는 대화의 머리가 맨 위에 있고 간단 정보는 그 뒤에 가려진다.
+    [
+      "낮은 화면의 대화",
+      { ...inside, route: "chat", panel: "open", size: LOW_MOBILE },
+      "68px",
+      "72px",
+    ],
+  ])(
+    "휴대폰의 %s에서는 위에 뜨고 거기 있는 버튼을 비킨다",
+    (_, screen, gap, right) => {
+      const style = setup(screen);
+
+      expect(style(".notice").bottom).toBe("auto");
+      expect(style(".notice").top).toContain("var(--header-h)");
+      expect(style(".notice").top).toContain("env(safe-area-inset-top)");
+      expect(style(".notice").top).toContain("var(--session-gap)");
+      expect(read(style, "--session-gap")).toBe(gap);
+      expect(read(style, "--notice-right")).toBe(right);
+    },
+  );
+
+  it("휴대폰에서 세션 안내가 떠 있으면 그 아래로 내려간다", () => {
+    const heightOf = (hasSessionNotice: boolean) => {
+      document.head.innerHTML = "";
+      const style = setup({ ...page, route: "explore", hasSessionNotice });
+      expect(style(".notice").top).toContain("var(--session-h)");
+      return read(style, "--session-h");
+    };
+
+    expect(heightOf(false)).toBe("0px");
+    expect(heightOf(true)).toBe("88px");
+  });
+
+  it.each<[string, Screen, string]>([
+    ["탐색", { ...page, route: "explore", size: TABLET }, "24px"],
+    ["바구니", { ...page, route: "basket", size: DESKTOP }, "112px"],
+    [
+      "접은 대화",
+      { ...inside, route: "chat", panel: "floating", size: DESKTOP },
+      "212px",
+    ],
+    [
+      "열린 대화",
+      { ...inside, route: "chat", panel: "open", size: TABLET },
+      "88px",
+    ],
+  ])("768px 이상의 %s에서는 아래에 뜬다", (_, screen, gap) => {
+    const style = setup({ ...screen, hasPeek: false, hasSessionNotice: true });
+
+    expect(style(".notice").top).toBe("auto");
+    expect(style(".notice").bottom).toContain("var(--notice-gap)");
+    expect(read(style, "--notice-gap")).toBe(gap);
   });
 });
 
@@ -351,27 +466,20 @@ describe("shell.module.css 탐색과 상세", () => {
     ["explore", "exploreMap"],
     ["place", "placeMap"],
   ] as const)(
-    "휴대폰의 %s는 지도와 본문 가운데 하나만 보이고, 알림은 보이는 것을 비킨다",
+    "휴대폰의 %s는 지도와 본문 가운데 하나만 보인다",
     (route, mark) => {
       const base = { route, scroll: "page", size: MOBILE } as const;
-      const hasMapFab = route === "explore";
-      const open = setup({ ...base, hasMapFab, [mark]: "open" });
+      const open = setup({ ...base, [mark]: "open" });
       expect(open(".column").display).toBe("none");
       expect(open(".map").display).toBe("grid");
       expect(open(".map").height).toBe("var(--map-h)");
       expect(mapHeight(open)).toContain("100dvh");
-      expect(open(".frame").getPropertyValue("--notice-gap")).toBe("16px");
-      expect(open(".notice").bottom).toBe("auto");
 
       document.head.innerHTML = "";
-      const folded = setup({ ...base, hasMapFab, [mark]: "folded" });
+      const folded = setup({ ...base, [mark]: "folded" });
       expect(folded(".column").display).toBe("flex");
       expect(folded(".map").display).toBe("none");
       expect(mapHeight(folded)).toBe("0px");
-      expect(folded(".notice").bottom).not.toBe("auto");
-      expect(folded(".frame").getPropertyValue("--notice-gap")).toBe(
-        hasMapFab ? "88px" : "112px",
-      );
     },
   );
 
@@ -438,6 +546,5 @@ describe("shell.module.css 대화 화면", () => {
     });
 
     expect(style(".column").pointerEvents).toBe("none");
-    expect(style(".notice").bottom).toBe("auto");
   });
 });
