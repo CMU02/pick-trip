@@ -268,23 +268,62 @@
   }
 }
 
-/* ---------- 알림: 화면 아래에 붙은 버튼과 입력창 위로 비킨다 ---------- */
+/* ---------- 세션 안내와 알림: 붙어 있는 버튼과 입력창을 비킨다 ---------- */
 .frame {
-  --notice-gap: 16px;
-  /* 위에서 내려오는 세션 안내. 돌아가기 같은 버튼을 덮지 않게 그 아래로 비킨다. */
+  /* 위에 뜨는 것이 상단 바에서 떨어질 거리. 돌아가기 같은 버튼을 덮지 않게 그 아래로 비킨다. */
   --session-gap: 12px;
-  --peek-notice-top: 72px;
-}
-/* 세션 안내와 같은 자리에 뜨지 않게 그 아래로 내린다. */
-.frame:has([data-slot="session-notice"]) {
-  --peek-notice-top: 156px;
 }
 .frame:has([data-slot="place-header"]) {
   --session-gap: 76px;
 }
-.notice {
-  bottom: calc(var(--tabbar-h) + var(--bottom-inset) + var(--notice-gap));
+/* 휴대폰의 알림은 위에 뜬다. 아래에 뜨면 이어서 누를 `담기`를 가린다. */
+@media (max-width: 767px) {
+  .frame {
+    --notice-right: 16px;
+    --session-h: 0px;
+  }
+  /* 세션 안내와 겹치지 않게 그 아래로 내린다. */
+  .frame:has([data-slot="session-notice"]) {
+    --session-h: 88px;
+  }
+  /* 지도 오른쪽 위의 버튼을 비킨다. */
+  .frame:has(> :is([data-map-route="itinerary"], [data-map-route="trip"])) {
+    --notice-right: 72px;
+  }
+  /* 지도 위쪽에 돌아가는 버튼이나 보기 전환도 있다. */
+  .frame:is(
+    :has(> [data-scroll="inside"]),
+    html[data-basket-map="open"] :has(> [data-map-route="basket"]),
+    html[data-explore-map="open"] :has(> [data-map-route="explore"]),
+    html[data-place-map="open"] :has(> [data-map-route="place"])
+  ) {
+    --session-gap: 68px;
+    --notice-right: 72px;
+  }
+  .notice {
+    top: calc(
+      max(var(--header-h), env(safe-area-inset-top)) +
+      var(--session-gap) +
+      var(--session-h)
+    );
+    right: var(--notice-right);
+  }
+  /* 오른쪽을 비킨 만큼 왼쪽도 밀어 화면 가운데에 둔다. 글이 길면 줄어들어 자리를 내준다. */
+  .notice::before {
+    flex: 0 1 calc(var(--notice-right) - 16px);
+    content: "";
+  }
 }
+/* 열린 대화의 지도는 낮아 고른 핀의 간단 정보가 위까지 온다. 그동안 보기 전환은 감추므로
+   그 자리로 올린다. 더 낮은 화면에서는 대화의 머리가 맨 위에 있어 그대로 둔다. */
+@media (max-width: 767px) and (min-height: 561px) {
+  .frame:has(
+    > [data-scroll="inside"][data-panel="open"] [data-slot="docked-peek"]
+  ) {
+    --session-gap: 12px;
+  }
+}
+/* 넓은 화면의 알림은 아래에 뜬다. */
 @media (min-width: 768px) {
   .frame {
     --notice-gap: 24px;
@@ -292,54 +331,28 @@
   .frame:has([data-slot="place-header"]) {
     --session-gap: 72px;
   }
-}
-.frame:has([data-slot="action-bar"]) {
-  --notice-gap: 88px;
-}
-/* 바구니와 일정의 버튼 줄에는 누를 수 없는 까닭이 한 줄 더 붙는다. */
-.frame:has(> [data-scroll="page"] [data-slot="action-bar"]) {
-  --notice-gap: 112px;
-}
-@media (max-width: 767px) {
-  /* 목록 위에 떠 있는 `지도 보기`. */
-  .frame:has([data-slot="map-fab"]) {
+  .frame:has([data-slot="action-bar"]) {
     --notice-gap: 88px;
   }
-  /* 아래에 붙은 버튼이 있는 본문을 감췄다. */
-  .frame:is(
-    html[data-basket-map="open"] :has(> [data-map-route="basket"]),
-    html[data-explore-map="open"] :has(> [data-map-route="explore"]),
-    html[data-place-map="open"] :has(> [data-map-route="place"])
-  ) {
-    --session-gap: 68px;
-    --notice-gap: 16px;
+  /* 바구니와 일정의 버튼 줄에는 누를 수 없는 까닭이 한 줄 더 붙는다. */
+  .frame:has(> [data-scroll="page"] [data-slot="action-bar"]) {
+    --notice-gap: 112px;
+  }
+  .frame:has(> [data-map-route="chat"][data-panel="floating"]) {
+    --notice-gap: 212px;
+  }
+  .notice {
+    bottom: calc(var(--tabbar-h) + var(--bottom-inset) + var(--notice-gap));
   }
 }
-@media (min-height: 560px) {
+@media (min-width: 768px) and (min-height: 560px) {
   .frame:has([data-slot="home-dock"]) {
     --notice-gap: 164px;
   }
 }
-@media (max-width: 1023px) {
+@media (min-width: 768px) and (max-width: 1023px) {
   .frame:has([data-slot="basket-fab"]),
   .frame:has(> [data-panel="open"]) {
     --notice-gap: 88px;
   }
-}
-.frame:has(> [data-map-route="chat"][data-panel="floating"]) {
-  --notice-gap: 212px;
-}
-/* 좁은 화면에서는 그 자리에 고른 핀의 간단 정보가 있다. 거기서 담은 결과가 카드를 가리지
-   않게 위로 옮긴다. 위에는 보기 전환이나 돌아가는 버튼이, 오른쪽에는 지도 버튼이 있다. 접을
-   수 있는 지도는 감춰도 고른 핀이 남으므로 열려 있을 때만이다. */
-.frame:has(> [data-panel="floating"] [data-slot="docked-peek"]) .notice,
-.frame:is(
-    html[data-basket-map="open"] :has(> [data-map-route="basket"]),
-    html[data-explore-map="open"] :has(> [data-map-route="explore"]),
-    html[data-place-map="open"] :has(> [data-map-route="place"])
-  ):has([data-slot="docked-peek"])
-  .notice {
-  top: calc(var(--header-h) + var(--peek-notice-top));
-  right: 72px;
-  bottom: auto;
 }

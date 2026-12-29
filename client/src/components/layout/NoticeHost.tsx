@@ -24,13 +24,13 @@ export function NoticeHost() {
       role="status"
       className={cn(
         styles.notice,
-        "pointer-events-none fixed inset-x-4 z-40 flex justify-end md:right-6 md:left-auto",
+        "pointer-events-none fixed inset-x-4 z-40 flex justify-center md:right-6 md:left-auto",
       )}
     >
       {notice && (
         <div
           key={notice.id}
-          className="pointer-events-auto flex min-h-12 items-center gap-3 rounded-xl bg-foreground py-2 pr-2 pl-4 text-sm font-medium text-background shadow-lg max-md:w-full max-md:justify-between md:max-w-[420px] motion-safe:animate-in motion-safe:duration-300 motion-safe:fade-in motion-safe:slide-in-from-bottom-4"
+          className="pointer-events-auto flex min-h-12 items-center gap-3 rounded-xl bg-foreground py-2 pr-2 pl-4 text-sm font-medium text-background shadow-lg max-md:max-w-full max-md:flex-none md:max-w-[420px] motion-safe:animate-in motion-safe:duration-300 motion-safe:fade-in motion-safe:max-md:slide-in-from-top-4 motion-safe:md:slide-in-from-bottom-4"
         >
           <p className="min-w-0 pr-2">{notice.text}</p>
           {notice.action && (

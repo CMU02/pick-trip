@@ -22,6 +22,26 @@ describe("NoticeHost", () => {
     expect(status).toBeEmptyDOMElement();
   });
 
+  it("휴대폰에서는 글 길이에 맞춘 폭으로 가운데에, 위에서 내려오며 뜬다", () => {
+    render(<NoticeHost />);
+    act(() =>
+      showNotice("바구니에 담았어요", { label: "되돌리기", onAction: vi.fn() }),
+    );
+
+    const status = screen.getByRole("status");
+    expect(status).toHaveClass("pointer-events-none", "justify-center");
+    const card = status.firstElementChild;
+    expect(card).toHaveClass("max-md:max-w-full");
+    expect(card).not.toHaveClass("max-md:w-full");
+    expect(card).toHaveClass(
+      "motion-safe:max-md:slide-in-from-top-4",
+      "motion-safe:md:slide-in-from-bottom-4",
+    );
+    expect(screen.getByRole("button", { name: "되돌리기" })).toHaveClass(
+      "max-md:h-11",
+    );
+  });
+
   it("버튼을 누르면 한 번 실행하고 알림을 닫는다", async () => {
     const onAction = vi.fn();
     render(<NoticeHost />);
