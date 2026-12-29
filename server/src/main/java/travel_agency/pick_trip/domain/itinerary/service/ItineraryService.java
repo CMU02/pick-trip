@@ -96,7 +96,7 @@ public class ItineraryService {
     private static final int MAX_EXTRA_CANDIDATES = 80;
 
     /** AI 에 보내는 장소마다의 소개글 길이. 담은 곳이 많아도 프롬프트가 지나치게 길어지지 않게 자른다. */
-    private static final int MAX_ABOUT = 300;
+    private static final int MAX_ABOUT = 600;
     /** 혼잡 기반 순서변경 제안의 {@code type} 값. */
     private static final String SUGGESTION_CONGESTION_REORDER = "CONGESTION_REORDER";
 

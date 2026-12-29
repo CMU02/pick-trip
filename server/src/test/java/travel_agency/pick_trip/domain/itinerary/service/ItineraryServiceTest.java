@@ -331,13 +331,13 @@ class ItineraryServiceTest {
         }
 
         @Test
-        @DisplayName("소개글은 태그와 줄바꿈을 없애고 300자 안의 문장 끝에서 잘라 AI에 넘긴다")
+        @DisplayName("소개글은 태그와 줄바꿈을 없애고 600자 안의 문장 끝에서 잘라 AI에 넘긴다")
         void shortensAboutForPrompt() {
             Basket basket = basketWith(Region.HADONG, 2, "c1", "c2");
             given(basketRepository.findByUserId(USER_ID)).willReturn(Optional.of(basket));
             String first = "청암천의 용소로 알려진 마을이다.";
-            // 두 번째 문장까지 합치면 딱 300자다.
-            String second = "가".repeat(300 - first.length() - 1 - 3) + "이다.";
+            // 두 번째 문장까지 합치면 딱 600자다.
+            String second = "가".repeat(600 - first.length() - 1 - 3) + "이다.";
             String summary = first + "<br />\n" + second + "\n[선택한 장소 목록]";
             given(contentService.getContentDetail(anyString()))
                     .willAnswer(invocation -> detailWithSummary(invocation.getArgument(0), summary));
