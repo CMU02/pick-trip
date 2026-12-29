@@ -9,8 +9,19 @@ import {
   formatTravelMinutes,
   sumRouteTravel,
 } from "@/lib/itinerary";
+import {
+  isMovedByUser,
+  isPathInside,
+  isSamePath,
+  isSameSize,
+  type MapSize,
+  type MapView,
+  roadPath,
+  sizeOf,
+  viewOf,
+} from "@/lib/mapFit";
 import { lineColor } from "@/lib/mapLine";
-import type { ItineraryMapDay } from "@/types/map";
+import type { ItineraryMapDay, LatLng } from "@/types/map";
 
 // 라벨을 앞 마커와 겹치지 않게 숨길 화면 거리(px). 시안과 동일.
 const LABEL_COLLIDE_PX = 96;
@@ -58,7 +69,35 @@ function markerHtml(
   return `<div title="${escapeHtml(title)}" style="position:relative;width:0;height:0">${dot}${labelHtml}</div>`;
 }
 
-// days의 모든 지점이 들어오도록 지도를 맞춘다. 점이 하나뿐이면 bounds 대신
+// 위쪽은 왼쪽 위에 얹는 요약(DayMapPanel)이 핀을 가리지 않게 더 비운다.
+const FIT_INSETS = { top: 64, right: 40, bottom: 40, left: 40 };
+
+// 우리가 맞춘 구도와, 그 뒤에 사용자가 옮겼는지.
+interface Frame {
+  view: MapView;
+  size: MapSize;
+  // 마지막으로 살핀 길. 같은 길로는 다시 맞추지 않는다.
+  path: LatLng[];
+  isMoved: boolean;
+}
+
+const pathOf = (days: ItineraryMapDay[]): LatLng[] =>
+  days.flatMap(({ route }) => roadPath(route));
+
+// 우리가 옮길 때 오는 idle에도 불리지만, 맞춘 뒤에 Frame을 새로 두므로 남지 않는다.
+function noteView(
+  frame: Frame | null,
+  map: kakao.maps.Map | null,
+  box: HTMLElement | null,
+): void {
+  if (!frame || !map || !box) return;
+  const now = viewOf(map);
+  const isResized = !isSameSize(frame.size, sizeOf(box));
+  if (isMovedByUser(frame.view, now, isResized)) frame.isMoved = true;
+  frame.view = now;
+}
+
+// days의 모든 지점과 길이 들어오도록 지도를 맞춘다. 점이 하나뿐이면 bounds 대신
 // 고정 레벨로 그 지점을 중심에 둔다. 호출 시점의 map 컨테이너 크기를
 // 기준으로 매번 새로 계산하므로, 컨테이너 크기가 바뀐 뒤(예: 확대/축소
 // 토글) 호출하면 그 크기에 맞는 구도가 나온다 — 이전에 다른 크기에서
@@ -66,8 +105,10 @@ function markerHtml(
 function fitMapToDays(
   kakaoNs: typeof kakao.maps,
   map: kakao.maps.Map,
+  box: HTMLElement,
   days: ItineraryMapDay[],
-): void {
+): Frame {
+  const path = pathOf(days);
   const bounds = new kakaoNs.LatLngBounds();
   let pointCount = 0;
   for (const day of days) {
@@ -80,9 +121,12 @@ function fitMapToDays(
       new kakaoNs.LatLng(days[0].points[0].lat, days[0].points[0].lng),
     );
   } else if (!bounds.isEmpty()) {
-    // 위쪽은 왼쪽 위에 얹는 요약(DayMapPanel)이 핀을 가리지 않게 더 비운다.
-    map.setBounds(bounds, 64, 40, 40, 40);
+    for (const { lat, lng } of path)
+      bounds.extend(new kakaoNs.LatLng(lat, lng));
+    const { top, right, bottom, left } = FIT_INSETS;
+    map.setBounds(bounds, top, right, bottom, left);
   }
+  return { view: viewOf(map), size: sizeOf(box), path, isMoved: false };
 }
 
 // 길찾기 결과가 없을 때 마커 사이 직선거리 합.
@@ -177,14 +221,16 @@ export function ItineraryMap({
   // 순간의 박스 크기 기준으로 덮어써지는 걸 막는다. 좌표 내용을 직렬화해
   // 실제로 달라졌을 때만(예: 다른 일차 선택) 새로 캡처한다.
   const fixedViewContentRef = useRef<string | null>(null);
+  const frameRef = useRef<Frame | null>(null);
 
   useEffect(() => {
-    if (status !== "ready" || !boxRef.current) return;
+    const box = boxRef.current;
+    if (status !== "ready" || !box) return;
     const kakaoNs = window.kakao?.maps;
     if (!kakaoNs) return;
 
     if (!mapRef.current) {
-      mapRef.current = new kakaoNs.Map(boxRef.current, {
+      mapRef.current = new kakaoNs.Map(box, {
         center: new kakaoNs.LatLng(36.5, 127.9),
         level: variant === "overview" ? 9 : 6,
       });
@@ -197,7 +243,7 @@ export function ItineraryMap({
     // 폴리라인 먼저 그린다(마커가 위로 오도록).
     for (const day of days) {
       const linePath = day.route
-        ? day.route.path.map(([lng, lat]) => new kakaoNs.LatLng(lat, lng))
+        ? roadPath(day.route).map((p) => new kakaoNs.LatLng(p.lat, p.lng))
         : day.points.map((p) => new kakaoNs.LatLng(p.lat, p.lng));
 
       if (linePath.length >= 2) {
@@ -214,7 +260,7 @@ export function ItineraryMap({
     }
 
     // 지도 프레이밍(bounds)에 실제로 영향을 주는 내용만 시그니처로 삼는다
-    // (points의 dayIndex·좌표 — route는 선 모양만 바꾸고 fit에는 안 쓰인다).
+    // (points의 dayIndex·좌표 — 늦게 오는 route는 아래에서 따로 본다).
     // 호출부가 매번 새 배열/객체를 넘겨도(스냅샷 없이 라이브로 좌표를
     // 해석하는 useItineraryMapData처럼) 내용이 같으면 지도 자동 fit을
     // 건너뛴다 — 안 그러면 사용자가 지도를 보고 있는 동안에도 매
@@ -224,14 +270,32 @@ export function ItineraryMap({
     );
     if (fixedViewContentRef.current !== contentSignature) {
       fixedViewContentRef.current = contentSignature;
-      fitMapToDays(kakaoNs, map, days);
+      frameRef.current = fitMapToDays(kakaoNs, map, box, days);
+    }
+
+    // 핀보다 늦게 온 길이 잘리면, 사용자가 옮기지 않았을 때만 길까지 다시 맞춘다.
+    // 지도 레벨은 정수라 맞춘 뒤에도 여백에 걸릴 수 있어, 같은 길은 한 번만 살핀다.
+    const frame = frameRef.current;
+    const path = pathOf(days);
+    if (frame && path.length > 0 && !isSamePath(path, frame.path)) {
+      noteView(frame, map, box);
+      frame.path = path;
+      const isInside = isPathInside(
+        { maps: kakaoNs, map },
+        path,
+        sizeOf(box),
+        FIT_INSETS,
+      );
+      if (!frame.isMoved && !isInside) {
+        frameRef.current = fitMapToDays(kakaoNs, map, box, days);
+      }
     }
 
     // 마커: bounds 반영 후 투영으로 라벨 레이아웃을 계산한다.
     for (const day of days) {
       const layout =
-        variant === "day" && boxRef.current
-          ? labelLayout(kakaoNs, map, boxRef.current, day)
+        variant === "day"
+          ? labelLayout(kakaoNs, map, box, day)
           : day.points.map(() => ({ flip: false, label: false }));
 
       day.points.forEach((p, i) => {
@@ -256,6 +320,16 @@ export function ItineraryMap({
     }
   }, [days, variant, status]);
 
+  // 위에서 지도를 만든 뒤에 듣는다.
+  useEffect(() => {
+    const map = mapRef.current;
+    const event = window.kakao?.maps?.event;
+    if (status !== "ready" || !map || !event) return;
+    const onIdle = () => noteView(frameRef.current, map, boxRef.current);
+    event.addListener(map, "idle", onIdle);
+    return () => event.removeListener(map, "idle", onIdle);
+  }, [status]);
+
   // 컨테이너가 뒤늦게 보이거나 크기가 바뀌면 재배치한다(회색 타일 방지).
   // 중심·레벨은 여기서 다시 맞추지 않는다 — 리사이즈 중(예: 확대/축소 CSS
   // 전환) 매 틱마다 bounds를 다시 맞추면, 박스 모양이 바뀔 때마다 카카오가
@@ -265,7 +339,17 @@ export function ItineraryMap({
   useEffect(() => {
     const box = boxRef.current;
     if (!box) return;
-    const ro = new ResizeObserver(() => mapRef.current?.relayout());
+    const ro = new ResizeObserver(() => {
+      const map = mapRef.current;
+      if (!map) return;
+      const frame = frameRef.current;
+      noteView(frame, map, box);
+      map.relayout();
+      // 다시 재며 밀린 중심을 사용자가 옮긴 것으로 보지 않게 한다.
+      if (!frame) return;
+      frame.view = viewOf(map);
+      frame.size = sizeOf(box);
+    });
     ro.observe(box);
     return () => ro.disconnect();
   }, []);
@@ -285,13 +369,14 @@ export function ItineraryMap({
   useEffect(() => {
     if (resetViewKey === undefined) return;
     const map = mapRef.current;
+    const box = boxRef.current;
     const kakaoNs = window.kakao?.maps;
-    if (!map || !kakaoNs) return;
+    if (!map || !box || !kakaoNs) return;
     // relayout()을 먼저 불러 컨테이너의 "지금" 크기를 반영시킨 다음
     // fit해야 한다 — 순서를 반대로 하면 relayout이 그 직후 옛 컨테이너
     // 크기 기준으로 다시 계산해버린다.
     map.relayout();
-    fitMapToDays(kakaoNs, map, days);
+    frameRef.current = fitMapToDays(kakaoNs, map, box, days);
   }, [resetViewKey]);
 
   useEffect(() => {

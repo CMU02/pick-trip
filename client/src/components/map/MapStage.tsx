@@ -16,6 +16,18 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useKakaoMap } from "@/hooks/useKakaoMap";
 import { useIsMobile } from "@/hooks/useMediaQuery";
+import {
+  isMovedByUser,
+  isPathInside,
+  isSamePath,
+  isSameSize,
+  isSameView,
+  type MapInsets,
+  type MapSize,
+  type MapView,
+  sizeOf,
+  viewOf,
+} from "@/lib/mapFit";
 import { lineColor } from "@/lib/mapLine";
 import { useMapStageStore } from "@/stores/mapStageStore";
 import type { DamiMapView } from "@/types/dami";
@@ -37,18 +49,21 @@ interface Stage {
   pins: PinLayer;
 }
 
-interface View {
-  center: kakao.maps.LatLng;
-  level: number;
+// 지금 구도를 정한 장면.
+interface Applied {
+  key: string | null;
+  // 마지막으로 살핀 길. 같은 길로는 다시 맞추지 않는다.
+  path: LatLng[];
+  // 우리가 맞춘 뒤 사용자가 끌거나 확대했다.
+  isMoved: boolean;
 }
 
 interface Memory {
   // 마지막으로 그린 크기. 감췄거나 자리가 없으면 null이다.
-  size: { width: number; height: number } | null;
-  view: View | null;
-  // 지금 구도를 정한 장면.
-  applied: { owner: MapScene["owner"]; key: string | null } | null;
-  byOwner: Partial<Record<MapScene["owner"], View & { key: string | null }>>;
+  size: MapSize | null;
+  view: MapView | null;
+  applied: (Applied & { owner: MapScene["owner"] }) | null;
+  byOwner: Partial<Record<MapScene["owner"], Applied & MapView>>;
   // 지금 그려 둔 길.
   lines: (SceneLine & { polyline: kakao.maps.Polyline })[];
   // 장면에 맞췄거나 사용자가 옮겼다. 그 전의 처음 구도는 누가 고른 곳이 아니다.
@@ -61,28 +76,26 @@ const SINGLE_LEVEL = 5;
 const CLOSEST_LEVEL = 3;
 
 function remember({ map }: Stage, memory: Memory): void {
-  memory.view = { center: map.getCenter(), level: map.getLevel() };
+  memory.view = viewOf(map);
   if (memory.applied) {
-    const { owner, key } = memory.applied;
-    memory.byOwner[owner] = { key, ...memory.view };
+    const { owner, ...applied } = memory.applied;
+    memory.byOwner[owner] = { ...applied, ...memory.view };
   }
 }
 
 // 사용자가 끌거나 확대한 것을 기억한다. idle은 우리가 옮긴 뒤에 늦게 올 수도 있어,
 // 마지막으로 기억한 구도와 달라졌을 때만 사용자가 옮긴 것으로 친다.
-function rememberUserView(stage: Stage, memory: Memory): void {
+function rememberUserView(stage: Stage, memory: Memory, size: MapSize): void {
   const before = memory.view;
-  remember(stage, memory);
-  const now = memory.view;
-  if (
-    before &&
-    now &&
-    (before.level !== now.level ||
-      before.center.getLat() !== now.center.getLat() ||
-      before.center.getLng() !== now.center.getLng())
-  ) {
+  const now = viewOf(stage.map);
+  if (before && !isSameView(before, now)) {
     memory.isAimed = true;
+    const isResized = !isSameSize(memory.size, size);
+    if (memory.applied && isMovedByUser(before, now, isResized)) {
+      memory.applied.isMoved = true;
+    }
   }
+  remember(stage, memory);
 }
 
 // SDK는 지도를 옮기는 호출 안에서 idle을 바로 알린다. 다 옮기기 전의 구도를 기억하면
@@ -96,15 +109,29 @@ function withoutIdle(memory: Memory, move: () => void): void {
   }
 }
 
-function showView({ map }: Stage, { center, level }: View): void {
+function showView({ map }: Stage, { center, level }: MapView): void {
   if (map.getLevel() !== level) map.setLevel(level);
   map.setCenter(center);
+}
+
+// 넓으면 오른쪽의 버튼과 이름표 자리를, 지도 위에 입력창이 떠 있으면 그 자리를
+// 비운다. 작은 지도에서 여백이 핀을 밀어내지 않게 한다.
+function insetsOf({ width, height }: MapSize, isFloating: boolean): MapInsets {
+  const isWide = width > 500;
+  const across = (px: number) => Math.min(px, width * 0.3);
+  const down = (px: number) => Math.min(px, height * 0.3);
+  return {
+    top: down(64),
+    right: across(isWide ? 180 : 72),
+    bottom: down(isFloating ? 212 : 48),
+    left: across(48),
+  };
 }
 
 function fitPoints(
   { maps, map }: Stage,
   points: LatLng[],
-  { width, height }: { width: number; height: number },
+  size: MapSize,
   isFloating: boolean,
 ): void {
   if (points.length === 0) return;
@@ -115,19 +142,27 @@ function fitPoints(
   }
   const bounds = new maps.LatLngBounds();
   for (const { lat, lng } of points) bounds.extend(new maps.LatLng(lat, lng));
-  // 넓으면 오른쪽의 버튼과 이름표 자리를, 지도 위에 입력창이 떠 있으면 그 자리를
-  // 비운다. 작은 지도에서 여백이 핀을 밀어내지 않게 한다.
-  const isWide = width > 500;
-  const across = (px: number) => Math.min(px, width * 0.3);
-  const down = (px: number) => Math.min(px, height * 0.3);
-  map.setBounds(
-    bounds,
-    down(64),
-    across(isWide ? 180 : 72),
-    down(isFloating ? 212 : 48),
-    across(48),
-  );
+  const { top, right, bottom, left } = insetsOf(size, isFloating);
+  map.setBounds(bounds, top, right, bottom, left);
   if (map.getLevel() < CLOSEST_LEVEL) map.setLevel(CLOSEST_LEVEL);
+}
+
+// 핀보다 늦게 온 길이 잘리면 길까지 다시 맞춘다. 사용자가 옮긴 지도는 건드리지 않고,
+// 다 보이는 길에는 움직이지 않아 순서만 바꿀 때 지도가 들썩이지 않는다.
+function fitNewPath(
+  stage: Stage,
+  applied: Applied,
+  { points, path = [] }: NonNullable<MapScene["fit"]>,
+  size: MapSize,
+  isFloating: boolean,
+): void {
+  // 순서를 바꾸면 새 길이 올 때까지 비어 있다. 그동안에도 앞서 살핀 길을 기억한다.
+  if (path.length === 0 || isSamePath(path, applied.path)) return;
+  // 지도 레벨은 정수라 맞춘 뒤에도 여백에 걸릴 수 있다. 같은 길은 한 번만 살핀다.
+  applied.path = path;
+  if (applied.isMoved) return;
+  if (isPathInside(stage, path, size, insetsOf(size, isFloating))) return;
+  fitPoints(stage, [...points, ...path], size, isFloating);
 }
 
 // 맞출 곳이 달라졌을 때만 움직인다. 앞서 보던 장면이면 그때 보던 곳으로 돌아간다.
@@ -135,29 +170,36 @@ function applyFit(
   stage: Stage,
   memory: Memory,
   { owner, fit }: MapScene,
-  size: { width: number; height: number },
+  size: MapSize,
   isFloating: boolean,
 ): void {
   const { applied } = memory;
   const key = fit?.key ?? null;
-  if (applied?.owner === owner && (key === null || applied.key === key)) return;
+  if (applied?.owner === owner && (key === null || applied.key === key)) {
+    if (fit) fitNewPath(stage, applied, fit, size, isFloating);
+    return;
+  }
 
   const saved = memory.byOwner[owner];
   const isKnown = key !== null && saved?.key === key;
   // 맞출 곳을 아직 받는 중이면 다 맞춘 것으로 치지 않는다.
   if (fit && !isKnown && fit.points.length === 0) return;
 
-  if (isKnown) showView(stage, saved);
-  else if (fit) fitPoints(stage, fit.points, size, isFloating);
   if (fit) memory.isAimed = true;
-  memory.applied = { owner, key };
+  if (fit && isKnown) {
+    showView(stage, saved);
+    const { path, isMoved } = saved;
+    memory.applied = { owner, key, path, isMoved };
+    fitNewPath(stage, memory.applied, fit, size, isFloating);
+    return;
+  }
+  const path = fit?.path ?? [];
+  if (fit) fitPoints(stage, [...fit.points, ...path], size, isFloating);
+  memory.applied = { owner, key, path, isMoved: false };
 }
 
 function isSameLine(a: SceneLine, b: SceneLine): boolean {
-  if (a.isRoad !== b.isRoad || a.path.length !== b.path.length) return false;
-  return a.path.every(
-    ({ lat, lng }, i) => lat === b.path[i].lat && lng === b.path[i].lng,
-  );
+  return a.isRoad === b.isRoad && isSamePath(a.path, b.path);
 }
 
 // 화면은 장면을 놓을 때마다 새 배열을 준다. 내용이 같은 길을 다시 그리면 깜박인다.
@@ -281,8 +323,8 @@ export function MapStage({ isVisible }: MapStageProps): ReactElement {
     const box = boxRef.current;
     if (!stage || !box) return;
     const memory = memoryRef.current;
-    const size = { width: box.clientWidth, height: box.clientHeight };
-    if (memory.size) rememberUserView(stage, memory);
+    const size = sizeOf(box);
+    if (memory.size) rememberUserView(stage, memory, size);
     if (!isVisible || size.width === 0 || size.height === 0) {
       memory.size = null;
       return;
@@ -290,10 +332,7 @@ export function MapStage({ isVisible }: MapStageProps): ReactElement {
 
     const { map, pins } = stage;
     withoutIdle(memory, () => {
-      if (
-        memory.size?.width !== size.width ||
-        memory.size.height !== size.height
-      ) {
+      if (!isSameSize(memory.size, size)) {
         map.relayout();
         if (memory.view) showView(stage, memory.view);
         memory.size = size;
@@ -339,8 +378,9 @@ export function MapStage({ isVisible }: MapStageProps): ReactElement {
 
   const handleIdle = useEffectEvent(() => {
     const memory = memoryRef.current;
-    if (!stage || !memory.size || memory.isSyncing) return;
-    rememberUserView(stage, memory);
+    const box = boxRef.current;
+    if (!stage || !box || !memory.size || memory.isSyncing) return;
+    rememberUserView(stage, memory, sizeOf(box));
     stage.pins.layoutNames(memory.size.width);
     reportBounds(stage, memory);
   });
@@ -364,11 +404,16 @@ export function MapStage({ isVisible }: MapStageProps): ReactElement {
   }
 
   const shownPoints = scene?.fit?.points.length
-    ? scene.fit.points
+    ? [...scene.fit.points, ...(scene.fit.path ?? [])]
     : (scene?.pins ?? []);
   function showAll() {
-    const { size } = memoryRef.current;
-    if (stage && size) fitPoints(stage, shownPoints, size, isFloating);
+    const memory = memoryRef.current;
+    if (!stage || !memory.size) return;
+    fitPoints(stage, shownPoints, memory.size, isFloating);
+    // 사용자가 눌렀어도 우리가 맞춘 구도다. 뒤에 온 길이 잘리면 다시 맞춘다.
+    memory.isAimed = true;
+    if (memory.applied) memory.applied.isMoved = false;
+    remember(stage, memory);
   }
 
   // 다시 시도하는 동안에도 버튼을 남겨 포커스를 잃지 않게 한다.

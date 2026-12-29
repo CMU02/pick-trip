@@ -43,6 +43,8 @@ export interface MapScene {
     | "place";
   pins: ScenePin[];
   // key가 달라질 때만 지도를 새로 맞춘다. null이면 보던 곳을 지킨다.
-  fit: { key: string; points: LatLng[] } | null;
+  // path는 도로를 따라가는 길이다. 핀보다 늦게 오므로, 같은 key여도 새로 온 길이 잘리고
+  // 사용자가 지도를 옮기지 않았으면 다시 맞춘다.
+  fit: { key: string; points: LatLng[]; path?: LatLng[] } | null;
   lines?: SceneLine[];
 }
