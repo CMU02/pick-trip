@@ -291,7 +291,7 @@ describe("DayCard", () => {
     expect(label.nextElementSibling).toHaveTextContent("09:00");
   });
 
-  it("Kakao 길찾기 결과가 있으면 백엔드 값 대신 그 거리·시간을 쓴다", () => {
+  it("길찾기 결과가 있으면 거리는 그것을, 시간은 시각표를 매긴 서버 합계를 쓴다", () => {
     render(
       <DayCard
         day={makeDay({ totalTravelMinutes: 75, totalTravelKm: 12.4 })}
@@ -311,7 +311,7 @@ describe("DayCard", () => {
       />,
     );
 
-    expect(screen.getByText("20분 · 8.3km")).toBeInTheDocument();
+    expect(screen.getByText("1시간 15분 · 8.3km")).toBeInTheDocument();
     expect(screen.queryByText(/12\.4km/)).not.toBeInTheDocument();
   });
 

@@ -173,6 +173,72 @@ describe("TripClient", () => {
       expect(titles()).toEqual(["장소 c", "장소 d"]);
     });
 
+    it("서버와 길찾기의 시간이 달라도 구간과 합계가 시각표와 같다", async () => {
+      server.directions.mockResolvedValue({
+        ok: true,
+        route: {
+          totalDistanceMeters: 5000,
+          totalDurationSeconds: 1200,
+          segments: [{ distanceMeters: 5000, durationSeconds: 1200 }],
+          path: [],
+        },
+      });
+      await open();
+
+      expect(await screen.findByText("차로 30분 · 5km")).toBeInTheDocument();
+      expect(screen.getByText("차량 이동").nextSibling).toHaveTextContent(
+        "30분 · 5km",
+      );
+      expect(screen.getByText("총 이동 시간").nextSibling).toHaveTextContent(
+        "1시간",
+      );
+    });
+
+    it("대중교통으로 저장한 날은 자동차 시간을 보이고, 저장하는 합계는 그대로 둔다", async () => {
+      const [day] = detail().days;
+      const [a, b] = day.items;
+      server.answers[DETAIL] = () =>
+        detail({
+          duration: 1,
+          days: [
+            {
+              ...day,
+              totalTravelMinutes: 95,
+              items: [a, { ...b, startTime: "12:35", endTime: "13:35" }],
+            },
+          ],
+        });
+      server.directions.mockResolvedValue({
+        ok: true,
+        route: {
+          totalDistanceMeters: 5000,
+          totalDurationSeconds: 1200,
+          segments: [{ distanceMeters: 5000, durationSeconds: 1200 }],
+          path: [],
+        },
+      });
+      await open();
+
+      expect(await screen.findByText("차로 20분 · 5km")).toBeInTheDocument();
+      expect(screen.getByText("차량 이동").nextSibling).toHaveTextContent(
+        "20분 · 5km",
+      );
+      expect(screen.getByText("총 이동 시간").nextSibling).toHaveTextContent(
+        /^20분$/,
+      );
+
+      await click("일정 수정");
+      await userEvent.click(
+        row("장소 a").getByRole("button", { name: /고정$/ }),
+      );
+      await click("변경사항 저장");
+      await screen.findByRole("button", { name: "일정 수정" });
+      expect(modified().days[0]).toMatchObject({
+        totalTravelMinutes: 95,
+        items: [{ startTime: "10:00" }, { startTime: "12:35" }],
+      });
+    });
+
     it("고른 날의 핀을 놓고, 떠나면 거둔다", async () => {
       const { unmount } = await open();
       const scene = () => useMapStageStore.getState().scene;

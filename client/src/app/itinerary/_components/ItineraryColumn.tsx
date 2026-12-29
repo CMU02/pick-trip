@@ -36,7 +36,7 @@ import {
   formatTripMeta,
   hasAllRoutes,
   lastPlaceNear,
-  serverTravel,
+  tripTravel,
 } from "../_lib/itinerarySummary";
 import { timeNoteOf } from "../_lib/legLabels";
 import { useItemPlaces } from "../_lib/useItemPlaces";
@@ -63,6 +63,7 @@ interface ItineraryColumnProps {
   onSelectDay: (index: number) => void;
   // 없으면 보기만 한다.
   onEdit?: (change: (days: Day[]) => Day[]) => void;
+  // 저장한 일정은 이동 수단을 몰라 비운다. 자동차로 본다.
   travelMode?: TravelMode;
   // 제목 아래에 적을 여행 전체의 이동 한 줄. heading을 주면 쓰지 않는다.
   travel?: string | null;
@@ -101,7 +102,7 @@ export function ItineraryColumn({
   selectedDay,
   onSelectDay,
   onEdit,
-  travelMode = "CAR",
+  travelMode: knownMode,
   travel = null,
   walkingMinutes,
   startContentId,
@@ -114,6 +115,7 @@ export function ItineraryColumn({
   timetableRef,
 }: ItineraryColumnProps) {
   const { region, travelDate, duration, companions } = trip;
+  const travelMode = knownMode ?? "CAR";
   const selectedPin = useMapStageStore((s) => s.selectedId);
   const [picker, setPicker] = useState<PickerTarget | null>(null);
 
@@ -178,7 +180,7 @@ export function ItineraryColumn({
     hasUnknownTravel(d, mapDaysByIndex.get(d.dayIndex)),
   );
   const placeCount = days.reduce((sum, d) => sum + d.items.length, 0);
-  const travelSummary = serverTravel(timedDays);
+  const travelSummary = tripTravel(timedDays, mapData.days, knownMode);
   // 자동차는 길찾기, 대중교통은 서버 값으로 더한다. 한 날이라도 모르면 전체보다 짧다.
   const canSumDistance =
     travelMode === "CAR"
@@ -228,7 +230,7 @@ export function ItineraryColumn({
             day={day}
             mapDay={mapDay}
             places={places}
-            travelMode={travelMode}
+            travelMode={knownMode}
             timeNote={timeNoteOf(rawDay, mapDay, travelMode)}
             isDisabled={isLocked}
             isMapLinked

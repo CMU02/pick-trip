@@ -149,7 +149,7 @@ describe("DayMapPanel", () => {
     );
 
     expect(screen.getByText("1일차")).toBeInTheDocument();
-    expect(screen.getByText("2곳 · 20분 · 8.3km")).toBeInTheDocument();
+    expect(screen.getByText("2곳 · 30분 · 8.3km")).toBeInTheDocument();
   });
 
   it("이동 요약이 없어도 배지에 '·'로 끝나는 빈 값이 남지 않는다", () => {

@@ -756,6 +756,29 @@ describe("DraftView", () => {
     );
   });
 
+  it("서버와 길찾기의 시간이 달라도 구간, 하루, 여행 합계가 시각표와 같다", async () => {
+    // 서버는 30분, 길찾기는 10분이라고 한다. 이동 수단을 알므로 많이 달라도 서버가 기준이다.
+    await open();
+    const travelOfDay = () =>
+      screen.getByText("차량 이동").nextSibling?.textContent;
+    const total = () => screen.getByText("총 이동 시간").nextSibling;
+
+    expect(await screen.findByText("차로 30분 · 5km")).toBeInTheDocument();
+    expect(travelOfDay()).toBe("30분 · 5km");
+    expect(screen.getByText(/· 이동 1시간 · 교통비/)).toBeInTheDocument();
+    expect(total()).toHaveTextContent("1시간");
+
+    // 둘째 날만 고치면 그날만 길찾기 시간이 되고, 첫날의 30분은 그대로다.
+    await openDay(2);
+    await move("장소 c", "아래로 옮기기");
+    expect(await screen.findByText("차로 10분 · 5km")).toBeInTheDocument();
+    expect(travelOfDay()).toBe("10분 · 5km");
+    expect(screen.getByText(/· 차량 이동 40분 · 10km$/)).toBeInTheDocument();
+    expect(total()).toHaveTextContent("40분");
+    await openDay(1);
+    expect(travelOfDay()).toBe("30분 · 5km");
+  });
+
   it("길을 찾지 못한 날이 있으면 나머지만 더한 거리를 전체처럼 적지 않는다", async () => {
     const found = server.directions.getMockImplementation();
     server.directions.mockImplementation(async (points) =>
@@ -764,7 +787,7 @@ describe("DraftView", () => {
     );
     await open();
 
-    expect(await screen.findByText("차로 10분 · 5km")).toBeInTheDocument();
+    expect(await screen.findByText("차로 30분 · 5km")).toBeInTheDocument();
     await waitFor(() => expect(server.directions).toHaveBeenCalledTimes(2));
     await act(async () => {});
     expect(screen.queryByText("이동 거리 합계")).not.toBeInTheDocument();

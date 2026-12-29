@@ -3,7 +3,8 @@ import { HugeiconsIcon } from "@hugeicons/react";
 
 import { SMALL_BUTTON_CLASS } from "@/components/surfaceStyles";
 import { Icon } from "@/components/ui/icon";
-import { dayTravelLabel, formatDayDate } from "@/lib/itinerary";
+import { formatDayDate } from "@/lib/itinerary";
+import { dayTravelLabel } from "@/lib/itineraryTravel";
 import { cn } from "@/lib/utils";
 import type { Day, TravelMode } from "@/types/itinerary";
 import type { ItineraryMapDay } from "@/types/map";
@@ -12,6 +13,7 @@ import type { ItemPlaces } from "../_lib/useItemPlaces";
 import { PlaceItem } from "./PlaceItem";
 
 interface DayCardProps {
+  // withTravel을 거친 날.
   day: Day;
   // 이 날의 지도 데이터. 지도는 따로 그리므로 여기서는 장소 사이 이동과 헤더 이동
   // 합계에만 쓴다.
@@ -20,7 +22,7 @@ interface DayCardProps {
   places?: ItemPlaces;
   // 선택된 일정안의 이동수단. 길찾기는 자동차 전용이라 TRANSIT일 때 헤더 합계는
   // 백엔드 대중교통 모델 값을 쓴다. 저장된 일정 재조회처럼 이동수단을 모르는 경로는
-  // 기존과 같은 CAR 기본값을 쓴다.
+  // 비워 두고, 자동차로 본다.
   travelMode?: TravelMode;
   onMoveItem?: (
     dayId: string,
@@ -53,16 +55,14 @@ export function DayCard({
   isDisabled = false,
   isMapLinked = false,
   startContentId,
-  travelMode = "CAR",
+  travelMode,
 }: DayCardProps) {
   const dateLabel = formatDayDate(day.date);
   const legs = legLabels(day, mapDay, travelMode);
   const departure = day.items[0]?.startTime ?? null;
 
-  // 이동 합계: CAR는 Kakao 길찾기(실도로) 결과 우선, 없으면 백엔드 스케줄러
-  // 값. TRANSIT은 항상 백엔드 대중교통 모델 값.
   const travelLabel = dayTravelLabel(day, travelMode, mapDay);
-  const travelName = travelMode === "CAR" ? "차량 이동" : "대중교통 이동";
+  const travelName = travelMode === "TRANSIT" ? "대중교통 이동" : "차량 이동";
   const facts = [
     { label: "출발", value: departure },
     travelLabel

@@ -4,8 +4,12 @@ import {
   formatDistanceKm,
   formatTravelMinutes,
   sumDayTravel,
-  sumRouteTravel,
 } from "@/lib/itinerary";
+import {
+  dayTravelKm,
+  dayTravelMinutes,
+  withTravel,
+} from "@/lib/itineraryTravel";
 import type {
   Day,
   ItineraryVariantMetrics,
@@ -57,39 +61,55 @@ export function formatMetrics({
 export const hasAllRoutes = (mapDays: ItineraryMapDay[]): boolean =>
   mapDays.every((day) => day.route || day.points.length < 2);
 
-/** 서버가 계산한 이동 합계. 고친 날에는 값이 없고, 나머지만 더하면 전체보다 짧다. */
-export function serverTravel(days: Day[]): {
-  totalMinutes: number | null;
-  totalKm: number | null;
-} {
+/**
+ * 여행 전체의 이동 합계. 하루 합계(dayTravelLabel)와 같은 값을 날마다 더한다. days는
+ * withTravel을 거친 날이다. 한 날이라도 모르면 나머지만 더한 값이 전체보다 짧아 null이다.
+ */
+export function tripTravel(
+  days: Day[],
+  mapDays: ItineraryMapDay[],
+  travelMode: TravelMode | undefined,
+): { totalMinutes: number | null; totalKm: number | null } {
+  const shownDays = days.map((day) => {
+    const mapDay = mapDays.find((d) => d.dayIndex === day.dayIndex);
+    return {
+      ...day,
+      totalTravelMinutes: dayTravelMinutes(day, travelMode, mapDay),
+      totalTravelKm: dayTravelKm(day, travelMode, mapDay),
+    };
+  });
   const isKnown = (key: "totalTravelMinutes" | "totalTravelKm") =>
-    days.every((day) => day.items.length < 2 || typeof day[key] === "number");
-  const { totalMinutes, totalKm } = sumDayTravel(days);
+    shownDays.every(
+      (day) => day.items.length < 2 || typeof day[key] === "number",
+    );
+  const { totalMinutes, totalKm } = sumDayTravel(shownDays);
   return {
     totalMinutes: isKnown("totalTravelMinutes") ? totalMinutes : null,
     totalKm: isKnown("totalTravelKm") ? totalKm : null,
   };
 }
 
-/**
- * 여행 전체의 이동 "차량 이동 1시간 5분 · 32km". 길찾기는 자동차 것만 있어 대중교통은
- * 서버 값을 쓴다.
- */
+/** 여행 전체의 이동 "차량 이동 1시간 5분 · 32km". */
 export function formatTripTravel(
   days: Day[],
   mapDays: ItineraryMapDay[],
   travelMode: TravelMode,
 ): string | null {
-  const isCar = travelMode === "CAR";
-  const road = isCar && hasAllRoutes(mapDays) ? sumRouteTravel(mapDays) : null;
-  const server = serverTravel(days);
-  const travel = [
-    formatTravelMinutes(road ? road.minutes : server.totalMinutes),
-    formatDistanceKm(road ? road.km : server.totalKm),
-  ]
+  const timedDays = days.map((day) =>
+    withTravel(
+      day,
+      mapDays.find((d) => d.dayIndex === day.dayIndex),
+      travelMode,
+    ),
+  );
+  const { totalMinutes, totalKm } = tripTravel(timedDays, mapDays, travelMode);
+  const travel = [formatTravelMinutes(totalMinutes), formatDistanceKm(totalKm)]
     .filter(Boolean)
     .join(" · ");
-  return travel && `${isCar ? "차량 이동" : "대중교통 이동"} ${travel}`;
+  return (
+    travel &&
+    `${travelMode === "CAR" ? "차량 이동" : "대중교통 이동"} ${travel}`
+  );
 }
 
 export function formatTripMeta(
