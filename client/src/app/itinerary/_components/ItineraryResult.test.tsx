@@ -447,5 +447,23 @@ describe("ItineraryResult", () => {
       expect(screen.getByText("2곳 · 55분 · 30km")).toBeInTheDocument();
       expect(container).not.toHaveTextContent("2시간 30분");
     });
+
+    it("이동 수단을 알면 대중교통 시간으로 적는다", () => {
+      render(
+        <ItineraryResult
+          data={{ travelMode: "TRANSIT", days: [day()] }}
+          mapData={mapData}
+        />,
+      );
+
+      expect(screen.getByText("대중교통 이동").nextSibling).toHaveTextContent(
+        "50분 · 31km",
+      );
+      expect(screen.getByText("도로 30km · 차로 약 55분")).toBeInTheDocument();
+      expect(screen.getByText("2곳 · 50분 · 31km")).toBeInTheDocument();
+      expect(
+        screen.getByText(/도보·대중교통 소요시간 근사치예요/),
+      ).toBeInTheDocument();
+    });
   });
 });

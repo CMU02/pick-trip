@@ -25,6 +25,7 @@ import type {
   Day,
   ItineraryResponse,
   ItinerarySummary,
+  TravelMode,
 } from "@/types/itinerary";
 
 // 서버는 UUID가 아닌 id에 "없음"이 아니라 400이나 500을 준다.
@@ -194,7 +195,11 @@ export function useItineraryDetail(
  * 뒤 비우기까지 맡으므로, 부르는 쪽에서 startSaving과 endSaving을 부르지 않는다.
  */
 export function useModifyItinerary(): {
-  saveDays(id: string, days: Day[]): Promise<ItineraryResponse>;
+  saveDays(
+    id: string,
+    days: Day[],
+    travelMode?: TravelMode,
+  ): Promise<ItineraryResponse>;
   rename(id: string, title: string): Promise<ItineraryResponse>;
 } {
   const { assertMember, send } = useMemberRequest();
@@ -227,12 +232,12 @@ export function useModifyItinerary(): {
     return saved;
   }
 
-  async function saveDays(id: string, days: Day[]) {
+  async function saveDays(id: string, days: Day[], travelMode?: TravelMode) {
     const { startSaving, endSaving } = useTripEditStore.getState();
     if (!startSaving(id)) throw new Error("이미 저장하는 중");
     try {
       const saved = await modify(id, {
-        days: await loadDaysWithTravel(queryClient, days),
+        days: await loadDaysWithTravel(queryClient, days, travelMode),
       });
       endSaving(id, true);
       return saved;

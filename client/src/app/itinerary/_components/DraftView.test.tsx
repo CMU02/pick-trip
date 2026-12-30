@@ -470,6 +470,23 @@ describe("DraftView", () => {
     expect(button("저장하기")).toBeEnabled();
   });
 
+  it("고른 안의 이동 수단을 저장 요청에 싣는다", async () => {
+    server.answers[GENERATE] = () =>
+      generated([
+        rawVariant("CAR", [rawDay(1, ["a", "b"])]),
+        rawVariant("TRANSIT", [rawDay(1, ["b", "a"])]),
+      ]);
+    await open();
+    await click(/^대중교통 루트/);
+    await save();
+
+    await waitUntilSaved();
+    expect(savedBody()).toMatchObject({
+      travelMode: "TRANSIT",
+      days: [{ items: [{ contentId: "b" }, { contentId: "a" }] }],
+    });
+  });
+
   it("일정명 칸을 연 채 안을 바꾸면 고치지 않은 이름은 고른 안을 따른다", async () => {
     server.answers[GENERATE] = () =>
       generated([

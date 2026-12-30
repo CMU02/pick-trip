@@ -184,7 +184,7 @@ export function useGenerateItinerary() {
         // 세션이 끝난 채로 눌러도 보내면서 회원으로 이어질 수 있어, 보낼 때마다 본다.
         uid = sessionUser()?.uid;
         return saveItinerary(
-          { title, region, travelDate, duration, days },
+          { title, region, travelDate, duration, travelMode, days },
           token,
         );
       });

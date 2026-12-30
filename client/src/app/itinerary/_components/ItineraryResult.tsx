@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { useItineraryMapData } from "@/hooks/useItineraryMapData";
 import { markStayOnly, withTravel } from "@/lib/itineraryTravel";
 import { cn } from "@/lib/utils";
-import type { Day } from "@/types/itinerary";
+import type { Day, TravelMode } from "@/types/itinerary";
 import type { ItineraryMapData } from "@/types/map";
 import { timeNoteOf } from "../_lib/legLabels";
 import { type ItemPlaces, useItemPlaces } from "../_lib/useItemPlaces";
@@ -17,7 +17,12 @@ import { DayTabs } from "./DayTabs";
 
 interface ItineraryResultProps {
   // adjustments는 generate(미리보기) 응답에만 있다.
-  data: { days: Day[]; adjustments?: string[] };
+  data: {
+    days: Day[];
+    adjustments?: string[];
+    // 이동 수단이 남지 않은 옛 일정은 없거나 null이다. 자동차로 본다.
+    travelMode?: TravelMode | null;
+  };
   // 장소 사진과 분류를 이미 풀어 둔 경우(공유 SSR) 넘긴다. 없으면 조회한다.
   places?: ItemPlaces;
   // 저장 스냅샷·공유 SSR 처럼 좌표/경로를 이미 해석해둔 경우 그대로 넘긴다.
@@ -35,6 +40,8 @@ export function ItineraryResult({
   const [isMapExpanded, setIsMapExpanded] = useState(false);
 
   const { adjustments = [] } = data;
+  const knownMode = data.travelMode ?? undefined;
+  const travelMode = knownMode ?? "CAR";
   const days = useMemo(() => markStayOnly(data.days), [data.days]);
 
   // mapData 가 오면 라이브 해석은 건너뛴다(빈 배열 → 쿼리 0개).
@@ -50,7 +57,7 @@ export function ItineraryResult({
   const dayIndex = Math.max(0, Math.min(selectedIndex, days.length - 1));
   const selectedDay = days[dayIndex];
   const timedDays = days.map((day) =>
-    withTravel(day, mapDaysByIndex.get(day.dayIndex)),
+    withTravel(day, mapDaysByIndex.get(day.dayIndex), travelMode),
   );
 
   const resolvedPlaces = useItemPlaces(selectedDay, places);
@@ -86,11 +93,12 @@ export function ItineraryResult({
               day={timedDays[dayIndex]}
               mapDay={mapDay}
               places={resolvedPlaces}
-              timeNote={timeNoteOf(selectedDay, mapDay, "CAR")}
+              travelMode={knownMode}
+              timeNote={timeNoteOf(selectedDay, mapDay, travelMode)}
             />
             <DayRouteInfo
               mapDay={mapDay}
-              travelMode="CAR"
+              travelMode={travelMode}
               hasAnyRoute={hasAnyRoute}
             />
           </div>
@@ -108,6 +116,7 @@ export function ItineraryResult({
           <DayMapPanel
             days={timedDays}
             mapData={resolvedMapData}
+            travelMode={knownMode}
             selectedDayIndex={dayIndex}
             className={cn(
               "rounded-xl border border-border",

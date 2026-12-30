@@ -21,7 +21,7 @@ interface DayCardProps {
   // 장소마다 넣을 사진과 분류.
   places?: ItemPlaces;
   // 선택된 일정안의 이동수단. 길찾기는 자동차 전용이라 TRANSIT일 때 헤더 합계는
-  // 백엔드 대중교통 모델 값을 쓴다. 저장된 일정 재조회처럼 이동수단을 모르는 경로는
+  // 백엔드 대중교통 모델 값을 쓴다. 이동수단이 남지 않은 옛 일정은
   // 비워 두고, 자동차로 본다.
   travelMode?: TravelMode;
   onMoveItem?: (

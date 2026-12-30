@@ -9,7 +9,7 @@ interface TripDistanceCardProps {
   // 백엔드 스케줄러가 내려준 일자별 이동값. TRANSIT은 Kakao route가 자동차
   // 전용이라 이 값(도보+버스 모델)을 쓴다.
   days: Day[];
-  // 선택된 일정안의 이동수단. 이동수단을 모르는 호출부(저장된 일정 재조회 등)는
+  // 선택된 일정안의 이동수단. 이동수단을 모르는 호출부(이동수단이 남지 않은 옛 일정)는
   // 기존과 같은 CAR 기본값을 쓴다.
   travelMode?: TravelMode;
 }
