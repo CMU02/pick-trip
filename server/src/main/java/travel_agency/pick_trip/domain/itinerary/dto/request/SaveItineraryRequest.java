@@ -10,6 +10,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import travel_agency.pick_trip.domain.itinerary.scheduling.TravelMode;
 import travel_agency.pick_trip.domain.region.Region;
 
 /**
@@ -21,6 +22,8 @@ public record SaveItineraryRequest(
         @NotNull Region region,
         LocalDate travelDate,
         @NotNull Integer duration,
+        // 예전 앱은 보내지 않는 선택 입력이다. 없으면 저장은 null 로 두고, 수정은 저장된 값을 유지한다.
+        TravelMode travelMode,
         @NotEmpty @Valid List<DayRequest> days
 ) {
 

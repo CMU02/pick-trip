@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import travel_agency.pick_trip.domain.itinerary.entity.Itinerary;
+import travel_agency.pick_trip.domain.itinerary.scheduling.TravelMode;
 import travel_agency.pick_trip.domain.region.Region;
 
 /**
@@ -17,6 +18,8 @@ public record SharedItineraryResponse(
         Region region,
         LocalDate travelDate,
         Integer duration,
+        // 알 수 없으면 null 이다.
+        TravelMode travelMode,
         List<Day> days
 ) {
 
@@ -63,6 +66,7 @@ public record SharedItineraryResponse(
                 itinerary.getRegion(),
                 itinerary.getTravelDate(),
                 itinerary.getDuration(),
+                itinerary.getTravelMode(),
                 days
         );
     }
