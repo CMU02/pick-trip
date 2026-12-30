@@ -306,6 +306,7 @@ export function SavedItineraryScreen({
         duration: plan.duration,
         stops: await loadStopsWithTravel(queryClient, stops, contentById, isLoadingStopContents),
         titleByContentId: buildTitleByContentId(),
+        source: plan,
       });
       setPlan(saved);
       setStops(saved.stops);
@@ -347,6 +348,7 @@ export function SavedItineraryScreen({
         duration: plan.duration,
         stops,
         titleByContentId: buildTitleByContentId(),
+        source: plan,
       });
       setPlan(saved);
       setStops(saved.stops);

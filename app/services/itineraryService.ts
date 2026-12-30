@@ -1,5 +1,6 @@
 import type { ApiErrorResponse } from '../types/apiError';
 import type {
+  DayTravel,
   GenerateMode,
   ItineraryStop,
   ItinerarySuggestion,
@@ -21,7 +22,13 @@ interface ApiItem {
   endTime?: string | null;
 }
 
-interface ApiDay {
+// 예전에 앱에서 저장했거나 순서를 고친 날에는 합계가 없다.
+interface ApiDayTravel {
+  totalTravelMinutes?: number | null;
+  totalTravelKm?: number | null;
+}
+
+interface ApiDay extends ApiDayTravel {
   dayIndex: number;
   items: ApiItem[];
 }
@@ -42,6 +49,19 @@ export interface ItineraryPlan {
   travelDate: string | null;
   duration: number | null; // 박 수(0=당일치기) — 앱 내부 공용 표현
   stops: ItineraryStop[];
+  travelByDay: Record<number, DayTravel>;
+}
+
+function toTravelByDay(days: (ApiDayTravel & { dayIndex: number })[]): Record<number, DayTravel> {
+  return Object.fromEntries(
+    days.map((day) => [
+      day.dayIndex,
+      {
+        totalTravelMinutes: day.totalTravelMinutes ?? null,
+        totalTravelKm: day.totalTravelKm ?? null,
+      },
+    ]),
+  );
 }
 
 function daysToStops(days: ApiDay[]): ItineraryStop[] {
@@ -64,24 +84,54 @@ function daysToStops(days: ApiDay[]): ItineraryStop[] {
   return stops;
 }
 
-function stopsToDays(stops: ItineraryStop[], titleByContentId: Record<string, string>) {
+// 장소와 순서, 시각이 모두 서버가 준 그대로인 날만 서버 합계가 맞는다. 순서를 바꿨다 되돌리면
+// 시각이 자동차 시간으로 다시 매겨지므로 순서만 봐서는 안 된다.
+function unchangedDayTravel(
+  day: number,
+  stops: ItineraryStop[],
+  source: ServerSchedule | undefined,
+): DayTravel | undefined {
+  const dayStops = stops.filter((s) => s.day === day);
+  const sourceStops = source?.stops.filter((s) => s.day === day) ?? [];
+  const isUnchanged =
+    dayStops.length === sourceStops.length &&
+    dayStops.every((stop, i) => {
+      const { contentId, startTime, endTime } = sourceStops[i];
+      return (
+        stop.contentId === contentId && stop.startTime === startTime && stop.endTime === endTime
+      );
+    });
+  return isUnchanged ? source?.travelByDay[day] : undefined;
+}
+
+function stopsToDays(
+  stops: ItineraryStop[],
+  titleByContentId: Record<string, string>,
+  source: ServerSchedule | undefined,
+) {
   const dayIndexes = Array.from(new Set(stops.map((s) => s.day))).sort((a, b) => a - b);
-  return dayIndexes.map((dayIndex) => ({
-    dayIndex,
-    items: stops
-      .filter((s) => s.day === dayIndex)
-      .map((s, order) => ({
-        contentId: s.contentId,
-        // ''는 nullish가 아니라 그대로 나가던 값 — 이름을 아직 못 불러온 장소(AI 추가)는 null로 보낸다.
-        title: titleByContentId[s.contentId] || null,
-        order,
-        reason: s.reason,
-        pinned: false,
-        // ''는 서버가 시각으로 읽지 못한다. undefined로 바꿔 요청에서 뺀다.
-        startTime: s.startTime || undefined,
-        endTime: s.endTime || undefined,
-      })),
-  }));
+  return dayIndexes.map((dayIndex) => {
+    const travel = unchangedDayTravel(dayIndex, stops, source);
+    return {
+      dayIndex,
+      items: stops
+        .filter((s) => s.day === dayIndex)
+        .map((s, order) => ({
+          contentId: s.contentId,
+          // ''는 nullish가 아니라 그대로 나가던 값 — 이름을 아직 못 불러온 장소(AI 추가)는 null로 보낸다.
+          title: titleByContentId[s.contentId] || null,
+          order,
+          reason: s.reason,
+          pinned: false,
+          // ''는 서버가 시각으로 읽지 못한다. undefined로 바꿔 요청에서 뺀다.
+          startTime: s.startTime || undefined,
+          endTime: s.endTime || undefined,
+        })),
+      // 모르는 합계는 undefined로 바꿔 요청에서 뺀다.
+      totalTravelMinutes: travel?.totalTravelMinutes ?? undefined,
+      totalTravelKm: travel?.totalTravelKm ?? undefined,
+    };
+  });
 }
 
 function toPlan(data: SavedResponse): ItineraryPlan {
@@ -92,8 +142,12 @@ function toPlan(data: SavedResponse): ItineraryPlan {
     travelDate: data.travelDate,
     duration: apiDurationToNights(data.duration),
     stops: daysToStops(data.days),
+    travelByDay: toTravelByDay(data.days),
   };
 }
+
+// 고치기 전, 서버가 준 일정(만든 안이나 저장된 일정)과 그 하루 이동 합계.
+type ServerSchedule = Pick<ItineraryPlan, 'stops' | 'travelByDay'>;
 
 interface SavePlanInput {
   title: string;
@@ -103,6 +157,9 @@ interface SavePlanInput {
   stops: ItineraryStop[];
   titleByContentId: Record<string, string>;
   travelMode?: TravelMode; // 모르면 비운다. 수정 요청에 없으면 서버가 저장된 값을 유지한다.
+  // 고치지 않은 날의 이동 합계를 여기서 옮긴다. 수정 요청은 일정 전체를 바꾸므로 빠뜨리면
+  // 저장된 합계가 지워진다. 서버가 만들지 않은 일정(비로그인 예시)이면 비운다.
+  source?: ServerSchedule;
 }
 
 // 서버 SaveItineraryRequest 계약: title(1자 이상)·region(enum)·duration(필수)·days(1개 이상).
@@ -114,7 +171,7 @@ export function toSaveBody(input: SavePlanInput) {
     region: input.region.toUpperCase(),
     travelDate: input.travelDate,
     duration: nightsToApiDuration(input.duration) ?? lastDay,
-    days: stopsToDays(input.stops, input.titleByContentId),
+    days: stopsToDays(input.stops, input.titleByContentId, input.source),
     ...(input.travelMode && { travelMode: input.travelMode }),
   };
 }
@@ -187,7 +244,7 @@ interface GenerateApiItem {
   notes?: string[]; // 구버전 서버는 안 보낸다.
 }
 
-interface GenerateApiDay {
+interface GenerateApiDay extends ApiDayTravel {
   dayIndex: number;
   items: GenerateApiItem[];
 }
@@ -263,6 +320,7 @@ function toPreview(data: GenerateApiResponse): ItineraryPreview {
       travelMode: variant.travelMode,
       title: variant.title,
       stops: generateDaysToStops(variant.days),
+      travelByDay: toTravelByDay(variant.days),
       adjustments: variant.adjustments,
       unplaced: variant.unplaced ?? [],
       metrics: variant.metrics,

@@ -9,6 +9,7 @@ vi.mock('expo-secure-store', () => ({
 
 const { generateItineraryPreview, getItineraryPlan, toSaveBody, updateItineraryPlan } =
   await import('./itineraryService');
+const { moveStop, removeStop, withTravelTimes } = await import('./scheduleActions');
 const { apiClient } = await import('./apiClient');
 
 function stop(contentId: string, day: number): ItineraryStop {
@@ -159,6 +160,122 @@ describe('저장한 일정의 방문 시각', () => {
       ['09:00', '10:30'],
       ['11:27', '12:40'],
     ]);
+  });
+});
+
+describe('하루 이동 합계', () => {
+  const item = (contentId: string, order: number, startTime: string, endTime: string) => ({
+    contentId,
+    title: contentId,
+    order,
+    reason: '이유',
+    startTime,
+    endTime,
+  });
+  const days = [
+    {
+      dayIndex: 1,
+      items: [item('a', 0, '09:00', '10:00'), item('b', 1, '10:40', '11:40')],
+      totalTravelMinutes: 40,
+      totalTravelKm: 20.5,
+    },
+    {
+      dayIndex: 2,
+      items: [item('c', 0, '09:00', '10:00'), item('d', 1, '10:15', '11:00')],
+      totalTravelMinutes: 15,
+      totalTravelKm: 7.25,
+    },
+  ];
+  const saved = { itineraryId: 'it-1', title: '영주 여행', region: 'YEONGJU', travelDate: null };
+  const open = async (savedDays: object[] = days) => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      data: { ...saved, duration: 2, days: savedDays },
+    });
+    return getItineraryPlan('it-1');
+  };
+  // 보내는 JSON에서 본다. 값이 undefined인 키는 여기서 빠진다.
+  const sentTotals = (
+    stops: ItineraryStop[],
+    source?: Parameters<typeof toSaveBody>[0]['source'],
+  ) =>
+    JSON.parse(JSON.stringify(toSaveBody({ ...base, stops, source }))).days.map(
+      (day: { totalTravelMinutes?: number; totalTravelKm?: number }) => [
+        day.totalTravelMinutes,
+        day.totalTravelKm,
+      ],
+    );
+  const DAY1 = [40, 20.5];
+  const DAY2 = [15, 7.25];
+  const NONE = [undefined, undefined];
+
+  it('새로 만든 안의 합계를 저장 요청에 싣는다', async () => {
+    const generated = days.map((day) => ({
+      ...day,
+      items: day.items.map((i) => ({ ...i, addedByAi: false, addedForRest: false })),
+    }));
+    vi.spyOn(apiClient, 'post').mockResolvedValue({
+      data: {
+        region: 'YEONGJU',
+        travelDate: null,
+        duration: 2,
+        variants: [
+          { label: '', travelMode: 'TRANSIT', title: '', days: generated, adjustments: [] },
+        ],
+        suggestions: [],
+      },
+    });
+    const [variant] = (await generateItineraryPreview()).variants;
+    expect(sentTotals(variant.stops, variant)).toEqual([DAY1, DAY2]);
+  });
+
+  // 수정 요청은 일정 전체를 바꾸므로, 싣지 않으면 저장된 합계가 지워진다.
+  it('저장한 일정을 고치지 않고 다시 보내면 합계가 유지된다', async () => {
+    const plan = await open();
+    expect(sentTotals(plan.stops, plan)).toEqual([DAY1, DAY2]);
+  });
+
+  it('순서를 바꾼 날의 합계만 뺀다', async () => {
+    const plan = await open();
+    expect(sentTotals(moveStop(plan.stops, 'b', 'up'), plan)).toEqual([NONE, DAY2]);
+  });
+
+  // 마지막 장소를 빼면 남은 장소의 시각은 그대로다.
+  it('마지막 장소를 뺀 날의 합계도 뺀다', async () => {
+    const plan = await open();
+    expect(sentTotals(removeStop(plan.stops, 'd'), plan)).toEqual([DAY1, NONE]);
+  });
+
+  // 되돌려도 시각은 자동차 시간으로 다시 매겨져 대중교통 합계와 맞지 않는다.
+  it('순서를 바꿨다 되돌려도 시각이 달라졌으면 뺀다', async () => {
+    const plan = await open();
+    const restored = moveStop(moveStop(plan.stops, 'b', 'up'), 'a', 'up');
+    const route = (durationMinutes: number) => ({
+      1: {
+        distanceBasis: 'ROAD' as const,
+        legs: [{ fromContentId: 'a', toContentId: 'b', distanceKm: 12, durationMinutes }],
+        totalDistanceKm: 12,
+        totalDurationMinutes: durationMinutes,
+        road: null,
+      },
+    });
+    expect(sentTotals(withTravelTimes(restored, route(23)), plan)).toEqual([NONE, DAY2]);
+    expect(sentTotals(withTravelTimes(restored, route(40)), plan)).toEqual([DAY1, DAY2]);
+  });
+
+  it('합계를 모르면 지어내지 않고 뺀다', async () => {
+    const plan = await open([
+      { ...days[0], totalTravelMinutes: null, totalTravelKm: null },
+      { dayIndex: 2, items: days[1].items },
+    ]);
+    expect(sentTotals(plan.stops, plan)).toEqual([NONE, NONE]);
+    expect(sentTotals(plan.stops)).toEqual([NONE, NONE]);
+  });
+
+  it('이동이 없는 날의 0도 그대로 싣는다', async () => {
+    const plan = await open([
+      { dayIndex: 1, items: [days[0].items[0]], totalTravelMinutes: 0, totalTravelKm: 0 },
+    ]);
+    expect(sentTotals(plan.stops, plan)).toEqual([[0, 0]]);
   });
 });
 

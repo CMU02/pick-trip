@@ -19,6 +19,12 @@ export interface ItineraryStop {
   notes?: string[];
 }
 
+// 서버가 계산한 하루 이동 합계. 모르면 null이다.
+export interface DayTravel {
+  totalTravelMinutes: number | null;
+  totalTravelKm: number | null;
+}
+
 export interface Itinerary {
   totalDays: number;
   stops: ItineraryStop[];
@@ -56,6 +62,7 @@ export interface ItineraryVariant {
   travelMode: TravelMode;
   title: string;
   stops: ItineraryStop[];
+  travelByDay: Record<number, DayTravel>;
   adjustments: string[];
   unplaced: UnplacedPlace[];
   metrics: VariantMetrics;
