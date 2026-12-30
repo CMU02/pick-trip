@@ -17,6 +17,13 @@ export interface ItineraryStop {
   addedForRest: boolean;
   // 장소별 안내(휴무·개장 전 대기 등). 생성(미리보기) 응답에만 있고 구버전 응답·저장된 일정엔 없다.
   notes?: string[];
+  // 아래는 서버가 준 값이다. 앱 화면에는 쓰지 않지만, 저장 요청은 일정 전체를 바꾸므로 되돌려 보낸다.
+  title?: string | null;
+  // 웹에서 고정한 장소인지.
+  pinned?: boolean;
+  // 앞 장소에서 오는 길의 상승 고도(m)와 오르막으로 늘어난 시간(분).
+  elevationGainMeters?: number;
+  inclinePenaltyMinutes?: number;
 }
 
 // 서버가 계산한 하루 이동 합계. 모르면 null이다.
