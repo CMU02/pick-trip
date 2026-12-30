@@ -12,9 +12,16 @@ import { apiDurationToNights, nightsToApiDuration } from '../utils/tripDate';
 import { apiClient } from './apiClient';
 import type { SavedItinerarySummary } from './itineraryHistoryStorage';
 
-interface ApiItem {
+// 앞 장소에서 오는 길의 값이라 첫 장소는 0이다. 구버전 서버는 안 보낸다.
+interface ApiIncline {
+  elevationGainMeters?: number;
+  inclinePenaltyMinutes?: number;
+}
+
+interface ApiItem extends ApiIncline {
   contentId: string;
   title: string | null;
+  pinned?: boolean;
   order: number;
   reason: string;
   // "HH:mm". 예전에 저장한 일정처럼 시각이 없으면 null이다.
@@ -78,30 +85,28 @@ function daysToStops(days: ApiDay[]): ItineraryStop[] {
         // 저장된 일정 조회(SavedResponse)엔 이 필드가 없다 — 항상 false로 채운다.
         addedByAi: false,
         addedForRest: false,
+        title: item.title,
+        pinned: item.pinned,
+        elevationGainMeters: item.elevationGainMeters,
+        inclinePenaltyMinutes: item.inclinePenaltyMinutes,
       });
     }
   }
   return stops;
 }
 
-// 장소와 순서, 시각이 모두 서버가 준 그대로인 날만 서버 합계가 맞는다. 순서를 바꿨다 되돌리면
+// 하루의 앞에서부터 장소와 순서, 시각이 모두 서버가 준 그대로인 곳의 수. 순서를 바꿨다 되돌리면
 // 시각이 자동차 시간으로 다시 매겨지므로 순서만 봐서는 안 된다.
-function unchangedDayTravel(
-  day: number,
-  stops: ItineraryStop[],
-  source: ServerSchedule | undefined,
-): DayTravel | undefined {
-  const dayStops = stops.filter((s) => s.day === day);
-  const sourceStops = source?.stops.filter((s) => s.day === day) ?? [];
-  const isUnchanged =
-    dayStops.length === sourceStops.length &&
-    dayStops.every((stop, i) => {
-      const { contentId, startTime, endTime } = sourceStops[i];
-      return (
-        stop.contentId === contentId && stop.startTime === startTime && stop.endTime === endTime
-      );
-    });
-  return isUnchanged ? source?.travelByDay[day] : undefined;
+function countUnchanged(dayStops: ItineraryStop[], sourceStops: ItineraryStop[]): number {
+  const firstChanged = dayStops.findIndex((stop, i) => {
+    const source = sourceStops[i];
+    return (
+      stop.contentId !== source?.contentId ||
+      stop.startTime !== source.startTime ||
+      stop.endTime !== source.endTime
+    );
+  });
+  return firstChanged === -1 ? dayStops.length : firstChanged;
 }
 
 function stopsToDays(
@@ -111,22 +116,29 @@ function stopsToDays(
 ) {
   const dayIndexes = Array.from(new Set(stops.map((s) => s.day))).sort((a, b) => a - b);
   return dayIndexes.map((dayIndex) => {
-    const travel = unchangedDayTravel(dayIndex, stops, source);
+    const dayStops = stops.filter((s) => s.day === dayIndex);
+    const sourceStops = source?.stops.filter((s) => s.day === dayIndex) ?? [];
+    const unchanged = countUnchanged(dayStops, sourceStops);
+    const isDayUnchanged = unchanged === dayStops.length && unchanged === sourceStops.length;
+    // 하루 전체가 서버가 준 그대로일 때만 서버 합계가 맞는다.
+    const travel = isDayUnchanged ? source?.travelByDay[dayIndex] : undefined;
     return {
       dayIndex,
-      items: stops
-        .filter((s) => s.day === dayIndex)
-        .map((s, order) => ({
-          contentId: s.contentId,
-          // ''는 nullish가 아니라 그대로 나가던 값 — 이름을 아직 못 불러온 장소(AI 추가)는 null로 보낸다.
-          title: titleByContentId[s.contentId] || null,
-          order,
-          reason: s.reason,
-          pinned: false,
-          // ''는 서버가 시각으로 읽지 못한다. undefined로 바꿔 요청에서 뺀다.
-          startTime: s.startTime || undefined,
-          endTime: s.endTime || undefined,
-        })),
+      items: dayStops.map((s, order) => ({
+        contentId: s.contentId,
+        // ''는 nullish가 아니라 그대로 나가던 값 — 이름을 아직 못 불러온 장소는 저장된 이름을 쓰고,
+        // 그것도 없으면(AI 추가) null로 보낸다.
+        title: titleByContentId[s.contentId] || s.title || null,
+        order,
+        reason: s.reason,
+        pinned: s.pinned ?? false,
+        // ''는 서버가 시각으로 읽지 못한다. undefined로 바꿔 요청에서 뺀다.
+        startTime: s.startTime || undefined,
+        endTime: s.endTime || undefined,
+        // 앞 장소에서 오는 길의 값이라, 고친 곳부터는 맞지 않아 뺀다.
+        elevationGainMeters: order < unchanged ? s.elevationGainMeters : undefined,
+        inclinePenaltyMinutes: order < unchanged ? s.inclinePenaltyMinutes : undefined,
+      })),
       // 모르는 합계는 undefined로 바꿔 요청에서 뺀다.
       totalTravelMinutes: travel?.totalTravelMinutes ?? undefined,
       totalTravelKm: travel?.totalTravelKm ?? undefined,
@@ -157,8 +169,8 @@ interface SavePlanInput {
   stops: ItineraryStop[];
   titleByContentId: Record<string, string>;
   travelMode?: TravelMode; // 모르면 비운다. 수정 요청에 없으면 서버가 저장된 값을 유지한다.
-  // 고치지 않은 날의 이동 합계를 여기서 옮긴다. 수정 요청은 일정 전체를 바꾸므로 빠뜨리면
-  // 저장된 합계가 지워진다. 서버가 만들지 않은 일정(비로그인 예시)이면 비운다.
+  // 고치지 않은 날의 이동 합계와 오르막 값을 가려낼 기준이다. 수정 요청은 일정 전체를 바꾸므로
+  // 빠뜨리면 저장된 값이 지워진다. 서버가 만들지 않은 일정(비로그인 예시)이면 비운다.
   source?: ServerSchedule;
 }
 
@@ -232,7 +244,7 @@ export async function listItineraryPlans(): Promise<SavedItinerarySummary[]> {
 // /itineraries/generate 전용 응답 모양이다. 저장된 일정(SavedResponse)과 달리 이동수단별
 // variants가 있고, 각 아이템에 방문 시각(startTime/endTime)이 늘 있으며 AI 추가 여부도
 // 온다 — 그래서 SavedResponse/daysToStops를 재사용하지 않고 이 응답 전용 매핑을 따로 둔다.
-interface GenerateApiItem {
+interface GenerateApiItem extends ApiIncline {
   contentId: string;
   title: string | null;
   order: number;
@@ -304,6 +316,9 @@ function generateDaysToStops(days: GenerateApiDay[]): ItineraryStop[] {
         addedByAi: item.addedByAi,
         addedForRest: item.addedForRest,
         notes: item.notes,
+        title: item.title,
+        elevationGainMeters: item.elevationGainMeters,
+        inclinePenaltyMinutes: item.inclinePenaltyMinutes,
       });
     }
   }
