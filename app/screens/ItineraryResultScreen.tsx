@@ -759,6 +759,7 @@ export function ItineraryResultScreen({
         titleByContentId,
         // 지금 보고 있는 안의 이동 수단. 안이 없는 일정(비로그인 예시 등)은 모르므로 보내지 않는다.
         travelMode: variants[selectedVariantIndex]?.travelMode,
+        source: variants[selectedVariantIndex],
       };
       const saved = itineraryId
         ? await updateItineraryPlan(itineraryId, input)
