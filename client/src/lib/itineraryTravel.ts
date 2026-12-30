@@ -86,7 +86,27 @@ function gapBetween(from: Item, to: Item): number | null {
  * 봐준다. 짧은 길은 몇 분 차이로도 넘고 긴 길은 대기까지 덮으므로 3분에서 15분 사이로 둔다.
  */
 const hasNoWaiting = (gap: number, road: number): boolean =>
-  gap <= road + Math.min(15, Math.max(3, road * 0.3));
+  gap <= road + roadSlack(road);
+const roadSlack = (road: number) => Math.min(15, Math.max(3, road * 0.3));
+
+/**
+ * 고쳐서 자동차 시간을 넣은 채 저장한 대중교통 날인지. 저장하면 excludesTravel이 사라지지만,
+ * 고친 날은 합계가 비고 바꾼 곳부터 끝까지 자동차 시간으로 이어진다. 앱은 합계를
+ * 보내지 않아 대중교통 시각 그대로 합계만 비므로 마지막 구간이 자동차 시간인지 본다.
+ */
+export function isSavedWithCarTimes(
+  day: Day,
+  mapDay: ItineraryMapDay | undefined,
+): boolean {
+  const { items, totalTravelMinutes } = day;
+  const last = items.length - 1;
+  if (last < 1 || typeof totalTravelMinutes === "number") return false;
+  const leg = legTo(day, mapDay, last);
+  const gap = gapBetween(items[last - 1], items[last]);
+  if (!leg || gap === null) return false;
+  const road = minutesOf(leg);
+  return Math.abs(gap - road) <= roadSlack(road);
+}
 
 /** 구간의 합이 total이 되게 비율로 맞춘다. 어느 구간도 1분보다 짧거나 max보다 길지 않다. */
 function fitTo(

@@ -100,12 +100,13 @@ const nameInput = () => screen.getByRole("textbox", { name: "일정 이름" });
 
 describe("TripClient", () => {
   let server: ItineraryServer;
+  let stored: Record<string, unknown>;
 
   beforeEach(() => {
     push.mockReset();
     resetItineraryStores();
     server = createItineraryServer();
-    let stored: Record<string, unknown> = detail();
+    stored = detail();
     server.answers[DETAIL] = () => stored;
     server.answers[PATCH] = (body: SaveItineraryRequest) => {
       stored = {
@@ -241,12 +242,11 @@ describe("TripClient", () => {
     });
 
     it("이동 수단을 알면 대중교통 시간을 보이고, 고쳐 저장해도 자동차 합계를 넣지 않는다", async () => {
-      server.answers[DETAIL] = () =>
-        detail({
-          travelMode: "TRANSIT",
-          duration: 1,
-          days: [detail().days[0]],
-        });
+      stored = detail({
+        travelMode: "TRANSIT",
+        duration: 1,
+        days: [detail().days[0]],
+      });
       server.directions.mockResolvedValue({
         ok: true,
         route: {
@@ -273,7 +273,13 @@ describe("TripClient", () => {
       ).toBeInTheDocument();
       await click("변경사항 저장");
       await screen.findByRole("button", { name: "일정 수정" });
+      expect(modified()).not.toHaveProperty("travelMode");
       expect(modified().days[0].totalTravelMinutes).toBeUndefined();
+      expect(modified().days[0].totalTravelKm).toBeUndefined();
+      // 저장하면 고친 표시가 사라져도 자동차 시각이라는 말은 남아야 한다.
+      expect(
+        await screen.findByText("바꾼 곳부터는 자동차로 갈 때의 시각이에요"),
+      ).toBeInTheDocument();
     });
 
     it("고른 날의 핀을 놓고, 떠나면 거둔다", async () => {
