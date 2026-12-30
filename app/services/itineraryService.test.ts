@@ -64,6 +64,16 @@ describe('toSaveBody', () => {
     expect(toSaveBody({ ...base, title: '  영주 여행 ' }).title).toBe('영주 여행');
   });
 
+  it('고른 안의 이동 수단을 싣는다', () => {
+    expect(toSaveBody({ ...base, travelMode: 'TRANSIT' })).toHaveProperty('travelMode', 'TRANSIT');
+  });
+
+  // 수정 요청에 이 키가 없어야 서버가 저장된 이동 수단을 유지한다.
+  it('이동 수단을 모르면 요청에서 뺀다', () => {
+    expect(toSaveBody(base)).not.toHaveProperty('travelMode');
+    expect(toSaveBody({ ...base, travelMode: undefined })).not.toHaveProperty('travelMode');
+  });
+
   // 보내는 JSON을 본다. 값이 undefined인 키는 여기서 빠진다.
   const sentItem = (times: { startTime: string; endTime: string }) =>
     JSON.parse(JSON.stringify(toSaveBody({ ...base, stops: [{ ...stop('a', 1), ...times }] })))

@@ -757,6 +757,8 @@ export function ItineraryResultScreen({
         duration: plan?.duration ?? duration,
         stops: await loadStopsWithTravel(queryClient, stops, contentById, isLoadingStopContents),
         titleByContentId,
+        // 지금 보고 있는 안의 이동 수단. 안이 없는 일정(비로그인 예시 등)은 모르므로 보내지 않는다.
+        travelMode: variants[selectedVariantIndex]?.travelMode,
       };
       const saved = itineraryId
         ? await updateItineraryPlan(itineraryId, input)

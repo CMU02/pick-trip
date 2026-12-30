@@ -102,6 +102,7 @@ interface SavePlanInput {
   duration: number | null; // 박 수(0=당일치기)
   stops: ItineraryStop[];
   titleByContentId: Record<string, string>;
+  travelMode?: TravelMode; // 모르면 비운다. 수정 요청에 없으면 서버가 저장된 값을 유지한다.
 }
 
 // 서버 SaveItineraryRequest 계약: title(1자 이상)·region(enum)·duration(필수)·days(1개 이상).
@@ -114,6 +115,7 @@ export function toSaveBody(input: SavePlanInput) {
     travelDate: input.travelDate,
     duration: nightsToApiDuration(input.duration) ?? lastDay,
     days: stopsToDays(input.stops, input.titleByContentId),
+    ...(input.travelMode && { travelMode: input.travelMode }),
   };
 }
 
