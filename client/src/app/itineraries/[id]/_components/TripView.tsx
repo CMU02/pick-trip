@@ -42,6 +42,7 @@ const contentsOf = (days: Day[]) =>
 /** 저장한 일정을 보거나 고친다. 고치던 것은 저장하거나 취소할 때까지 스토어에 남는다. */
 export function TripView({ data }: { data: ItineraryResponse }) {
   const { itineraryId, title, region, travelDate, duration } = data;
+  const travelMode = data.travelMode ?? undefined;
   const router = useRouter();
   const edit = useTripEditStore((s) => s.edits[itineraryId]);
   const isSaving = useTripEditStore((s) => s.saving.includes(itineraryId));
@@ -112,7 +113,7 @@ export function TripView({ data }: { data: ItineraryResponse }) {
   async function handleSave() {
     setSaveError(null);
     try {
-      await saveDays(itineraryId, days);
+      await saveDays(itineraryId, days, travelMode);
     } catch (err) {
       if (isShownRef.current) {
         setSaveError(parseApiError(err));
@@ -139,6 +140,7 @@ export function TripView({ data }: { data: ItineraryResponse }) {
       days={days}
       timetableRef={timetableRef}
       mapData={mapData}
+      travelMode={travelMode}
       owner="trip"
       selectedDay={selectedDay}
       onSelectDay={setSelectedDay}

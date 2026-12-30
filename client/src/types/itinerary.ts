@@ -43,6 +43,8 @@ export interface SaveItineraryRequest {
   region: Region;
   travelDate: string; // "YYYY-MM-DD"
   duration: number;
+  // 처음 저장할 때만 보낸다. 고칠 때 비우면 서버가 저장된 값을 그대로 둔다.
+  travelMode?: TravelMode;
   days: DayRequest[];
 }
 
@@ -78,6 +80,8 @@ export interface ItineraryResponse {
   region: Region;
   travelDate: string;
   duration: number;
+  // 이동 수단을 남기기 전에 저장했거나 옛 앱에서 저장한 일정은 null이다.
+  travelMode?: TravelMode | null;
   lastModifiedAt: string; // ISO 8601
   days: Day[];
 }
@@ -291,5 +295,7 @@ export interface SharedItineraryResponse {
   region: Region;
   travelDate: string;
   duration: number;
+  // 저장한 일정의 travelMode와 같다.
+  travelMode?: TravelMode | null;
   days: Day[];
 }

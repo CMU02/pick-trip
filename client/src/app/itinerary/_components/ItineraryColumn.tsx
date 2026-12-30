@@ -63,7 +63,7 @@ interface ItineraryColumnProps {
   onSelectDay: (index: number) => void;
   // 없으면 보기만 한다.
   onEdit?: (change: (days: Day[]) => Day[]) => void;
-  // 저장한 일정은 이동 수단을 몰라 비운다. 자동차로 본다.
+  // 이동 수단이 남지 않은 옛 일정은 비운다. 자동차로 본다.
   travelMode?: TravelMode;
   // 제목 아래에 적을 여행 전체의 이동 한 줄. heading을 주면 쓰지 않는다.
   travel?: string | null;

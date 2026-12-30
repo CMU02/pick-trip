@@ -11,7 +11,7 @@ const LAST_MINUTE = 24 * 60 - 1;
 // "12:00까지 대기"처럼 방문 시각을 전제로 한 메모. 휴무처럼 날짜만 보는 메모에는
 // 시각이 없다.
 const TIME_IN_NOTE = /\d{1,2}:\d{2}/;
-// 저장한 일정에는 이동 수단이 없어 대중교통으로 짠 날도 자동차로 읽힌다. 서버 합계가
+// 이동 수단이 남지 않은 옛 일정은 대중교통으로 짠 날도 자동차로 읽힌다. 서버 합계가
 // 길찾기보다 이만큼 길면 자동차 시간이 아니다. 짧은 길은 몇 분 차이로도 2배가 되므로
 // 차이(분)도 함께 본다.
 const OTHER_MODE_RATIO = 2;
@@ -86,7 +86,27 @@ function gapBetween(from: Item, to: Item): number | null {
  * 봐준다. 짧은 길은 몇 분 차이로도 넘고 긴 길은 대기까지 덮으므로 3분에서 15분 사이로 둔다.
  */
 const hasNoWaiting = (gap: number, road: number): boolean =>
-  gap <= road + Math.min(15, Math.max(3, road * 0.3));
+  gap <= road + roadSlack(road);
+const roadSlack = (road: number) => Math.min(15, Math.max(3, road * 0.3));
+
+/**
+ * 고쳐서 자동차 시간을 넣은 채 저장한 대중교통 날인지. 저장하면 excludesTravel이 사라지지만,
+ * 고친 날은 합계가 비고 바꾼 곳부터 끝까지 자동차 시간으로 이어진다. 앱은 합계를
+ * 보내지 않아 대중교통 시각 그대로 합계만 비므로 마지막 구간이 자동차 시간인지 본다.
+ */
+export function isSavedWithCarTimes(
+  day: Day,
+  mapDay: ItineraryMapDay | undefined,
+): boolean {
+  const { items, totalTravelMinutes } = day;
+  const last = items.length - 1;
+  if (last < 1 || typeof totalTravelMinutes === "number") return false;
+  const leg = legTo(day, mapDay, last);
+  const gap = gapBetween(items[last - 1], items[last]);
+  if (!leg || gap === null) return false;
+  const road = minutesOf(leg);
+  return Math.abs(gap - road) <= roadSlack(road);
+}
 
 /** 구간의 합이 total이 되게 비율로 맞춘다. 어느 구간도 1분보다 짧거나 max보다 길지 않다. */
 function fitTo(
@@ -163,7 +183,7 @@ function allRoadMinutes(
 /**
  * 서버 합계를 자동차 시간으로 볼 수 없는 날이면 대신 보일 길찾기 시간들, 아니면 null이다.
  * "차로 1시간 35분"처럼 틀린 말이 되지 않게 보이는 값만 바꾼다. 저장할 합계는 그대로다.
- * 이동 수단을 알면(저장하기 전) 짐작하지 않는다.
+ * 이동 수단을 알면 짐작하지 않는다.
  */
 function otherModeRoads(
   day: Day,
@@ -184,7 +204,7 @@ function otherModeRoads(
  * 자동차로 items[i]에서 items[i + 1]까지 걸리는 시간(분). 서버가 시각을 매길 때와 웹이 지도에
  * 길을 그릴 때 쓰는 길찾기는 서로 달라 시간이 다르다. 보이는 시간은 시각표와 맞고, 더하면
  * 하루 합계가 되어야 하므로 길찾기 시간을 그대로 쓰지 않는다. 모르면 null이다.
- * travelMode는 이동 수단을 모르는 일정(저장한 뒤)이면 비운다.
+ * travelMode는 이동 수단이 남지 않은 옛 일정이면 비운다.
  */
 export function legMinutes(
   day: Day,

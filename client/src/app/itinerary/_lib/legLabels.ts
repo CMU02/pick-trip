@@ -1,6 +1,10 @@
 import { haversineKm } from "@/lib/geo";
 import { formatDistanceKm, formatTravelMinutes } from "@/lib/itinerary";
-import { hasUnknownTravel, legMinutes } from "@/lib/itineraryTravel";
+import {
+  hasUnknownTravel,
+  isSavedWithCarTimes,
+  legMinutes,
+} from "@/lib/itineraryTravel";
 import type { Day, TravelMode } from "@/types/itinerary";
 import type { ItineraryMapDay, RouteSegment } from "@/types/map";
 
@@ -35,8 +39,9 @@ export function timeNoteOf(
   if (hasUnknownTravel(day, mapDay)) {
     return "이동 시간을 모르는 구간은 빼고 이은 시각이에요";
   }
+  if (travelMode === "CAR") return null;
   const isRetimed = day.items.some((item, i) => i > 0 && item.excludesTravel);
-  return isRetimed && travelMode !== "CAR"
+  return isRetimed || isSavedWithCarTimes(day, mapDay)
     ? "바꾼 곳부터는 자동차로 갈 때의 시각이에요"
     : null;
 }

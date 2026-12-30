@@ -447,5 +447,53 @@ describe("ItineraryResult", () => {
       expect(screen.getByText("2곳 · 55분 · 30km")).toBeInTheDocument();
       expect(container).not.toHaveTextContent("2시간 30분");
     });
+
+    it("이동 수단을 알면 대중교통 시간으로 적는다", () => {
+      render(
+        <ItineraryResult
+          data={{ travelMode: "TRANSIT", days: [day()] }}
+          mapData={mapData}
+        />,
+      );
+
+      expect(screen.getByText("대중교통 이동").nextSibling).toHaveTextContent(
+        "50분 · 31km",
+      );
+      expect(screen.getByText("도로 30km · 차로 약 55분")).toBeInTheDocument();
+      expect(screen.getByText("2곳 · 50분 · 31km")).toBeInTheDocument();
+      expect(
+        screen.getByText(/도보·대중교통 소요시간 근사치예요/),
+      ).toBeInTheDocument();
+    });
+
+    it.each([
+      ["고쳐 저장해 자동차 시간으로 이어진 날", "11:50", true],
+      ["앱에서 합계 없이 저장한 날", "13:30", false],
+    ])(
+      "대중교통 일정, %s: 자동차 시각이라고 알리는지 %s %s",
+      (_, startTime, isNoted) => {
+        const [first, second] = day().items;
+        render(
+          <ItineraryResult
+            data={{
+              travelMode: "TRANSIT",
+              days: [
+                day({
+                  totalTravelMinutes: null,
+                  totalTravelKm: null,
+                  items: [first, { ...second, startTime }],
+                }),
+              ],
+            }}
+            mapData={mapData}
+          />,
+        );
+
+        const note = screen.queryByText(
+          "바꾼 곳부터는 자동차로 갈 때의 시각이에요",
+        );
+        expect(note !== null).toBe(isNoted);
+      },
+    );
   });
 });

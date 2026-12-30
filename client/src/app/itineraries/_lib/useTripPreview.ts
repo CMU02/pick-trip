@@ -31,6 +31,7 @@ export function useTripPreview(trip: ItinerarySummary | null): string | null {
   });
   const isReady = Boolean(detail) && mapData.status !== "loading";
 
+  const travelMode = detail?.travelMode ?? undefined;
   const tripId = detail === null ? null : (trip?.itineraryId ?? null);
   const [shownId, setShownId] = useState<string | null>(null);
   const isChanged = tripId === null || isReady;
@@ -44,13 +45,14 @@ export function useTripPreview(trip: ItinerarySummary | null): string | null {
         withTravel(
           day,
           mapData.days.find((d) => d.dayIndex === day.dayIndex),
+          travelMode,
         ),
       );
       setScene(
         buildTripScene({ summary: trip, days: timedDays, mapData, places }),
       );
     }
-  }, [trip, tripId, isReady, days, mapData, places]);
+  }, [trip, tripId, isReady, days, mapData, places, travelMode]);
 
   // 장면이 바뀔 때마다 지우면 고른 핀이 풀리므로 떠날 때만 지운다.
   useEffect(() => () => useMapStageStore.getState().clearScene("saved"), []);
