@@ -192,7 +192,7 @@ class ItineraryServiceTest {
 
     private SaveItineraryRequest saveRequest() {
         return new SaveItineraryRequest(
-                "새 제목", Region.HADONG, LocalDate.of(2026, 7, 1), 2,
+                "새 제목", Region.HADONG, LocalDate.of(2026, 7, 1), 2, null,
                 List.of(new SaveItineraryRequest.DayRequest(1, List.of(
                         new SaveItineraryRequest.ItemRequest(
                                 "c1", "title-c1", 1, "이유1", true,
@@ -206,7 +206,7 @@ class ItineraryServiceTest {
 
     private SaveItineraryRequest requestWithPlacementReason() {
         return new SaveItineraryRequest(
-                "새 제목", Region.HADONG, LocalDate.of(2026, 7, 1), 1,
+                "새 제목", Region.HADONG, LocalDate.of(2026, 7, 1), 1, null,
                 List.of(new SaveItineraryRequest.DayRequest(1, List.of(
                         new SaveItineraryRequest.ItemRequest(
                                 "c1", "title-c1", 1, "1일차 오전에 배치했습니다.", false,
@@ -1859,6 +1859,7 @@ class ItineraryServiceTest {
         private SaveItineraryRequest toSaveRequest(ItineraryGenerateResponse generated) {
             return new SaveItineraryRequest(
                     generated.title(), generated.region(), generated.travelDate(), generated.duration(),
+                    generated.variants().getFirst().travelMode(),
                     generated.days().stream()
                             .map(day -> new SaveItineraryRequest.DayRequest(
                                     day.dayIndex(),
@@ -1934,7 +1935,7 @@ class ItineraryServiceTest {
             given(itineraryRepository.save(any(Itinerary.class)))
                     .willAnswer(invocation -> invocation.getArgument(0));
             SaveItineraryRequest request = new SaveItineraryRequest(
-                    "경사 코스", Region.HADONG, LocalDate.of(2026, 7, 1), 1,
+                    "경사 코스", Region.HADONG, LocalDate.of(2026, 7, 1), 1, null,
                     List.of(new SaveItineraryRequest.DayRequest(1, List.of(
                             new SaveItineraryRequest.ItemRequest(
                                     "c1", "title-c1", 1, "이유1", true,

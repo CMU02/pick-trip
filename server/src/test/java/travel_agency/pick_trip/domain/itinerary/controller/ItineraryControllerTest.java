@@ -83,7 +83,7 @@ class ItineraryControllerTest {
 
     private SaveItineraryRequest saveRequest() {
         return new SaveItineraryRequest(
-                "하동 1박 2일", Region.HADONG, LocalDate.of(2026, 7, 1), 2,
+                "하동 1박 2일", Region.HADONG, LocalDate.of(2026, 7, 1), 2, null,
                 List.of(new SaveItineraryRequest.DayRequest(1, List.of(
                         new SaveItineraryRequest.ItemRequest(
                                 "c1", "쌍계사", 1, "오전 배치", true,
@@ -94,7 +94,7 @@ class ItineraryControllerTest {
 
     private ItineraryResponse itineraryResponse(String title) {
         return new ItineraryResponse(
-                ITINERARY_ID, title, Region.HADONG, LocalDate.of(2026, 7, 1), 2,
+                ITINERARY_ID, title, Region.HADONG, LocalDate.of(2026, 7, 1), 2, null,
                 LocalDateTime.of(2026, 6, 21, 12, 0),
                 List.of(new ItineraryResponse.Day(UUID.randomUUID(), 1, List.of(
                         new ItineraryResponse.Item(

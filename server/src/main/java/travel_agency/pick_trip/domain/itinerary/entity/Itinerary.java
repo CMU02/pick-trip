@@ -22,6 +22,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
+import travel_agency.pick_trip.domain.itinerary.scheduling.TravelMode;
 import travel_agency.pick_trip.domain.region.Region;
 
 /**
@@ -55,6 +56,11 @@ public class Itinerary {
     @Column
     private Integer duration;
 
+    /** 이 일정을 만들 때 가정한 이동 수단. 이 값을 저장하기 전의 일정이나 값을 보내지 않은 요청은 알 수 없어 null 이다. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "travel_mode", length = 20)
+    private TravelMode travelMode;
+
     @OneToMany(
             mappedBy = "itinerary",
             cascade = CascadeType.ALL,
@@ -72,12 +78,14 @@ public class Itinerary {
     private LocalDateTime lastModifiedAt;
 
     @Builder
-    private Itinerary(UUID userId, String title, Region region, LocalDate travelDate, Integer duration) {
+    private Itinerary(UUID userId, String title, Region region, LocalDate travelDate, Integer duration,
+                      TravelMode travelMode) {
         this.userId = userId;
         this.title = title;
         this.region = region;
         this.travelDate = travelDate;
         this.duration = duration;
+        this.travelMode = travelMode;
     }
 
     public void addDay(ItineraryDay day) {
@@ -101,6 +109,13 @@ public class Itinerary {
     public void updateTitle(String title) {
         if (title != null && !title.isBlank()) {
             this.title = title;
+        }
+    }
+
+    /** 이 필드를 모르는 예전 앱의 수정이 저장된 값을 지우지 않도록 null 이면 유지한다. */
+    public void updateTravelMode(TravelMode travelMode) {
+        if (travelMode != null) {
+            this.travelMode = travelMode;
         }
     }
 

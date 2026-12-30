@@ -77,7 +77,7 @@ class ShareControllerTest {
             // given
             String token = "abc123def456";
             SharedItineraryResponse expected = new SharedItineraryResponse(
-                    "하동 1박 2일", Region.HADONG, LocalDate.of(2026, 7, 1), 2,
+                    "하동 1박 2일", Region.HADONG, LocalDate.of(2026, 7, 1), 2, null,
                     List.of(new SharedItineraryResponse.Day(1, List.of(
                             new SharedItineraryResponse.Item(
                                     "c1", "쌍계사", 1, "오전 배치",

@@ -1,6 +1,7 @@
 package travel_agency.pick_trip.domain.itinerary;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -9,6 +10,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -279,6 +281,69 @@ class ItineraryConnectionTest {
                 .andExpect(jsonPath("$.days[0].items[1].itemId").isNotEmpty());
     }
 
+    @Test
+    @DisplayName("저장한 이동 수단은 다시 조회해도 남고, 수정할 때 보내지 않으면 그대로, 보내면 바뀐다.")
+    void travelMode_survivesSaveAndModify() throws Exception {
+        // given
+        UUID id = saveWithTravelMode("TRANSIT");
+        assertTravelMode(id, "TRANSIT");
+
+        // when & then: 필드를 모르는 예전 앱의 수정
+        call(patch(BASE + "/{id}", id).content(itineraryJson("")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.travelMode").value("TRANSIT"));
+        assertTravelMode(id, "TRANSIT");
+
+        // when & then: 이동 수단을 바꾼 수정
+        call(patch(BASE + "/{id}", id).content(itineraryJson("\"travelMode\":\"CAR\",")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.travelMode").value("CAR"));
+        assertTravelMode(id, "CAR");
+    }
+
+    @Test
+    @DisplayName("이동 수단 없이 저장하면 추측하지 않고 null로 답한다.")
+    void travelMode_isNullWhenOmitted() throws Exception {
+        // when
+        ResultActions result = call(post(BASE).content(itineraryJson("")));
+
+        // then
+        String body = result.andExpect(status().isCreated()).andExpect(jsonPath("$.travelMode").value(nullValue()))
+                .andReturn().getResponse().getContentAsString();
+        call(get(BASE + "/{id}", JsonPath.<String>read(body, "$.itineraryId")))
+                .andExpect(jsonPath("$.travelMode").value(nullValue()));
+    }
+
+    @Test
+    @DisplayName("다시 만들면 이동 수단도 새로 만든 첫 안의 것으로 바뀐다.")
+    void regenerate_replacesTravelMode() throws Exception {
+        // given
+        saveBasket();
+        UUID id = saveWithTravelMode("TRANSIT");
+        givenAi(() -> { }, "a", "b");
+
+        // when
+        ResultActions result = call(post(BASE + "/{id}/regenerate", id));
+
+        // then
+        result.andExpect(status().isOk()).andExpect(jsonPath("$.travelMode").value("CAR"));
+        assertTravelMode(id, "CAR");
+    }
+
+    private UUID saveWithTravelMode(String travelMode) throws Exception {
+        String body = call(post(BASE).content(itineraryJson("\"travelMode\":\"" + travelMode + "\",")))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return UUID.fromString(JsonPath.read(body, "$.itineraryId"));
+    }
+
+    private void assertTravelMode(UUID id, String expected) throws Exception {
+        call(get(BASE + "/{id}", id)).andExpect(status().isOk()).andExpect(jsonPath("$.travelMode").value(expected));
+    }
+
+    private static String itineraryJson(String extraFields) {
+        return """
+                {"title":"하동 여행","region":"HADONG","duration":1,%s"days":[{"dayIndex":1,"items":[
+                  {"contentId":"a","title":"장소 a","order":1,"pinned":false}]}]}""".formatted(extraFields);
+    }
+
     private void record(String call) {
         activeByCall.merge(call, dataSource.getHikariPoolMXBean().getActiveConnections(), Math::max);
     }
@@ -328,7 +393,7 @@ class ItineraryConnectionTest {
 
     private UUID saveItinerary(UUID ownerId) {
         return itineraryService.save(ownerId, new SaveItineraryRequest("저장한 일정", Region.HADONG,
-                LocalDate.now().plusDays(14), 1, List.of(new SaveItineraryRequest.DayRequest(1, List.of(
+                LocalDate.now().plusDays(14), 1, null, List.of(new SaveItineraryRequest.DayRequest(1, List.of(
                         new SaveItineraryRequest.ItemRequest("old", "예전 장소", 1, "이유", false, null, null, null, null)),
                 null, null)))).itineraryId();
     }

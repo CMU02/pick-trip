@@ -149,6 +149,7 @@ TourAPI 기반 콘텐츠 원천 데이터. `content_details`와 1:1 관계.
 | `region`         | 지역                          |
 | `travelDate`     | 여행 시작 날짜                |
 | `duration`       | 기간                          |
+| `travelMode`     | 일정을 만들 때 가정한 이동 수단. `CAR`, `TRANSIT`. 알 수 없으면 `null` |
 | `lastModifiedAt` | 마지막 수정 시각              |
 
 `itinerary_items` 추가 필드:

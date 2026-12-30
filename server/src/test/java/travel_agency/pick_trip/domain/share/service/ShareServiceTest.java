@@ -24,6 +24,7 @@ import travel_agency.pick_trip.domain.itinerary.entity.Itinerary;
 import travel_agency.pick_trip.domain.itinerary.entity.ItineraryDay;
 import travel_agency.pick_trip.domain.itinerary.entity.ItineraryItem;
 import travel_agency.pick_trip.domain.itinerary.repository.ItineraryRepository;
+import travel_agency.pick_trip.domain.itinerary.scheduling.TravelMode;
 import travel_agency.pick_trip.domain.region.Region;
 import travel_agency.pick_trip.domain.share.dto.response.ShareCreateResponse;
 import travel_agency.pick_trip.domain.share.dto.response.SharedItineraryResponse;
@@ -58,6 +59,7 @@ class ShareServiceTest {
                 .region(Region.HADONG)
                 .travelDate(LocalDate.of(2026, 7, 1))
                 .duration(2)
+                .travelMode(TravelMode.TRANSIT)
                 .build();
         ItineraryDay day = ItineraryDay.builder().dayIndex(1).build();
         day.addItem(ItineraryItem.builder()
@@ -135,6 +137,7 @@ class ShareServiceTest {
             SharedItineraryResponse response = shareService.getSharedItinerary("tok");
 
             assertThat(response.title()).isEqualTo("하동 1박 2일");
+            assertThat(response.travelMode()).isEqualTo(TravelMode.TRANSIT);
             assertThat(response.days().get(0).items().get(0).contentId()).isEqualTo("c1");
             assertThat(response.days().get(0).items().get(0).reason()).isEqualTo("오전 배치");
         }

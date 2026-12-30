@@ -184,6 +184,7 @@ public class ItineraryService {
                 .region(request.region())
                 .travelDate(request.travelDate())
                 .duration(request.duration())
+                .travelMode(request.travelMode())
                 .build();
         itinerary.replaceDays(toDays(request.days()));
 
@@ -229,6 +230,7 @@ public class ItineraryService {
     public ItineraryResponse modify(UUID userId, UUID itineraryId, SaveItineraryRequest request) {
         Itinerary itinerary = findOwned(userId, itineraryId);
         itinerary.updateTitle(request.title());
+        itinerary.updateTravelMode(request.travelMode());
         itinerary.replaceDays(toDays(request.days()));
         // 새 날과 장소의 id 는 flush 할 때 정해진다. 그 전에 답을 만들면 id 가 비어 나간다.
         itineraryRepository.flush();
@@ -246,6 +248,8 @@ public class ItineraryService {
         return transactionTemplate.execute(status -> {
             Itinerary itinerary = findOwned(userId, itineraryId);
             itinerary.updateTitle(generated.title());
+            // 덮어쓰는 일차가 첫 안의 것이므로 이동 수단도 첫 안을 따른다.
+            itinerary.updateTravelMode(generated.variants().getFirst().travelMode());
             itinerary.replaceDays(toDaysFromGenerated(generated.days()));
             itineraryRepository.flush();
             return ItineraryResponse.from(itinerary);

@@ -8,6 +8,7 @@ import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
 import travel_agency.pick_trip.domain.itinerary.entity.Itinerary;
+import travel_agency.pick_trip.domain.itinerary.scheduling.TravelMode;
 import travel_agency.pick_trip.domain.region.Region;
 
 /**
@@ -20,6 +21,8 @@ public record ItineraryResponse(
         Region region,
         LocalDate travelDate,
         Integer duration,
+        // 알 수 없으면 null 이다.
+        TravelMode travelMode,
         LocalDateTime lastModifiedAt,
         List<Day> days
 ) {
@@ -79,6 +82,7 @@ public record ItineraryResponse(
                 itinerary.getRegion(),
                 itinerary.getTravelDate(),
                 itinerary.getDuration(),
+                itinerary.getTravelMode(),
                 itinerary.getLastModifiedAt(),
                 days
         );
