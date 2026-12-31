@@ -856,7 +856,12 @@ export function ItineraryResultScreen({
   const planDurationForDays = plan?.duration ?? duration;
   const totalDays =
     planDurationForDays != null ? planDurationForDays + 1 : Math.max(1, ...stops.map((s) => s.day));
-  const { routeByDay } = useItineraryRoutes(stops, contentById, totalDays, isLoadingStopContents);
+  const { routeByDay, isLoading: isLoadingRoutes } = useItineraryRoutes(
+    stops,
+    contentById,
+    totalDays,
+    isLoadingStopContents,
+  );
   const activeDay = Math.min(selectedDay, totalDays);
 
   if (status === 'loading') {
@@ -932,9 +937,16 @@ export function ItineraryResultScreen({
   const shownMetrics =
     selectedVariant &&
     currentMetrics(withTravelTimes(stops, routeByDay), routeByDay, selectedVariant);
+  // 고친 뒤 새 길을 받는 동안에도 줄을 비우지 않아야 아래 목록이 위아래로 움직이지 않는다.
+  const isTravelPending =
+    selectedVariant?.travelMode === 'CAR' &&
+    !!selectedVariant.metrics.totalTravelMinutes &&
+    shownMetrics?.totalTravelMinutes === null &&
+    (isLoadingRoutes || isLoadingStopContents);
   // 못 구했거나 고친 뒤로 맞지 않는 지표(null)와 0분은 빼고 보여 준다.
   const metrics = shownMetrics
     ? [
+        isTravelPending ? '이동 시간 계산 중' : null,
         shownMetrics.totalTravelMinutes
           ? `이동 ${formatMinutesDuration(shownMetrics.totalTravelMinutes)}`
           : null,
