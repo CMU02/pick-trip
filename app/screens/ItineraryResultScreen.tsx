@@ -56,7 +56,7 @@ import {
   updateItineraryPlan,
 } from '../services/itineraryService';
 import { LIQUID_GLASS } from '../services/liquidGlass';
-import { swapStops } from '../services/scheduleActions';
+import { swapStops, withTravelTimes } from '../services/scheduleActions';
 import { shareItinerary } from '../services/shareItinerary';
 import { createShareLink } from '../services/shareService';
 import type { CompanionType, StylePreference } from '../types/companion';
@@ -74,6 +74,7 @@ import { itineraryGlassBarEstimate } from '../utils/bottomInsetPadding';
 import { computeDayHops } from '../utils/geoDistance';
 import { measuredScrollBottom } from '../utils/glassLayout';
 import { formatDayDistance, hasDayWithRoute } from '../utils/itineraryLegLabel';
+import { currentMetrics } from '../utils/itineraryTravel';
 import { buildKakaoRouteLink } from '../utils/kakaoDirectionsLink';
 import { toSuggestionMessage } from '../utils/suggestionMessage';
 import { formatDateRange, formatMinutesDuration } from '../utils/tripDate';
@@ -855,7 +856,12 @@ export function ItineraryResultScreen({
   const planDurationForDays = plan?.duration ?? duration;
   const totalDays =
     planDurationForDays != null ? planDurationForDays + 1 : Math.max(1, ...stops.map((s) => s.day));
-  const { routeByDay } = useItineraryRoutes(stops, contentById, totalDays, isLoadingStopContents);
+  const { routeByDay, isLoading: isLoadingRoutes } = useItineraryRoutes(
+    stops,
+    contentById,
+    totalDays,
+    isLoadingStopContents,
+  );
   const activeDay = Math.min(selectedDay, totalDays);
 
   if (status === 'loading') {
@@ -927,17 +933,28 @@ export function ItineraryResultScreen({
   ]
     .filter(Boolean)
     .join(' · ');
-  // 서버가 못 구한 지표(null)와 0분은 빼고 보여 준다.
-  const metrics = selectedVariant
+  // 저장할 때처럼 이동 시간을 넣은 시각으로 견줘야 고친 날을 똑같이 가린다.
+  const shownMetrics =
+    selectedVariant &&
+    currentMetrics(withTravelTimes(stops, routeByDay), routeByDay, selectedVariant);
+  // 고친 뒤 새 길을 받는 동안에도 줄을 비우지 않아야 아래 목록이 위아래로 움직이지 않는다.
+  const isTravelPending =
+    selectedVariant?.travelMode === 'CAR' &&
+    !!selectedVariant.metrics.totalTravelMinutes &&
+    shownMetrics?.totalTravelMinutes === null &&
+    (isLoadingRoutes || isLoadingStopContents);
+  // 못 구했거나 고친 뒤로 맞지 않는 지표(null)와 0분은 빼고 보여 준다.
+  const metrics = shownMetrics
     ? [
-        selectedVariant.metrics.totalTravelMinutes
-          ? `이동 ${formatMinutesDuration(selectedVariant.metrics.totalTravelMinutes)}`
+        isTravelPending ? '이동 시간 계산 중' : null,
+        shownMetrics.totalTravelMinutes
+          ? `이동 ${formatMinutesDuration(shownMetrics.totalTravelMinutes)}`
           : null,
-        selectedVariant.metrics.totalWalkingMinutes
-          ? `도보 ${formatMinutesDuration(selectedVariant.metrics.totalWalkingMinutes)}`
+        shownMetrics.totalWalkingMinutes
+          ? `도보 ${formatMinutesDuration(shownMetrics.totalWalkingMinutes)}`
           : null,
-        selectedVariant.metrics.totalTransitCost != null
-          ? `교통비 ${selectedVariant.metrics.totalTransitCost.toLocaleString('ko-KR')}원`
+        shownMetrics.totalTransitCost != null
+          ? `교통비 ${shownMetrics.totalTransitCost.toLocaleString('ko-KR')}원`
           : null,
       ]
         .filter(Boolean)
@@ -1170,6 +1187,7 @@ export function ItineraryResultScreen({
               // 구간 거리는 이동수단과 무관하게 항상 카카오 자동차 경로 조회 결과다(TRANSIT용 실제
               // 경로 데이터는 아직 없다) — 자동차 안일 때만 "차로"를 붙인다.
               travelMode={selectedVariant?.travelMode ?? null}
+              source={selectedVariant}
               addPlaceRegionIds={selectedRegions}
               onOpenAddPlace={onOpenAddPlace}
               onPressDetail={(contentId) => navigation.navigate('ContentDetail', { contentId })}

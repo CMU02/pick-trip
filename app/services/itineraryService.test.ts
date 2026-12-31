@@ -279,6 +279,35 @@ describe('하루 이동 합계', () => {
   });
 });
 
+describe('저장한 일정의 이동 수단', () => {
+  const open = (extra: object) => {
+    const response = {
+      data: {
+        itineraryId: 'it-1',
+        title: '영주 여행',
+        region: 'YEONGJU',
+        travelDate: null,
+        duration: 1,
+        days: [],
+        ...extra,
+      },
+    };
+    vi.spyOn(apiClient, 'get').mockResolvedValue(response);
+    return getItineraryPlan('it-1');
+  };
+
+  it('서버가 준 값을 읽고, 없으면 모르는 것으로 둔다', async () => {
+    expect((await open({ travelMode: 'TRANSIT' })).travelMode).toBe('TRANSIT');
+    expect((await open({ travelMode: null })).travelMode).toBeNull();
+    expect((await open({})).travelMode).toBeNull();
+  });
+
+  it('읽은 값을 수정 요청에 싣지 않는다', async () => {
+    const plan = await open({ travelMode: 'TRANSIT' });
+    expect(toSaveBody({ ...base, source: plan })).not.toHaveProperty('travelMode');
+  });
+});
+
 describe('장소별 저장 값', () => {
   const item = (contentId: string, order: number, startTime: string, endTime: string) => ({
     contentId,

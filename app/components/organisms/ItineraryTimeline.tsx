@@ -12,10 +12,11 @@ import { setAddPlaceHandler } from '../../services/addPlaceBridge';
 import { addStop, moveStop, removeStop, withTravelTimes } from '../../services/scheduleActions';
 import type { Content } from '../../types/content';
 import type { IoniconName } from '../../types/icon';
-import type { ItineraryStop, TravelMode } from '../../types/itinerary';
+import type { ItineraryStop, ServerSchedule, TravelMode } from '../../types/itinerary';
 import type { DayRoute } from '../../types/route';
 import { computeDayHops } from '../../utils/geoDistance';
 import { formatLegLabel } from '../../utils/itineraryLegLabel';
+import { withLegMinutes } from '../../utils/itineraryTravel';
 import { withEulReul } from '../../utils/josa';
 import {
   nextMenuHeight,
@@ -37,6 +38,8 @@ interface ItineraryTimelineProps {
   activeDay: number;
   // 지금 보는 안의 이동수단. 구간 거리는 늘 카카오 자동차 경로라 자동차 안일 때만 "차로"라고 쓴다.
   travelMode: TravelMode | null;
+  // 고치기 전의 안. 구간 시간을 그 하루 합계에 맞춘다. 서버가 만들지 않은 일정이면 null이다.
+  source: ServerSchedule | null;
   addPlaceRegionIds: string[];
   // "이 날에 장소 더하기"를 누르면 별도 화면(AddPlaceScreen)으로 이동한다. 고른 장소는 addPlaceBridge로 돌아온다.
   onOpenAddPlace: (params: { regionIds: string[]; excludeIds: string[] }) => void;
@@ -332,6 +335,7 @@ export function ItineraryTimeline({
   route,
   activeDay,
   travelMode,
+  source,
   addPlaceRegionIds,
   onOpenAddPlace,
   onPressDetail,
@@ -349,7 +353,7 @@ export function ItineraryTimeline({
   );
   const isRoad = route?.distanceBasis === 'ROAD';
   const legs =
-    route?.legs ??
+    withLegMinutes(route, dayStops, source, travelMode)?.legs ??
     computeDayHops(dayStops, contentById).map((hop) => ({
       ...hop,
       durationMinutes: null as number | null,

@@ -467,6 +467,8 @@ export function SavedItineraryScreen({
           totalDays={totalDays}
           activeDay={activeDay}
           travelDate={plan.travelDate}
+          travelMode={plan.travelMode}
+          source={plan}
           // 저장하는 동안 고친 내용은 저장 응답으로 덮여 사라지므로 편집 버튼을 숨긴다.
           editable={isEditing && editSaveState !== 'saving'}
           showStayDuration={false}

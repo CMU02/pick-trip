@@ -8,10 +8,11 @@ import { FONT } from '../../constants/typography';
 import { setAddPlaceHandler } from '../../services/addPlaceBridge';
 import { addStop, moveStop, removeStop, withTravelTimes } from '../../services/scheduleActions';
 import type { Content } from '../../types/content';
-import type { ItineraryStop } from '../../types/itinerary';
+import type { ItineraryStop, ServerSchedule, TravelMode } from '../../types/itinerary';
 import type { DayRoute } from '../../types/route';
 import { computeDayHops, sumDistanceKm } from '../../utils/geoDistance';
 import { formatDistanceKm, formatRoadDistance } from '../../utils/itineraryLegLabel';
+import { withLegMinutes } from '../../utils/itineraryTravel';
 import { addDays, formatDayDate, formatStayDuration, fromDateString } from '../../utils/tripDate';
 import { Badge } from '../atoms/Badge';
 import { ConfirmModal } from '../molecules/ConfirmModal';
@@ -27,6 +28,10 @@ interface ItineraryDayScheduleProps {
   totalDays: number;
   activeDay: number;
   travelDate: string | null;
+  // 일정의 이동 수단. 모르는 옛 일정이면 null이다.
+  travelMode: TravelMode | null;
+  // 고치기 전의 일정. 구간 시간을 그 하루 합계에 맞춘다.
+  source: ServerSchedule;
   // ▲▼·× 버튼과 "+ 장소 추가"를 보여줄지.
   editable: boolean;
   // 방문 시각 아래 체류시간 줄을 보여줄지.
@@ -237,6 +242,8 @@ export function ItineraryDaySchedule({
   totalDays,
   activeDay,
   travelDate,
+  travelMode,
+  source,
   editable,
   showStayDuration,
   showCarLegPrefix,
@@ -261,7 +268,13 @@ export function ItineraryDaySchedule({
     routeByDay,
   );
   const activeDayDate = travelDate ? addDays(fromDateString(travelDate), activeDay - 1) : null;
-  const activeDayRoute = routeByDay[activeDay];
+  // 장소 목록과 아래 거리 목록이 같은 시간을 보이게 함께 쓴다.
+  const activeDayRoute = withLegMinutes(
+    routeByDay[activeDay] ?? null,
+    activeDayStops,
+    source,
+    travelMode,
+  );
   const activeDayLegs =
     activeDayRoute?.legs ??
     computeDayHops(activeDayStops, contentById).map((hop) => ({
@@ -426,7 +439,7 @@ export function ItineraryDaySchedule({
         day={activeDay}
         dayStops={activeDayStops}
         contentById={contentById}
-        route={routeByDay[activeDay] ?? null}
+        route={activeDayRoute}
         tripTotalDistanceKm={totalTripDistanceKm}
       />
       {/* RN Modal이라 ScrollView 안에 둬도 화면 전체 위에 뜬다. */}
