@@ -5,9 +5,11 @@ import type {
   ItineraryStop,
   ItinerarySuggestion,
   ItineraryVariant,
+  ServerSchedule,
   TravelMode,
   UnplacedPlace,
 } from '../types/itinerary';
+import { countUnchanged, isDayUnchanged } from '../utils/itineraryTravel';
 import { apiDurationToNights, nightsToApiDuration } from '../utils/tripDate';
 import { apiClient } from './apiClient';
 import type { SavedItinerarySummary } from './itineraryHistoryStorage';
@@ -95,20 +97,6 @@ function daysToStops(days: ApiDay[]): ItineraryStop[] {
   return stops;
 }
 
-// 하루의 앞에서부터 장소와 순서, 시각이 모두 서버가 준 그대로인 곳의 수. 순서를 바꿨다 되돌리면
-// 시각이 자동차 시간으로 다시 매겨지므로 순서만 봐서는 안 된다.
-function countUnchanged(dayStops: ItineraryStop[], sourceStops: ItineraryStop[]): number {
-  const firstChanged = dayStops.findIndex((stop, i) => {
-    const source = sourceStops[i];
-    return (
-      stop.contentId !== source?.contentId ||
-      stop.startTime !== source.startTime ||
-      stop.endTime !== source.endTime
-    );
-  });
-  return firstChanged === -1 ? dayStops.length : firstChanged;
-}
-
 function stopsToDays(
   stops: ItineraryStop[],
   titleByContentId: Record<string, string>,
@@ -119,9 +107,9 @@ function stopsToDays(
     const dayStops = stops.filter((s) => s.day === dayIndex);
     const sourceStops = source?.stops.filter((s) => s.day === dayIndex) ?? [];
     const unchanged = countUnchanged(dayStops, sourceStops);
-    const isDayUnchanged = unchanged === dayStops.length && unchanged === sourceStops.length;
-    // 하루 전체가 서버가 준 그대로일 때만 서버 합계가 맞는다.
-    const travel = isDayUnchanged ? source?.travelByDay[dayIndex] : undefined;
+    const travel = isDayUnchanged(dayStops, sourceStops)
+      ? source?.travelByDay[dayIndex]
+      : undefined;
     return {
       dayIndex,
       items: dayStops.map((s, order) => ({
@@ -157,9 +145,6 @@ function toPlan(data: SavedResponse): ItineraryPlan {
     travelByDay: toTravelByDay(data.days),
   };
 }
-
-// 고치기 전, 서버가 준 일정(만든 안이나 저장된 일정)과 그 하루 이동 합계.
-type ServerSchedule = Pick<ItineraryPlan, 'stops' | 'travelByDay'>;
 
 interface SavePlanInput {
   title: string;

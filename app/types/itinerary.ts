@@ -32,6 +32,12 @@ export interface DayTravel {
   totalTravelKm: number | null;
 }
 
+// 고치기 전, 서버가 준 일정(만든 안이나 저장된 일정)과 그 하루 이동 합계.
+export interface ServerSchedule {
+  stops: ItineraryStop[];
+  travelByDay: Record<number, DayTravel>;
+}
+
 export interface Itinerary {
   totalDays: number;
   stops: ItineraryStop[];
