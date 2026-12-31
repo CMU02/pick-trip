@@ -48,6 +48,7 @@ interface SavedResponse {
   region: string;
   travelDate: string | null;
   duration: number | null; // 백엔드 값(일수, 1=당일치기). toPlan()에서 박 수로 변환한다.
+  travelMode?: TravelMode | null; // 옛 일정은 null이고, 구버전 서버는 안 보낸다.
   days: ApiDay[];
 }
 
@@ -57,6 +58,7 @@ export interface ItineraryPlan {
   region: string;
   travelDate: string | null;
   duration: number | null; // 박 수(0=당일치기) — 앱 내부 공용 표현
+  travelMode: TravelMode | null; // 모르면 null
   stops: ItineraryStop[];
   travelByDay: Record<number, DayTravel>;
 }
@@ -141,6 +143,7 @@ function toPlan(data: SavedResponse): ItineraryPlan {
     region: data.region.toLowerCase(),
     travelDate: data.travelDate,
     duration: apiDurationToNights(data.duration),
+    travelMode: data.travelMode ?? null,
     stops: daysToStops(data.days),
     travelByDay: toTravelByDay(data.days),
   };
