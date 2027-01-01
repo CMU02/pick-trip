@@ -31,7 +31,9 @@ public class SocialUserService {
                         existing.restore();
                         log.info("탈퇴 계정 복구 - uid: {}", existing.getUid());
                     }
-                    existing.updateProfile(userInfo.nickname(), userInfo.profileImageUrl());
+                    if (userInfo.hasLatestProfile()) {
+                        existing.updateProfile(userInfo.nickname(), userInfo.profileImageUrl());
+                    }
                     return existing;
                 });
     }

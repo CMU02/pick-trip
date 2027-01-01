@@ -19,4 +19,9 @@ public interface OAuth2UserInfo {
     String nickname();
 
     String profileImageUrl();
+
+    /** 로그인할 때마다 최신 닉네임과 사진을 주는 공급자인지. 아니면 저장된 프로필을 바꾸지 않는다. */
+    default boolean hasLatestProfile() {
+        return true;
+    }
 }

@@ -88,7 +88,12 @@ public class TokenService {
         }
 
         // 누구나 부를 수 있는 API 라, 위에서 거절할 요청이 DB 커넥션을 잡지 않도록 여기서부터 트랜잭션을 연다.
-        return transactionTemplate.execute(status -> openSession(data.userId(), data.client()));
+        return login(data.userId(), data.client());
+    }
+
+    /** 공급자 확인을 이미 마친 회원의 로그인을 저장하고 토큰을 만든다. */
+    public OAuthExchangeResponse login(UUID userId, ClientType client) {
+        return transactionTemplate.execute(status -> openSession(userId, client));
     }
 
     private OAuthExchangeResponse openSession(UUID userId, ClientType client) {
