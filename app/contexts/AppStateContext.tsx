@@ -1,6 +1,8 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { useBasket } from '../hooks/useBasket';
+import { CURRENT_USER_QUERY_KEY } from '../hooks/useCurrentUser';
 import { aiConsent } from '../services/aiConsent';
 import { toErrorMessage } from '../services/apiError';
 import { promptLogin } from '../services/authPrompt';
@@ -147,6 +149,7 @@ interface AppStateValue {
 const AppStateContext = createContext<AppStateValue | null>(null);
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   // 온보딩 없이 메인보드로 바로 진입하므로, 별도 로그인 전까지는 게스트 상태로 시작한다.
   // 단 SecureStore에 토큰이 남아 있으면 아래 useEffect가 로그인 상태로 되돌린다.
   const [isGuest, setIsGuest] = useState(true);
@@ -578,6 +581,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setInitialStops(undefined);
     setInitialItineraryId(undefined);
     setInitialItineraryTitle(undefined);
+    // 다음에 로그인한 계정을 앞 계정의 정보(이름·로그인 수단)로 다루지 않게 한다.
+    queryClient.removeQueries({ queryKey: CURRENT_USER_QUERY_KEY });
     // 다음 사용자에게 앞 사용자의 대화가 보이지 않게 하고, 응답 대기 중이던 답도 버린다.
     resetDamiChat();
   };
