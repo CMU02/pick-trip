@@ -62,6 +62,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // Auth - 인증 불필요 (토큰 발급/교환)
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/oauth/exchange").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/apple").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/token/refresh").permitAll()
                         // Auth - 로그아웃은 어느 로그인을 끝낼지 토큰으로 알아야 하므로 로그인 필요
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/auth/logout").authenticated()

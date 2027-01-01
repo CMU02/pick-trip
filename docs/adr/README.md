@@ -96,6 +96,7 @@
 | [0040](server/0040-service-key-at-send-time.md) | 인증키는 보낼 때 붙이고, 외부 API 실패 로그는 예외 종류와 상태로 통일 | 2026-12-27 |
 | [0041](server/0041-itinerary-grounds-reason-in-summary.md) | 일정의 장소 설명은 소개글에 있는 사실로만 씀 | 2026-12-29 |
 | [0042](server/0042-ai-reports-without-reporter.md) | AI 답변 신고는 신고한 사람 없이 저장하고 1년 뒤 지움 | 2027-01-01 |
+| [0043](server/0043-apple-login-native-only.md) | Apple 로그인은 아이폰 앱에서만 받고, 새 계정은 물어본 뒤 만듦 | 2027-01-01 |
 
 ### client
 

@@ -12,6 +12,8 @@
 
 Kakao, Google OAuth 소셜 로그인만 지원하고 인증을 위임한다.
 
+> 2027-01-01: 아이폰 앱에 Apple 로그인을 더했다([0043](0043-apple-login-native-only.md)).
+
 ## 전제
 
 MVP 범위다.

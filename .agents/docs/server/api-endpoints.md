@@ -17,6 +17,7 @@
 | GET    | `/oauth2/authorization/google`  | X        | 구글 로그인 시작               |
 | GET    | `/login/oauth2/code/{provider}` | X        | 소셜 로그인 콜백 (Spring 처리)  |
 | POST   | `/api/v1/auth/oauth/exchange`   | X        | 일회용 코드를 토큰으로 교환     |
+| POST   | `/api/v1/auth/apple`            | X        | 아이폰 앱의 Apple 로그인        |
 | POST   | `/api/v1/auth/token/refresh`    | X        | 액세스 토큰 재발급, 리프레시 토큰 교체 |
 | DELETE | `/api/v1/auth/logout`           | O        | 로그아웃 (요청한 기기의 로그인만 끝냄) |
 
@@ -50,6 +51,17 @@
 발급하지 않은 코드이거나 만료·재사용됐거나 `nonce` 가 다르면 401 `AUTH_INVALID_EXCHANGE_CODE`, 교환 전에 탈퇴한 회원이면
 403 `AUTH_FORBIDDEN` 이다.
 
+### Apple 로그인 (아이폰 앱)
+
+Apple 은 iOS 가 띄우는 로그인 창을 쓰므로 `oauth2Login` 을 거치지 않는다(ADR `docs/adr/server/0043-apple-login-native-only.md`).
+
+1. 앱이 `nonce` 를 만들고 그 SHA-256 소문자 hex 를 Apple 에 넘겨 식별 토큰을 받는다
+2. `POST /api/v1/auth/apple` 로 `identityToken`, `nonce`(원문), `fullName`, `createAccount` 를 보낸다
+3. 회원이면 `accessToken`, `refreshToken` 을 돌려준다. 회원이 아니고 `createAccount` 가 `false` 이면 아무것도 저장하지 않고
+   404 `AUTH_APPLE_ACCOUNT_NOT_FOUND` 이다. 앱은 새 계정이 생긴다고 알린 뒤 같은 토큰으로 `createAccount: true` 를 다시 보낸다
+
+토큰은 발급 뒤 10분까지 받는다. 토큰이 잘못됐거나 Apple 공개키를 받지 못하면 401 `AUTH_PROVIDER_ERROR` 이다.
+
 새 공급자를 추가하려면 `application.yaml` 에 registration·provider 를 넣고
 `OAuth2UserInfoFactory` 에 분기를 추가한다.
 
@@ -59,6 +71,7 @@
 | ----- | ------------------ | :------: | --------------------------------------------------------------------- |
 | GET   | `/api/v1/users/me` | O        | 현재 로그인 사용자 정보 조회                                            |
 | DELETE | `/api/v1/users/me` | O       | 회원 탈퇴 (모든 기기의 로그인을 끝내고 소프트 삭제, 30일 후 일괄 하드 삭제. 유예 기간 내 재로그인 시 복구). 탈퇴한 동안에는 그 회원의 공유 링크도 닫힌다 |
+| POST  | `/api/v1/users/me/apple/revoke` | O | 탈퇴 전에 Apple 로그인 연결 끊기 (`authorizationCode`). 성공하면 204, 끊지 못하면 502 `AUTH_APPLE_REVOKE_FAILED` 이고 앱은 탈퇴를 이어 간다 |
 
 ## 콘텐츠
 

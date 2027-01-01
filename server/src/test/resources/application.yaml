@@ -65,6 +65,14 @@ tour-api:
   photo-base-url: http://localhost
   service-key: ci-dummy-tour-api-key
 
+# 연결 끊기 키는 비워 둔다. 키가 없어도 서버가 켜지는지 전체 컨텍스트 테스트가 함께 확인한다.
+apple:
+  base-url: http://localhost
+  client-id: ci-dummy-apple-client-id
+  team-id: ""
+  key-id: ""
+  private-key: ""
+
 visitor-stats:
   base-url: http://localhost
 
