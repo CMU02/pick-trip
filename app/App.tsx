@@ -7,6 +7,7 @@ import { Alert } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ConfirmModal } from './components/molecules/ConfirmModal';
+import { AiConsentHost } from './components/organisms/AiConsentHost';
 import { LaunchGate } from './components/organisms/LaunchOverlay';
 import { AppStateProvider, useAppState } from './contexts/AppStateContext';
 import { DamiChatProvider } from './contexts/DamiChatContext';
@@ -89,6 +90,7 @@ export default function App() {
           <AppStateProvider>
             <SessionExpiryHandler navigationRef={navigationRef} />
             <RequireLoginHandler navigationRef={navigationRef} />
+            <AiConsentHost />
             <LaunchGate>
               <DamiChatProvider>
                 <NavigationContainer
