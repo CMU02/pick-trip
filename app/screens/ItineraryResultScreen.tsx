@@ -46,6 +46,7 @@ import { loadStayDurations } from '../hooks/useContentSummaries';
 import { useContents } from '../hooks/useContents';
 import { loadPlaceNames, useContentsByIds } from '../hooks/useContentsByIds';
 import { loadStopsWithTravel, useItineraryRoutes } from '../hooks/useItineraryRoutes';
+import { aiConsent, requestItineraryConsent } from '../services/aiConsent';
 import { toErrorMessage } from '../services/apiError';
 import { syncBasketToServer } from '../services/basketService';
 import { generateItinerary } from '../services/generateItinerary';
@@ -130,6 +131,8 @@ const MIN_LOADING_MS = GENERATING_STEPS.length * DEFAULT_STEP_INTERVAL_MS + 500;
 // MIN_LOADING_MS를 그대로 쓰면 "보통 30초 정도 걸려요" 링이 매번 8초 넘게 유지되는
 // 불필요한 대기가 생긴다. 애니메이션이 어색하게 뚝 끊기지 않을 정도로만 짧게 잡는다.
 const GUEST_MIN_LOADING_MS = DEFAULT_STEP_INTERVAL_MS;
+// iOS에서 확인 창이 다 닫힐 때까지 기다리는 시간
+const MODAL_CLOSE_MS = 400;
 
 // 시안: 지도는 화면 맨 위(상태바 뒤 포함) 300px, 흰 시트가 그 아래 28px을 덮는다.
 const MAP_HEIGHT_BELOW_STATUS_BAR = 246;
@@ -606,6 +609,8 @@ export function ItineraryResultScreen({
           duration,
         });
       } else {
+        // 바구니를 서버로 올리기 전에 막는다. 묻는 것은 이 화면으로 오는 버튼이 먼저 한다.
+        await aiConsent.require();
         const items = selectedIds.map((contentId) => ({
           contentId,
           priority: priorities[contentId] ?? 'good',
@@ -676,11 +681,21 @@ export function ItineraryResultScreen({
     void runGenerate();
   }, []);
 
-  const handleRegenerate = () => {
+  const handleRegenerate = async () => {
     setShowRegenerateModal(false);
+    // iOS는 확인 창이 닫히는 동안 다른 창을 띄우지 못한다.
+    if (Platform.OS === 'ios' && !isGuest && !aiConsent.getState().granted) {
+      await new Promise((resolve) => setTimeout(resolve, MODAL_CLOSE_MS));
+    }
+    // 거절하면 보던 일정을 그대로 둔다.
+    if (!(await requestItineraryConsent(isGuest))) return;
     setSelectedDay(1);
     setSaveState('idle');
     void runGenerate();
+  };
+
+  const handleRetry = async () => {
+    if (await requestItineraryConsent(isGuest)) void runGenerate();
   };
 
   // 안 탭을 누르면 stops를 그 안의 것으로 통째로 갈아끼운다 — 지도·일차별 목록은 stops만
@@ -902,7 +917,7 @@ export function ItineraryResultScreen({
         </TopBar>
         <ErrorBody>
           <ErrorText>{errorMessage}</ErrorText>
-          <RetryButton onPress={runGenerate} activeOpacity={0.8} accessibilityRole="button">
+          <RetryButton onPress={handleRetry} activeOpacity={0.8} accessibilityRole="button">
             <RetryLabel>다시 시도</RetryLabel>
           </RetryButton>
         </ErrorBody>
