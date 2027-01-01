@@ -40,6 +40,9 @@ public enum ErrorCode {
     DAMI_PROVIDER_FAILED(HttpStatus.BAD_GATEWAY, "지금은 답하기 어려워요. 잠시 후 다시 보내 주세요."),
     DAMI_DEVICE_ID_REQUIRED(HttpStatus.BAD_REQUEST, "기기 정보를 확인할 수 없어요. 앱을 다시 실행해 주세요."),
 
+    // AI Report
+    AI_REPORT_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "오늘은 신고를 더 받을 수 없어요. 내일 다시 보내 주세요."),
+
     // Basket
     BASKET_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "바구니 항목을 찾을 수 없습니다."),
     BASKET_ITEM_DUPLICATE(HttpStatus.CONFLICT, "이미 바구니에 담은 콘텐츠입니다."),
