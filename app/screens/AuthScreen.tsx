@@ -1,11 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ActivityIndicator, Image, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import styled from 'styled-components';
+import { AppleLoginButton } from '../components/molecules/AppleLoginButton';
 import { COLORS } from '../constants/colors';
 import { FONT } from '../constants/typography';
-import { type AuthProvider, loginWithProvider } from '../services/authService';
+import { useSocialLogin } from '../hooks/useSocialLogin';
+import type { AuthProvider } from '../services/authService';
 
 export type { AuthProvider };
 
@@ -177,12 +179,20 @@ export function AuthScreen({ onAuthed, onGuest, onOpenTerms, onOpenPrivacy }: Au
   const insets = useSafeAreaInsets();
   const [loadingProvider, setLoadingProvider] = useState<AuthProvider | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
+  const { login, appleConfirm } = useSocialLogin();
+
+  // Apple 버튼에는 disabled가 없어, 진행 중에 또 누른 것은 여기서 막는다.
+  const busyRef = useRef(false);
 
   const handleLogin = async (provider: AuthProvider) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setErrorMessage('');
     setLoadingProvider(provider);
-    const result = await loginWithProvider(provider);
-    setLoadingProvider(null);
+    const result = await login(provider).finally(() => {
+      busyRef.current = false;
+      setLoadingProvider(null);
+    });
     if (result.success) {
       onAuthed();
     } else {
@@ -227,6 +237,13 @@ export function AuthScreen({ onAuthed, onGuest, onOpenTerms, onOpenPrivacy }: Au
           )}
         </KakaoButton>
 
+        <AppleLoginButton
+          loading={loadingProvider === 'apple'}
+          cornerRadius={12}
+          onPress={() => handleLogin('apple')}
+          style={{ marginBottom: 12 }}
+        />
+
         <GoogleButton
           onPress={() => handleLogin('google')}
           activeOpacity={0.85}
@@ -248,8 +265,8 @@ export function AuthScreen({ onAuthed, onGuest, onOpenTerms, onOpenPrivacy }: Au
 
         <TermsText>
           로그인 시 <TermsHighlight onPress={onOpenTerms}>이용약관</TermsHighlight> 및{' '}
-          <TermsHighlight onPress={onOpenPrivacy}>개인정보 처리방침</TermsHighlight>에{'\n'}동의하게
-          됩니다.
+          <TermsHighlight onPress={onOpenPrivacy}>개인정보 처리방침</TermsHighlight>에{'\n'}
+          동의하게 됩니다.
         </TermsText>
 
         {onGuest && (
@@ -259,6 +276,7 @@ export function AuthScreen({ onAuthed, onGuest, onOpenTerms, onOpenPrivacy }: Au
           </GuestButton>
         )}
       </ButtonSection>
+      {appleConfirm}
     </ScreenContainer>
   );
 }

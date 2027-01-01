@@ -1,4 +1,8 @@
-import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
+import axios, {
+  type AxiosError,
+  type AxiosRequestConfig,
+  type InternalAxiosRequestConfig,
+} from 'axios';
 import { API_BASE_URL, API_PREFIX } from '../constants/api';
 import type { ApiErrorResponse } from '../types/apiError';
 import {
@@ -53,7 +57,11 @@ interface RefreshResponse {
   refreshToken: string;
 }
 
-type SessionRequestConfig = InternalAxiosRequestConfig & { _retry?: boolean; _session?: number };
+type SessionRequestConfig = InternalAxiosRequestConfig & {
+  _retry?: boolean;
+  _session?: number;
+  _anonymous?: boolean;
+};
 
 async function requestRefresh(refreshToken: string): Promise<RefreshResponse> {
   const { data } = await axios.post<RefreshResponse>(
@@ -130,7 +138,7 @@ function shareRefresh(session: number): Promise<string | null> {
 
 apiClient.interceptors.request.use(async (config: SessionRequestConfig) => {
   // 다시 보내는 요청에는 갱신한 토큰이 이미 붙어 있다. 여기서 또 읽으면 새 계정의 토큰이 붙을 수 있다.
-  if (config._retry) return config;
+  if (config._retry || config._anonymous) return config;
   try {
     const { accessToken, session } = await readAccessToken();
     config._session = session;
@@ -142,6 +150,15 @@ apiClient.interceptors.request.use(async (config: SessionRequestConfig) => {
   }
   return config;
 });
+
+// 저장된 토큰을 붙이지 않고 보낸다. 로그인 요청의 401은 로그인 실패일 뿐이라, 기기에 남은 토큰을
+// 갱신하거나 지우면 안 된다.
+export function postAnonymously<T>(url: string, body: unknown) {
+  const config: AxiosRequestConfig & Pick<SessionRequestConfig, '_anonymous'> = {
+    _anonymous: true,
+  };
+  return apiClient.post<T>(url, body, config);
+}
 
 // 401을 '세션 만료'로 볼지 판단한다.
 // 요청 인터셉터는 토큰이 있을 때만 Authorization을 붙인다. 헤더 없이 나간 요청이

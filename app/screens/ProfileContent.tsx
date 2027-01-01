@@ -54,6 +54,7 @@ const EMPTY_BUTTON_HIT_SLOP = { top: 7, bottom: 7, left: 8, right: 8 };
 const PROVIDER_LABELS: Record<string, string> = {
   kakao: '카카오',
   google: 'Google',
+  apple: 'Apple',
 };
 
 // "카카오 · 2026년 8월 1일 가입"처럼 로그인 수단과 가입일을 한 줄로 합친다.
@@ -286,7 +287,7 @@ export function ProfileContent({
   // 유리 화면에서 본문 위에 떠 있는 앱 바의 실제 높이. 첫 측정 전에는 기본값을 쓴다.
   const [barHeight, setBarHeight] = useState(APP_BAR_HEIGHT);
   const { user } = useCurrentUser(!isGuest);
-  const loginInline = useInlineLogin();
+  const { loginInline, appleConfirm } = useInlineLogin();
   const displayName = isGuest ? '게스트님' : (user?.nickname ?? '불러오는 중...');
   const profileMeta = isGuest ? '게스트로 둘러보는 중' : user ? formatProviderJoin(user) : null;
 
@@ -500,6 +501,7 @@ export function ProfileContent({
         onConfirm={handleRevokeConsent}
         onCancel={() => setConfirmingRevoke(false)}
       />
+      {appleConfirm}
       {toast}
     </Root>
   );
