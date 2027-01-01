@@ -2,7 +2,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRef } from "react";
 
+import { AiConsentSection } from "@/components/AiConsentSection";
+import { FOCUS_CLASS } from "@/components/surfaceStyles";
 import { Icon } from "@/components/ui/icon";
 import { useRoutePathname } from "@/hooks/useRoutePathname";
 import { regionPath } from "@/lib/regionPages";
@@ -50,6 +53,7 @@ const NAV_LINK_CLASS =
   "inline-flex items-center text-[13px] text-muted-foreground transition-colors hover:text-foreground max-md:min-h-11";
 
 export function Footer() {
+  const legalRef = useRef<HTMLElement>(null);
   // 첫 화면은 헤더와 본문이 다른 화면보다 넓다(Header, landing.module.css).
   const widthClass =
     useRoutePathname() === "/" ? "max-w-[1264px]" : "max-w-[1104px]";
@@ -171,25 +175,40 @@ export function Footer() {
           <p className="text-xs text-muted-foreground">
             © 2026 PickTrip. All rights reserved.
           </p>
-          <nav aria-label="약관 및 정책">
-            <ul className="flex items-center gap-4">
-              {LEGAL_NAV.map((item) => (
-                <li key={item.href}>
-                  <Link
-                    href={item.href}
-                    className={cn(
-                      "inline-flex items-center text-xs transition-colors hover:text-foreground max-md:min-h-11",
-                      item.strong
-                        ? "font-semibold text-foreground"
-                        : "text-muted-foreground",
-                    )}
-                  >
-                    {item.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
+          <div className="flex flex-wrap items-center gap-x-4">
+            <nav
+              ref={legalRef}
+              tabIndex={-1}
+              aria-label="약관 및 정책"
+              className="outline-none"
+            >
+              <ul className="flex items-center gap-4">
+                {LEGAL_NAV.map((item) => (
+                  <li key={item.href}>
+                    <Link
+                      href={item.href}
+                      className={cn(
+                        "inline-flex items-center text-xs transition-colors hover:text-foreground max-md:min-h-11",
+                        item.strong
+                          ? "font-semibold text-foreground"
+                          : "text-muted-foreground",
+                      )}
+                    >
+                      {item.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+            {/* 비회원은 내 정보에 들어갈 수 없어, 어느 화면에서든 오는 푸터에서 거둔다. */}
+            <AiConsentSection
+              fallbackRef={legalRef}
+              className={cn(
+                FOCUS_CLASS,
+                "min-h-6 rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground max-md:min-h-11 pointer-coarse:min-h-11",
+              )}
+            />
+          </div>
         </div>
       </div>
     </footer>

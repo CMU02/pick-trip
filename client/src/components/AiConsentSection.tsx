@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore } from "react";
+import { type RefObject, useRef, useState, useSyncExternalStore } from "react";
 
 import {
   AlertDialog,
@@ -19,8 +19,17 @@ import {
 } from "@/lib/aiConsent";
 import { showNotice } from "@/stores/noticeStore";
 
+interface AiConsentSectionProps {
+  className?: string;
+  // 거두면 버튼이 사라진다. 그때 초점을 받을 곳. 없으면 화면의 제목이다.
+  fallbackRef?: RefObject<HTMLElement | null>;
+}
+
 /** AI 이용 동의를 거두는 버튼과 확인 창. 동의한 기기에서만 보인다. 버튼 모양은 놓는 쪽이 정한다. */
-export function AiConsentSection({ className }: { className?: string }) {
+export function AiConsentSection({
+  className,
+  fallbackRef,
+}: AiConsentSectionProps) {
   const isAgreed = useSyncExternalStore(
     subscribeAiConsent,
     hasAiConsent,
@@ -50,8 +59,11 @@ export function AiConsentSection({ className }: { className?: string }) {
         <AlertDialogContent
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            // 거두면 누른 버튼이 사라진다.
-            (buttonRef.current ?? document.querySelector("h1"))?.focus();
+            const target =
+              buttonRef.current ??
+              fallbackRef?.current ??
+              document.querySelector("h1");
+            target?.focus();
           }}
         >
           <AlertDialogHeader>

@@ -11,6 +11,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 
+import { AiConsentSection } from "@/components/AiConsentSection";
 import { ContentImage } from "@/components/ContentImage";
 import { LoginPrompt } from "@/components/LoginPrompt";
 import { PageHeading } from "@/components/PageHeading";
@@ -28,7 +29,6 @@ import { CONTACT_EMAIL } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import type { UserMeResponse } from "@/types/auth";
 
-import { AiConsentSection } from "./AiConsentSection";
 import { MyTrips } from "./MyTrips";
 import { WithdrawSection } from "./WithdrawSection";
 
