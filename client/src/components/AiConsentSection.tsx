@@ -2,6 +2,7 @@
 
 import { type RefObject, useRef, useState, useSyncExternalStore } from "react";
 
+import { CloseOnBack } from "@/components/PromptDialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -66,6 +67,7 @@ export function AiConsentSection({
             target?.focus();
           }}
         >
+          <CloseOnBack onBack={() => setIsOpen(false)} />
           <AlertDialogHeader>
             <AlertDialogTitle>AI 이용 동의를 거둘까요?</AlertDialogTitle>
             <AlertDialogDescription>

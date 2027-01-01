@@ -57,6 +57,33 @@ describe("Footer", () => {
     );
   });
 
+  it("거둘지 묻는 창에서 뒤로 가면 화면을 떠나지 않고 창만 닫는다", async () => {
+    const watchers: { onclose: (() => void) | null }[] = [];
+    vi.stubGlobal(
+      "CloseWatcher",
+      class {
+        onclose: (() => void) | null = null;
+        destroy = vi.fn();
+        constructor() {
+          watchers.push(this);
+        }
+      },
+    );
+    grantAiConsent();
+    render(<Footer />);
+    await userEvent.click(screen.getByRole("button", { name: "AI 이용 동의" }));
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+
+    act(() => watchers.at(-1)?.onclose?.());
+
+    await waitFor(() =>
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(),
+    );
+    expect(hasAiConsent()).toBe(true);
+    revokeAiConsent();
+    vi.unstubAllGlobals();
+  });
+
   it("서비스 메뉴 링크를 올바른 href로 보여준다", () => {
     render(<Footer />);
 

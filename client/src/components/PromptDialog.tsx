@@ -96,8 +96,8 @@ export function PromptDialog({
   );
 }
 
-// 창이 떠 있는 동안에만 산다.
-function CloseOnBack({ onBack }: { onBack: () => void }) {
+/** 뒤로 가면 창만 닫는다. 창 안에 두어 창이 떠 있는 동안에만 살게 한다. */
+export function CloseOnBack({ onBack }: { onBack: () => void }) {
   useCloseOnBack(onBack);
   return null;
 }
