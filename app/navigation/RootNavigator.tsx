@@ -310,7 +310,9 @@ function PrivacyGate() {
   useEffect(() => {
     if (now >= PRIVACY_REVISION_AT) return;
     const remaining = Math.max(0, PRIVACY_REVISION_AT - Date.now());
-    const timer = setTimeout(() => setNow(Date.now()), remaining + 1000);
+    // setTimeout은 약 24일을 넘으면 바로 울린다. 시계가 많이 늦은 기기에서 쉬지 않고 돌지 않게 하루씩 기다린다.
+    const delay = Math.min(remaining + 1000, 24 * 60 * 60 * 1000);
+    const timer = setTimeout(() => setNow(Date.now()), delay);
     return () => clearTimeout(timer);
   }, [now]);
 
