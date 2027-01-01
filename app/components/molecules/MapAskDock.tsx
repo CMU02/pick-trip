@@ -161,7 +161,7 @@ export function MapAskDock({
 
   const submit = () => {
     if (!ready) return;
-    sendThenClear(text, onSend, () => setText(clearIfSame(text)));
+    void sendThenClear(text, onSend, () => setText(clearIfSame(text)));
   };
 
   const renderChip = (chip: MapChip, index: number) => {

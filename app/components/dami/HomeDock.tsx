@@ -169,7 +169,7 @@ export function HomeDock({
 
   const submit = () => {
     if (!ready) return;
-    sendThenClear(text, onSend, () => {
+    void sendThenClear(text, onSend, () => {
       setText(clearIfSame(text));
       setPressedExample(null);
     });

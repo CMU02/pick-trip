@@ -136,8 +136,8 @@ export function TalkConversation({
   const pickDate = (startDate: string, nights: number) => {
     chat
       .applyConditions([surfaceDateAction(startDate, nights)])
-      .then((applied) => {
-        if (applied) send(pickedDateText(startDate, nights));
+      .then(async (applied) => {
+        if (applied) await send(pickedDateText(startDate, nights));
       })
       .catch((error) => console.warn('[dami] 날짜 적용 실패', error));
   };
