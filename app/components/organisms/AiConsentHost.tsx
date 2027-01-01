@@ -9,13 +9,14 @@ import {
   AI_CONSENT_WARNING,
 } from '../../constants/aiConsentCopy';
 import { COLORS } from '../../constants/colors';
+import { WORD_WRAP } from '../../constants/textWrap';
 import { FONT } from '../../constants/typography';
 import { useAiConsent } from '../../hooks/useAiConsent';
 import { PrivacyPolicyScreen } from '../../screens/PrivacyPolicyScreen';
 import { type AiConsentKind, aiConsent } from '../../services/aiConsent';
 import { BottomSheetModal, SheetButtons } from '../molecules/BottomSheetModal';
 
-const Paragraph = styled(Text)`
+const Paragraph = styled(Text).attrs(WORD_WRAP)`
   margin-bottom: 10px;
   font-family: ${FONT.regular};
   font-size: 14px;
@@ -33,7 +34,7 @@ const Point = styled(View)`
   gap: 6px;
 `;
 
-const PointText = styled(Text)`
+const PointText = styled(Text).attrs(WORD_WRAP)`
   flex-shrink: 1;
   font-family: ${FONT.regular};
   font-size: 14px;

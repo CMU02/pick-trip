@@ -1,6 +1,7 @@
 import { Text, TouchableOpacity, View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
+import { WORD_WRAP } from '../../constants/textWrap';
 import { FONT } from '../../constants/typography';
 import type { DamiChange } from '../../hooks/useDamiChat';
 import { useIosAnnouncement } from '../../hooks/useIosAnnouncement';
@@ -57,7 +58,7 @@ const RowLabel = styled(Text)`
   color: ${COLORS.gray500};
 `;
 
-const RowValue = styled(Text)`
+const RowValue = styled(Text).attrs(WORD_WRAP)`
   flex: 1;
   font-family: ${FONT.semibold};
   font-size: 14px;
@@ -71,7 +72,7 @@ const Before = styled(Text)`
   text-decoration-line: line-through;
 `;
 
-const Reason = styled(Text)`
+const Reason = styled(Text).attrs(WORD_WRAP)`
   margin-top: 3px;
   margin-left: ${LABEL_WIDTH + LABEL_GAP}px;
   font-family: ${FONT.regular};
@@ -80,7 +81,7 @@ const Reason = styled(Text)`
   color: ${COLORS.ink700};
 `;
 
-const Note = styled(Text)`
+const Note = styled(Text).attrs(WORD_WRAP)`
   margin-bottom: 9px;
   font-family: ${FONT.regular};
   font-size: 12.5px;

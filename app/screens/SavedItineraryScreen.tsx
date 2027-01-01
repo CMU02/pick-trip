@@ -13,6 +13,7 @@ import { ItineraryTitleModal } from '../components/molecules/ItineraryTitleModal
 import { ItineraryDaySchedule } from '../components/organisms/ItineraryDaySchedule';
 import { COLORS } from '../constants/colors';
 import { REGIONS } from '../constants/regions';
+import { WORD_WRAP } from '../constants/textWrap';
 import { FONT } from '../constants/typography';
 import { useContents } from '../hooks/useContents';
 import { useContentsByIds } from '../hooks/useContentsByIds';
@@ -77,7 +78,7 @@ const TitleEditButton = styled(TouchableOpacity)`
   padding: 6px;
 `;
 
-const Subtitle = styled(Text)`
+const Subtitle = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.regular};
   font-size: 14px;
   color: ${COLORS.gray500};
@@ -138,7 +139,7 @@ const EditingBanner = styled(View)`
   padding: 12px 14px;
 `;
 
-const EditingBannerText = styled(Text)`
+const EditingBannerText = styled(Text).attrs(WORD_WRAP)`
   flex: 1;
   font-family: ${FONT.regular};
   font-size: 12px;

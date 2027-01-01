@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { APP_BAR_HEIGHT } from '../../constants/layout';
+import { WORD_WRAP } from '../../constants/textWrap';
 import { FONT } from '../../constants/typography';
 import { announceOnIos } from '../../hooks/useIosAnnouncement';
 import { useToast } from '../../hooks/useToast';
@@ -20,7 +21,7 @@ const REASONS: { id: ReportReason; label: string }[] = [
   { id: 'OTHER', label: '다른 문제예요' },
 ];
 
-const Guide = styled(Text)`
+const Guide = styled(Text).attrs(WORD_WRAP)`
   margin-bottom: 10px;
   font-family: ${FONT.regular};
   font-size: 14px;
@@ -76,7 +77,7 @@ const Detail = styled(TextInput).attrs({ placeholderTextColor: '#767676' })`
   color: ${COLORS.ink900};
 `;
 
-const ErrorText = styled(Text)`
+const ErrorText = styled(Text).attrs(WORD_WRAP)`
   margin-top: 10px;
   font-family: ${FONT.medium};
   font-size: 14px;

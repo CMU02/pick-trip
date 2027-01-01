@@ -14,7 +14,7 @@ import { GlassSurface, type GlassSurfaceProps, radiusStyle } from './GlassSurfac
 export interface GlassPressableProps
   extends Pick<
     GlassSurfaceProps,
-    'radius' | 'glassStyle' | 'tint' | 'style' | 'shadowStyle' | 'fallbackStyle'
+    'radius' | 'glassStyle' | 'tint' | 'style' | 'shadowStyle' | 'outline' | 'fallbackStyle'
   > {
   // flex·margin·min/max width처럼 바깥 배치. 유리일 때는 Pressable에, 대체 모양에서는 같은 한 뷰에 들어간다.
   outerStyle?: StyleProp<ViewStyle>;
@@ -42,6 +42,7 @@ export function GlassPressable({
   tint,
   style,
   shadowStyle,
+  outline,
   fallbackStyle,
   outerStyle,
   fallbackActiveOpacity,
@@ -72,6 +73,7 @@ export function GlassPressable({
         interactive={interactive}
         style={style}
         shadowStyle={shadowStyle}
+        outline={outline}
         fallbackStyle={fallbackStyle}
       >
         {children}

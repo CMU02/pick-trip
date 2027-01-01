@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
+import { WORD_WRAP } from '../../constants/textWrap';
 import { FONT } from '../../constants/typography';
 import { useIosAnnouncement } from '../../hooks/useIosAnnouncement';
 import type { DamiMood } from '../../types/dami';
@@ -32,14 +33,14 @@ const HeadingTexts = styled(View)`
   flex: 1;
 `;
 
-export const MapCardTitle = styled(Text)`
+export const MapCardTitle = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.semibold};
   font-size: 15px;
   line-height: 21px;
   color: ${COLORS.ink900};
 `;
 
-const HeadingSub = styled(Text)`
+const HeadingSub = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.regular};
   font-size: 12.5px;
   line-height: 18px;

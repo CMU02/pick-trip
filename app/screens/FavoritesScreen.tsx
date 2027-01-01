@@ -5,6 +5,7 @@ import { ContentCard } from '../components/molecules/ContentCard';
 import { ContentCardSkeleton } from '../components/molecules/ContentCardSkeleton';
 import { COLORS } from '../constants/colors';
 import { STACK_SCROLL_END_PADDING } from '../constants/layout';
+import { WORD_WRAP } from '../constants/textWrap';
 import { FONT } from '../constants/typography';
 import { useContentsByIds } from '../hooks/useContentsByIds';
 import type { Content } from '../types/content';
@@ -27,7 +28,7 @@ const Header = styled(View)`
   padding-bottom: 12px;
 `;
 
-const Subtitle = styled(Text)`
+const Subtitle = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.regular};
   font-size: 15px;
   color: ${COLORS.gray500};
@@ -40,7 +41,7 @@ const CardList = styled(View)`
 // 담긴 콘텐츠 개수만큼(최대 6장) 스켈레톤을 보여준다.
 const SKELETON_COUNT = 6;
 
-const EmptyText = styled(Text)`
+const EmptyText = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.regular};
   font-size: 15px;
   color: ${COLORS.gray500};

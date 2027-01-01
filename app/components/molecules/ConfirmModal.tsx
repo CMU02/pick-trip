@@ -1,6 +1,7 @@
 import { Modal, Text, TouchableOpacity, View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
+import { WORD_WRAP } from '../../constants/textWrap';
 import { FONT } from '../../constants/typography';
 
 interface ConfirmModalProps {
@@ -30,14 +31,14 @@ const ModalSheet = styled(TouchableOpacity)`
   padding: 24px 20px;
 `;
 
-const ModalTitle = styled(Text)`
+const ModalTitle = styled(Text).attrs(WORD_WRAP)`
   font-size: 17px;
   font-family: ${FONT.bold};
   color: ${COLORS.gray900};
   margin-bottom: 4px;
 `;
 
-const ModalMessage = styled(Text)`
+const ModalMessage = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.regular};
   font-size: 13px;
   color: ${COLORS.gray500};

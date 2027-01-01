@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { AccessibilityInfo, Text, TouchableOpacity, View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
+import { WORD_WRAP } from '../../constants/textWrap';
 import { FONT } from '../../constants/typography';
 import { useIosAnnouncement } from '../../hooks/useIosAnnouncement';
 import { type PlacePeekInfo, usePlacePeek } from '../../hooks/usePlacePeek';
@@ -111,7 +112,7 @@ const Info = styled(View)`
   flex: 1;
 `;
 
-const Name = styled(Text)`
+const Name = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.bold};
   font-size: 17px;
   line-height: 23px;
@@ -125,7 +126,7 @@ const Meta = styled(Text)`
   color: ${COLORS.gray500};
 `;
 
-const Description = styled(Text)`
+const Description = styled(Text).attrs(WORD_WRAP)`
   margin-top: 3px;
   font-family: ${FONT.regular};
   font-size: 13.5px;
@@ -159,7 +160,7 @@ const FactLabel = styled(Text)`
 `;
 
 // 옆의 '다시 불러오기'와 한 줄에 안 들어가면 눌리지 않고 버튼이 다음 줄로 내려간다.
-const FactNotice = styled(Text)`
+const FactNotice = styled(Text).attrs(WORD_WRAP)`
   flex-grow: 1;
   font-family: ${FONT.regular};
   font-size: 13px;

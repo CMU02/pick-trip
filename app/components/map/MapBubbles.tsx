@@ -21,6 +21,7 @@ import Animated, {
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { HOME_THEME } from '../../constants/homeTheme';
+import { WORD_WRAP } from '../../constants/textWrap';
 import { FONT } from '../../constants/typography';
 import { LIQUID_GLASS } from '../../services/liquidGlass';
 import type { IoniconName } from '../../types/icon';
@@ -58,7 +59,7 @@ const UserBubble = styled(RaisedView)`
   background-color: ${COLORS.coral600};
 `;
 
-const UserText = styled(Text)`
+const UserText = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.regular};
   font-size: ${FONT_SIZE}px;
   line-height: 22px;
@@ -106,7 +107,7 @@ const Bubble = styled(RaisedView)<{ $flat: boolean }>`
   background-color: ${({ $flat }) => ($flat ? HOME_THEME.damiBubbleBg : COLORS.white)};
 `;
 
-const DamiText = styled(Text)`
+const DamiText = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.regular};
   font-size: ${FONT_SIZE}px;
   line-height: 22px;

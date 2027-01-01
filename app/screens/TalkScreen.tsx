@@ -42,6 +42,7 @@ import {
 } from '../constants/layout';
 import { useDamiTalk } from '../contexts/DamiChatContext';
 import { useToast } from '../hooks/useToast';
+import { useTopFade } from '../hooks/useTopFade';
 import { LIQUID_GLASS } from '../services/liquidGlass';
 import { glassBottomClearance, glassTopContentInset } from '../utils/glassLayout';
 
@@ -87,6 +88,9 @@ export function TalkScreen({
   // 연 대화의 세대(talks.open)
   const [viewing, setViewing] = useState<number | null>(null);
   const showTalk = isViewingTalk(viewing, chat);
+  // 목록은 감춰도 자리를 지키고, 대화는 열 때마다 새로 그린다.
+  const listFade = useTopFade();
+  const talkFade = useTopFade(showTalk ? chat.epoch : null);
   const { pending } = chat;
   const hasTalks = talks.status === 'ready' && talks.talks.length > 0;
   const [editing, setEditing] = useState(false);
@@ -151,7 +155,10 @@ export function TalkScreen({
       style={{ paddingTop: LIQUID_GLASS ? 0 : insets.top }}
       onAccessibilityEscape={back ? goBack : undefined}
     >
-      <FloatingAppBar onBarHeight={setBarHeight}>
+      <FloatingAppBar
+        scrolled={showTalk ? talkFade.scrolled : listFade.scrolled}
+        onBarHeight={setBarHeight}
+      >
         {showTalk ? (
           <TalkHead
             waiting={pending}
@@ -197,6 +204,7 @@ export function TalkScreen({
       {/* 대화를 보고 돌아와도 읽던 자리가 남도록 지우지 않고 감춘다. */}
       <View style={showTalk ? HIDDEN : FILL}>
         <ScrollView
+          {...listFade.scrollProps}
           ref={listRef}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{
@@ -232,6 +240,7 @@ export function TalkScreen({
           createdAt={currentTalk?.createdAt ?? null}
           topInset={LIQUID_GLASS ? glassTopContentInset(insets.top, barHeight, 0) : 0}
           insetBottom={insets.bottom}
+          scrollProps={talkFade.scrollProps}
           notify={showToast}
           onPlan={onPlan}
           onBrowse={onBrowse}

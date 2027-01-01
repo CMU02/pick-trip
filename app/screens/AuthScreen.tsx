@@ -14,6 +14,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import styled from 'styled-components';
 import { AppleLoginButton } from '../components/molecules/AppleLoginButton';
 import { COLORS } from '../constants/colors';
+import { WORD_WRAP } from '../constants/textWrap';
 import { FONT } from '../constants/typography';
 import { useSocialLogin } from '../hooks/useSocialLogin';
 import type { AuthProvider } from '../services/authService';
@@ -71,7 +72,7 @@ const HeroText = styled(Text)`
   letter-spacing: -0.3px;
 `;
 
-const HeroSubtitle = styled(Text)`
+const HeroSubtitle = styled(Text).attrs(WORD_WRAP)`
   margin-top: 12px;
   font-size: 14px;
   font-family: ${FONT.regular};
@@ -85,7 +86,7 @@ const ButtonSection = styled(View)`
   padding: 32px 24px;
 `;
 
-const HelperText = styled(Text)`
+const HelperText = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.regular};
   font-size: 15px;
   color: ${COLORS.gray500};
@@ -147,7 +148,7 @@ const GoogleButtonLabel = styled(Text)`
   color: #1f1f1f;
 `;
 
-const TermsText = styled(Text)`
+const TermsText = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.regular};
   font-size: 12px;
   color: ${COLORS.gray400};
@@ -162,7 +163,7 @@ const TermsHighlight = styled(Text)`
   text-decoration-line: underline;
 `;
 
-const ErrorText = styled(Text)`
+const ErrorText = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.regular};
   font-size: 13px;
   color: ${COLORS.error};

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DayRoad } from '../types/route';
 import {
+  buildKakaoMapHtml,
   buildKakaoRouteMapHtml,
   buildRouteMapUpdateScript,
   type RouteMapDay,
@@ -24,6 +25,21 @@ const BASE = {
 
 const ZOOM_CONTROL =
   'map.addControl(new kakao.maps.ZoomControl(), kakao.maps.ControlPosition.RIGHT);';
+
+// 글꼴을 정하지 않으면 iOS 웹뷰가 명조체(Times)로 그린다.
+describe('지도 글꼴', () => {
+  const GOTHIC = /html, body, #map \{[^}]*font-family: -apple-system,[^}]*sans-serif;/;
+
+  it('장소 지도의 이름표를 고딕으로 그린다', () => {
+    expect(
+      buildKakaoMapHtml({ appKey: 'k', latitude: 35, longitude: 127, label: '최참판댁' }),
+    ).toMatch(GOTHIC);
+  });
+
+  it('일정 지도의 번호와 거리를 고딕으로 그린다', () => {
+    expect(buildKakaoRouteMapHtml(BASE)).toMatch(GOTHIC);
+  });
+});
 
 describe('buildKakaoRouteMapHtml', () => {
   it('옵션이 없으면 예전처럼 네 방향 24px 여백과 줌 컨트롤을 쓴다', () => {

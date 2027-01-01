@@ -24,7 +24,7 @@ import { TimeSelectModal } from '../components/molecules/TimeSelectModal';
 import { TripDatePickerModal } from '../components/molecules/TripDatePickerModal';
 import { COLORS } from '../constants/colors';
 import { COMPANIONS, STYLE_OPTIONS } from '../constants/companions';
-import { GLASS_CTA_SHADOW, GLASS_FADE_COLORS, GLASS_FADE_LOCATIONS } from '../constants/glass';
+import { GLASS_CTA_SHADOW, GLASS_DOCK_FADE_COLORS } from '../constants/glass';
 import {
   APP_BAR_HEIGHT,
   SCREEN_SIDE_PADDING,
@@ -32,11 +32,13 @@ import {
   TAB_BAR_TOTAL,
 } from '../constants/layout';
 import { REGIONS } from '../constants/regions';
+import { WORD_WRAP } from '../constants/textWrap';
 import { TIMELINE_COLORS } from '../constants/timelineTheme';
 import { FONT } from '../constants/typography';
 import { useContentSummaries } from '../hooks/useContentSummaries';
 import { useContentsByIds } from '../hooks/useContentsByIds';
 import { useToast } from '../hooks/useToast';
+import { useTopFade } from '../hooks/useTopFade';
 import { LIQUID_GLASS } from '../services/liquidGlass';
 import type { CompanionType, StylePreference } from '../types/companion';
 import type { Content } from '../types/content';
@@ -46,6 +48,7 @@ import type { TripDate } from '../types/trip';
 import { mergeBasketCards } from '../utils/basketCards';
 import { buildBasketTimeline, formatClockWithinDay } from '../utils/basketTimeline';
 import {
+  dockFadeLocations,
   glassBottomClearance,
   glassTopContentInset,
   scrollBottomAboveDock,
@@ -187,7 +190,7 @@ const SectionCount = styled(Text)`
   color: ${COLORS.ink500};
 `;
 
-const SectionDescription = styled(Text)`
+const SectionDescription = styled(Text).attrs(WORD_WRAP)`
   margin-top: 4px;
   font-family: ${FONT.regular};
   font-size: 12px;
@@ -212,13 +215,13 @@ const LegText = styled(Text)`
   color: ${COLORS.ink500};
 `;
 
-const EndText = styled(Text)`
+const EndText = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.medium};
   font-size: 13px;
   color: ${COLORS.ink700};
 `;
 
-const EndSubText = styled(Text)`
+const EndSubText = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.regular};
   font-size: 11px;
   line-height: 15px;
@@ -244,7 +247,7 @@ const AddMoreLabel = styled(Text)`
   color: ${COLORS.ink700};
 `;
 
-const MessageText = styled(Text)`
+const MessageText = styled(Text).attrs(WORD_WRAP)`
   margin-top: 24px;
   font-family: ${FONT.regular};
   font-size: 14px;
@@ -308,14 +311,14 @@ const EmptyIcon = styled(View)`
   justify-content: center;
 `;
 
-const EmptyTitle = styled(Text)`
+const EmptyTitle = styled(Text).attrs(WORD_WRAP)`
   margin-top: 18px;
   font-family: ${FONT.bold};
   font-size: 17px;
   color: ${COLORS.ink900};
 `;
 
-const EmptyDescription = styled(Text)`
+const EmptyDescription = styled(Text).attrs(WORD_WRAP)`
   margin-top: 6px;
   font-family: ${FONT.regular};
   font-size: 14px;
@@ -339,7 +342,7 @@ const Dock = styled(LinearGradient)`
   padding: ${DOCK_TOP_PADDING}px ${SCREEN_SIDE_PADDING}px ${TAB_BAR_TOTAL + TAB_BAR_GAP}px;
 `;
 
-const DockHint = styled(Text)`
+const DockHint = styled(Text).attrs(WORD_WRAP)`
   margin-bottom: 8px;
   font-family: ${FONT.regular};
   font-size: 12px;
@@ -397,6 +400,8 @@ export function BasketRefineContent({
   // 하단 Dock 실제 높이(큰 글씨에서 안내 문구가 여러 줄이 되면 커진다). 0이면 아직 재지 못한 것이다.
   const [dockHeight, setDockHeight] = useState(0);
   const glassTop = glassTopContentInset(insets.top, barHeight, 4);
+  // 비었을 때와 담았을 때는 서로 다른 스크롤이라 바뀌면 맨 위에서 다시 시작한다.
+  const topFade = useTopFade(selectedIds.length === 0);
   // 유리 화면은 앱 바를 본문 위에 띄우고 위쪽 인셋을 직접 쓴다.
   const containerEdges: Edge[] = LIQUID_GLASS ? [] : ['top'];
   const { showToast, toast } = useToast(insets.top + APP_BAR_HEIGHT + 8);
@@ -477,7 +482,7 @@ export function BasketRefineContent({
   ];
 
   const appBar = (
-    <FloatingAppBar onBarHeight={setBarHeight}>
+    <FloatingAppBar scrolled={topFade.scrolled} onBarHeight={setBarHeight}>
       <ScreenHeader
         title="바구니"
         count={selectedIds.length}
@@ -616,6 +621,7 @@ export function BasketRefineContent({
       <ScreenContainer edges={containerEdges}>
         {appBar}
         <ScrollView
+          {...topFade.scrollProps}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{
             paddingTop: LIQUID_GLASS ? glassTop : 4,
@@ -664,6 +670,7 @@ export function BasketRefineContent({
     <ScreenContainer edges={containerEdges}>
       {appBar}
       <ScrollView
+        {...topFade.scrollProps}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
           paddingTop: LIQUID_GLASS ? glassTop : 4,
@@ -725,8 +732,12 @@ export function BasketRefineContent({
 
       {/* 유리 화면에서는 이 Dock 그라데이션이 아래쪽 흰 그라데이션 역할도 한다(겹쳐 깔지 않는다). */}
       <Dock
-        colors={LIQUID_GLASS ? GLASS_FADE_COLORS : ['rgba(255, 255, 255, 0)', COLORS.white]}
-        locations={LIQUID_GLASS ? GLASS_FADE_LOCATIONS : [0, 0.26]}
+        colors={LIQUID_GLASS ? GLASS_DOCK_FADE_COLORS : ['rgba(255, 255, 255, 0)', COLORS.white]}
+        locations={
+          LIQUID_GLASS
+            ? dockFadeLocations(dockHeight, CTA_HEIGHT / 2 + TAB_BAR_GAP + insets.bottom)
+            : [0, 0.26]
+        }
         style={LIQUID_GLASS ? { paddingBottom: TAB_BAR_GAP + insets.bottom } : undefined}
         onLayout={(e) => setDockHeight(Math.ceil(e.nativeEvent.layout.height))}
       >

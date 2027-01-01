@@ -4,6 +4,7 @@ import { Platform, Pressable, Text, View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
 import { PROFILE_CARD_RADIUS, PROFILE_COLORS } from '../../constants/profileTheme';
+import { WORD_WRAP } from '../../constants/textWrap';
 import { FONT } from '../../constants/typography';
 import { ToggleSwitch } from '../atoms/ToggleSwitch';
 
@@ -53,7 +54,7 @@ const Label = styled(Text)<{ $muted: boolean }>`
   color: ${({ $muted }) => ($muted ? COLORS.ink500 : COLORS.ink900)};
 `;
 
-const Meta = styled(Text)`
+const Meta = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.regular};
   font-size: 12px;
   line-height: 17px;

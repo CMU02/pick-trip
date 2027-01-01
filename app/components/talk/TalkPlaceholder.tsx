@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
+import { WORD_WRAP } from '../../constants/textWrap';
 import { FONT } from '../../constants/typography';
 import type { DamiMood } from '../../types/dami';
 import { SkeletonBox } from '../atoms/SkeletonBox';
@@ -16,7 +17,7 @@ const Center = styled(View)`
   padding: 96px 16px 0;
 `;
 
-const Title = styled(Text)`
+const Title = styled(Text).attrs(WORD_WRAP)`
   margin-top: 16px;
   text-align: center;
   font-family: ${FONT.bold};
@@ -25,7 +26,7 @@ const Title = styled(Text)`
   color: ${COLORS.black};
 `;
 
-const Description = styled(Text)`
+const Description = styled(Text).attrs(WORD_WRAP)`
   margin-top: 4px;
   text-align: center;
   font-family: ${FONT.regular};

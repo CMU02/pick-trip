@@ -53,3 +53,19 @@ export function scrollBottomAboveDock(
   if (measuredDock <= 0) return current;
   return Math.max(current, measuredDock + extra);
 }
+
+// 본문이 떠 있는 앱 바 밑으로 들어갔는지. 위로 튕길 때와 당겨서 새로 고칠 때는 위치가 음수라 아니다.
+// 맨 위로 돌아와도 1포인트 이하의 오차가 남을 수 있어 그만큼은 맨 위로 본다.
+export function isScrolledUnderBar(offsetY: number): boolean {
+  return offsetY > 1;
+}
+
+// 하단 Dock 그라데이션이 아래에서 solidFromBottom 높이까지 진하게 남는 단계(투명, 진해지는 곳, 바닥).
+// 안내 문구나 큰 글씨로 Dock이 커져도 진한 자리가 버튼에서 벗어나지 않게 아래에서부터 잰다.
+export function dockFadeLocations(
+  dockHeight: number,
+  solidFromBottom: number,
+): readonly [number, number, number] {
+  if (dockHeight <= solidFromBottom) return [0, 0, 1];
+  return [0, 1 - solidFromBottom / dockHeight, 1];
+}

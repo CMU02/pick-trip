@@ -1,5 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { setStatusBarStyle } from 'expo-status-bar';
+import { StatusBar } from 'expo-status-bar';
 import {
   memo,
   type ReactNode,
@@ -55,6 +55,7 @@ import {
   type LaunchStep,
   stepProgress,
 } from '../../utils/launchTimeline';
+import { IosStatusBarStyle } from '../atoms/IosStatusBarStyle';
 
 // 앱을 켤 때 보이는 시작 애니메이션(시안 A "생각이 떠오르는 담이").
 // 코랄 바탕에서 담이가 올라오고, 생각 방울 다음에 구름이 부풀며 PickTrip이 써진다. 앱 준비가 끝나면
@@ -122,9 +123,27 @@ const Puff = memo(function Puff({ x, y, r, s, step, clock }: PuffProps) {
   );
 });
 
-// 상태 바 아이콘을 밝게(코랄 바탕 위) 또는 어둡게(홈 위) 둔다.
-const lightStatusBar = () => setStatusBarStyle('light');
-const darkStatusBar = () => setStatusBarStyle('dark');
+interface LaunchStatusBarProps {
+  exitClock: SharedValue<number>;
+  reduce: boolean;
+  // 바탕 양 끝이 상태 바를 벗어나는 걷힘 정도(curtainUncoversTop)
+  uncoverAt: number;
+}
+
+// 덮고 있는 동안 상태 바 아이콘을 밝게 두고, 바탕이 상태 바를 벗어나면 어둡게 바꾼다(아래가 흰 홈이다).
+// 바뀔 때 걷히는 그림 전체를 다시 그리지 않도록 따로 둔다.
+function LaunchStatusBar({ exitClock, reduce, uncoverAt }: LaunchStatusBarProps) {
+  const [uncovered, setUncovered] = useState(false);
+  const markUncovered = useCallback(() => setUncovered(true), []);
+  useAnimatedReaction(
+    () => !reduce && EXIT(stepProgress(exitClock.value, LAUNCH_EXIT.curtain)) >= uncoverAt,
+    (now, previous) => {
+      if (now && !previous) scheduleOnRN(markUncovered);
+    },
+  );
+  const style = uncovered ? 'dark' : 'light';
+  return Platform.OS === 'ios' ? <IosStatusBarStyle style={style} /> : <StatusBar style={style} />;
+}
 
 interface LaunchOverlayProps {
   phase: LaunchPhase;
@@ -162,12 +181,6 @@ function LaunchOverlay({ phase, onDone }: LaunchOverlayProps) {
     const timer = setTimeout(startIntro, IMAGE_WAIT_MS);
     return () => clearTimeout(timer);
   }, [startIntro]);
-
-  // 덮고 있는 동안 상태 바 아이콘을 밝게 둔다. 바탕이 상태 바를 벗어나면(아래 반응) 어둡게 바꾼다.
-  useEffect(() => {
-    lightStatusBar();
-    return darkStatusBar;
-  }, []);
 
   // 첫 장면이 자리를 잡으면 네이티브 스플래시를 내린다. 평소에는 바탕만 보이는 장면이라 바로 내리고,
   // 동작 줄이기에서는 완성 장면이 처음부터 보이므로 그림을 다 불러온 뒤(또는 기다림이 끝난 뒤) 내린다.
@@ -284,15 +297,6 @@ function LaunchOverlay({ phase, onDone }: LaunchOverlayProps) {
     };
   });
 
-  // 바탕 양 끝이 상태 바를 벗어나면 상태 바 아이콘을 어둡게 바꾼다(아래가 흰 홈이다).
-  const uncoverAt = curtainUncoversTop(width, height, insets.top);
-  useAnimatedReaction(
-    () => !reduce && EXIT(stepProgress(exitClock.value, LAUNCH_EXIT.curtain)) >= uncoverAt,
-    (uncovered, previous) => {
-      if (uncovered && !previous) scheduleOnRN(darkStatusBar);
-    },
-  );
-
   const onLayout = (event: LayoutChangeEvent) => {
     const { width: w, height: h } = event.nativeEvent.layout;
     if (w <= 0 || h <= 0) return;
@@ -317,6 +321,11 @@ function LaunchOverlay({ phase, onDone }: LaunchOverlayProps) {
       accessibilityElementsHidden={exiting}
       importantForAccessibility={exiting ? 'no-hide-descendants' : 'yes'}
     >
+      <LaunchStatusBar
+        exitClock={exitClock}
+        reduce={reduce}
+        uncoverAt={curtainUncoversTop(width, height, insets.top)}
+      />
       <Animated.View
         style={[
           styles.curtain,

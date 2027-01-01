@@ -1,10 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useNavigation } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import { LinearGradient } from 'expo-linear-gradient';
-import { setStatusBarStyle } from 'expo-status-bar';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Linking,
   type NativeScrollEvent,
@@ -24,6 +23,7 @@ import styled from 'styled-components';
 import { CircleIconButton } from '../components/atoms/CircleIconButton';
 import { GlassPressable } from '../components/atoms/GlassPressable';
 import { PlacePhoto } from '../components/atoms/PlacePhoto';
+import { ScreenStatusBar } from '../components/atoms/ScreenStatusBar';
 import { ContentDetailSkeleton } from '../components/molecules/ContentDetailSkeleton';
 import { NearbyContentCard } from '../components/molecules/NearbyContentCard';
 import { CATEGORIES } from '../constants/categories';
@@ -33,6 +33,7 @@ import { GLASS_CTA_SHADOW, GLASS_STRONG_TINT } from '../constants/glass';
 import { KAKAO_MAP_JS_KEY } from '../constants/kakao';
 import { APP_BAR_HEIGHT, SCREEN_SIDE_PADDING } from '../constants/layout';
 import { REGIONS } from '../constants/regions';
+import { WORD_WRAP } from '../constants/textWrap';
 import { FONT } from '../constants/typography';
 import { useNearbyContents } from '../hooks/useNearbyContents';
 import { useToast } from '../hooks/useToast';
@@ -146,7 +147,7 @@ const ChipLabel = styled(Text)<{ $dark?: boolean }>`
   color: ${({ $dark }) => ($dark ? COLORS.white : CONTENT_THEME.chipText)};
 `;
 
-const PlaceName = styled(Text)`
+const PlaceName = styled(Text).attrs(WORD_WRAP)`
   margin-top: 12px;
   font-family: ${FONT.bold};
   font-size: 24px;
@@ -163,7 +164,7 @@ const PlaceMeta = styled(Text)`
   color: ${COLORS.ink500};
 `;
 
-const Intro = styled(Text)`
+const Intro = styled(Text).attrs(WORD_WRAP)`
   margin-top: 12px;
   font-family: ${FONT.regular};
   font-size: 14px;
@@ -173,7 +174,7 @@ const Intro = styled(Text)`
 
 // 실제로는 안 보이지만(height: 0 + overflow: hidden), 줄바꿈 제한 없이 렌더링해서
 // onTextLayout으로 전체 줄 수를 재는 용도. Intro와 같은 글자 스타일이어야 줄바꿈 위치가 같다.
-const IntroMeasure = styled(Text)`
+const IntroMeasure = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.regular};
   font-size: 14px;
   line-height: 21px;
@@ -236,7 +237,7 @@ const InfoLabel = styled(Text)`
   color: ${COLORS.ink500};
 `;
 
-const InfoValue = styled(Text)<{ $long: boolean }>`
+const InfoValue = styled(Text).attrs(WORD_WRAP)<{ $long: boolean }>`
   margin-top: 6px;
   font-family: ${({ $long }) => ($long ? FONT.medium : FONT.semibold)};
   font-size: ${({ $long }) => ($long ? 14 : 15)}px;
@@ -250,7 +251,7 @@ const UseTimeColumn = styled(View)`
   gap: 2px;
 `;
 
-const UseTimeHeader = styled(Text)<{ $first: boolean }>`
+const UseTimeHeader = styled(Text).attrs(WORD_WRAP)<{ $first: boolean }>`
   font-family: ${FONT.bold};
   font-size: 14px;
   line-height: 20px;
@@ -258,7 +259,7 @@ const UseTimeHeader = styled(Text)<{ $first: boolean }>`
   margin-top: ${({ $first }) => ($first ? 0 : 6)}px;
 `;
 
-const UseTimeText = styled(Text)<{ $muted?: boolean }>`
+const UseTimeText = styled(Text).attrs(WORD_WRAP)<{ $muted?: boolean }>`
   font-family: ${FONT.medium};
   font-size: ${({ $muted }) => ($muted ? 12 : 14)}px;
   line-height: 20px;
@@ -302,7 +303,7 @@ const VisitorStatPeriod = styled(Text)`
   color: ${COLORS.ink500};
 `;
 
-const VisitorStatsNotice = styled(Text)`
+const VisitorStatsNotice = styled(Text).attrs(WORD_WRAP)`
   margin-top: 8px;
   font-family: ${FONT.regular};
   font-size: 11px;
@@ -362,7 +363,7 @@ const AddressRow = styled(View)`
   gap: 8px;
 `;
 
-const AddressText = styled(Text)`
+const AddressText = styled(Text).attrs(WORD_WRAP)`
   flex: 1;
   font-family: ${FONT.regular};
   font-size: 13px;
@@ -397,7 +398,7 @@ const CenterBox = styled(View)`
   justify-content: center;
 `;
 
-const ErrorText = styled(Text)`
+const ErrorText = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.regular};
   font-size: 13px;
   color: ${COLORS.ink500};
@@ -596,12 +597,6 @@ export function ContentDetailScreen({
 
   // 사진 위에서는 흰 상태 바 글자, 흰 앱 바·분류 그림 위에서는 검은 글자.
   const lightStatusBar = onPhoto && !scrolled;
-  useFocusEffect(
-    useCallback(() => {
-      setStatusBarStyle(lightStatusBar ? 'light' : 'dark');
-      return () => setStatusBarStyle('dark');
-    }, [lightStatusBar]),
-  );
 
   const barBackgroundStyle = useAnimatedStyle(() => ({
     opacity: withTiming(scrolled ? 1 : 0, { duration: 220 }),
@@ -679,6 +674,7 @@ export function ContentDetailScreen({
 
   return (
     <Screen>
+      <ScreenStatusBar style={lightStatusBar ? 'light' : 'dark'} />
       <ScrollView
         style={{ flex: 1 }}
         showsVerticalScrollIndicator={false}
@@ -988,6 +984,7 @@ export function ContentDetailScreen({
                   radius={DOCK_BUTTON_HEIGHT / 2}
                   tint={GLASS_STRONG_TINT}
                   style={GLASS_BASKET_BUTTON}
+                  outline={COLORS.lineStrong}
                   outerStyle={GLASS_BASKET_OUTER}
                   fallbackStyle={null}
                   fallbackActiveOpacity={0.85}

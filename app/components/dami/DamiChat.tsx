@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { ScrollView, type ScrollViewInstance, Text, View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
+import { WORD_WRAP } from '../../constants/textWrap';
 import { FONT } from '../../constants/typography';
 import type { useDamiChat } from '../../hooks/useDamiChat';
 import { useDamiPlaceActions } from '../../hooks/useDamiPlaceActions';
+import type { TopFadeScrollProps } from '../../hooks/useTopFade';
 import { DamiReplySkeleton } from './a2ui/DamiReplySkeleton';
 import { DamiMessage } from './DamiMessage';
 import { Appear, EntranceScope, useEntranceStage } from './Entrance';
@@ -22,6 +24,8 @@ interface DamiChatProps {
   topInset?: number;
   // 유리 화면에서 떠 있는 입력창·탭 바가 가리는 높이. 주면 로그 아래쪽 여백을 이 값으로 바꾼다.
   bottomInset?: number;
+  // 앱 바 뒤 흐림을 켜고 끄는 스크롤 처리(useTopFade)
+  scrollProps?: TopFadeScrollProps;
 }
 
 const Log = styled(ScrollView)`
@@ -41,7 +45,7 @@ const Notice = styled(View)`
   background-color: ${COLORS.coral600};
 `;
 
-const NoticeText = styled(Text)`
+const NoticeText = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.medium};
   font-size: 12px;
   color: ${COLORS.white};
@@ -55,6 +59,7 @@ export function DamiChat({
   onOpenBasket,
   topInset = 0,
   bottomInset,
+  scrollProps,
 }: DamiChatProps) {
   // 앱에 공용 토스트가 없어 채팅 위에 잠깐 띄우는 안내로 대신한다.
   const [notice, setNotice] = useState<{ text: string } | null>(null);
@@ -73,6 +78,7 @@ export function DamiChat({
   return (
     <View style={{ flex: 1 }}>
       <Log
+        {...scrollProps}
         ref={scrollRef}
         accessibilityLabel="담이와 여행 대화"
         // 아래쪽은 입력창 위 흐려지는 띠(18px)만큼 더 띄운다.

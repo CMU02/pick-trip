@@ -6,6 +6,7 @@ import styled from 'styled-components';
 import { CATEGORIES } from '../../constants/categories';
 import { COLORS } from '../../constants/colors';
 import { SCREEN_SIDE_PADDING } from '../../constants/layout';
+import { WORD_WRAP } from '../../constants/textWrap';
 import { TIMELINE_BODY_INSET, TIMELINE_COLORS } from '../../constants/timelineTheme';
 import { FONT } from '../../constants/typography';
 import { setAddPlaceHandler } from '../../services/addPlaceBridge';
@@ -165,7 +166,7 @@ const StopNoteRow = styled(View)`
   gap: 6px;
 `;
 
-const StopNoteText = styled(Text)`
+const StopNoteText = styled(Text).attrs(WORD_WRAP)`
   flex: 1;
   font-family: ${FONT.regular};
   font-size: 12px;
@@ -182,7 +183,7 @@ const DetailPanel = styled(View)`
   gap: 6px;
 `;
 
-const ReasonText = styled(Text)`
+const ReasonText = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.regular};
   font-size: 13px;
   line-height: 19px;
@@ -272,7 +273,7 @@ const MenuLabel = styled(Text)<{ $disabled?: boolean; $danger?: boolean }>`
     $disabled ? TIMELINE_COLORS.disabledText : $danger ? COLORS.coral600 : COLORS.ink900};
 `;
 
-const ConfirmTitle = styled(Text)`
+const ConfirmTitle = styled(Text).attrs(WORD_WRAP)`
   padding: 16px 16px 12px;
   font-family: ${FONT.semibold};
   font-size: 14px;
