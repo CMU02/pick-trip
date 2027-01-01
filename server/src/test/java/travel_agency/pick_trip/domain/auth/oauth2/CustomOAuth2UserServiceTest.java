@@ -6,9 +6,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserService;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
@@ -16,8 +14,7 @@ import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
+import travel_agency.pick_trip.domain.auth.service.SocialUserService;
 import travel_agency.pick_trip.domain.user.entity.OAuthProvider;
 import travel_agency.pick_trip.domain.user.entity.User;
 import travel_agency.pick_trip.domain.user.repository.UserRepository;
@@ -41,15 +38,10 @@ import static org.mockito.Mockito.never;
 @DisplayName("CustomOAuth2UserService")
 class CustomOAuth2UserServiceTest {
 
-    @InjectMocks
-    private CustomOAuth2UserService customOAuth2UserService;
-
     @Mock
     private UserRepository userRepository;
 
-    @Spy private TransactionTemplate transactionTemplate =
-            new TransactionTemplate(mock(PlatformTransactionManager.class));
-
+    private CustomOAuth2UserService customOAuth2UserService;
     private DefaultOAuth2UserService mockDelegate;
     private OAuth2UserRequest mockRequest;
 
@@ -60,6 +52,7 @@ class CustomOAuth2UserServiceTest {
 
     @BeforeEach
     void setUp() {
+        customOAuth2UserService = new CustomOAuth2UserService(new SocialUserService(userRepository));
         // delegate는 final 필드로 직접 주입되므로 ReflectionTestUtils로 교체한다.
         mockDelegate = mock(DefaultOAuth2UserService.class);
         ReflectionTestUtils.setField(customOAuth2UserService, "delegate", mockDelegate);
