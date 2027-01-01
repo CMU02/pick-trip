@@ -22,6 +22,7 @@ import type { Day } from "@/types/itinerary";
 import type { ItineraryMapData } from "@/types/map";
 import { REGION_LABELS } from "@/types/region";
 import { CopyLinkBox } from "./_components/CopyLinkBox";
+import { SharedAiNotice } from "./_components/SharedAiNotice";
 import { SHARE_CARD_SIZE } from "./_lib/shareCard";
 
 // generateMetadata와 페이지 본문이 같은 공유 일정을 쓴다. apiClient는 fetch가
@@ -195,6 +196,9 @@ export default async function SharePage({ params }: SharePageProps) {
             공유된 일정이에요. 보기만 할 수 있어요.
           </p>
         </div>
+
+        {/* 저장한 일정처럼 제목과 일차 사이에 둔다. */}
+        <SharedAiNotice days={data.days} />
 
         <div className="mt-6 md:mt-8">
           <ItineraryResult data={data} mapData={mapData} places={places} />
