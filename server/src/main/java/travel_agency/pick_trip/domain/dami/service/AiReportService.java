@@ -1,6 +1,7 @@
 package travel_agency.pick_trip.domain.dami.service;
 
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import lombok.extern.slf4j.Slf4j;
@@ -42,12 +43,12 @@ public class AiReportService {
      * 쓰기가 한 번이라 {@code save} 자체의 트랜잭션으로 충분하다.
      */
     public void report(AiReportRequest request, String deviceId) {
-        limiter.acquire(deviceId);
+        LocalDate acquiredOn = limiter.acquire(deviceId);
         try {
             repository.save(AiReport.of(request.target(), request.reason(), request.content(),
                     textOrNull(request.question()), textOrNull(request.detail()), now()));
         } catch (RuntimeException e) {
-            limiter.release(deviceId);
+            limiter.release(deviceId, acquiredOn);
             throw e;
         }
         log.info("AI 답변 신고 접수 - target: {}, reason: {}", request.target(), request.reason());

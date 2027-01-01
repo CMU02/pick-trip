@@ -41,8 +41,8 @@ public class AiReportUsageLimiter {
         this.clock = clock;
     }
 
-    /** 전체와 기기별 한도를 모두 통과할 때만 함께 올린다. */
-    public synchronized void acquire(String deviceId) {
+    /** 전체와 기기별 한도를 모두 통과할 때만 함께 올린다. 센 날을 돌려주며, 되돌릴 때 {@link #release} 에 넘긴다. */
+    public synchronized LocalDate acquire(String deviceId) {
         LocalDate today = LocalDate.now(clock.withZone(SEOUL));
         if (!today.equals(day)) {
             day = today;
@@ -55,13 +55,24 @@ public class AiReportUsageLimiter {
         }
         total++;
         counts.merge(key, 1, Integer::sum);
+        return today;
     }
 
-    /** 저장하지 못한 신고를 되돌린다. 그사이 자정이 지나 집계가 비었으면 아무것도 하지 않는다. */
-    public synchronized void release(String deviceId) {
-        if (counts.computeIfPresent(key(deviceId), (key, count) -> count - 1) != null) {
-            total--;
+    /**
+     * 저장하지 못한 신고를 되돌린다. 그사이 자정이 지났으면 새 날의 집계를 깎지 않는다.
+     * 0이 된 기기는 지워, 저장이 계속 실패하는 동안 기기 번호가 쌓이지 않게 한다.
+     */
+    public synchronized void release(String deviceId, LocalDate acquiredOn) {
+        if (!acquiredOn.equals(day)) {
+            return;
         }
+        counts.computeIfPresent(key(deviceId), (key, count) -> count == 1 ? null : count - 1);
+        total--;
+    }
+
+    /** 오늘 집계에 남아 있는 기기 수. */
+    synchronized int trackedDevices() {
+        return counts.size();
     }
 
     private static String key(String deviceId) {

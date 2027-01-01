@@ -1,10 +1,12 @@
 package travel_agency.pick_trip.domain.dami.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import org.junit.jupiter.api.DisplayName;
@@ -113,12 +115,14 @@ class AiReportUsageLimiterTest {
     @DisplayName("저장하지 못한 신고는 기기와 전체에서 모두 되돌린다.")
     void releaseGivesBackCount() {
         // given
-        for (int i = 0; i < 100; i++) {
+        LocalDate day = limiter.acquire("device-0");
+        acquire("device-0", 19);
+        for (int i = 1; i < 100; i++) {
             acquire("device-" + i, 20);
         }
 
         // when
-        limiter.release("device-0");
+        limiter.release("device-0", day);
 
         // then
         assertThatCode(() -> limiter.acquire("device-0")).doesNotThrowAnyException();
@@ -126,19 +130,29 @@ class AiReportUsageLimiterTest {
     }
 
     @Test
-    @DisplayName("자정이 지난 뒤 되돌려도 새 날의 집계를 깎지 않는다.")
-    void releaseAfterMidnightKeepsNewDay() {
-        // given
-        limiter.acquire("a");
-        clock.now = clock.now.plusSeconds(24 * 3600);
-        for (int i = 0; i < 100; i++) {
-            acquire("device-" + i, 20);
+    @DisplayName("저장이 계속 실패해도 되돌린 기기 번호를 메모리에 남기지 않는다.")
+    void releaseForgetsDeviceWithNoReports() {
+        // when
+        for (int i = 0; i < 50; i++) {
+            limiter.release("device-" + i, limiter.acquire("device-" + i));
         }
 
+        // then
+        assertThat(limiter.trackedDevices()).isZero();
+    }
+
+    @Test
+    @DisplayName("자정이 지난 뒤 되돌려도 같은 기기가 새 날에 센 집계를 깎지 않는다.")
+    void releaseAfterMidnightKeepsNewDay() {
+        // given
+        LocalDate yesterday = limiter.acquire("a");
+        clock.now = clock.now.plusSeconds(24 * 3600);
+        acquire("a", 20);
+
         // when
-        limiter.release("a");
+        limiter.release("a", yesterday);
 
         // then
-        assertLimited("b");
+        assertLimited("a");
     }
 }
