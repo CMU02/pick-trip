@@ -17,6 +17,7 @@ public enum ErrorCode {
     AUTH_INVALID_EXCHANGE_CODE(HttpStatus.UNAUTHORIZED, "유효하지 않은 인증 코드입니다. 다시 로그인해주세요."),
     AUTH_FORBIDDEN(HttpStatus.FORBIDDEN, "접근 권한이 없습니다."),
     AUTH_APPLE_ACCOUNT_NOT_FOUND(HttpStatus.NOT_FOUND, "이 Apple 계정으로 가입한 회원이 없습니다."),
+    AUTH_APPLE_REVOKE_FAILED(HttpStatus.BAD_GATEWAY, "Apple 로그인 연결을 끊지 못했습니다."),
 
     // User
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "사용자를 찾을 수 없습니다."),
