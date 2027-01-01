@@ -163,15 +163,11 @@ const REVISED_SECTIONS: readonly LegalSection[] = [
   ...CURRENT_SECTIONS.slice(5),
 ];
 
-// "다. "가 "라. "로 밀리기만 한 줄은 새 문구로 보지 않는다.
-const stripItemLabel = (line: string) => line.replace(/^[가-힣]\. /, "");
-
-// 바뀌는 조항마다 새로 더하거나 고친 줄만 모은다.
+// 바뀌는 조항마다 새로 더하거나 고친 줄만 모은다. "다. "에서 "라. "로 밀리기만 한 줄도
+// 넣는다. 빼면 새 "다. "가 지금 "다. "를 없애는 것처럼 읽힌다.
 const REVISION_CHANGES = REVISED_SECTIONS.flatMap(({ title, body }, index) => {
-  const currentLines = CURRENT_SECTIONS[index].body.map(stripItemLabel);
-  const changedLines = body.filter(
-    (line) => !currentLines.includes(stripItemLabel(line)),
-  );
+  const currentLines = CURRENT_SECTIONS[index].body;
+  const changedLines = body.filter((line) => !currentLines.includes(line));
   return changedLines.length > 0 ? [{ title, body: changedLines }] : [];
 });
 
