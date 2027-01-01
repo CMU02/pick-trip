@@ -17,6 +17,7 @@ import { SCREEN_SIDE_PADDING, TAB_BAR_GAP, TAB_BAR_TOTAL } from '../../constants
 import { FONT } from '../../constants/typography';
 import { useRotatingPlaceholder } from '../../hooks/useRotatingPlaceholder';
 import { LIQUID_GLASS } from '../../services/liquidGlass';
+import { clearIfSame, sendThenClear } from '../../utils/sendThenClear';
 import { FeedbackPressable } from '../atoms/FeedbackPressable';
 import { GlassPressable } from '../atoms/GlassPressable';
 import { GlassSurface } from '../atoms/GlassSurface';
@@ -24,7 +25,8 @@ import { GlassSurface } from '../atoms/GlassSurface';
 interface HomeDockProps {
   // 담이 답을 기다리는 동안 입력·전송을 잠근다.
   pending: boolean;
-  onSend: (text: string) => void;
+  // 보냈으면 true. false면 적던 글을 입력창에 남긴다.
+  onSend: (text: string) => Promise<boolean>;
   // 채팅을 닫았지만 대화가 남아 있으면 보내지 않고 다시 연다.
   onResume?: () => void;
   // 채팅 화면에서는 조건 예시 칩 줄을 숨기고 입력창만 둔다.
@@ -167,9 +169,10 @@ export function HomeDock({
 
   const submit = () => {
     if (!ready) return;
-    onSend(text.trim());
-    setText('');
-    setPressedExample(null);
+    sendThenClear(text, onSend, () => {
+      setText(clearIfSame(text));
+      setPressedExample(null);
+    });
   };
 
   const handleChangeText = (value: string) => {

@@ -17,6 +17,7 @@ import type { Priority } from '../types/priority';
 import type { TripDate } from '../types/trip';
 import { fillJosa } from '../utils/josa';
 import { toDateString } from '../utils/tripDate';
+import { aiConsent } from './aiConsent';
 import { apiClient } from './apiClient';
 import { COMPANION_TO_API, PRIORITY_TO_API, STYLE_TO_API } from './basketService';
 import { type ContentSummaryResponse, toContent } from './contentService';
@@ -96,6 +97,7 @@ export interface DamiSendInput {
 type DamiSendBody = DamiSendInput & { supportedCatalogIds: string[] };
 
 export async function sendDamiMessage(input: DamiSendInput): Promise<DamiReply> {
+  await aiConsent.require();
   const { mapView, ...rest } = input;
   const body: DamiSendBody = {
     ...rest,

@@ -563,14 +563,16 @@ export function MapHomeScreen({
     : null;
 
   // 지도에서 보내는 말에는 지금 보이는 범위를 실어, 담이가 "이 근처"를 그 안에서 찾게 한다.
-  const send = (text: string, withMapView = true) => {
-    if (closingRef.current) return;
-    Keyboard.dismiss();
-    dispatch({ type: 'send' });
-    chat
-      .send(text, { mapView: withMapView ? boundsRef.current : null })
-      .catch((error) => console.warn('[dami] 전송 실패', error));
-  };
+  // 동의를 거절하면 보던 화면에 그대로 있도록, 화면은 보낼 때에만 바꾼다.
+  const send = async (text: string, withMapView = true) =>
+    !closingRef.current &&
+    chat.send(text, {
+      mapView: withMapView ? boundsRef.current : null,
+      onStart: () => {
+        Keyboard.dismiss();
+        dispatch({ type: 'send' });
+      },
+    });
 
   // '이대로 일정 만들기'. 미리보기는 앱이 그리므로 보낼 말이 없다.
   const previewPlan = () => {
@@ -582,12 +584,9 @@ export function MapHomeScreen({
 
   // 바뀐 조건을 적용한 뒤 담이에게 다시 골라 달라고 한다. 지역 변경을 그만두면 묻지 않는다.
   const applyCondition = ({ actions, prompt, withMapView }: ConditionChange) => {
-    dispatch({ type: 'closeEdit' });
     chat
-      .applyConditions(actions)
-      .then((applied) => {
-        if (applied) send(prompt, withMapView);
-      })
+      .applyConditions(actions, () => dispatch({ type: 'closeEdit' }))
+      .then((applied) => (applied ? send(prompt, withMapView) : false))
       .catch((error) => console.warn('[dami] 조건 바꾸기 실패', error));
   };
 
@@ -604,9 +603,7 @@ export function MapHomeScreen({
     if (!reply) return;
     chat
       .applyParts(reply, [surfaceDateAction(startDate, nights)])
-      .then((applied) => {
-        if (applied) send(pickedDateText(startDate, nights));
-      })
+      .then((applied) => (applied ? send(pickedDateText(startDate, nights)) : false))
       .catch((error) => console.warn('[dami] 날짜 적용 실패', error));
   };
 

@@ -83,10 +83,7 @@ export function TalkConversation({
   const app = useAppState();
   const trip = visibleTrip(app, app.decided);
   const focused = useIsFocused();
-  const send = (text: string) => {
-    Keyboard.dismiss();
-    sharedChat.send(text).catch((error) => console.warn('[dami] 전송 실패', error));
-  };
+  const send = (text: string) => sharedChat.send(text, { onStart: () => Keyboard.dismiss() });
   const placeActions = useDamiPlaceActions(sharedChat, notify, send);
   const chat = useCurrentMissing(sharedChat, placeActions.missing);
   const { messages } = chat;

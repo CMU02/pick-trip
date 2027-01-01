@@ -381,13 +381,16 @@ export function HomeContent({
     setSearchOpen(false);
     setChatOpen(true);
   };
-  const send = (text: string) => {
-    // 펼친 검색창이 채팅에서 돌아왔을 때 다시 열리지 않도록 접는다.
-    setSearchOpen(false);
-    setSearchQuery('');
-    setChatOpen(true);
-    chat.send(text).catch((error) => console.warn('[dami] 전송 실패', error));
-  };
+  // 동의를 거절하면 홈 본문에 그대로 있도록, 화면은 보낼 때에만 바꾼다.
+  const send = (text: string) =>
+    chat.send(text, {
+      onStart: () => {
+        // 펼친 검색창이 채팅에서 돌아왔을 때 다시 열리지 않도록 접는다.
+        setSearchOpen(false);
+        setSearchQuery('');
+        setChatOpen(true);
+      },
+    });
 
   const { contents } = useContents(selectedRegions.length > 0 ? selectedRegions : ALL_REGION_IDS);
 

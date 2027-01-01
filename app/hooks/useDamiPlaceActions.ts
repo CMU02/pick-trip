@@ -50,7 +50,7 @@ export function useDamiPlaceActions(
   chat: ReturnType<typeof useDamiChat>,
   notify: (text: string) => void,
   // 담이에게 보내는 말을 화면이 맡는다(지도 범위를 함께 싣는 등). 없으면 chat.send로 보낸다.
-  onSend?: (text: string) => void,
+  onSend?: (text: string) => unknown,
 ): DamiPlaceActions {
   const app = useAppState();
   const { selectedIds, hasBasketItems, handleToggleContent, setTripRegion, addPlaces } = app;
@@ -157,6 +157,8 @@ export function useDamiPlaceActions(
 
   const addThenDecide = async (contents: Content[]) => {
     const epoch = app.getDamiEpoch();
+    // 거절했을 때 바구니만 바뀌어 있지 않게, 담기 전에 묻는다.
+    if (!(await chat.allowed())) return;
     const result = await runAdd(() => addAll(contents));
     if (result !== 'added' && result !== 'already') return;
     // 담는 사이에 새 대화를 시작했거나 다른 말을 보냈으면 이 말은 맞지 않는다.
