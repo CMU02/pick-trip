@@ -38,6 +38,7 @@ import { cn } from "@/lib/utils";
 import { useMapStageStore } from "@/stores/mapStageStore";
 import { usePlaceTrailStore } from "@/stores/placeTrailStore";
 
+import { AiConsentHost } from "./AiConsentHost";
 import { AppSidebar } from "./AppSidebar";
 import { BottomTabBar } from "./BottomTabBar";
 import { MemberFooter } from "./MemberFooter";
@@ -239,6 +240,7 @@ export function AppShell({ header, footer, children }: AppShellProps) {
         <SessionNotice />
         <NoticeHost />
         <RegionConfirmHost />
+        <AiConsentHost />
       </div>
     </SidebarProvider>
   );
