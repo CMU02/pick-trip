@@ -9,6 +9,7 @@ import { SCREEN_SIDE_PADDING, TAB_BAR_GAP } from '../../constants/layout';
 import { FONT } from '../../constants/typography';
 import { useRotatingPlaceholder } from '../../hooks/useRotatingPlaceholder';
 import { LIQUID_GLASS } from '../../services/liquidGlass';
+import { clearIfSame, sendThenClear } from '../../utils/sendThenClear';
 import { GlassPressable } from '../atoms/GlassPressable';
 import { GlassSurface } from '../atoms/GlassSurface';
 
@@ -21,7 +22,8 @@ export type MapChip = { label: string } & (
 interface MapAskDockProps {
   // 비어 있으면 칩 줄을 숨긴다.
   chips: MapChip[];
-  onSend: (text: string) => void;
+  // 보냈으면 true. false면 적던 글을 입력창에 남긴다.
+  onSend: (text: string) => Promise<boolean>;
   // 담이가 답하거나 답을 적용하는 중이면 보내기를 잠근다. 다음 질문은 미리 써 둘 수 있다.
   pending: boolean;
   // 담이의 답을 기다리는 중
@@ -159,8 +161,7 @@ export function MapAskDock({
 
   const submit = () => {
     if (!ready) return;
-    onSend(text.trim());
-    setText('');
+    void sendThenClear(text, onSend, () => setText(clearIfSame(text)));
   };
 
   const renderChip = (chip: MapChip, index: number) => {

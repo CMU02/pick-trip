@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildDamiTrip, sendDamiMessage } from './damiService';
 
-const { post } = vi.hoisted(() => ({ post: vi.fn() }));
+const { post, requireConsent } = vi.hoisted(() => ({
+  post: vi.fn(),
+  requireConsent: vi.fn(async () => {}),
+}));
+vi.mock('./aiConsent', () => ({ aiConsent: { require: requireConsent } }));
 vi.mock('./apiClient', () => ({ apiClient: { post } }));
 vi.mock('./deviceId', () => ({ getDeviceId: async () => 'dev-1' }));
 
@@ -31,6 +35,14 @@ const trip = buildDamiTrip({
 });
 
 describe('sendDamiMessage', () => {
+  it('AI 이용 동의가 없으면 서버로 보내지 않는다', async () => {
+    requireConsent.mockRejectedValueOnce(new Error('동의 없음'));
+    await expect(
+      sendDamiMessage({ message: '안녕', history: [], trip, today: '2026-10-01' }),
+    ).rejects.toThrow('동의 없음');
+    expect(post).not.toHaveBeenCalled();
+  });
+
   beforeEach(() => {
     post.mockReset();
     post.mockResolvedValue({

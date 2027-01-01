@@ -83,10 +83,7 @@ export function TalkConversation({
   const app = useAppState();
   const trip = visibleTrip(app, app.decided);
   const focused = useIsFocused();
-  const send = (text: string) => {
-    Keyboard.dismiss();
-    sharedChat.send(text).catch((error) => console.warn('[dami] 전송 실패', error));
-  };
+  const send = (text: string) => sharedChat.send(text, { onStart: () => Keyboard.dismiss() });
   const placeActions = useDamiPlaceActions(sharedChat, notify, send);
   const chat = useCurrentMissing(sharedChat, placeActions.missing);
   const { messages } = chat;
@@ -139,8 +136,8 @@ export function TalkConversation({
   const pickDate = (startDate: string, nights: number) => {
     chat
       .applyConditions([surfaceDateAction(startDate, nights)])
-      .then((applied) => {
-        if (applied) send(pickedDateText(startDate, nights));
+      .then(async (applied) => {
+        if (applied) await send(pickedDateText(startDate, nights));
       })
       .catch((error) => console.warn('[dami] 날짜 적용 실패', error));
   };

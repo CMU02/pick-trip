@@ -11,6 +11,8 @@ interface DamiBubbleProps {
   mood: string;
   // 없으면 답을 쓰는 중 표시(점 세 개)를 그린다.
   text: string | null;
+  // 이름 줄 오른쪽 끝의 신고 깃발. 앱이 만든 말풍선에는 없다.
+  flag?: ReactNode;
   children?: ReactNode;
 }
 
@@ -32,6 +34,7 @@ const Name = styled(Text)`
 `;
 
 const Role = styled(Text)`
+  flex-shrink: 1;
   font-family: ${FONT.regular};
   font-size: 13px;
   line-height: 18px;
@@ -71,7 +74,12 @@ const TypingDot = styled(View)`
   background-color: ${HOME_THEME.typingDot};
 `;
 
-export function DamiBubble({ mood, text, children }: DamiBubbleProps) {
+// 깃발의 누르는 영역(44px)을 줄이지 않고도 이름 줄이 높아지지 않고 그림이 오른쪽 끝에 맞게, 바깥 여백을 당긴다.
+const FlagSlot = styled(View)`
+  margin: -6px -13px -6px auto;
+`;
+
+export function DamiBubble({ mood, text, flag, children }: DamiBubbleProps) {
   return (
     <Wrap>
       <Appear name="face" withNext inPlace="stay">
@@ -79,6 +87,7 @@ export function DamiBubble({ mood, text, children }: DamiBubbleProps) {
           <DamiAvatar mood={mood} />
           <Name>담이</Name>
           <Role>AI 여행 길잡이</Role>
+          {flag && <FlagSlot>{flag}</FlagSlot>}
         </Head>
       </Appear>
       <BubbleSlot name="bubble" inPlace="fade">

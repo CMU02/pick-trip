@@ -5,6 +5,7 @@ import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import styled from 'styled-components';
 import { SkeletonBox } from '../components/atoms/SkeletonBox';
+import { AiItineraryNotice } from '../components/molecules/AiItineraryNotice';
 import { ItineraryBottomBar } from '../components/molecules/ItineraryBottomBar';
 import { ItineraryDayTabs } from '../components/molecules/ItineraryDayTabs';
 import { ItineraryStopSkeleton } from '../components/molecules/ItineraryStopSkeleton';
@@ -448,6 +449,8 @@ export function SavedItineraryScreen({
             <SummaryText>총 {stops.length}곳</SummaryText>
           </SummaryCard>
         )}
+
+        <AiItineraryNotice stops={stops} hidden={isEditing} />
 
         {isEditing && (
           <EditingBanner>

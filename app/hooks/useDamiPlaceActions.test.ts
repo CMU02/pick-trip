@@ -143,6 +143,7 @@ describe('decide', () => {
       pending,
       awaitingReply: pending,
       isPending: () => pending,
+      allowed: async () => !pending,
       send: say,
       waitForCommit: async () => {
         await settle();

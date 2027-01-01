@@ -3,10 +3,12 @@ import { Alert } from 'react-native';
 import { isMixedRegionGroup } from '../components/dami/damiCardRules';
 import { REGIONS } from '../constants/regions';
 import { useAppState } from '../contexts/AppStateContext';
+import { aiConsent } from '../services/aiConsent';
 import { toErrorMessage } from '../services/apiError';
 import { fetchContentSummaries } from '../services/contentService';
 import { planDamiActions } from '../services/damiActions';
 import { buildDamiTrip, sendDamiMessage } from '../services/damiService';
+import { reportSheet } from '../services/reportSheet';
 import type { BasketItem } from '../types/basket';
 import type { CompanionType, StylePreference } from '../types/companion';
 import type { Content } from '../types/content';
@@ -41,6 +43,7 @@ import {
 } from '../utils/damiConditions';
 import { withEulReul, withEunNeun, withRo } from '../utils/josa';
 import { mentionedPlaces } from '../utils/mapAnswer';
+import { PLAN_PREVIEW_PREFIX, questionBefore, replyAiText } from '../utils/reportContent';
 import type { RestoredTalk } from '../utils/talks';
 import { toDateString, toDurationType } from '../utils/tripDate';
 import { type Decided, type DecidedKey, decidedAfter, visibleTrip } from '../utils/tripDecided';
@@ -51,6 +54,7 @@ const MAX_TURNS = 20;
 const MAX_TURN_PLACES = 12;
 // 부품 조작 뒤 다음 렌더 커밋을 기다리는 최대 시간. 같은 값으로 setState해 렌더가 없으면 이만큼 뒤에 푼다.
 const COMMIT_WAIT_MS = 300;
+const ALREADY_REPORTED = '이미 신고한 답이에요.';
 const LOGIN_HINT = '로그인하면 더 대화할 수 있어요.';
 const APPLY_FAILED = '바꾸는 중에 문제가 생겼어요. 바구니에서 확인해 주세요.';
 const UNKNOWN_ERROR = '잠시 후 다시 보내 주세요.';
@@ -79,6 +83,7 @@ export interface DamiLocalMessage {
 // regionId: 답이 온 순간의 여행 지역. 뒤에 지역이 바뀌면 이 답의 핀을 지도에서 걷는 데 쓴다.
 // frozen: 그 답의 surface가 비활성이 될 때(다음 메시지를 보낼 때) 앱 상태 스냅숏. 지난 부품은 이 값으로 그린다.
 // frozenConditions: 같은 때 얼린 조건. 지난 답의 조건 칩은 이 값으로 그린다.
+// reported: 신고한 답. 대화와 함께 저장된다. 전에 저장한 대화에는 없다.
 export type DamiChatMessage =
   | { role: 'user'; text: string }
   | {
@@ -88,6 +93,7 @@ export type DamiChatMessage =
       regionId?: string | null;
       frozen?: DamiSurfaceValues;
       frozenConditions?: DamiConditionState;
+      reported?: true;
     }
   | DamiLocalMessage;
 
@@ -119,6 +125,7 @@ export type DamiChatEvent =
   | { type: 'retry'; message: DamiLocalMessage }
   | { type: 'change'; epoch: number; reply: DamiReply; change: DamiChange }
   | { type: 'undo-state'; epoch: number; reply: DamiReply; undo: DamiChange['undo'] }
+  | { type: 'reported'; epoch: number; reply: DamiReply }
   | { type: 'note'; epoch: number; note: string | null }
   | { type: 'missing-filled' }
   | { type: 'undo-start' }
@@ -290,6 +297,13 @@ export function reduceDamiChat(state: DamiChatState, event: DamiChatEvent): Dami
         ),
       };
     }
+    case 'reported':
+      return {
+        ...state,
+        messages: state.messages.map((m) =>
+          m.role === 'dami' && m.reply === event.reply ? { ...m, reported: true } : m,
+        ),
+      };
     case 'note':
       return state.companionNote === event.note ? state : { ...state, companionNote: event.note };
     // 다 채운 물음은 대화에서도 지운다. 남겨 두면 뒤에 한 곳을 뺐을 때 묻지 않은 말풍선이 되살아난다.
@@ -431,7 +445,7 @@ export function showPlanPreview(
   const before = deps.getState();
   if (deps.dispatch({ type: 'send', text: PLAN_REQUEST, ...frozen }) === before) return;
   const { epoch } = before;
-  const reply = planPreviewReply(`plan-preview-${epoch}-${before.messages.length}`);
+  const reply = planPreviewReply(`${PLAN_PREVIEW_PREFIX}${epoch}-${before.messages.length}`);
   deps.dispatch({ type: 'reply', epoch, text: PLAN_REQUEST, reply });
   deps.dispatch({ type: 'settle', epoch });
 }
@@ -969,6 +983,12 @@ export const confirmRegionChange = ({ from, to, count, placeName }: RegionChange
     );
   });
 
+export interface DamiSendOptions {
+  mapView?: DamiMapView | null;
+  // 동의까지 확인하고 보내기 바로 전에 부른다. 거절하면 부르지 않으므로 화면을 바꾸는 일은 여기서 한다.
+  onStart?: () => void;
+}
+
 // 지금 나누는 대화 하나를 맡는다. 지난 대화의 저장과 목록은 useDamiTalks가 한다.
 export function useDamiChat() {
   const app = useAppState();
@@ -1099,17 +1119,41 @@ export function useDamiChat() {
       },
     });
 
+  // 담이에게 말하는 모든 길의 관문. 아직 동의하지 않았으면 먼저 묻는다.
+  // 이미 동의했으면 기다리지 않아, 부른 그 자리에서 이어진다.
+  const allowed = async (): Promise<boolean> => {
+    if (stateRef.current.pending) return false;
+    if (aiConsent.getState().granted) return true;
+    const isLive = isLiveAt(appRef.current.getDamiEpoch());
+    // 창이 떠 있는 사이에 로그아웃하거나 다른 말을 보냈으면 하려던 일이 맞지 않는다.
+    return (await aiConsent.request('chat')) && isLive() && !stateRef.current.pending;
+  };
+
+  // 보냈으면 true. 거절했거나 다른 답을 기다리는 중이면 false라, 부른 쪽은 적던 글을 그대로 둔다.
+  const start = async (begin: () => Promise<void>, onStart?: () => void): Promise<boolean> => {
+    if (!aiConsent.getState().granted && !(await allowed())) return false;
+    if (stateRef.current.pending) return false;
+    onStart?.();
+    begin().catch((error) => console.warn('[dami] 전송 실패', error));
+    return true;
+  };
+
   // 보낼 때 직전 활성 surface와 조건 칩을 동결한다(freezeNow).
   // mapView는 지도에서 물을 때만 준다. "이 근처"를 그 범위에서 찾는다.
-  const send = (text: string, options?: { mapView?: DamiMapView | null }) =>
-    run({ type: 'send', text, ...freezeNow() }, text, options?.mapView ?? null);
+  const send = async (text: string, { mapView = null, onStart }: DamiSendOptions = {}) =>
+    text.trim() !== '' &&
+    start(() => run({ type: 'send', text, ...freezeNow() }, text, mapView), onStart);
 
   const previewPlan = () => showPlanPreview(freezeNow(), applyDeps);
 
   // 실패 말풍선의 "다시 보내기". 사용자 말풍선을 새로 붙이지 않고, 처음 보낼 때의 지도 범위를 쓴다.
-  const retry = (message: DamiLocalMessage) => {
+  const retry = async (message: DamiLocalMessage, onStart?: () => void) => {
     const failed = retryOf(message);
-    return run({ type: 'retry', message }, failed?.text ?? '', failed?.mapView ?? null);
+    if (!failed) return false;
+    return start(
+      () => run({ type: 'retry', message }, failed.text, failed.mapView ?? null),
+      onStart,
+    );
   };
 
   // 변경 카드의 "되돌리기". 가장 최근 카드에서만, 답을 기다리거나 되돌리는 중이 아닐 때만 돈다.
@@ -1122,18 +1166,23 @@ export function useDamiChat() {
     });
 
   // 날짜·동행 부품 조작. 그 답이 활성 surface이고 다른 일을 하는 중이 아닐 때만 적용한다.
-  const applyParts = (reply: DamiReply, actions: DamiAction[]) =>
+  // 바꾼 값을 곧 담이에게 말하므로 바꾸기 전에 동의를 묻는다. 거절하면 고르기 전 그대로 둔다.
+  const applyParts = async (reply: DamiReply, actions: DamiAction[]) =>
+    (await allowed()) &&
     conditionHold.during(conditionsNow(), () => applySurfaceActions(reply, actions, applyDeps));
 
-  // 조건 칩 고치기.
-  const applyConditions = (actions: DamiAction[]) =>
-    conditionHold.during(conditionsNow(), () =>
+  // 조건 칩 고치기. 부품처럼 바꾸기 전에 동의를 묻고, 받은 뒤에 onStart를 부른다.
+  const applyConditions = async (actions: DamiAction[], onStart?: () => void) => {
+    if (!(await allowed())) return false;
+    onStart?.();
+    return conditionHold.during(conditionsNow(), () =>
       applyConditionActions(actions, {
         ...applyDeps,
         getSnapshot: () => appRef.current.damiSnapshot,
         restore: (s) => appRef.current.restoreDamiSnapshot(s),
       }),
     );
+  };
 
   const conditionChipsOf = (message: Extract<DamiChatMessage, { role: 'dami' }>) =>
     replyConditionChips(message, state.messages, toConditionState(trip, state.companionNote));
@@ -1150,6 +1199,21 @@ export function useDamiChat() {
 
   const forgetMissing = () => {
     dispatch({ type: 'missing-filled' });
+  };
+
+  // 깃발. 신고 창을 열고, 접수되면 그 답에 표시한다.
+  const report = ({ reply, reported }: Extract<DamiChatMessage, { role: 'dami' }>) => {
+    if (reported) {
+      reportSheet.notify(ALREADY_REPORTED);
+      return;
+    }
+    const { epoch, messages } = stateRef.current;
+    reportSheet.open({
+      target: 'DAMI_REPLY',
+      content: replyAiText(reply),
+      question: questionBefore(messages, reply),
+      onReported: () => dispatch({ type: 'reported', epoch, reply }),
+    });
   };
 
   // 저장한 대화를 연다. epoch는 방금 resetDamiChat이 돌려준 새 세대다.
@@ -1178,6 +1242,7 @@ export function useDamiChat() {
     open,
     pending: state.pending,
     awaitingReply: state.awaitingReply,
+    allowed,
     send,
     retry,
     previewPlan,
@@ -1187,6 +1252,7 @@ export function useDamiChat() {
     conditionChipsOf,
     showMissing,
     forgetMissing,
+    report,
     lastReply: state.lastReply,
     companionNote: state.companionNote,
   };

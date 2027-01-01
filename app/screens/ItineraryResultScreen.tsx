@@ -23,6 +23,7 @@ import {
   ROUND_ICON_BUTTON_SIZE,
   RoundIconButton,
 } from '../components/atoms/RoundIconButton';
+import { ReportFlagButton } from '../components/dami/ReportFlagButton';
 import { TRAVEL_MODE_OPTIONS } from '../components/molecules/BasketStartCard';
 import { ConfirmModal } from '../components/molecules/ConfirmModal';
 import {
@@ -46,6 +47,7 @@ import { loadStayDurations } from '../hooks/useContentSummaries';
 import { useContents } from '../hooks/useContents';
 import { loadPlaceNames, useContentsByIds } from '../hooks/useContentsByIds';
 import { loadStopsWithTravel, useItineraryRoutes } from '../hooks/useItineraryRoutes';
+import { aiConsent, requestItineraryConsent } from '../services/aiConsent';
 import { toErrorMessage } from '../services/apiError';
 import { syncBasketToServer } from '../services/basketService';
 import { generateItinerary } from '../services/generateItinerary';
@@ -56,6 +58,7 @@ import {
   updateItineraryPlan,
 } from '../services/itineraryService';
 import { LIQUID_GLASS } from '../services/liquidGlass';
+import { reportSheet } from '../services/reportSheet';
 import { swapStops, withTravelTimes } from '../services/scheduleActions';
 import { shareItinerary } from '../services/shareItinerary';
 import { createShareLink } from '../services/shareService';
@@ -76,6 +79,7 @@ import { measuredScrollBottom } from '../utils/glassLayout';
 import { formatDayDistance, hasDayWithRoute } from '../utils/itineraryLegLabel';
 import { currentMetrics } from '../utils/itineraryTravel';
 import { buildKakaoRouteLink } from '../utils/kakaoDirectionsLink';
+import { ALREADY_REPORTED_ITINERARY, itineraryAiText } from '../utils/reportContent';
 import { toSuggestionMessage } from '../utils/suggestionMessage';
 import { formatDateRange, formatMinutesDuration } from '../utils/tripDate';
 import {
@@ -130,6 +134,8 @@ const MIN_LOADING_MS = GENERATING_STEPS.length * DEFAULT_STEP_INTERVAL_MS + 500;
 // MIN_LOADING_MS를 그대로 쓰면 "보통 30초 정도 걸려요" 링이 매번 8초 넘게 유지되는
 // 불필요한 대기가 생긴다. 애니메이션이 어색하게 뚝 끊기지 않을 정도로만 짧게 잡는다.
 const GUEST_MIN_LOADING_MS = DEFAULT_STEP_INTERVAL_MS;
+// iOS에서 확인 창이 다 닫힐 때까지 기다리는 시간
+const MODAL_CLOSE_MS = 400;
 
 // 시안: 지도는 화면 맨 위(상태바 뒤 포함) 300px, 흰 시트가 그 아래 28px을 덮는다.
 const MAP_HEIGHT_BELOW_STATUS_BAR = 246;
@@ -222,13 +228,19 @@ const SheetHandle = styled(View)`
   margin-bottom: 14px;
 `;
 
+// 깃발의 누르는 영역이 아래 제목과 겹치므로 그 위에 둔다.
 const Eyebrow = styled(View)`
+  z-index: 1;
   flex-direction: row;
   align-items: center;
   gap: 6px;
 `;
 
+// 누르는 영역은 그대로 두고 줄 높이가 늘지 않게 한다.
+const EYEBROW_FLAG = { marginLeft: 'auto', marginRight: -13, marginVertical: -12 } as const;
+
 const EyebrowText = styled(Text)`
+  flex-shrink: 1;
   font-family: ${FONT.medium};
   font-size: 12px;
   color: ${COLORS.ink500};
@@ -558,6 +570,8 @@ export function ItineraryResultScreen({
     travelDate: string | null;
     duration: number | null;
   } | null>(null);
+  // 이 화면에서 신고한 안. 안마다 AI 글이 달라 따로 표시하고, 다시 만들면 비운다.
+  const [reportedVariants, setReportedVariants] = useState<number[]>([]);
   // 일차 세그먼트 하나로 지도·타임라인이 함께 갱신된다.
   const [selectedDay, setSelectedDay] = useState(1);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
@@ -606,6 +620,8 @@ export function ItineraryResultScreen({
           duration,
         });
       } else {
+        // 바구니를 서버로 올리기 전에 막는다. 묻는 것은 이 화면으로 오는 버튼이 먼저 한다.
+        await aiConsent.require();
         const items = selectedIds.map((contentId) => ({
           contentId,
           priority: priorities[contentId] ?? 'good',
@@ -653,6 +669,7 @@ export function ItineraryResultScreen({
         const primary = preview.variants[0];
         setStops(primary?.stops ?? []);
         setStopsSource('ai');
+        setReportedVariants([]);
         setPlan({
           itineraryId: null,
           title: primary?.title ?? '나만의 여행 일정',
@@ -676,11 +693,21 @@ export function ItineraryResultScreen({
     void runGenerate();
   }, []);
 
-  const handleRegenerate = () => {
+  const handleRegenerate = async () => {
     setShowRegenerateModal(false);
+    // iOS는 확인 창이 닫히는 동안 다른 창을 띄우지 못한다.
+    if (Platform.OS === 'ios' && !isGuest && !aiConsent.getState().granted) {
+      await new Promise((resolve) => setTimeout(resolve, MODAL_CLOSE_MS));
+    }
+    // 거절하면 보던 일정을 그대로 둔다.
+    if (!(await requestItineraryConsent(isGuest))) return;
     setSelectedDay(1);
     setSaveState('idle');
     void runGenerate();
+  };
+
+  const handleRetry = async () => {
+    if (await requestItineraryConsent(isGuest)) void runGenerate();
   };
 
   // 안 탭을 누르면 stops를 그 안의 것으로 통째로 갈아끼운다 — 지도·일차별 목록은 stops만
@@ -902,7 +929,7 @@ export function ItineraryResultScreen({
         </TopBar>
         <ErrorBody>
           <ErrorText>{errorMessage}</ErrorText>
-          <RetryButton onPress={runGenerate} activeOpacity={0.8} accessibilityRole="button">
+          <RetryButton onPress={handleRetry} activeOpacity={0.8} accessibilityRole="button">
             <RetryLabel>다시 시도</RetryLabel>
           </RetryButton>
         </ErrorBody>
@@ -968,6 +995,24 @@ export function ItineraryResultScreen({
     );
     return message ? [{ suggestion, message }] : [];
   });
+  // 게스트 예시 일정은 앱이 규칙으로 만들어 AI 글이 없다. 저장한 일정은 AI가 쓴 이유가 남아 있어 신고할 수 있다.
+  const aiText =
+    stopsSource === 'preview'
+      ? ''
+      : itineraryAiText(stops, [...adjustments, ...suggestionMemos.map(({ message }) => message)]);
+  const reported = reportedVariants.includes(selectedVariantIndex);
+  const handleReport = () => {
+    if (reported) {
+      reportSheet.notify(ALREADY_REPORTED_ITINERARY);
+      return;
+    }
+    reportSheet.open({
+      target: 'ITINERARY',
+      content: aiText,
+      question: null,
+      onReported: () => setReportedVariants((prev) => [...prev, selectedVariantIndex]),
+    });
+  };
   const unplaced = pickStillUnplaced(selectedVariant?.unplaced ?? [], stops);
 
   const activeDayStops = stops.filter((stop) => stop.day === activeDay);
@@ -1063,7 +1108,8 @@ export function ItineraryResultScreen({
             showsVerticalScrollIndicator={false}
             stickyHeaderIndices={hasSegment ? [1] : undefined}
             contentContainerStyle={{
-              paddingTop: showMap ? 10 : 4,
+              // 깃발의 누르는 영역이 위에서 잘리지 않게 한다.
+              paddingTop: showMap ? 10 : aiText === '' ? 4 : 12,
               paddingHorizontal: SCREEN_SIDE_PADDING,
               paddingBottom: LIQUID_GLASS
                 ? measuredScrollBottom(
@@ -1083,6 +1129,15 @@ export function ItineraryResultScreen({
                   color={COLORS.ink500}
                 />
                 <EyebrowText>{formatItinerarySourceLabel(stopsSource, stops.length)}</EyebrowText>
+                {aiText !== '' && (
+                  <ReportFlagButton
+                    label="이 일정 설명 신고하기"
+                    reportedLabel="신고한 일정 설명"
+                    reported={reported}
+                    style={EYEBROW_FLAG}
+                    onPress={handleReport}
+                  />
+                )}
               </Eyebrow>
               <TripTitle accessibilityRole="header">{tripTitle}</TripTitle>
               {tripMeta !== '' && <TripMeta>{tripMeta}</TripMeta>}

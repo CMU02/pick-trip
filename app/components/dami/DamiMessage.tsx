@@ -18,6 +18,7 @@ import type { DamiPlaceActions } from '../../hooks/useDamiPlaceActions';
 import type { DamiAction, DamiReply } from '../../types/dami';
 import type { DamiPart, DamiSurface } from '../../types/damiSurface';
 import { answersTripDate, latestReplyIndex, pickedDateText } from '../../utils/damiConditions';
+import { canReportReply } from '../../utils/reportContent';
 import { toDateString } from '../../utils/tripDate';
 import { visibleTrip } from '../../utils/tripDecided';
 import { DamiSurfaceView } from './a2ui/DamiSurfaceView';
@@ -38,6 +39,7 @@ import { ActionRow, SuggestionButton, SuggestionLabel, SuggestionRow } from './d
 import { localButton, replyHeadline } from './damiCardRules';
 import { DamiFloatingContext } from './damiFloating';
 import { Appear } from './Entrance';
+import { ReportFlagButton } from './ReportFlagButton';
 import { StepButtonRow } from './StepButtonRow';
 import {
   cardStepOf,
@@ -61,7 +63,7 @@ interface DamiMessageProps {
   quickActions?: boolean;
   // 비교 부품의 두 곳에 붙일 지도 핀 번호(contentId → 번호)
   placeNumbers?: ReadonlyMap<string, number>;
-  // 다시 보내기 직전에 부른다.
+  // 다시 보내기 직전에 부른다. 동의를 거절하면 부르지 않는다.
   onRetry?: () => void;
   // 지금 바구니로 새 일정을 만든다(startNewItinerary).
   onPlan: () => void;
@@ -369,7 +371,18 @@ function MessageBody({
     if (attachmentsOnly) return attachments;
     const { mood, text } = quickActions ? replyHeadline(message) : message.reply;
     return (
-      <DamiBubble mood={mood} text={text}>
+      <DamiBubble
+        mood={mood}
+        text={text}
+        flag={
+          canReportReply(message, text) && (
+            <ReportFlagButton
+              reported={message.reported === true}
+              onPress={() => chat.report(message)}
+            />
+          )
+        }
+      >
         {attachments}
       </DamiBubble>
     );
@@ -389,8 +402,7 @@ function MessageBody({
     if (!button) return [];
     const handlers: Record<DamiLocalAction['kind'], (() => void) | undefined> = {
       retry: () => {
-        onRetry?.();
-        chat.retry(message).catch((error) => console.warn('[dami] 재전송 실패', error));
+        chat.retry(message, onRetry).catch((error) => console.warn('[dami] 재전송 실패', error));
       },
       explore: onExplore,
       login: onLogin,

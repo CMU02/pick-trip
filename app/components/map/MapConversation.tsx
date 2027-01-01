@@ -8,10 +8,12 @@ import type { DamiPlaceActions } from '../../hooks/useDamiPlaceActions';
 import type { DamiCondition } from '../../types/dami';
 import { withRo } from '../../utils/josa';
 import type { LatestExchange, MapAnswer } from '../../utils/mapAnswer';
+import { canReportReply } from '../../utils/reportContent';
 import { DamiMessage } from '../dami/DamiMessage';
 import { replyHeadline } from '../dami/damiCardRules';
 import { Appear, EntranceScope, useEntranceStage } from '../dami/Entrance';
 import { ENTRANCE_MS, messageToken, TYPING_TOKEN } from '../dami/entranceRules';
+import { ReportFlagButton } from '../dami/ReportFlagButton';
 import { cardStepOf } from '../dami/stepButtons';
 import {
   hasExtras,
@@ -148,7 +150,21 @@ export function MapConversation({
         <Group pointerEvents="box-none">
           {bubble && (
             <Inset pointerEvents="box-none">
-              <DamiSpeech mood={mood} text={text} onMore={() => onMore(message)}>
+              <DamiSpeech
+                mood={mood}
+                text={text}
+                onMore={() => onMore(message)}
+                flag={
+                  isReply &&
+                  canReportReply(message, text) && (
+                    <ReportFlagButton
+                      floating
+                      reported={message.reported === true}
+                      onPress={() => chat.report(message)}
+                    />
+                  )
+                }
+              >
                 {chips.length > 0 && (
                   <Appear name="chips">
                     <MapConditionChips

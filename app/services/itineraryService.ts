@@ -11,6 +11,7 @@ import type {
 } from '../types/itinerary';
 import { countUnchanged, isDayUnchanged } from '../utils/itineraryTravel';
 import { apiDurationToNights, nightsToApiDuration } from '../utils/tripDate';
+import { aiConsent } from './aiConsent';
 import { apiClient } from './apiClient';
 import type { SavedItinerarySummary } from './itineraryHistoryStorage';
 
@@ -395,6 +396,7 @@ const GENERATE_TIMEOUT_MS = 120_000;
 export async function generateItineraryPreview(
   input: GenerateItineraryInput = {},
 ): Promise<ItineraryPreview> {
+  await aiConsent.require();
   const { data } = await apiClient.post<GenerateApiResponse>(
     '/itineraries/generate',
     toGenerateBody(input),

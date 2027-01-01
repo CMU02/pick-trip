@@ -3,6 +3,8 @@ import type { ItineraryStop, ItineraryVariant } from '../types/itinerary';
 import type { DayRoute } from '../types/route';
 import { currentMetrics } from '../utils/itineraryTravel';
 
+const { requireConsent } = vi.hoisted(() => ({ requireConsent: vi.fn(async () => {}) }));
+vi.mock('./aiConsent', () => ({ aiConsent: { require: requireConsent } }));
 vi.mock('expo-secure-store', () => ({
   getItemAsync: vi.fn(),
   setItemAsync: vi.fn(),
@@ -464,6 +466,14 @@ describe('generateItineraryPreview', () => {
       variants: [{ ...variant, ...extra }],
       suggestions: [],
     },
+  });
+
+  it('AI 이용 동의가 없으면 서버로 보내지 않는다', async () => {
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue(response({}));
+    post.mockClear();
+    requireConsent.mockRejectedValueOnce(new Error('동의 없음'));
+    await expect(generateItineraryPreview()).rejects.toThrow('동의 없음');
+    expect(post).not.toHaveBeenCalled();
   });
 
   it('안별 넣지 못한 장소를 그대로 옮긴다', async () => {

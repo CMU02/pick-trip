@@ -79,9 +79,24 @@ const Face = styled(RaisedView)<{ $flat: boolean }>`
 
 const Column = styled(View)`
   flex-shrink: 1;
-  max-width: ${BUBBLE_MAX_WIDTH}px;
   align-items: flex-start;
   gap: 6px;
+`;
+
+// 말풍선과 그 오른쪽의 신고 깃발. 깃발은 늘 같은 폭이라 말풍선이 남은 폭에서 줄을 다시 잰다.
+const BubbleRow = styled(View)`
+  flex-direction: row;
+  align-items: flex-start;
+  max-width: 100%;
+`;
+
+const BubbleSlot = styled(View)`
+  flex-shrink: 1;
+  max-width: ${BUBBLE_MAX_WIDTH}px;
+`;
+
+const Below = styled(View)`
+  max-width: ${BUBBLE_MAX_WIDTH}px;
 `;
 
 const Bubble = styled(RaisedView)<{ $flat: boolean }>`
@@ -213,16 +228,18 @@ export function ChatControls({ onExpand, onFold }: { onExpand: () => void; onFol
   );
 }
 
-// 담이의 말 한 줄: 얼굴 + 말풍선, 그 아래 조건 칩.
+// 담이의 말 한 줄: 얼굴 + 말풍선(과 신고 깃발), 그 아래 조건 칩.
 function DamiSpeechRow({
   mood,
   flat,
   bubble,
+  flag,
   children,
 }: {
   mood: string;
   flat: boolean;
   bubble: ReactNode;
+  flag?: ReactNode;
   children?: ReactNode;
 }) {
   return (
@@ -234,9 +251,12 @@ function DamiSpeechRow({
       </Appear>
       <Column pointerEvents="box-none">
         <Appear name="bubble" inPlace="fade">
-          {bubble}
+          <BubbleRow pointerEvents="box-none">
+            <BubbleSlot>{bubble}</BubbleSlot>
+            {flag}
+          </BubbleRow>
         </Appear>
-        {children}
+        {children && <Below pointerEvents="box-none">{children}</Below>}
       </Column>
     </DamiRow>
   );
@@ -300,10 +320,12 @@ interface DamiSpeechProps {
   // 흰 창 위에 그린다. 이때는 글을 줄이지 않는다.
   flat?: boolean;
   onMore?: () => void;
+  // 말풍선 오른쪽 옆의 신고 깃발. 앱이 만든 말풍선에는 없다.
+  flag?: ReactNode;
   children?: ReactNode;
 }
 
-export function DamiSpeech({ mood, text, flat = false, onMore, children }: DamiSpeechProps) {
+export function DamiSpeech({ mood, text, flat = false, onMore, flag, children }: DamiSpeechProps) {
   const bubble =
     onMore && !flat ? (
       <ClampedBubble text={text} onMore={onMore} />
@@ -313,7 +335,7 @@ export function DamiSpeech({ mood, text, flat = false, onMore, children }: DamiS
       </Bubble>
     );
   return (
-    <DamiSpeechRow mood={mood} flat={flat} bubble={bubble}>
+    <DamiSpeechRow mood={mood} flat={flat} bubble={bubble} flag={flag}>
       {children}
     </DamiSpeechRow>
   );
