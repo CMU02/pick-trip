@@ -35,6 +35,7 @@ import { REGIONS } from '../constants/regions';
 import { FONT } from '../constants/typography';
 import { useContents } from '../hooks/useContents';
 import { useToast } from '../hooks/useToast';
+import { useTopFade } from '../hooks/useTopFade';
 import { LIQUID_GLASS } from '../services/liquidGlass';
 import type { Content, ContentCategory } from '../types/content';
 import { planExploreRegionChange, shouldRecordRegionOnAdd } from '../utils/exploreRegion';
@@ -159,6 +160,7 @@ export function ContentExploreScreen({
   const insets = useSafeAreaInsets();
   // 유리 화면에서 본문 위에 떠 있는 앱 바의 실제 높이. 첫 측정 전에는 기본값을 쓴다.
   const [barHeight, setBarHeight] = useState(APP_BAR_HEIGHT);
+  const topFade = useTopFade();
   const { width } = useWindowDimensions();
   const { showToast, toast } = useToast(insets.top + APP_BAR_HEIGHT + 8);
   const [selectedCategory, setSelectedCategory] = useState<ContentCategory | 'all'>('all');
@@ -310,7 +312,7 @@ export function ContentExploreScreen({
   return (
     // 유리 화면은 앱 바를 본문 위에 띄우고 위쪽 인셋을 직접 쓴다.
     <ScreenContainer edges={LIQUID_GLASS ? [] : ['top']}>
-      <FloatingAppBar onBarHeight={setBarHeight}>
+      <FloatingAppBar scrolled={topFade.scrolled} onBarHeight={setBarHeight}>
         <ScreenHeader
           title="탐색"
           hideTitle={searchOpen}
@@ -328,6 +330,7 @@ export function ContentExploreScreen({
       </FloatingAppBar>
       {/* FlatList는 화면 근처 줄만 그리고, 끝에 닿으면 다음 페이지를 자동으로 부른다. */}
       <FlatList
+        {...topFade.scrollProps}
         data={isLoading || isError ? [] : filtered}
         keyExtractor={(content) => content.id}
         ListHeaderComponent={listHeader}

@@ -43,6 +43,7 @@ import type { useDamiChat } from '../hooks/useDamiChat';
 import { useHideWhileSearching } from '../hooks/useHideWhileSearching';
 import { useKeyboardHeight } from '../hooks/useKeyboardHeight';
 import { useToast } from '../hooks/useToast';
+import { useTopFade } from '../hooks/useTopFade';
 import { LIQUID_GLASS } from '../services/liquidGlass';
 import {
   floatingDockBottom,
@@ -346,6 +347,8 @@ export function HomeContent({
   // 보내거나 칩을 누르면 같은 화면 안에서 채팅으로 바뀐다. 대화가 리셋되면(로그아웃·새 일정) 홈 본문으로 돌아온다.
   const [chatOpen, setChatOpen] = useState(false);
   const showChat = chatOpen && (chat.messages.length > 0 || chat.pending);
+  // 홈 본문과 채팅은 서로 다른 스크롤이라 바뀌면 맨 위에서 다시 시작한다.
+  const topFade = useTopFade(showChat);
   // 지도가 덮이면 펼친 검색을 접고 키보드를 내린다. 남아 있으면 지도 입력창이 그 키보드 위로 뜬다.
   // 채팅 모드도 풀어 둔다. 지도는 헤더 버튼으로도, 대화 탭의 '지도 보기'로도 열린다.
   useEffect(() => {
@@ -456,7 +459,7 @@ export function HomeContent({
       enabled={!LIQUID_GLASS && !covered}
     >
       {/* 앱 바는 JSX에서 본문보다 앞에 둔다. 유리일 때 본문 위에 떠도 VoiceOver가 먼저 읽는다. */}
-      <FloatingAppBar onBarHeight={setBarHeight}>
+      <FloatingAppBar scrolled={topFade.scrolled} onBarHeight={setBarHeight}>
         {/* 유리일 때 앱 바의 빈 곳은 터치를 본문으로 넘겨 거기서 시작한 드래그로도 스크롤된다. */}
         <AppBar $topInset={barTopInset} pointerEvents={LIQUID_GLASS ? 'box-none' : undefined}>
           {showChat ? (
@@ -533,12 +536,14 @@ export function HomeContent({
           onPressDetail={onPressDetail}
           onOpenBasket={onOpenBasket}
           topInset={LIQUID_GLASS ? insets.top + barHeight : undefined}
+          scrollProps={topFade.scrollProps}
           bottomInset={
             LIQUID_GLASS ? floatingDockScrollBottom(dockHeight, dockBottom, 32) : undefined
           }
         />
       ) : (
         <Body
+          {...topFade.scrollProps}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={
             LIQUID_GLASS

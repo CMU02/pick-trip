@@ -11,6 +11,7 @@ import { confirmRegionChange, toSurfaceValues, type useDamiChat } from '../../ho
 import { useDamiPlaceActions } from '../../hooks/useDamiPlaceActions';
 import { announceOnIos } from '../../hooks/useIosAnnouncement';
 import { useKeyboardHeight } from '../../hooks/useKeyboardHeight';
+import type { TopFadeScrollProps } from '../../hooks/useTopFade';
 import { LIQUID_GLASS } from '../../services/liquidGlass';
 import { pickedDateText } from '../../utils/damiConditions';
 import { floatingDockBottom, floatingDockScrollBottom } from '../../utils/glassLayout';
@@ -57,6 +58,8 @@ interface TalkConversationProps {
   // 유리 화면에서 본문 위에 떠 있는 머리의 높이(상태 표시줄 포함)
   topInset: number;
   insetBottom: number;
+  // 머리 뒤 흐림을 켜고 끄는 스크롤 처리(useTopFade)
+  scrollProps?: TopFadeScrollProps;
   notify: (text: string) => void;
   onPlan: () => void;
   onBrowse: () => void;
@@ -71,6 +74,7 @@ export function TalkConversation({
   createdAt,
   topInset,
   insetBottom,
+  scrollProps,
   notify,
   onPlan,
   onBrowse,
@@ -179,6 +183,7 @@ export function TalkConversation({
         chat={chat}
         placeActions={placeActions}
         topInset={topInset}
+        scrollProps={scrollProps}
         bottomInset={LIQUID_GLASS ? floatingDockScrollBottom(dockHeight, dockBottom, 0) : 0}
         header={
           <>

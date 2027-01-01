@@ -4,6 +4,7 @@ import {
   floatingDockScrollBottom,
   glassBottomClearance,
   glassTopContentInset,
+  isScrolledUnderBar,
   measuredScrollBottom,
   scrollBottomAboveDock,
 } from './glassLayout';
@@ -104,5 +105,26 @@ describe('scrollBottomAboveDock', () => {
 
   it('잰 Dock + 여유가 지금 여백과 같으면 그대로다', () => {
     expect(scrollBottomAboveDock(196, 168, 28)).toBe(196);
+  });
+});
+
+describe('isScrolledUnderBar', () => {
+  it('맨 위에서는 본문이 앱 바 밑에 없다', () => {
+    expect(isScrolledUnderBar(0)).toBe(false);
+  });
+
+  it('위로 튕기거나 당겨서 새로 고칠 때(음수)도 아니다', () => {
+    expect(isScrolledUnderBar(-0.5)).toBe(false);
+    expect(isScrolledUnderBar(-120)).toBe(false);
+  });
+
+  it('맨 위로 돌아올 때 남는 1포인트 이하의 오차는 맨 위로 본다', () => {
+    expect(isScrolledUnderBar(0.33)).toBe(false);
+    expect(isScrolledUnderBar(1)).toBe(false);
+  });
+
+  it('조금이라도 내리면 본문이 앱 바 밑으로 들어간다', () => {
+    expect(isScrolledUnderBar(2)).toBe(true);
+    expect(isScrolledUnderBar(800)).toBe(true);
   });
 });

@@ -37,6 +37,7 @@ import { FONT } from '../constants/typography';
 import { useContentSummaries } from '../hooks/useContentSummaries';
 import { useContentsByIds } from '../hooks/useContentsByIds';
 import { useToast } from '../hooks/useToast';
+import { useTopFade } from '../hooks/useTopFade';
 import { LIQUID_GLASS } from '../services/liquidGlass';
 import type { CompanionType, StylePreference } from '../types/companion';
 import type { Content } from '../types/content';
@@ -397,6 +398,8 @@ export function BasketRefineContent({
   // 하단 Dock 실제 높이(큰 글씨에서 안내 문구가 여러 줄이 되면 커진다). 0이면 아직 재지 못한 것이다.
   const [dockHeight, setDockHeight] = useState(0);
   const glassTop = glassTopContentInset(insets.top, barHeight, 4);
+  // 비었을 때와 담았을 때는 서로 다른 스크롤이라 바뀌면 맨 위에서 다시 시작한다.
+  const topFade = useTopFade(selectedIds.length === 0);
   // 유리 화면은 앱 바를 본문 위에 띄우고 위쪽 인셋을 직접 쓴다.
   const containerEdges: Edge[] = LIQUID_GLASS ? [] : ['top'];
   const { showToast, toast } = useToast(insets.top + APP_BAR_HEIGHT + 8);
@@ -477,7 +480,7 @@ export function BasketRefineContent({
   ];
 
   const appBar = (
-    <FloatingAppBar onBarHeight={setBarHeight}>
+    <FloatingAppBar scrolled={topFade.scrolled} onBarHeight={setBarHeight}>
       <ScreenHeader
         title="바구니"
         count={selectedIds.length}
@@ -616,6 +619,7 @@ export function BasketRefineContent({
       <ScreenContainer edges={containerEdges}>
         {appBar}
         <ScrollView
+          {...topFade.scrollProps}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{
             paddingTop: LIQUID_GLASS ? glassTop : 4,
@@ -664,6 +668,7 @@ export function BasketRefineContent({
     <ScreenContainer edges={containerEdges}>
       {appBar}
       <ScrollView
+        {...topFade.scrollProps}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
           paddingTop: LIQUID_GLASS ? glassTop : 4,

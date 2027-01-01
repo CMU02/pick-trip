@@ -53,3 +53,9 @@ export function scrollBottomAboveDock(
   if (measuredDock <= 0) return current;
   return Math.max(current, measuredDock + extra);
 }
+
+// 본문이 떠 있는 앱 바 밑으로 들어갔는지. 위로 튕길 때와 당겨서 새로 고칠 때는 위치가 음수라 아니다.
+// 맨 위로 돌아와도 1포인트 이하의 오차가 남을 수 있어 그만큼은 맨 위로 본다.
+export function isScrolledUnderBar(offsetY: number): boolean {
+  return offsetY > 1;
+}

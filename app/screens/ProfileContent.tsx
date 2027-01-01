@@ -34,6 +34,7 @@ import { useCurrentUser } from '../hooks/useCurrentUser';
 import { useInlineLogin } from '../hooks/useInlineLogin';
 import { useItineraryFirstStopPhotos } from '../hooks/useItineraryFirstStopPhotos';
 import { useToast } from '../hooks/useToast';
+import { useTopFade } from '../hooks/useTopFade';
 import type { SavedItinerarySummary } from '../services/itineraryHistoryStorage';
 import { LIQUID_GLASS } from '../services/liquidGlass';
 import type { CompanionType, StylePreference } from '../types/companion';
@@ -289,6 +290,7 @@ export function ProfileContent({
   const { showToast, toast } = useToast(insets.top + APP_BAR_HEIGHT + 8);
   // 유리 화면에서 본문 위에 떠 있는 앱 바의 실제 높이. 첫 측정 전에는 기본값을 쓴다.
   const [barHeight, setBarHeight] = useState(APP_BAR_HEIGHT);
+  const topFade = useTopFade();
   const { user } = useCurrentUser(!isGuest);
   const { loginInline, appleConfirm } = useInlineLogin();
   const displayName = isGuest ? '게스트님' : (user?.nickname ?? '불러오는 중...');
@@ -345,10 +347,11 @@ export function ProfileContent({
     <Root>
       {/* 유리 화면은 앱 바를 본문 위에 띄우고 위쪽 인셋을 직접 쓴다. */}
       <ScreenContainer edges={LIQUID_GLASS ? [] : ['top']}>
-        <FloatingAppBar onBarHeight={setBarHeight}>
+        <FloatingAppBar scrolled={topFade.scrolled} onBarHeight={setBarHeight}>
           <ScreenHeader title="내 정보" />
         </FloatingAppBar>
         <Scroll
+          {...topFade.scrollProps}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{
             paddingTop: LIQUID_GLASS ? glassTopContentInset(insets.top, barHeight, 4) : 4,
