@@ -58,6 +58,7 @@ export function CircleIconButton({
         // solid(하단 바)는 시안 --lg-fill-strong처럼 흰 틴트를 더 진하게 준다.
         tint={variant === 'solid' ? GLASS_STRONG_TINT : undefined}
         style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}
+        outline={variant === 'solid' ? COLORS.lineStrong : undefined}
         fallbackStyle={null}
         fallbackActiveOpacity={0.7}
         onPress={onPress}

@@ -59,3 +59,13 @@ export function scrollBottomAboveDock(
 export function isScrolledUnderBar(offsetY: number): boolean {
   return offsetY > 1;
 }
+
+// 하단 Dock 그라데이션이 아래에서 solidFromBottom 높이까지 진하게 남는 단계(투명, 진해지는 곳, 바닥).
+// 안내 문구나 큰 글씨로 Dock이 커져도 진한 자리가 버튼에서 벗어나지 않게 아래에서부터 잰다.
+export function dockFadeLocations(
+  dockHeight: number,
+  solidFromBottom: number,
+): readonly [number, number, number] {
+  if (dockHeight <= solidFromBottom) return [0, 0, 1];
+  return [0, 1 - solidFromBottom / dockHeight, 1];
+}

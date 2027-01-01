@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  dockFadeLocations,
   floatingDockBottom,
   floatingDockScrollBottom,
   glassBottomClearance,
@@ -126,5 +127,21 @@ describe('isScrolledUnderBar', () => {
   it('조금이라도 내리면 본문이 앱 바 밑으로 들어간다', () => {
     expect(isScrolledUnderBar(2)).toBe(true);
     expect(isScrolledUnderBar(800)).toBe(true);
+  });
+});
+
+describe('dockFadeLocations', () => {
+  it('아래에서 잰 높이부터 진해지도록 위에서의 비율로 바꾼다', () => {
+    expect(dockFadeLocations(200, 150)).toEqual([0, 0.25, 1]);
+  });
+
+  it('안내 문구로 Dock이 커져도 진해지는 자리는 아래에서 같은 높이다', () => {
+    const [, solidAt] = dockFadeLocations(250, 150);
+    expect(250 * (1 - solidAt)).toBeCloseTo(150);
+  });
+
+  it('아직 재지 못했거나 Dock이 더 낮으면 맨 위부터 진하게 둔다', () => {
+    expect(dockFadeLocations(0, 150)).toEqual([0, 0, 1]);
+    expect(dockFadeLocations(100, 150)).toEqual([0, 0, 1]);
   });
 });

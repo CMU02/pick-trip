@@ -19,3 +19,11 @@ export const GLASS_FADE_COLORS = [
   'rgba(255,255,255,0.92)',
 ] as const;
 export const GLASS_FADE_LOCATIONS = [0, 0.4, 0.75, 1] as const;
+
+// 주 버튼을 얹는 하단 Dock의 그라데이션. 버튼부터 바닥까지 진하게 남아, 버튼과 탭 바 사이로 본문이
+// 비치지 않는다. 위치는 dockFadeLocations(utils/glassLayout)가 Dock 높이로 정한다.
+export const GLASS_DOCK_FADE_COLORS = [
+  'rgba(255,255,255,0)',
+  'rgba(255,255,255,0.92)',
+  'rgba(255,255,255,0.96)',
+] as const;

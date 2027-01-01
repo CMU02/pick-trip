@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import {
   type ColorValue,
   type StyleProp,
+  StyleSheet,
   View,
   type ViewProps,
   type ViewStyle,
@@ -22,6 +23,9 @@ export interface GlassSurfaceProps {
   style?: StyleProp<ViewStyle>;
   // 유리일 때만 쓰는 그림자. 유리 표면과 분리된 바깥 뷰에 둔다(같은 뷰에서 클리핑과 그림자가 충돌한다).
   shadowStyle?: StyleProp<ViewStyle>;
+  // 유리일 때만 두르는 테두리 색. 흰 바탕 위의 흰 유리가 묻히지 않게 한다. 유리는 자기 테두리를 덮어 그려서
+  // style의 border로는 보이지 않는다.
+  outline?: ColorValue;
   // 유리를 쓸 수 없을 때(Android, iOS 26 미만) 지금 부품이 쓰던 바탕·테두리·그림자 그대로.
   fallbackStyle: StyleProp<ViewStyle>;
   children?: ReactNode;
@@ -46,6 +50,7 @@ export function GlassSurface({
   interactive = false,
   style,
   shadowStyle,
+  outline,
   fallbackStyle,
   children,
   pointerEvents,
@@ -70,6 +75,12 @@ export function GlassSurface({
       pointerEvents={pointerEvents}
     >
       {children}
+      {outline && (
+        <View
+          style={[StyleSheet.absoluteFill, corners, { borderWidth: 1, borderColor: outline }]}
+          pointerEvents="none"
+        />
+      )}
     </NativeGlassView>
   );
 

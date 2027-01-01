@@ -24,7 +24,7 @@ import { TimeSelectModal } from '../components/molecules/TimeSelectModal';
 import { TripDatePickerModal } from '../components/molecules/TripDatePickerModal';
 import { COLORS } from '../constants/colors';
 import { COMPANIONS, STYLE_OPTIONS } from '../constants/companions';
-import { GLASS_CTA_SHADOW, GLASS_FADE_COLORS, GLASS_FADE_LOCATIONS } from '../constants/glass';
+import { GLASS_CTA_SHADOW, GLASS_DOCK_FADE_COLORS } from '../constants/glass';
 import {
   APP_BAR_HEIGHT,
   SCREEN_SIDE_PADDING,
@@ -47,6 +47,7 @@ import type { TripDate } from '../types/trip';
 import { mergeBasketCards } from '../utils/basketCards';
 import { buildBasketTimeline, formatClockWithinDay } from '../utils/basketTimeline';
 import {
+  dockFadeLocations,
   glassBottomClearance,
   glassTopContentInset,
   scrollBottomAboveDock,
@@ -730,8 +731,12 @@ export function BasketRefineContent({
 
       {/* 유리 화면에서는 이 Dock 그라데이션이 아래쪽 흰 그라데이션 역할도 한다(겹쳐 깔지 않는다). */}
       <Dock
-        colors={LIQUID_GLASS ? GLASS_FADE_COLORS : ['rgba(255, 255, 255, 0)', COLORS.white]}
-        locations={LIQUID_GLASS ? GLASS_FADE_LOCATIONS : [0, 0.26]}
+        colors={LIQUID_GLASS ? GLASS_DOCK_FADE_COLORS : ['rgba(255, 255, 255, 0)', COLORS.white]}
+        locations={
+          LIQUID_GLASS
+            ? dockFadeLocations(dockHeight, CTA_HEIGHT / 2 + TAB_BAR_GAP + insets.bottom)
+            : [0, 0.26]
+        }
         style={LIQUID_GLASS ? { paddingBottom: TAB_BAR_GAP + insets.bottom } : undefined}
         onLayout={(e) => setDockHeight(Math.ceil(e.nativeEvent.layout.height))}
       >

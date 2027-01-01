@@ -990,6 +990,7 @@ export function ContentDetailScreen({
                   radius={DOCK_BUTTON_HEIGHT / 2}
                   tint={GLASS_STRONG_TINT}
                   style={GLASS_BASKET_BUTTON}
+                  outline={COLORS.lineStrong}
                   outerStyle={GLASS_BASKET_OUTER}
                   fallbackStyle={null}
                   fallbackActiveOpacity={0.85}
