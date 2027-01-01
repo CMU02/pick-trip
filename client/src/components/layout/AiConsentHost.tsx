@@ -44,14 +44,19 @@ export function AiConsentHost(): ReactElement | null {
     settleAiConsent(orphan, false);
   }, [orphan]);
 
+  // 답하지 않고 닫힐 때도 이번에 누른 버튼으로 돌아가도록 물을 때 적어 둔다.
   const openerRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!request) return;
+    const { opener } = request;
+    openerRef.current = opener instanceof HTMLElement ? opener : null;
+  }, [request]);
 
   function answer(isAgreed: boolean) {
     const now = useAiConsentStore.getState().request;
     if (!now) return;
     // 이어지는 동작이 다른 창을 열거나 초점을 옮길 수 있어, 먼저 닫고 제자리로 돌려놓는다.
     flushSync(() => useAiConsentStore.setState({ request: null }));
-    openerRef.current = now.opener instanceof HTMLElement ? now.opener : null;
     openerRef.current?.focus({ preventScroll: true });
     settleAiConsent(now, isAgreed);
   }

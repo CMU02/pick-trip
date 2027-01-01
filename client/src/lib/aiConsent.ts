@@ -8,6 +8,20 @@ const VERSION = "1";
 // 저장소에 적지 못했을 때만 쓴다. 이 페이지 동안은 저장소보다 먼저 본다.
 let unsaved: boolean | null = null;
 const listeners = new Set<() => void>();
+const notify = () => {
+  for (const listener of listeners) listener();
+};
+
+// 다른 탭에서 동의하거나 거뒀다. 이 탭이 기억하던 것보다 나중이므로 저장소를 따른다. 보이는
+// 화면이 없어도 따라야 해서 구독과 상관없이 듣는다.
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", ({ key }) => {
+    // 저장소를 통째로 비우면 key가 null이다.
+    if (key !== STORAGE_KEY && key !== null) return;
+    unsaved = null;
+    notify();
+  });
+}
 
 // 다른 탭에서 거둔 것을 바로 따르도록 부를 때마다 저장소를 읽는다.
 export function hasAiConsent(): boolean {
@@ -27,22 +41,16 @@ function save(isAgreed: boolean) {
   } catch {
     unsaved = isAgreed;
   }
-  for (const listener of listeners) listener();
+  notify();
 }
 
 export const grantAiConsent = () => save(true);
 export const revokeAiConsent = () => save(false);
 
 export function subscribeAiConsent(onChange: () => void): () => void {
-  const handleStorage = ({ key }: StorageEvent) => {
-    // 저장소를 통째로 비우면 key가 null이다.
-    if (key === STORAGE_KEY || key === null) onChange();
-  };
   listeners.add(onChange);
-  window.addEventListener("storage", handleStorage);
   return () => {
     listeners.delete(onChange);
-    window.removeEventListener("storage", handleStorage);
   };
 }
 

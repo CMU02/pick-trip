@@ -47,6 +47,22 @@ describe("aiConsent", () => {
     expect(hasAiConsent()).toBe(false);
   });
 
+  it.each([
+    ["거두면", KEY],
+    ["저장소를 비우면", null],
+  ])("적지 못하고 기억만 한 탭도 다른 탭에서 %s 따른다", (_, key) => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    setItem.mockImplementation(() => {
+      throw new DOMException("가득 참", "QuotaExceededError");
+    });
+    grantAiConsent();
+    window.dispatchEvent(new StorageEvent("storage", { key: "다른 것" }));
+    expect(hasAiConsent()).toBe(true);
+    // 내 정보 화면을 열지 않아 듣는 곳이 없어도 따라야 한다.
+    window.dispatchEvent(new StorageEvent("storage", { key }));
+    expect(hasAiConsent()).toBe(false);
+  });
+
   it("이 탭과 다른 탭에서 바뀐 것을 알린다", () => {
     const onChange = vi.fn();
     const stop = subscribeAiConsent(onChange);

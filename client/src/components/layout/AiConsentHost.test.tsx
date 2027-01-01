@@ -183,6 +183,7 @@ describe("AiConsentHost", () => {
     rerender(screenOf("talk"));
     expect(dialog()).not.toBeInTheDocument();
     expect(onAgree).not.toHaveBeenCalled();
+    await waitFor(() => expect(opener()).toHaveFocus());
   });
 
   it("묻는 사이 로그인 확인이 끝난 것으로는 닫지 않는다", async () => {
