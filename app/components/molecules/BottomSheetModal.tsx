@@ -69,12 +69,15 @@ const Title = styled(Text)`
   color: ${COLORS.ink900};
 `;
 
+// 상태 표시줄은 덮지 않는다. 창이 떠 있는 동안 그 글자가 흰색이라 흰 바탕에서는 보이지 않는다.
 const Cover = styled(View)`
   position: absolute;
-  top: 0;
   left: 0;
   right: 0;
   bottom: 0;
+  border-top-left-radius: 22px;
+  border-top-right-radius: 22px;
+  overflow: hidden;
   background-color: ${COLORS.white};
 `;
 
@@ -222,11 +225,7 @@ function SheetBody({
         {footer}
       </Sheet>
       {covered && (
-        <Cover
-          style={{ paddingTop: insets.top }}
-          accessibilityViewIsModal
-          onAccessibilityEscape={onClose}
-        >
+        <Cover style={{ top: insets.top }} accessibilityViewIsModal onAccessibilityEscape={onClose}>
           {cover}
         </Cover>
       )}
