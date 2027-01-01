@@ -1,11 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useNavigation } from '@react-navigation/native';
 import type { StackNavigationProp } from '@react-navigation/stack';
 import { createStackNavigator } from '@react-navigation/stack';
-import { setStatusBarStyle } from 'expo-status-bar';
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { TouchableOpacity, View } from 'react-native';
-import { IosStatusBarStyle } from '../components/atoms/IosStatusBarStyle';
+import { ScreenStatusBar } from '../components/atoms/ScreenStatusBar';
 import { COLORS } from '../constants/colors';
 import { TERMS_LAST_UPDATED, TERMS_OF_SERVICE } from '../constants/legalDocuments';
 import { FONT } from '../constants/typography';
@@ -230,17 +229,10 @@ function LoginGate() {
   const { setIsGuest } = useAppState();
 
   // 로그인 화면은 상단이 코랄색 브랜드 배경으로 상태바 아래까지 꽉 차 있어서, 이 화면에
-  // 있는 동안만 상태바 아이콘을 밝은색으로 바꾼다. 벗어나면 App.tsx의 기본값(dark)으로 되돌린다.
-  useFocusEffect(
-    useCallback(() => {
-      setStatusBarStyle('light');
-      return () => setStatusBarStyle('dark');
-    }, []),
-  );
-
+  // 있는 동안만 상태바 아이콘을 밝은색으로 바꾼다.
   return (
     <>
-      <IosStatusBarStyle style="light" />
+      <ScreenStatusBar style="light" />
       <AuthScreen
         onAuthed={() => {
           completeLogin({ setIsGuest });

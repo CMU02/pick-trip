@@ -1,10 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useNavigation } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import { LinearGradient } from 'expo-linear-gradient';
-import { setStatusBarStyle } from 'expo-status-bar';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Linking,
   type NativeScrollEvent,
@@ -23,8 +22,8 @@ import { WebView } from 'react-native-webview';
 import styled from 'styled-components';
 import { CircleIconButton } from '../components/atoms/CircleIconButton';
 import { GlassPressable } from '../components/atoms/GlassPressable';
-import { IosStatusBarStyle } from '../components/atoms/IosStatusBarStyle';
 import { PlacePhoto } from '../components/atoms/PlacePhoto';
+import { ScreenStatusBar } from '../components/atoms/ScreenStatusBar';
 import { ContentDetailSkeleton } from '../components/molecules/ContentDetailSkeleton';
 import { NearbyContentCard } from '../components/molecules/NearbyContentCard';
 import { CATEGORIES } from '../constants/categories';
@@ -598,12 +597,6 @@ export function ContentDetailScreen({
 
   // 사진 위에서는 흰 상태 바 글자, 흰 앱 바·분류 그림 위에서는 검은 글자.
   const lightStatusBar = onPhoto && !scrolled;
-  useFocusEffect(
-    useCallback(() => {
-      setStatusBarStyle(lightStatusBar ? 'light' : 'dark');
-      return () => setStatusBarStyle('dark');
-    }, [lightStatusBar]),
-  );
 
   const barBackgroundStyle = useAnimatedStyle(() => ({
     opacity: withTiming(scrolled ? 1 : 0, { duration: 220 }),
@@ -681,7 +674,7 @@ export function ContentDetailScreen({
 
   return (
     <Screen>
-      <IosStatusBarStyle style={lightStatusBar ? 'light' : 'dark'} />
+      <ScreenStatusBar style={lightStatusBar ? 'light' : 'dark'} />
       <ScrollView
         style={{ flex: 1 }}
         showsVerticalScrollIndicator={false}
