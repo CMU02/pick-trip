@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { useBasket } from '../hooks/useBasket';
+import { aiConsent } from '../services/aiConsent';
 import { toErrorMessage } from '../services/apiError';
 import { promptLogin } from '../services/authPrompt';
 import { logout } from '../services/authService';
@@ -12,7 +13,7 @@ import {
   type SavedItinerarySummary,
 } from '../services/itineraryHistoryStorage';
 import { listItineraryPlans } from '../services/itineraryService';
-import { completeLogout } from '../services/loginTransition';
+import { completeLogout, completeWithdraw } from '../services/loginTransition';
 import {
   cancelAllTripReminders,
   ensureNotificationPermission,
@@ -597,10 +598,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     const talkOwner = await readTalkOwner().catch(() => null);
     try {
       await withdrawAccount();
-      resetSessionState();
-      if (talkOwner) deleteAllTalks(talkOwner).catch(warnOnFailure('탈퇴 대화 지우기'));
-      // 탈퇴 뒤 같은 기기의 다음 사용자에게 바구니가 넘어가지 않게 비운다. 실패해도 탈퇴 결과는 유지한다.
-      clearItems().catch((error) => console.warn('[auth] 탈퇴 바구니 초기화 실패', error));
+      completeWithdraw({
+        resetSessionState,
+        deleteTalks: async () => talkOwner && deleteAllTalks(talkOwner),
+        clearItems,
+        clearAiConsent: aiConsent.clear,
+      });
       return { success: true };
     } catch (error) {
       return {

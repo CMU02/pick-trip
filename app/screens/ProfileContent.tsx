@@ -4,6 +4,7 @@ import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import styled from 'styled-components';
 import { GlassBottomFade } from '../components/atoms/GlassBottomFade';
+import { ConfirmModal } from '../components/molecules/ConfirmModal';
 import { FavoritePlacesRow } from '../components/molecules/FavoritePlacesRow';
 import { FloatingAppBar } from '../components/molecules/FloatingAppBar';
 import { GuestLoginCard } from '../components/molecules/GuestLoginCard';
@@ -87,6 +88,10 @@ interface ProfileContentProps {
   onToggleTripReminder: (enabled: boolean) => void;
   onOpenTerms: () => void;
   onOpenPrivacy: () => void;
+  // AI로 내용을 보내는 데 동의했는지. 동의하기 전에는 거둘 것이 없어 줄을 숨긴다.
+  aiConsentGranted: boolean;
+  // 거뒀으면 true
+  onRevokeAiConsent: () => Promise<boolean>;
 }
 
 // 토스트를 화면 위에 띄우려고 SafeAreaView 바깥에 한 겹 더 둔다.
@@ -273,6 +278,8 @@ export function ProfileContent({
   onToggleTripReminder,
   onOpenTerms,
   onOpenPrivacy,
+  aiConsentGranted,
+  onRevokeAiConsent,
 }: ProfileContentProps) {
   const insets = useSafeAreaInsets();
   const { showToast, toast } = useToast(insets.top + APP_BAR_HEIGHT + 8);
@@ -298,6 +305,16 @@ export function ProfileContent({
     pendingReminder.current = null;
     showToast(tripReminderEnabled ? '여행 리마인더를 켰어요' : '여행 리마인더를 껐어요');
   }, [tripReminderEnabled, showToast]);
+
+  const [confirmingRevoke, setConfirmingRevoke] = useState(false);
+  const handleRevokeConsent = async () => {
+    setConfirmingRevoke(false);
+    showToast(
+      (await onRevokeAiConsent())
+        ? 'AI 이용 동의를 거뒀어요'
+        : '거두지 못했어요. 다시 시도해 주세요',
+    );
+  };
 
   const handleToggleReminder = (next: boolean) => {
     pendingReminder.current = next;
@@ -454,6 +471,13 @@ export function ProfileContent({
                 value={tripReminderEnabled}
                 onChange={handleToggleReminder}
               />
+              {aiConsentGranted && (
+                <ProfileMenuItem
+                  label="AI 이용 동의"
+                  meta="동의했어요. 누르면 거둘 수 있어요"
+                  onPress={() => setConfirmingRevoke(true)}
+                />
+              )}
               <ProfileMenuItem label="이용약관" onPress={onOpenTerms} chevron />
               <ProfileMenuItem label="개인정보 처리방침" onPress={onOpenPrivacy} chevron />
             </ProfileMenuGroup>
@@ -467,6 +491,15 @@ export function ProfileContent({
         </Scroll>
         {LIQUID_GLASS && <GlassBottomFade height={insets.bottom + 24} />}
       </ScreenContainer>
+      <ConfirmModal
+        visible={confirmingRevoke}
+        title="AI 이용 동의를 거둘까요?"
+        message="담이와 대화하거나 AI로 일정을 만들 때 다시 여쭤볼게요."
+        confirmLabel="거두기"
+        cancelLabel="그대로 두기"
+        onConfirm={handleRevokeConsent}
+        onCancel={() => setConfirmingRevoke(false)}
+      />
       {toast}
     </Root>
   );

@@ -20,6 +20,7 @@ import { TabBar } from '../components/molecules/TabBar';
 import { COLORS } from '../constants/colors';
 import { useAppState } from '../contexts/AppStateContext';
 import { useDamiTalk } from '../contexts/DamiChatContext';
+import { useAiConsent } from '../hooks/useAiConsent';
 import { useOpenSavedItinerary } from '../hooks/useOpenSavedItinerary';
 import { useStartItinerary } from '../hooks/useStartItinerary';
 import { BasketRefineContent } from '../screens/BasketRefineContent';
@@ -28,6 +29,7 @@ import { HomeContent } from '../screens/HomeContent';
 import { MapHomeScreen } from '../screens/MapHomeScreen';
 import { ProfileContent } from '../screens/ProfileContent';
 import { TalkScreen } from '../screens/TalkScreen';
+import { aiConsent } from '../services/aiConsent';
 import { LIQUID_GLASS } from '../services/liquidGlass';
 import { fetchRecommendations } from '../services/recommendationService';
 import type { Content } from '../types/content';
@@ -373,6 +375,7 @@ function ProfileTabScreen() {
   // 내 정보에서는 일정 열기만 한다. 목록에서 지우기는 "전체 보기"(SavedTripsScreen) 카드에 있다.
   const { itineraryHistory, openItinerary } = useOpenSavedItinerary();
   const { requestWithdraw, withdrawModal } = useWithdraw();
+  const { granted: aiConsentGranted } = useAiConsent();
 
   return (
     <>
@@ -399,6 +402,8 @@ function ProfileTabScreen() {
         onToggleTripReminder={handleToggleTripReminder}
         onOpenTerms={() => navigation.navigate('Terms')}
         onOpenPrivacy={() => navigation.navigate('Privacy')}
+        aiConsentGranted={aiConsentGranted}
+        onRevokeAiConsent={aiConsent.revoke}
       />
       {withdrawModal}
     </>

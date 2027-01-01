@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { completeLogin, completeLogout } from './loginTransition';
+import { completeLogin, completeLogout, completeWithdraw } from './loginTransition';
 
 describe('completeLogin', () => {
   it('바구니를 건드리지 않고 로그인 상태로만 바꾼다', () => {
@@ -37,6 +37,27 @@ describe('completeLogout', () => {
     await Promise.resolve();
 
     expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+});
+
+describe('completeWithdraw', () => {
+  it('대화·바구니와 함께 AI 이용 동의도 지우고, 지우기가 실패해도 탈퇴를 막지 않는다', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const resetSessionState = vi.fn();
+    const deleteTalks = vi.fn().mockRejectedValue(new Error('disk'));
+    const clearItems = vi.fn().mockRejectedValue(new Error('disk'));
+    const clearAiConsent = vi.fn().mockRejectedValue(new Error('disk'));
+
+    expect(() =>
+      completeWithdraw({ resetSessionState, deleteTalks, clearItems, clearAiConsent }),
+    ).not.toThrow();
+    await Promise.resolve();
+
+    expect(resetSessionState).toHaveBeenCalledTimes(1);
+    expect(deleteTalks).toHaveBeenCalledTimes(1);
+    expect(clearItems).toHaveBeenCalledTimes(1);
+    expect(clearAiConsent).toHaveBeenCalledTimes(1);
     warn.mockRestore();
   });
 });
