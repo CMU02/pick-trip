@@ -9,7 +9,7 @@ interface IosStatusBarStyleProps {
 // react-native-screens가 상태 바 색을 지금 화면의 네이티브 Screen에게 묻게 바꿔 두어서, 아이폰에서는
 // setStatusBarStyle이 무시된다. JS 스택은 Screen에 색을 넘기지 않으므로, 색을 아는 빈 Screen을 화면 안에
 // 하나 넣어 대신 답하게 한다. 이 화면을 벗어나면 저절로 원래 색(어두운 글자)으로 돌아간다.
-// 안드로이드는 setStatusBarStyle을 그대로 쓴다.
+// 안드로이드는 expo-status-bar의 StatusBar를 쓴다.
 export function IosStatusBarStyle({ style }: IosStatusBarStyleProps) {
   if (Platform.OS !== 'ios') return null;
   return (

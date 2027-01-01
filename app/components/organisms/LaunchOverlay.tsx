@@ -1,5 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { setStatusBarStyle } from 'expo-status-bar';
+import { StatusBar } from 'expo-status-bar';
 import {
   memo,
   type ReactNode,
@@ -142,11 +142,7 @@ function LaunchStatusBar({ exitClock, reduce, uncoverAt }: LaunchStatusBarProps)
     },
   );
   const style = uncovered ? 'dark' : 'light';
-  useEffect(() => {
-    setStatusBarStyle(style);
-    return () => setStatusBarStyle('dark');
-  }, [style]);
-  return <IosStatusBarStyle style={style} />;
+  return Platform.OS === 'ios' ? <IosStatusBarStyle style={style} /> : <StatusBar style={style} />;
 }
 
 interface LaunchOverlayProps {
