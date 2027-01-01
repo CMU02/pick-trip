@@ -1,6 +1,9 @@
 import { COLORS } from '../constants/colors';
 import type { DayRoad } from '../types/route';
 
+// 글꼴을 정하지 않으면 iOS 웹뷰가 이름표와 번호를 명조체로 그린다.
+const MAP_FONT_FAMILY = '-apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
+
 // 카카오맵은 리액트 네이티브 전용 공식 SDK가 없어서, WebView 안에 카카오맵 JS SDK를 띄우는
 // HTML을 통째로 넣는 방식으로 쓴다. 지도 하나에 마커 하나(+이름 라벨)만 있으면 되는 단순한
 // 쓰임이라, 서버에 따로 페이지를 호스팅하지 않고 인라인 HTML 문자열로 바로 넘긴다.
@@ -30,7 +33,7 @@ export function buildKakaoMapHtml(params: {
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <style>
-    html, body, #map { width: 100%; height: 100%; margin: 0; padding: 0; }
+    html, body, #map { width: 100%; height: 100%; margin: 0; padding: 0; font-family: ${MAP_FONT_FAMILY}; }
   </style>
 </head>
 <body>
@@ -187,7 +190,7 @@ export function buildKakaoRouteMapHtml(params: {
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <style>
-    html, body, #map { width: 100%; height: 100%; margin: 0; padding: 0; }
+    html, body, #map { width: 100%; height: 100%; margin: 0; padding: 0; font-family: ${MAP_FONT_FAMILY}; }
   </style>
 </head>
 <body>
