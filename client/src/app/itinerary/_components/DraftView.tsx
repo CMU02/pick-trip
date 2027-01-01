@@ -57,6 +57,7 @@ import {
 } from "../_lib/itinerarySummary";
 import { ActionBar } from "./ActionBar";
 import { AdjustmentsNotice } from "./AdjustmentsNotice";
+import { AiItineraryNotice } from "./AiItineraryNotice";
 import { CongestionSuggestions } from "./CongestionSuggestions";
 import { ItineraryColumn } from "./ItineraryColumn";
 import { SaveError } from "./SaveError";
@@ -114,6 +115,7 @@ export function DraftView({
   const askConsent = useItineraryConsent();
   const [isNaming, setIsNaming] = useState(false);
   const [isAsking, setIsAsking] = useState(false);
+  const [reportedVariants, setReportedVariants] = useState<number[]>([]);
   const saveButtonRef = useRef<HTMLButtonElement>(null);
   const regenerateButtonRef = useRef<HTMLButtonElement>(null);
   const timetableRef = useRef<HTMLDivElement>(null);
@@ -246,6 +248,18 @@ export function DraftView({
                   ? "일정 만들기를 누르면 AI가 다시 짜요."
                   : "AI가 짠 일정은 로그인하면 만들 수 있어요."}
               </p>
+            )}
+            {!isExample && (
+              <AiItineraryNotice
+                // 안마다 설명이 달라, 적던 신고가 다른 안으로 넘어가지 않게 한다.
+                key={draft.variantIndex}
+                days={days}
+                adjustments={variant.adjustments}
+                isReported={reportedVariants.includes(draft.variantIndex)}
+                onReported={() =>
+                  setReportedVariants((now) => [...now, draft.variantIndex])
+                }
+              />
             )}
             {variants.length > 1 && (
               <VariantButtons

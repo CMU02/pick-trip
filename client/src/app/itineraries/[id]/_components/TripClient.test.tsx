@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ADDED_REASON } from "@/lib/itineraryEdit";
 import { useItineraryDraftStore } from "@/stores/itineraryDraftStore";
 import { useItineraryMapSnapshotStore } from "@/stores/itineraryMapSnapshotStore";
 import { useMapStageStore } from "@/stores/mapStageStore";
@@ -20,6 +21,7 @@ import {
   resetItineraryStores,
   SESSION,
 } from "@/test/itineraryServer";
+import { passDoubleTap } from "@/test/promptDialog";
 import type { SaveItineraryRequest } from "@/types/itinerary";
 
 import { TripClient } from "./TripClient";
@@ -39,6 +41,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 const ID = "11111111-1111-4111-8111-111111111111";
 const DETAIL = `get /api/v1/itineraries/${ID}`;
 const PATCH = `patch /api/v1/itineraries/${ID}`;
+const REPORT = "post /api/v1/dami/reports";
 const TRAVEL_MISSING = "이동 시간을 모르는 구간은 빼고 이은 시각이에요";
 const EDITING = "고치는 중이에요. 저장해야 일정에 남아요.";
 
@@ -138,6 +141,26 @@ describe("TripClient", () => {
     await screen.findByRole("heading", { name: "1일차" });
     return view;
   }
+
+  it("저장한 일정에 남은 AI 설명도 신고할 수 있다", async () => {
+    const { days } = detail();
+    days[0].items[0].reason = "걷기 좋아요";
+    days[0].items[1].reason = ADDED_REASON;
+    stored = detail({ days });
+    server.answers[REPORT] = () => "";
+    await open();
+
+    await click("이 일정 설명 신고하기");
+    await passDoubleTap();
+    await userEvent.click(screen.getByRole("radio", { name: "다른 문제예요" }));
+    await click("신고하기");
+
+    await screen.findByRole("button", { name: "신고한 일정 설명" });
+    expect(server.sent(REPORT)[0].body).toMatchObject({
+      target: "ITINERARY",
+      content: "장소 a: 걷기 좋아요",
+    });
+  });
   async function openEditing() {
     const view = await open();
     await click("일정 수정");
