@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { grantAiConsent, revokeAiConsent } from "@/lib/aiConsent";
 import { EMPTY_TRIP } from "@/lib/dami/snapshot";
 import type { BasketItem } from "@/types/basket";
 import type { DamiSnapshot } from "@/types/dami";
@@ -37,8 +38,15 @@ const sentBody = () => post.mock.calls[0][1] as any;
 
 describe("sendDamiMessage", () => {
   beforeEach(() => {
+    grantAiConsent();
     post.mockReset();
     post.mockResolvedValue({ data: reply });
+  });
+
+  it("동의가 없으면 부르는 쪽이 묻지 않았어도 보내지 않는다", async () => {
+    revokeAiConsent();
+    await expect(send()).rejects.toMatchObject({ code: "AI_CONSENT_REQUIRED" });
+    expect(post).not.toHaveBeenCalled();
   });
 
   it("기기 id와 70초 대기로 보낸다", async () => {

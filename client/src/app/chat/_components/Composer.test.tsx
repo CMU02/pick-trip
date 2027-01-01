@@ -1,12 +1,16 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { grantAiConsent } from "@/lib/aiConsent";
 
 import { Composer } from "./Composer";
 
 const input = () => screen.getByRole("textbox", { name: "담이에게 물어보기" });
 
 describe("Composer", () => {
+  beforeEach(grantAiConsent);
+
   it("Enter로 보내고 입력창을 비운다", async () => {
     const onSend = vi.fn();
     render(<Composer isDisabled={false} onSend={onSend} />);

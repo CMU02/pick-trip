@@ -20,6 +20,7 @@ import { useContentCoordinates } from "@/hooks/useContentCoordinates";
 import { useDamiChat } from "@/hooks/useDamiChat";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useRegionPlaces } from "@/hooks/useRegionPlaces";
+import { hasAiConsent } from "@/lib/aiConsent";
 import {
   hasSpokenNights,
   missingSentence,
@@ -32,6 +33,7 @@ import { talkRegion } from "@/lib/dami/talks";
 import { contentCoord } from "@/lib/geo";
 import { savePendingGenerateOptions } from "@/lib/pendingGenerate";
 import { cn } from "@/lib/utils";
+import { requestAiConsent } from "@/stores/aiConsentStore";
 import { useDamiStore } from "@/stores/damiStore";
 import { tripKeyOf, useDayStartStore } from "@/stores/dayStartStore";
 import { useItineraryDraftStore } from "@/stores/itineraryDraftStore";
@@ -57,7 +59,8 @@ const MAP_COVERED = "(max-width: 767px) and (max-height: 560px)";
 
 export function ChatClient() {
   const router = useRouter();
-  const chat = useDamiChat();
+  const composerRef = useRef<ComposerHandle>(null);
+  const chat = useDamiChat((text) => composerRef.current?.fill(text));
   const { status } = useAuth();
   // 랜딩이나 대시보드에서 넘긴 첫 문장. 곧 보내므로 첫 화면을 거치지 않는다.
   const hasDraft = useDamiStore((s) => s.draft !== null);
@@ -71,7 +74,6 @@ export function ChatClient() {
   } | null>(null);
   // 묻는 창을 연 버튼. radix는 창 밖의 버튼으로 돌아가지 못한다.
   const openerRef = useRef<Element | null>(null);
-  const composerRef = useRef<ComposerHandle>(null);
   const panelRef = useRef<HTMLElement>(null);
   // 접는 버튼과 펴는 버튼 가운데 지금 있는 것.
   const foldRef = useRef<HTMLButtonElement>(null);
@@ -145,16 +147,20 @@ export function ChatClient() {
   }, [isViewKnown, view]);
 
   function handleSend(text: string) {
-    setFoldedTalkId(null);
-    if (mapView) chat.send(text, { mapView });
-    else chat.send(text);
+    requestAiConsent("talk", () => {
+      setFoldedTalkId(null);
+      if (mapView) chat.send(text, { mapView });
+      else chat.send(text);
+    });
   }
 
   function handleCondition(change: ConditionChange) {
-    void chat.applyCondition(change, mapView);
-    // 손으로 누르는 화면에서 입력창에 두면 키보드가 올라와 답을 가린다.
-    const isTouch = window.matchMedia("(pointer: coarse)").matches;
-    (isTouch ? panelRef : composerRef).current?.focus();
+    requestAiConsent("talk", () => {
+      void chat.applyCondition(change, mapView);
+      // 손으로 누르는 화면에서 입력창에 두면 키보드가 올라와 답을 가린다.
+      const isTouch = window.matchMedia("(pointer: coarse)").matches;
+      (isTouch ? panelRef : composerRef).current?.focus();
+    });
   }
 
   // 누른 버튼이 사라지므로 그 자리를 잇는 버튼으로 포커스를 옮긴다.
@@ -219,6 +225,13 @@ export function ChatClient() {
       return;
     }
     const isLeaving = status === "authenticated" || isLoginAccepted;
+    if (isLeaving && !hasAiConsent()) {
+      requestAiConsent(
+        "itinerary",
+        () => void handlePlan(isLoginAccepted, canDiscard),
+      );
+      return;
+    }
     if (isLeaving && !canDiscard && draft.phase.status === "preview") {
       setDiscarding({ isLoginAccepted });
       return;

@@ -28,6 +28,7 @@ vi.mock("@/hooks/useContentCoordinates", () => ({
   useContentCoordinates: () => ({ coords: new Map() }),
 }));
 
+import { grantAiConsent } from "@/lib/aiConsent";
 import { tripRegionOf } from "@/lib/dami/snapshot";
 import { hasPendingGenerate, takePendingGenerate } from "@/lib/pendingGenerate";
 import { useDamiStore } from "@/stores/damiStore";
@@ -182,6 +183,7 @@ describe("ChatClient", () => {
   beforeEach(() => {
     mockPush.mockClear();
     sessionStorage.clear();
+    grantAiConsent();
     useItineraryDraftStore.getState().reset();
     useDayStartStore.getState().reset();
     useMapStageStore.setState(useMapStageStore.getInitialState(), true);

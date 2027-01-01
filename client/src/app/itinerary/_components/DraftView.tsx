@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { FOCUS_CLASS } from "@/components/surfaceStyles";
@@ -19,12 +19,15 @@ import {
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useGenerateItinerary } from "@/hooks/useGenerateItinerary";
+import { useItineraryConsent } from "@/hooks/useItineraryConsent";
 import { useItineraryMapData } from "@/hooks/useItineraryMapData";
+import { hasAiConsent } from "@/lib/aiConsent";
 import { loginHref } from "@/lib/dami/plan";
 import { clippedStays, withEmptyDays } from "@/lib/itineraryEdit";
 import { activeVariantOf } from "@/lib/itineraryVariants";
 import { savePendingGenerateOptions } from "@/lib/pendingGenerate";
 import { cn } from "@/lib/utils";
+import { requestAiConsent } from "@/stores/aiConsentStore";
 import {
   type DraftPhase,
   type DraftRequest,
@@ -108,6 +111,7 @@ export function DraftView({
   const draft = useItineraryDraftStore();
   const { status } = useAuth();
   const { save } = useGenerateItinerary();
+  const askConsent = useItineraryConsent();
   const [isNaming, setIsNaming] = useState(false);
   const [isAsking, setIsAsking] = useState(false);
   const saveButtonRef = useRef<HTMLButtonElement>(null);
@@ -183,6 +187,24 @@ export function DraftView({
   function handleCancelNaming() {
     flushSync(() => setIsNaming(false));
     saveButtonRef.current?.focus();
+  }
+
+  function handleRegenerate() {
+    if (canRegenerate()) askConsent(() => setIsAsking(true));
+  }
+
+  // 로그인하고 돌아오면 바로 만들기 시작하므로 떠나기 전에 묻는다.
+  function handleLogin(event: MouseEvent) {
+    const keepOptions = () => savePendingGenerateOptions(request.options);
+    if (hasAiConsent()) {
+      keepOptions();
+      return;
+    }
+    event.preventDefault();
+    requestAiConsent("itinerary", () => {
+      keepOptions();
+      router.push(loginPathOf(request));
+    });
   }
 
   const saveError = phase.status === "preview" ? phase.error : undefined;
@@ -284,7 +306,7 @@ export function DraftView({
                   type="button"
                   variant="outline"
                   disabled={isSaving}
-                  onClick={() => setIsAsking(canRegenerate())}
+                  onClick={handleRegenerate}
                 >
                   다시 만들기
                 </Button>
@@ -311,12 +333,7 @@ export function DraftView({
                 )}
                 {isExample && status !== "authenticated" && (
                   <Button asChild className="flex-1">
-                    <Link
-                      href={loginPathOf(request)}
-                      onClick={() =>
-                        savePendingGenerateOptions(request.options)
-                      }
-                    >
+                    <Link href={loginPathOf(request)} onClick={handleLogin}>
                       로그인하고 일정 만들기
                     </Link>
                   </Button>

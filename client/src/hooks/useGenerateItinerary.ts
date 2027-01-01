@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { loadDaysWithTravel } from "@/hooks/loadDaysWithTravel";
 import { useAuth } from "@/hooks/useAuth";
 import { stayDefaultsQuery, unknownStayIds } from "@/hooks/useStayDefaults";
+import { assertAiConsent } from "@/lib/aiConsent";
 import { syncBasket } from "@/lib/basketSync";
 import { type ParsedApiError, parseApiError } from "@/lib/errors";
 import { toSaveDays } from "@/lib/itinerary";
@@ -139,6 +140,8 @@ export function useGenerateItinerary() {
       return;
     }
     try {
+      // 바구니를 맞추는 것도 만들려고 보내는 것이다. 그 앞에서 막는다.
+      assertAiConsent();
       const data = await runInTurn(current, async (token) => {
         await syncBasket(
           {

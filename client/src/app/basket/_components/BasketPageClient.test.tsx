@@ -8,9 +8,8 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mockPush }),
   usePathname: () => "/basket",
 }));
-vi.mock("@/hooks/useAuth", () => ({
-  useAuth: () => ({ status: "authenticated" }),
-}));
+const auth = vi.hoisted(() => ({ status: "authenticated" }));
+vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ ...auth }) }));
 vi.mock("@/hooks/useFavorites", () => ({
   useFavorites: () => ({
     items: [],
@@ -29,11 +28,14 @@ vi.mock("@/services/recommendationService", () => ({
   getRecommendations: (input: unknown) => getRecommendations(input),
 }));
 
+import { AiConsentHost } from "@/components/layout/AiConsentHost";
 import { NoticeHost } from "@/components/layout/NoticeHost";
 import { RegionConfirmHost } from "@/components/layout/RegionConfirmHost";
+import { grantAiConsent, revokeAiConsent } from "@/lib/aiConsent";
 import { EMPTY_TRIP } from "@/lib/dami/snapshot";
 import { saveTrips } from "@/lib/dami/tripStorage";
-import { takePendingGenerate } from "@/lib/pendingGenerate";
+import { hasPendingGenerate, takePendingGenerate } from "@/lib/pendingGenerate";
+import { useAiConsentStore } from "@/stores/aiConsentStore";
 import { useBasketStore } from "@/stores/basketStore";
 import { useDamiStore } from "@/stores/damiStore";
 import { tripKeyOf, useDayStartStore } from "@/stores/dayStartStore";
@@ -43,6 +45,7 @@ import {
 } from "@/stores/itineraryDraftStore";
 import { useMapStageStore } from "@/stores/mapStageStore";
 import { useNoticeStore } from "@/stores/noticeStore";
+import { passDoubleTap } from "@/test/promptDialog";
 import { BASKET_BUSY, BASKET_WAITING, type BasketItem } from "@/types/basket";
 import type { Content } from "@/types/content";
 import type { DamiTrip } from "@/types/dami";
@@ -92,6 +95,7 @@ function setup(items: BasketItem[], trip: Partial<DamiTrip> = TRIP) {
       <BasketPageClient />
       <RegionConfirmHost />
       <NoticeHost />
+      <AiConsentHost />
     </QueryClientProvider>,
   );
 }
@@ -113,12 +117,15 @@ const originalHydrate = useBasketStore.getState().hydrate;
 
 describe("BasketPageClient", () => {
   beforeEach(() => {
+    auth.status = "authenticated";
+    useAiConsentStore.setState({ request: null });
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2027-01-04T09:00:00"));
     mockPush.mockClear();
     getContentSummaries.mockReset().mockResolvedValue([]);
     getRecommendations.mockReset();
     localStorage.clear();
+    grantAiConsent();
     sessionStorage.clear();
     takePendingGenerate();
     useBasketStore.setState({
@@ -850,6 +857,45 @@ describe("BasketPageClient", () => {
         dayStartTimes: ["08:00", "10:00"],
       });
       expect(useItineraryDraftStore.getState().turn).toBe(turn + 1);
+    });
+
+    it("동의하기 전에는 바구니에 그대로 있고, 동의하면 이어서 만들러 간다", async () => {
+      revokeAiConsent();
+      setup([item("1"), item("2")]);
+      const { turn } = useItineraryDraftStore.getState();
+
+      await userEvent.click(planButton());
+      expect(
+        screen.getByRole("dialog", { name: "AI로 일정을 만들기 전에" }),
+      ).toBeInTheDocument();
+      await passDoubleTap();
+      await userEvent.click(button("나중에"));
+
+      expect(mockPush).not.toHaveBeenCalled();
+      expect(hasPendingGenerate()).toBe(false);
+      expect(useItineraryDraftStore.getState().turn).toBe(turn);
+
+      await userEvent.click(planButton());
+      await passDoubleTap();
+      await userEvent.click(button("동의하고 시작"));
+      expect(mockPush).toHaveBeenCalledOnce();
+      expect(hasPendingGenerate()).toBe(true);
+    });
+
+    it("날짜가 없으면 동의보다 날짜를 먼저 묻는다", async () => {
+      revokeAiConsent();
+      setup([item("1"), item("2")], { ...TRIP, tripDate: null });
+      await userEvent.click(planButton());
+      expect(screen.getByText("날짜를 선택해 주세요")).toBeInTheDocument();
+      expect(useAiConsentStore.getState().request).toBeNull();
+    });
+
+    it("비로그인 예시는 AI를 쓰지 않으므로 묻지 않는다", async () => {
+      revokeAiConsent();
+      auth.status = "unauthenticated";
+      setup([item("1"), item("2")]);
+      await userEvent.click(planButton());
+      expect(mockPush).toHaveBeenCalledOnce();
     });
 
     it("여행 지역이 바구니와 다르게 남아 있으면 담은 곳의 지역으로 만든다", async () => {

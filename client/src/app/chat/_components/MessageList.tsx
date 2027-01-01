@@ -27,6 +27,7 @@ import {
 } from "@/lib/dami/surfaceRules";
 import { dateToKey } from "@/lib/date";
 import { cn } from "@/lib/utils";
+import { requestAiConsent } from "@/stores/aiConsentStore";
 import { useMapStageStore } from "@/stores/mapStageStore";
 import type { BasketItem } from "@/types/basket";
 import type { Content } from "@/types/content";
@@ -144,8 +145,11 @@ export function MessageList({
   }, [selectedId, isShown]);
 
   // 달력이나 동행을 누르면 고른 값을 말로도 보내 담이가 다음 단계로 이어 가게 한다.
-  async function handlePick(id: string, action: DamiAction, text: string) {
-    if (await chat.applyAction(id, action)) onSend(text);
+  // 여행을 바꾸기 전에 동의부터 묻는다. 거절하면 고른 값도 남지 않는다.
+  function handlePick(id: string, action: DamiAction, text: string) {
+    requestAiConsent("talk", async () => {
+      if (await chat.applyAction(id, action)) onSend(text);
+    });
   }
 
   function renderReply(message: DamiReplyMessage) {

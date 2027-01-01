@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { grantAiConsent, revokeAiConsent } from "@/lib/aiConsent";
 import { ApiError } from "@/lib/errors";
 import type {
   ItineraryGenerateRequest,
@@ -142,6 +143,15 @@ describe("generateItinerary", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    grantAiConsent();
+  });
+
+  it("동의가 없으면 부르는 쪽이 묻지 않았어도 보내지 않는다", async () => {
+    revokeAiConsent();
+    await expect(generateItinerary()).rejects.toMatchObject({
+      code: "AI_CONSENT_REQUIRED",
+    });
+    expect(mockPost).not.toHaveBeenCalled();
   });
 
   it("요청 바디 없이 POST /api/v1/itineraries/generate를 호출하고, 응답 duration을 박 수로 변환하며 variants/suggestions를 그대로 반영", async () => {

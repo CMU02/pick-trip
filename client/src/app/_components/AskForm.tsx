@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 
+import { requestAiConsent } from "@/stores/aiConsentStore";
 import { useDamiStore } from "@/stores/damiStore";
 
 // 첫 문장을 주소에 싣지 않고 스토어로 넘긴다. 주소에 실으면 링크만으로 남의
@@ -13,8 +14,15 @@ export function AskForm() {
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (text.trim()) useDamiStore.getState().queueDraft(text.trim());
-    router.push("/chat");
+    const draft = text.trim();
+    if (!draft) {
+      router.push("/chat");
+      return;
+    }
+    requestAiConsent("talk", () => {
+      useDamiStore.getState().queueDraft(draft);
+      router.push("/chat");
+    });
   }
 
   return (

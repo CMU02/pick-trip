@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 
 import { useAuth } from "@/hooks/useAuth";
 import type { ConditionChange } from "@/lib/dami/conditionEdit";
@@ -8,6 +8,7 @@ import { EMPTY_TRIP, tripRegionOf } from "@/lib/dami/snapshot";
 import { readCurrentTalk } from "@/lib/dami/talkStorage";
 import { readMemberHint } from "@/lib/memberHint";
 import { sendDamiMessage } from "@/services/damiService";
+import { requestAiConsent } from "@/stores/aiConsentStore";
 import { useBasketStore } from "@/stores/basketStore";
 import {
   type DamiRequester,
@@ -49,8 +50,11 @@ function hasTalkToRestore(): boolean {
   return current !== null && current.owner === readMemberHint();
 }
 
-// 담이 대화 화면이 쓰는 상태와 동작. 상태는 스토어에 있어 화면을 옮겨도 이어진다.
-export function useDamiChat() {
+/**
+ * 담이 대화 화면이 쓰는 상태와 동작. 상태는 스토어에 있어 화면을 옮겨도 이어진다.
+ * 다른 화면에서 넘어온 첫 문장을 AI로 보내는 데 동의하지 않으면 onDraftDeclined로 돌려준다.
+ */
+export function useDamiChat(onDraftDeclined?: (text: string) => void) {
   const { status, runAuthed } = useAuth();
   const chat = useDamiStore();
   const basket = useBasketStore((s) => s.items);
@@ -71,17 +75,30 @@ export function useDamiChat() {
 
   const isGuest = status !== "authenticated";
 
-  // 랜딩에서 넘긴 첫 문장. 앞 대화의 답을 기다리는 중이면 끝난 뒤에 보낸다.
+  const returnDraft = useEffectEvent(() => {
+    const { draft: text } = useDamiStore.getState();
+    // 이 화면을 떠나 거절된 것이면 돌려줄 입력창이 없다. 다음에 들어올 때 다시 묻는다.
+    if (text === null || window.location.pathname !== "/chat") return;
+    useDamiStore.setState({ draft: null });
+    onDraftDeclined?.(text);
+  });
+
+  // 랜딩에서 넘긴 첫 문장. 앞 대화의 답을 기다리는 중이면 끝난 뒤에 보낸다. 넘긴 화면에서
+  // 이미 물었으므로, 그사이 다른 탭에서 동의를 거뒀을 때만 여기서 다시 묻는다.
   useEffect(() => {
     if (!ready || pending || draft === null) return;
-    void sendDraft(createRequester(runAuthed, isGuest));
+    requestAiConsent(
+      "talk",
+      () => void sendDraft(createRequester(runAuthed, isGuest)),
+      returnDraft,
+    );
   }, [ready, pending, draft, sendDraft, runAuthed, isGuest]);
 
   // 누구의 대화를 보여 줄지는 세션을 확인해야 안다. 그 전에는 내주지 않는다.
   const messages = ready ? chat.messages : NO_MESSAGES;
   const snapshot = ready ? { trip: chat.trip, basket } : EMPTY_SNAPSHOT;
 
-  const send = (text: string, options?: DamiSendOptions) => {
+  const sendNow = (text: string, options?: DamiSendOptions) => {
     if (ready) {
       return chat.send(text, createRequester(runAuthed, isGuest), options);
     }
@@ -108,11 +125,14 @@ export function useDamiChat() {
     isMoving: chat.isMoving,
     answerRegionConfirm: chat.answerRegionConfirm,
     send: (text: string, options?: DamiSendOptions) => {
-      void send(text, options);
+      requestAiConsent("talk", () => void sendNow(text, options));
     },
     retry: (messageId: string) => {
-      if (ready)
-        void chat.retry(messageId, createRequester(runAuthed, isGuest));
+      if (!ready) return;
+      requestAiConsent(
+        "talk",
+        () => void chat.retry(messageId, createRequester(runAuthed, isGuest)),
+      );
     },
     undo: chat.undo,
     applyAction: chat.applyAction,
@@ -123,7 +143,7 @@ export function useDamiChat() {
       mapView: DamiMapView | null,
     ) => {
       if (!ready || !(await chat.changeConditions(change.steps))) return;
-      await send(change.prompt, {
+      await sendNow(change.prompt, {
         mapView: change.withMapView ? mapView : null,
       });
     },

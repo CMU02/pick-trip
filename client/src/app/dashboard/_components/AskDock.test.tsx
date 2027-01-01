@@ -1,10 +1,12 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockPush = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mockPush }) }));
 
+import { grantAiConsent, revokeAiConsent } from "@/lib/aiConsent";
+import { useAiConsentStore } from "@/stores/aiConsentStore";
 import { useDamiStore } from "@/stores/damiStore";
 import type { DamiMessage } from "@/types/dami";
 
@@ -15,6 +17,8 @@ const TALK: DamiMessage[] = [{ id: "1", role: "user", text: "하동 가요" }];
 describe("AskDock", () => {
   beforeEach(() => {
     mockPush.mockClear();
+    grantAiConsent();
+    useAiConsentStore.setState({ request: null });
     useDamiStore.setState({ draft: null, hydrated: true, messages: [] });
   });
 
@@ -28,6 +32,23 @@ describe("AskDock", () => {
     );
 
     expect(useDamiStore.getState().draft).toBe("영주 가고 싶어요");
+    expect(mockPush).toHaveBeenCalledExactlyOnceWith("/chat");
+  });
+
+  it("동의하기 전에는 넘기지 않고, 거절하면 적던 말이 그대로 남는다", async () => {
+    revokeAiConsent();
+    render(<AskDock />);
+    const input = screen.getByLabelText("담이에게 물어보기");
+    await userEvent.type(input, "영주 가요{Enter}");
+
+    const { request } = useAiConsentStore.getState();
+    expect(request?.use).toBe("talk");
+    expect(input).toHaveValue("영주 가요");
+    expect(useDamiStore.getState().draft).toBeNull();
+    expect(mockPush).not.toHaveBeenCalled();
+
+    act(() => request?.onAgree());
+    expect(useDamiStore.getState().draft).toBe("영주 가요");
     expect(mockPush).toHaveBeenCalledExactlyOnceWith("/chat");
   });
 

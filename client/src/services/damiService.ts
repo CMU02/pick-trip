@@ -1,3 +1,4 @@
+import { assertAiConsent } from "@/lib/aiConsent";
 import {
   DAMI_CATALOG_ID,
   parseDamiPlace,
@@ -183,6 +184,7 @@ export async function sendDamiMessage(
   input: DamiSendInput,
   accessToken?: string,
 ): Promise<DamiReply> {
+  assertAiConsent();
   const body = {
     message: input.message.slice(0, MAX_MESSAGE),
     history: input.history.slice(-MAX_HISTORY).map((turn) => ({

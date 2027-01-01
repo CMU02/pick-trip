@@ -1,3 +1,4 @@
+import { assertAiConsent } from "@/lib/aiConsent";
 import { authHeaders } from "@/lib/http";
 import { apiClient } from "@/services/apiClient";
 import type {
@@ -109,6 +110,7 @@ export async function generateItinerary(
   options?: ItineraryGenerateRequest,
   accessToken?: string,
 ): Promise<ItineraryGenerateResponse> {
+  assertAiConsent();
   const { data } = await apiClient.post<RawItineraryGenerateResponse>(
     "/api/v1/itineraries/generate",
     options,

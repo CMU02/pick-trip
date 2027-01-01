@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { grantAiConsent } from "@/lib/aiConsent";
 import { moveItem } from "@/lib/itineraryEdit";
 import type { DraftPhase, DraftRequest } from "@/stores/itineraryDraftStore";
 import type {
@@ -492,6 +493,7 @@ describe("새로 고침해도 남기기", () => {
   // 서버가 비워 보낼 수 있는 칸. 저장한 일정의 title과 AI가 지은 title도 비어 올 수 있다.
   describe("서버가 비워 보낸 값이 있어도 버리지 않는다", () => {
     const answerWith = async (data: unknown) => {
+      grantAiConsent();
       vi.doMock("@/services/apiClient", () => ({
         apiClient: {
           get: async () => ({ data }),

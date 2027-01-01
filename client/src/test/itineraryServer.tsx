@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { type Mock, vi } from "vitest";
 
 import { AuthProvider } from "@/hooks/useAuth";
+import { grantAiConsent } from "@/lib/aiConsent";
 import { ApiError } from "@/lib/errors";
 import { apiClient } from "@/services/apiClient";
 import { useBasketStore } from "@/stores/basketStore";
@@ -210,10 +211,11 @@ export function forgetPage() {
   dismissNotice();
 }
 
-/** 스토어와 저장소를 비우고, 시계를 여행 날(2026-08-01)보다 앞에 둔다. */
+/** 스토어와 저장소를 비우고, 시계를 여행 날(2026-08-01)보다 앞에 둔다. AI 이용에는 동의한 것으로 둔다. */
 export function resetItineraryStores() {
   vi.setSystemTime(new Date(2026, 6, 20, 12));
   localStorage.clear();
+  grantAiConsent();
   forgetDrafts();
   sessionStorage.clear();
   useDamiStore.getState().release();

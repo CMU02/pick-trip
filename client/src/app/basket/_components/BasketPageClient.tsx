@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { useBasket } from "@/hooks/useBasket";
+import { useItineraryConsent } from "@/hooks/useItineraryConsent";
 import { useMapFold } from "@/hooks/useMapFold";
 import { useStayDefaults } from "@/hooks/useStayDefaults";
 import { shownStay, stepStay, toggleStart } from "@/lib/basketEdit";
@@ -144,6 +145,7 @@ function Placeholder() {
 
 function BasketScreen() {
   const router = useRouter();
+  const askConsent = useItineraryConsent();
   const timelineId = useId();
   const items = useBasketStore((s) => s.items);
   const basketTrip = useDamiStore((s) => s.basketTrip);
@@ -303,9 +305,11 @@ function BasketScreen() {
       setIsAskingDate(true);
       return;
     }
-    savePendingGenerateOptions(planOptions(snapshot, times.slice(1)));
-    draft.reset();
-    router.push(href);
+    askConsent(() => {
+      savePendingGenerateOptions(planOptions(snapshot, times.slice(1)));
+      draft.reset();
+      router.push(href);
+    });
   }
 
   const mustCount = items.filter((item) => item.priority === "MUST").length;

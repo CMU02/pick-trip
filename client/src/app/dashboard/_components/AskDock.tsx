@@ -9,6 +9,7 @@ import { type FormEvent, useRef, useState } from "react";
 import { DamiFace } from "@/components/DamiFace";
 import { FOCUS_CLASS, SMALL_BUTTON_CLASS } from "@/components/surfaceStyles";
 import { cn } from "@/lib/utils";
+import { requestAiConsent } from "@/stores/aiConsentStore";
 import { useDamiStore } from "@/stores/damiStore";
 import { REGION_LABELS, REGIONS } from "@/types/region";
 
@@ -34,8 +35,15 @@ export function AskDock() {
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (text.trim()) useDamiStore.getState().queueDraft(text.trim());
-    router.push("/chat");
+    const draft = text.trim();
+    if (!draft) {
+      router.push("/chat");
+      return;
+    }
+    requestAiConsent("talk", () => {
+      useDamiStore.getState().queueDraft(draft);
+      router.push("/chat");
+    });
   }
 
   function handleExample(example: string) {

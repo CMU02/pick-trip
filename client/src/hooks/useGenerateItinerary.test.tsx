@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
+import { grantAiConsent } from "@/lib/aiConsent";
 import { ApiError } from "@/lib/errors";
 import { moveItem } from "@/lib/itineraryEdit";
 import { hasPendingGenerate } from "@/lib/pendingGenerate";
@@ -141,6 +142,7 @@ describe("useGenerateItinerary", () => {
 
   beforeEach(() => {
     localStorage.clear();
+    grantAiConsent();
     sessionStorage.clear();
     draft().reset();
     useDamiStore.getState().release();
