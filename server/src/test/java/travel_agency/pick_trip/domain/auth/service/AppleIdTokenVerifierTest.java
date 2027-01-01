@@ -178,6 +178,26 @@ class AppleIdTokenVerifierTest {
     }
 
     @Test
+    @DisplayName("없는 키 이름을 계속 보내도 공개키를 거듭 요청하지 않고, 아는 키의 토큰은 그대로 받는다.")
+    void limitsKeyRequestsForUnknownKeyId() {
+        // given
+        String valid = apple.identityToken(SUBJECT);
+        verifier.verifyLogin(valid, NONCE);
+        apple.rotateKey("unknown");
+        String unknown = apple.identityToken(SUBJECT);
+        apple.failKeys(500);
+
+        // when
+        for (int i = 0; i < 10; i++) {
+            assertRejected(unknown, NONCE);
+        }
+
+        // then
+        assertThat(apple.received("/auth/keys").size()).isLessThanOrEqualTo(3);
+        assertThat(verifier.verifyLogin(valid, NONCE).getSubject()).isEqualTo(SUBJECT);
+    }
+
+    @Test
     @DisplayName("공개키 서버가 오류를 주면 거절하고, 회복되면 다시 받는다.")
     void rejectsWhenKeyServerFails() {
         // given

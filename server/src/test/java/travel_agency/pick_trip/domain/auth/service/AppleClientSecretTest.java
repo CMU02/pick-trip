@@ -50,6 +50,20 @@ class AppleClientSecretTest {
                 .isBetween(Duration.ofMinutes(1), Duration.ofMinutes(10));
     }
 
+    @Test
+    @DisplayName("base64 명령이 줄을 나눠 출력한 값도 읽는다.")
+    void readsWrappedBase64() throws Exception {
+        // given
+        KeyPair keyPair = ecKeyPair("secp256r1");
+        String wrapped = encodedP8(keyPair).replaceAll("(.{76})", "$1\n") + "\n";
+
+        // when
+        SignedJWT secret = SignedJWT.parse(clientSecret("TEAM", "KEY", wrapped).create());
+
+        // then
+        assertThat(secret.verify(new ECDSAVerifier((ECPublicKey) keyPair.getPublic()))).isTrue();
+    }
+
     @ParameterizedTest
     @CsvSource(textBlock = """
             '', KEY, valid

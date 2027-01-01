@@ -63,7 +63,8 @@ public class AppleClientSecret {
     }
 
     private ECPrivateKey privateKey() throws GeneralSecurityException {
-        String pem = new String(Base64.getDecoder().decode(properties.privateKey().strip()), StandardCharsets.UTF_8);
+        // base64 명령은 줄을 나눠 출력하기도 해서, 줄바꿈이 섞인 값도 읽는다.
+        String pem = new String(Base64.getMimeDecoder().decode(properties.privateKey()), StandardCharsets.UTF_8);
         byte[] der = Base64.getMimeDecoder().decode(pem.replaceAll("-----(BEGIN|END) PRIVATE KEY-----", ""));
         return (ECPrivateKey) KeyFactory.getInstance("EC").generatePrivate(new PKCS8EncodedKeySpec(der));
     }

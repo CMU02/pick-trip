@@ -91,9 +91,9 @@ public class AppleIdTokenVerifier {
         try {
             return JWKSourceBuilder.create(URI.create(url).toURL(), new DefaultResourceRetriever(
                             CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS, JWKSourceBuilder.DEFAULT_HTTP_SIZE_LIMIT))
-                    // 아래 둘은 디코더가 주소만 받았을 때(withJwkSetUri)의 기본값과 같다.
                     .refreshAheadCache(false)
-                    .rateLimited(false)
+                    // 누구나 부를 수 있는 API 라, 없는 kid 를 계속 보내도 Apple 에는 30초에 두 번까지만 묻는다.
+                    .rateLimited(true)
                     .build();
         } catch (MalformedURLException e) {
             throw new IllegalStateException("apple.base-url 이 올바르지 않습니다", e);
