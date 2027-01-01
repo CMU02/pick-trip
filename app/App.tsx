@@ -9,6 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ConfirmModal } from './components/molecules/ConfirmModal';
 import { AiConsentHost } from './components/organisms/AiConsentHost';
 import { LaunchGate } from './components/organisms/LaunchOverlay';
+import { ReportHost } from './components/organisms/ReportHost';
 import { AppStateProvider, useAppState } from './contexts/AppStateContext';
 import { DamiChatProvider } from './contexts/DamiChatContext';
 import { RootNavigator } from './navigation/RootNavigator';
@@ -111,6 +112,7 @@ export default function App() {
                 >
                   <RootNavigator />
                 </NavigationContainer>
+                <ReportHost />
               </DamiChatProvider>
             </LaunchGate>
           </AppStateProvider>

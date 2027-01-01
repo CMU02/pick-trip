@@ -1,6 +1,7 @@
 import type { ItineraryStop } from '../types/itinerary';
 import type { DayRoute } from '../types/route';
 import { formatClockWithinDay } from '../utils/basketTimeline';
+import { MANUAL_STOP_REASON } from '../utils/reportContent';
 import { parseTimeToMinutes } from '../utils/tripDate';
 
 // 빈 날에 처음 장소를 넣을 때 쓰는 하루 시작 시각(게스트 규칙 기반 생성기와 동일한 기준).
@@ -175,7 +176,7 @@ export function addStop(stops: ItineraryStop[], contentId: string, day: number):
     day,
     startTime: '',
     endTime: '',
-    reason: '직접 추가한 장소입니다.',
+    reason: MANUAL_STOP_REASON,
     addedByAi: false,
     addedForRest: false,
   };
