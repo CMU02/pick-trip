@@ -332,12 +332,24 @@ function useWithdraw() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>();
   const [withdrawConfirmVisible, setWithdrawConfirmVisible] = useState(false);
 
+  // Apple 연결을 끊고 탈퇴하는 동안 또 누르면 Apple 창이 두 번 뜬다.
+  const busyRef = useRef(false);
+
   const confirmWithdraw = async () => {
     setWithdrawConfirmVisible(false);
+    if (busyRef.current) return;
+    busyRef.current = true;
     const result = await handleWithdraw();
+    busyRef.current = false;
     if (result.success) {
       navigation.reset({ index: 0, routes: [{ name: 'Main' }] });
-    } else {
+      if (result.appleStillLinked) {
+        Alert.alert(
+          '탈퇴했어요',
+          '아이폰 설정의 Apple 계정에서 PickTrip 연결을 직접 끊을 수 있어요.',
+        );
+      }
+    } else if (result.message !== null) {
       Alert.alert('탈퇴에 실패했어요', result.message);
     }
   };

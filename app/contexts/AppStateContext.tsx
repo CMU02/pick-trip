@@ -5,6 +5,7 @@ import { useBasket } from '../hooks/useBasket';
 import { CURRENT_USER_QUERY_KEY } from '../hooks/useCurrentUser';
 import { aiConsent } from '../services/aiConsent';
 import { toErrorMessage } from '../services/apiError';
+import { disconnectApple } from '../services/appleDisconnect';
 import { promptLogin } from '../services/authPrompt';
 import { logout } from '../services/authService';
 import { hasStoredSession } from '../services/authStorage';
@@ -35,6 +36,7 @@ import type { Content } from '../types/content';
 import type { GenerateMode, ItineraryStop, TravelMode } from '../types/itinerary';
 import type { Priority } from '../types/priority';
 import type { TripDate } from '../types/trip';
+import type { CurrentUser } from '../types/user';
 import { type DamiSnapshot, snapshotOf } from '../utils/damiChanges';
 import { restoreStartDate, toDateString, toDurationType } from '../utils/tripDate';
 import { type Decided, type DecidedKey, NOTHING_DECIDED } from '../utils/tripDecided';
@@ -143,8 +145,14 @@ interface AppStateValue {
   }) => Promise<void>;
   resetSessionState: () => void;
   handleLogout: () => void;
-  handleWithdraw: () => Promise<{ success: true } | { success: false; message: string }>;
+  handleWithdraw: () => Promise<WithdrawResult>;
 }
+
+// message가 없는 실패는 사용자가 Apple 창을 닫아 그만둔 것이다.
+// appleStillLinked: 탈퇴는 됐지만 Apple 쪽 로그인 연결을 끊지 못했다.
+type WithdrawResult =
+  | { success: true; appleStillLinked: boolean }
+  | { success: false; message: string | null };
 
 const AppStateContext = createContext<AppStateValue | null>(null);
 
@@ -596,12 +604,13 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       clearItems,
     });
 
-  const handleWithdraw = async (): Promise<
-    { success: true } | { success: false; message: string }
-  > => {
+  const handleWithdraw = async (): Promise<WithdrawResult> => {
     // 탈퇴하면 토큰이 지워져 누구의 대화인지 알 수 없으므로 먼저 읽어 둔다.
     const talkOwner = await readTalkOwner().catch(() => null);
     try {
+      const user = queryClient.getQueryData<CurrentUser>(CURRENT_USER_QUERY_KEY);
+      const apple = await disconnectApple(user?.provider);
+      if (apple === 'canceled') return { success: false, message: null };
       await withdrawAccount();
       completeWithdraw({
         resetSessionState,
@@ -609,7 +618,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         clearItems,
         clearAiConsent: aiConsent.clear,
       });
-      return { success: true };
+      return { success: true, appleStillLinked: apple === 'failed' };
     } catch (error) {
       return {
         success: false,
