@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, Text, TouchableOpacity, View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
@@ -8,12 +8,15 @@ import {
   PROFILE_COLORS,
 } from '../../constants/profileTheme';
 import { FONT } from '../../constants/typography';
-import type { AuthProvider } from '../../services/authService';
-
-export type GuestLoginResult = { success: true } | { success: false; message: string };
+import {
+  type AuthProvider,
+  LOGIN_FAILED_MESSAGE,
+  type LoginResult,
+} from '../../services/authService';
+import { AppleLoginButton } from './AppleLoginButton';
 
 interface GuestLoginCardProps {
-  onLogin: (provider: AuthProvider) => Promise<GuestLoginResult>;
+  onLogin: (provider: AuthProvider) => Promise<LoginResult>;
   onOpenTerms: () => void;
   onOpenPrivacy: () => void;
 }
@@ -132,14 +135,17 @@ const TERMS_LINK_HIT_SLOP = { top: 12, bottom: 14, left: 6, right: 6 };
 const SPACE = '\u00A0';
 
 const LOGO_STYLE = { width: 18, height: 18 };
-// services/authService.ts의 실패 문구와 같다.
-const LOGIN_FAILED_MESSAGE = '로그인에 실패했습니다. 잠시 후 다시 시도해주세요.';
 
 export function GuestLoginCard({ onLogin, onOpenTerms, onOpenPrivacy }: GuestLoginCardProps) {
   const [loadingProvider, setLoadingProvider] = useState<AuthProvider | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
 
+  // Apple 버튼에는 disabled가 없어, 진행 중에 또 누른 것은 여기서 막는다.
+  const busyRef = useRef(false);
+
   const handleLogin = async (provider: AuthProvider) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setErrorMessage('');
     setLoadingProvider(provider);
     // 인증 세션을 여는 단계에서 예외가 나도 버튼이 다시 눌리도록 로딩은 늘 푼다.
@@ -149,6 +155,7 @@ export function GuestLoginCard({ onLogin, onOpenTerms, onOpenPrivacy }: GuestLog
     } catch {
       setErrorMessage(LOGIN_FAILED_MESSAGE);
     } finally {
+      busyRef.current = false;
       setLoadingProvider(null);
     }
   };
@@ -180,6 +187,13 @@ export function GuestLoginCard({ onLogin, onOpenTerms, onOpenPrivacy }: GuestLog
           </>
         )}
       </KakaoButton>
+
+      <AppleLoginButton
+        loading={loadingProvider === 'apple'}
+        cornerRadius={26}
+        onPress={() => handleLogin('apple')}
+        style={{ marginTop: 8 }}
+      />
 
       <GoogleButton
         onPress={() => handleLogin('google')}

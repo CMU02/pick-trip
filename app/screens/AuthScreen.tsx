@@ -1,11 +1,23 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
-import { ActivityIndicator, Image, Text, TouchableOpacity, View } from 'react-native';
+import { useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Image,
+  Platform,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import styled from 'styled-components';
+import { AppleLoginButton } from '../components/molecules/AppleLoginButton';
 import { COLORS } from '../constants/colors';
 import { FONT } from '../constants/typography';
-import { type AuthProvider, loginWithProvider } from '../services/authService';
+import { useSocialLogin } from '../hooks/useSocialLogin';
+import type { AuthProvider } from '../services/authService';
+import { isCompactAuthScreen } from '../utils/authLayout';
 
 export type { AuthProvider };
 
@@ -23,20 +35,20 @@ const ScreenContainer = styled(SafeAreaView)`
 
 // 코랄 배경을 상태바 뒤까지 채우기 위해 ScreenContainer가 top 세이프에어리어를 비워둔다.
 // padding-top에 그만큼을 더해서, 투명 헤더 위에 떠 있는 뒤로가기 아이콘과 겹치거나
-// 너무 붙어 보이지 않게 한다.
-const BrandSection = styled(View)<{ $topInset: number }>`
-  padding-top: ${({ $topInset }) => $topInset + 80}px;
+// 너무 붙어 보이지 않게 한다. 짧은 화면($compact)에서는 아이콘 바로 아래(44px)까지만 비운다.
+const BrandSection = styled(View)<{ $topInset: number; $compact: boolean }>`
+  padding-top: ${({ $topInset, $compact }) => $topInset + ($compact ? 44 : 80)}px;
   padding-horizontal: 28px;
-  padding-bottom: 40px;
+  padding-bottom: ${({ $compact }) => ($compact ? 24 : 40)}px;
   background-color: ${COLORS.coral500};
   overflow: hidden;
 `;
 
-const BrandRow = styled(View)`
+const BrandRow = styled(View)<{ $compact: boolean }>`
   flex-direction: row;
   align-items: center;
   gap: 10px;
-  margin-bottom: 24px;
+  margin-bottom: ${({ $compact }) => ($compact ? 16 : 24)}px;
 `;
 
 const BrandIcon = styled(Image)`
@@ -67,8 +79,9 @@ const HeroSubtitle = styled(Text)`
   line-height: 21px;
 `;
 
+// 화면이 남으면 끝까지 늘어나 '먼저 둘러보기'가 바닥에 붙고, 모자라면 내용 높이만큼 스크롤된다.
 const ButtonSection = styled(View)`
-  flex: 1;
+  flex-grow: 1;
   padding: 32px 24px;
 `;
 
@@ -177,12 +190,27 @@ export function AuthScreen({ onAuthed, onGuest, onOpenTerms, onOpenPrivacy }: Au
   const insets = useSafeAreaInsets();
   const [loadingProvider, setLoadingProvider] = useState<AuthProvider | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
+  const { login, appleConfirm } = useSocialLogin();
+  const { height, fontScale } = useWindowDimensions();
+  const compact = isCompactAuthScreen({
+    os: Platform.OS,
+    usableHeight: height - insets.top - insets.bottom,
+    fontScale,
+    hasGuestButton: Boolean(onGuest),
+  });
+
+  // Apple 버튼에는 disabled가 없어, 진행 중에 또 누른 것은 여기서 막는다.
+  const busyRef = useRef(false);
 
   const handleLogin = async (provider: AuthProvider) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setErrorMessage('');
     setLoadingProvider(provider);
-    const result = await loginWithProvider(provider);
-    setLoadingProvider(null);
+    const result = await login(provider).finally(() => {
+      busyRef.current = false;
+      setLoadingProvider(null);
+    });
     if (result.success) {
       onAuthed();
     } else {
@@ -192,73 +220,88 @@ export function AuthScreen({ onAuthed, onGuest, onOpenTerms, onOpenPrivacy }: Au
 
   return (
     <ScreenContainer edges={['bottom', 'left', 'right']}>
-      <BrandSection $topInset={insets.top}>
-        <BrandRow>
-          <BrandIcon source={require('../assets/brand-mark.png')} resizeMode="cover" />
-          <BrandName>PickTrip</BrandName>
-        </BrandRow>
-        <HeroText>고른 콘텐츠가{'\n'}일정이 됩니다</HeroText>
-        <HeroSubtitle>
-          담아둔 콘텐츠와 찜한 장소는 로그인하면 어디서든 이어볼 수 있어요.
-        </HeroSubtitle>
-      </BrandSection>
+      <ScrollView
+        contentContainerStyle={{ flexGrow: 1 }}
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+        overScrollMode="never"
+      >
+        <BrandSection $topInset={insets.top} $compact={compact}>
+          <BrandRow $compact={compact}>
+            <BrandIcon source={require('../assets/brand-mark.png')} resizeMode="cover" />
+            <BrandName>PickTrip</BrandName>
+          </BrandRow>
+          <HeroText>고른 콘텐츠가{'\n'}일정이 됩니다</HeroText>
+          <HeroSubtitle>
+            담아둔 콘텐츠와 찜한 장소는 로그인하면 어디서든 이어볼 수 있어요.
+          </HeroSubtitle>
+        </BrandSection>
 
-      <ButtonSection>
-        <HelperText>소셜 계정으로 3초 만에 시작하세요.</HelperText>
+        <ButtonSection>
+          <HelperText>소셜 계정으로 3초 만에 시작하세요.</HelperText>
 
-        {errorMessage !== '' && <ErrorText>{errorMessage}</ErrorText>}
+          {errorMessage !== '' && <ErrorText>{errorMessage}</ErrorText>}
 
-        <KakaoButton
-          onPress={() => handleLogin('kakao')}
-          activeOpacity={0.85}
-          disabled={loadingProvider !== null}
-        >
-          {loadingProvider === 'kakao' ? (
-            <ActivityIndicator color="#000000" />
-          ) : (
-            <>
-              <Image
-                source={require('../assets/auth/kakao-symbol.png')}
-                style={{ width: 18, height: 18 }}
-                resizeMode="contain"
-              />
-              <KakaoButtonLabel>카카오 로그인</KakaoButtonLabel>
-            </>
+          <KakaoButton
+            onPress={() => handleLogin('kakao')}
+            activeOpacity={0.85}
+            disabled={loadingProvider !== null}
+          >
+            {loadingProvider === 'kakao' ? (
+              <ActivityIndicator color="#000000" />
+            ) : (
+              <>
+                <Image
+                  source={require('../assets/auth/kakao-symbol.png')}
+                  style={{ width: 18, height: 18 }}
+                  resizeMode="contain"
+                />
+                <KakaoButtonLabel>카카오 로그인</KakaoButtonLabel>
+              </>
+            )}
+          </KakaoButton>
+
+          <AppleLoginButton
+            loading={loadingProvider === 'apple'}
+            cornerRadius={12}
+            onPress={() => handleLogin('apple')}
+            style={{ marginBottom: 12 }}
+          />
+
+          <GoogleButton
+            onPress={() => handleLogin('google')}
+            activeOpacity={0.85}
+            disabled={loadingProvider !== null}
+          >
+            {loadingProvider === 'google' ? (
+              <ActivityIndicator color="#1F1F1F" />
+            ) : (
+              <>
+                <Image
+                  source={require('../assets/auth/google-g-logo.png')}
+                  style={{ width: 18, height: 18 }}
+                  resizeMode="contain"
+                />
+                <GoogleButtonLabel>Google 계정으로 로그인</GoogleButtonLabel>
+              </>
+            )}
+          </GoogleButton>
+
+          <TermsText>
+            로그인 시 <TermsHighlight onPress={onOpenTerms}>이용약관</TermsHighlight> 및{' '}
+            <TermsHighlight onPress={onOpenPrivacy}>개인정보 처리방침</TermsHighlight>에{'\n'}
+            동의하게 됩니다.
+          </TermsText>
+
+          {onGuest && (
+            <GuestButton onPress={onGuest} activeOpacity={0.7}>
+              <GuestButtonLabel>먼저 둘러보기</GuestButtonLabel>
+              <Ionicons name="arrow-forward" size={13} color={COLORS.gray500} />
+            </GuestButton>
           )}
-        </KakaoButton>
-
-        <GoogleButton
-          onPress={() => handleLogin('google')}
-          activeOpacity={0.85}
-          disabled={loadingProvider !== null}
-        >
-          {loadingProvider === 'google' ? (
-            <ActivityIndicator color="#1F1F1F" />
-          ) : (
-            <>
-              <Image
-                source={require('../assets/auth/google-g-logo.png')}
-                style={{ width: 18, height: 18 }}
-                resizeMode="contain"
-              />
-              <GoogleButtonLabel>Google 계정으로 로그인</GoogleButtonLabel>
-            </>
-          )}
-        </GoogleButton>
-
-        <TermsText>
-          로그인 시 <TermsHighlight onPress={onOpenTerms}>이용약관</TermsHighlight> 및{' '}
-          <TermsHighlight onPress={onOpenPrivacy}>개인정보 처리방침</TermsHighlight>에{'\n'}동의하게
-          됩니다.
-        </TermsText>
-
-        {onGuest && (
-          <GuestButton onPress={onGuest} activeOpacity={0.7}>
-            <GuestButtonLabel>먼저 둘러보기</GuestButtonLabel>
-            <Ionicons name="arrow-forward" size={13} color={COLORS.gray500} />
-          </GuestButton>
-        )}
-      </ButtonSection>
+        </ButtonSection>
+      </ScrollView>
+      {appleConfirm}
     </ScreenContainer>
   );
 }

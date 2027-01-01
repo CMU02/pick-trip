@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "pick-trip-app",
+    "name": "PickTrip",
     "slug": "picktrip",
     "version": "1.0.3",
     "scheme": "picktrip",
@@ -8,8 +8,13 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "com.hyeonjun1968.picktrip"
+      "supportsTablet": false,
+      "bundleIdentifier": "com.hyeonjun1968.picktrip",
+      "usesAppleSignIn": true,
+      "infoPlist": {
+        "CFBundleDevelopmentRegion": "ko",
+        "CFBundleLocalizations": ["ko"]
+      }
     },
     "android": {
       "package": "com.hyeonjun1968.picktrip",
@@ -25,7 +30,13 @@
     },
     "plugins": [
       "expo-web-browser",
-      "expo-secure-store",
+      "expo-apple-authentication",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ],
       [
         "expo-notifications",
         {

@@ -6,29 +6,33 @@ import { apiClient, revokeSession } from './apiClient';
 import { toErrorMessage } from './apiError';
 import { saveTokens, takeTokens } from './authStorage';
 
-export type AuthProvider = 'kakao' | 'google';
+type WebAuthProvider = 'kakao' | 'google';
+export type AuthProvider = WebAuthProvider | 'apple';
+export type LoginResult = { success: true } | { success: false; message: string };
 
-interface OAuthExchangeResponse {
+export const LOGIN_CANCELED_MESSAGE = '로그인이 취소되었습니다.';
+export const LOGIN_FAILED_MESSAGE = '로그인에 실패했습니다. 잠시 후 다시 시도해주세요.';
+
+export interface OAuthExchangeResponse {
   accessToken: string;
   refreshToken: string;
 }
 
-export async function loginWithProvider(
-  provider: AuthProvider,
-): Promise<{ success: true } | { success: false; message: string }> {
+// 브라우저에서 로그인한다. Apple은 시스템 창을 쓴다(appleLogin.ts).
+export async function loginWithProvider(provider: WebAuthProvider): Promise<LoginResult> {
   const nonce = Crypto.randomUUID();
   const redirectUri = Linking.createURL('auth/callback');
   const authUrl = `${API_BASE_URL}/oauth2/authorization/${provider}?client=app&nonce=${encodeURIComponent(nonce)}`;
 
   const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUri);
   if (result.type !== 'success') {
-    return { success: false, message: '로그인이 취소되었습니다.' };
+    return { success: false, message: LOGIN_CANCELED_MESSAGE };
   }
 
   const { queryParams } = Linking.parse(result.url);
   const code = queryParams?.code;
   if (typeof code !== 'string') {
-    return { success: false, message: '로그인에 실패했습니다. 잠시 후 다시 시도해주세요.' };
+    return { success: false, message: LOGIN_FAILED_MESSAGE };
   }
 
   try {
@@ -42,7 +46,7 @@ export async function loginWithProvider(
     // 오류 본문에 message가 없으면 빈 문자열이 되므로, 기본 문구로 물러나야 화면에 안내가 뜬다.
     return {
       success: false,
-      message: toErrorMessage(error, '로그인에 실패했습니다. 잠시 후 다시 시도해주세요.'),
+      message: toErrorMessage(error, LOGIN_FAILED_MESSAGE),
     };
   }
 }
