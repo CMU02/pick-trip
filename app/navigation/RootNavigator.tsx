@@ -308,11 +308,11 @@ function PrivacyGate() {
 
   // 화면을 열어 둔 채 시행 시각을 넘겨도 새 방침으로 바뀌게 한다. 타이머가 조금 일찍 울려도 시각을 넘기도록 1초 늦춘다.
   useEffect(() => {
-    const remaining = PRIVACY_REVISION_AT - Date.now();
-    if (remaining <= 0) return;
+    if (now >= PRIVACY_REVISION_AT) return;
+    const remaining = Math.max(0, PRIVACY_REVISION_AT - Date.now());
     const timer = setTimeout(() => setNow(Date.now()), remaining + 1000);
     return () => clearTimeout(timer);
-  }, []);
+  }, [now]);
 
   return <LegalDocumentScreen {...getPrivacyDocument(now)} />;
 }

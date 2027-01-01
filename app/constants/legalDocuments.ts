@@ -137,16 +137,12 @@ const REVISED_PRIVACY_POLICY: LegalSection[] = [
   ...PRIVACY_POLICY.slice(5),
 ];
 
-// "다. "가 "라. "로 밀리기만 한 줄은 새 문구로 보지 않는다.
-const stripItemLabel = (line: string) => line.replace(/^[가-힣]\. /, '');
-
-// 바뀌는 조항마다 새로 더하거나 고친 줄만 모은다.
+// 바뀌는 조항마다 새로 더하거나 고친 줄만 모은다. "다. "에서 "라. "로 밀리기만 한 줄도 넣는다.
+// 빼면 새 "다. "가 지금 "다. "를 없애는 것처럼 읽힌다.
 const PRIVACY_REVISION_CHANGES: LegalSection[] = REVISED_PRIVACY_POLICY.flatMap(
   ({ heading, body }, index) => {
-    const currentLines = PRIVACY_POLICY[index].body.split('\n').map(stripItemLabel);
-    const changedLines = body
-      .split('\n')
-      .filter((line) => !currentLines.includes(stripItemLabel(line)));
+    const currentLines = PRIVACY_POLICY[index].body.split('\n');
+    const changedLines = body.split('\n').filter((line) => !currentLines.includes(line));
     return changedLines.length > 0 ? [{ heading, body: changedLines.join('\n') }] : [];
   },
 );
