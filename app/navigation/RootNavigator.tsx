@@ -7,9 +7,8 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { TouchableOpacity, View } from 'react-native';
 import { COLORS } from '../constants/colors';
 import {
-  PRIVACY_CHANGE_NOTICE,
-  PRIVACY_LAST_UPDATED,
-  PRIVACY_POLICY,
+  getPrivacyDocument,
+  PRIVACY_REVISION_AT,
   TERMS_LAST_UPDATED,
   TERMS_OF_SERVICE,
 } from '../constants/legalDocuments';
@@ -305,13 +304,17 @@ function TermsGate() {
 }
 
 function PrivacyGate() {
-  return (
-    <LegalDocumentScreen
-      sections={PRIVACY_POLICY}
-      lastUpdated={PRIVACY_LAST_UPDATED}
-      notice={PRIVACY_CHANGE_NOTICE}
-    />
-  );
+  const [now, setNow] = useState(() => Date.now());
+
+  // 화면을 열어 둔 채 시행 시각을 넘겨도 새 방침으로 바뀌게 한다. 타이머가 조금 일찍 울려도 시각을 넘기도록 1초 늦춘다.
+  useEffect(() => {
+    const remaining = PRIVACY_REVISION_AT - Date.now();
+    if (remaining <= 0) return;
+    const timer = setTimeout(() => setNow(Date.now()), remaining + 1000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  return <LegalDocumentScreen {...getPrivacyDocument(now)} />;
 }
 
 function SharedGate({ route }: { route: { params: RootStackParamList['Shared'] } }) {
