@@ -1,15 +1,17 @@
 import { PAGE_CLASS, PageHeading } from "@/components/PageHeading";
 
-interface LegalSection {
+export interface LegalSection {
   readonly title: string;
   readonly body: readonly string[];
 }
 
-interface LegalDocumentProps {
+export interface LegalDocumentProps {
   title: string;
   effectiveDate: string;
   /** 시행을 앞둔 변경 안내. 본문보다 먼저 보인다. */
-  notice?: string;
+  notices?: readonly string[];
+  /** 시행을 앞둔 조항의 새 문구. 안내 다음에 보인다. */
+  upcoming?: { title: string; sections: readonly LegalSection[] };
   sections: readonly LegalSection[];
 }
 
@@ -17,14 +19,15 @@ interface LegalDocumentProps {
 export function LegalDocument({
   title,
   effectiveDate,
-  notice,
+  notices,
+  upcoming,
   sections,
 }: LegalDocumentProps) {
   return (
     <main className={PAGE_CLASS}>
       <PageHeading title={title} description={`시행일: ${effectiveDate}`} />
 
-      {notice && (
+      {notices && (
         <section
           aria-labelledby="legal-change-notice"
           className="mt-6 max-w-[720px] rounded-lg border border-border px-4 py-4"
@@ -35,9 +38,45 @@ export function LegalDocument({
           >
             변경 안내
           </h2>
-          <p className="mt-1 text-sm leading-6 break-words text-muted-foreground">
-            {notice}
-          </p>
+          <div className="mt-1 flex flex-col gap-2">
+            {notices.map((notice) => (
+              <p
+                key={notice}
+                className="text-sm leading-6 break-words text-muted-foreground"
+              >
+                {notice}
+              </p>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {upcoming && (
+        <section
+          aria-labelledby="legal-upcoming-changes"
+          className="mt-4 max-w-[720px] rounded-lg border border-border px-4 py-4"
+        >
+          <h2
+            id="legal-upcoming-changes"
+            className="text-sm leading-5 font-medium"
+          >
+            {upcoming.title}
+          </h2>
+          {upcoming.sections.map((section) => (
+            <div key={section.title} className="mt-4">
+              <h3 className="text-sm leading-5 font-medium">{section.title}</h3>
+              <div className="mt-1 flex flex-col gap-2">
+                {section.body.map((paragraph) => (
+                  <p
+                    key={paragraph}
+                    className="text-sm leading-6 break-words text-muted-foreground"
+                  >
+                    {paragraph}
+                  </p>
+                ))}
+              </div>
+            </div>
+          ))}
         </section>
       )}
 

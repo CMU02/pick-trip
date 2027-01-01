@@ -7,12 +7,18 @@ export interface LegalSection {
 }
 
 export const TERMS_LAST_UPDATED = '2026년 8월 18일';
-export const PRIVACY_LAST_UPDATED = '2026년 8월 18일';
+const PRIVACY_LAST_UPDATED = '2026년 8월 18일';
+
+// 새 방침을 적용하는 순간. 기기 시간대와 상관없이 한국 시각 2027년 1월 9일 0시다.
+export const PRIVACY_REVISION_AT = Date.parse('2027-01-09T00:00:00+09:00');
 
 // 방침 10조에 따라 문의 이메일 변경을 7일 전부터 알린다. 시행일이 되면 9조의 주소와 PRIVACY_LAST_UPDATED를
 // 바꾸고 이 안내를 지운다(#358).
-export const PRIVACY_CHANGE_NOTICE =
+const PRIVACY_CHANGE_NOTICE =
   '2027년 1월 4일부터 개인정보 보호책임자의 문의 이메일이 support@pick-trip.app으로 바뀝니다. 그 전에도 새 주소로 문의할 수 있습니다.';
+
+const PRIVACY_REVISION_NOTICE =
+  '2027년 1월 9일부터 개인정보처리방침이 바뀝니다. AI 답변을 만들려고 Anthropic(미국)에 보내는 내용과 신고 내용의 보관 기간을 더했습니다.';
 
 export const TERMS_OF_SERVICE: LegalSection[] = [
   {
@@ -65,7 +71,7 @@ export const TERMS_OF_SERVICE: LegalSection[] = [
   },
 ];
 
-export const PRIVACY_POLICY: LegalSection[] = [
+const PRIVACY_POLICY: LegalSection[] = [
   {
     heading: '1. 수집하는 개인정보 항목',
     body: '회사는 서비스 제공에 필요한 최소한의 개인정보를 다음과 같이 수집합니다.\n가. 소셜 로그인 시 수집 항목 (필수): 외부 인증 서비스 계정 식별자, 이메일 주소, 프로필 이름, 프로필 이미지\n나. 서비스 이용 과정에서 생성되는 정보: 담은 콘텐츠, 즐겨찾기 목록, 입력한 여행 조건(지역, 일정 기간, 동행 유형 등), 생성 및 저장한 여행 일정\n다. 자동으로 생성되어 수집되는 정보: 접속 IP 주소, 브라우저 및 기기 정보, 접속 일시, 서비스 이용 기록\n회사는 인종, 사상, 정치적 견해, 건강 상태 등 민감정보와 주민등록번호를 수집하지 않습니다.',
@@ -107,3 +113,61 @@ export const PRIVACY_POLICY: LegalSection[] = [
     body: '이 개인정보처리방침은 시행일부터 적용되며, 법령이나 서비스 내용의 변경에 따라 내용이 추가되거나 수정되는 경우 변경 사항의 시행 7일 전부터 서비스 내 공지사항을 통해 안내합니다.',
   },
 ];
+
+// 2027년 1월 9일부터 적용하는 방침(#497). 안 바뀌는 조항은 지금 방침을 그대로 쓰므로, 그 사이 9조 주소가
+// 바뀌어도(#358) 따라간다. 웹(client/src/app/privacy/_lib/privacyPolicy.ts)과 문구가 같아야 한다.
+const REVISED_PRIVACY_POLICY: LegalSection[] = [
+  {
+    heading: '1. 수집하는 개인정보 항목',
+    body: '회사는 서비스 제공에 필요한 최소한의 개인정보를 다음과 같이 수집합니다.\n가. 소셜 로그인 시 수집 항목 (필수): 외부 인증 서비스 계정 식별자, 이메일 주소, 프로필 이름, 프로필 이미지\n나. 서비스 이용 과정에서 생성되는 정보: 담은 콘텐츠, 즐겨찾기 목록, 입력한 여행 조건(지역, 일정 기간, 동행 유형 등), 생성 및 저장한 여행 일정, AI 길잡이 담이와 나눈 대화 내용, 신고할 때 보낸 내용\n다. 자동으로 생성되어 수집되는 정보: 접속 IP 주소, 브라우저 및 기기 정보(앱이 만든 기기 구분 번호 포함), 접속 일시, 서비스 이용 기록\n담이와 나눈 대화는 이용자의 기기에 저장하며, 신고한 내용을 빼고는 회사 서버에 저장하지 않습니다.\n회사는 인종, 사상, 정치적 견해, 건강 상태 등 민감정보와 주민등록번호를 수집하지 않습니다.',
+  },
+  {
+    heading: '2. 개인정보의 수집 및 이용 목적',
+    body: '가. 회원 식별 및 로그인 유지, 계정 관리\n나. 여행 콘텐츠 탐색, 콘텐츠 담기, 즐겨찾기 등 서비스 기본 기능 제공\n다. 이용자가 입력한 조건에 기반한 AI 여행 일정 생성과 담이의 답변 제공 및 저장된 일정 조회, 공유\n라. 부정 이용 방지, 비정상 접근 차단 등 서비스 보안 유지\n마. 서비스 이용 통계 분석을 통한 기능 개선\n바. AI 답변에 대한 신고 확인과 품질 개선\n회사는 위 목적 이외의 용도로 개인정보를 이용하지 않으며, 이용 목적이 변경되는 경우 사전에 동의를 받습니다.',
+  },
+  {
+    heading: '3. 개인정보의 보유 및 이용 기간',
+    body: '회사는 원칙적으로 회원 탈퇴 시 개인정보를 지체 없이 파기합니다. 다만 다음 각 호의 정보는 명시한 기간 동안 보관합니다.\n가. 부정 이용 기록: 부정 이용 방지를 위해 탈퇴 후 1년\n나. 서비스 접속 기록: 「통신비밀보호법」에 따라 3개월\n다. AI 답변 신고 내용: 접수일부터 1년\n라. 그 밖에 관련 법령에서 보존을 요구하는 정보: 해당 법령이 정한 기간\n회사는 1년 이상 서비스를 이용하지 않은 회원의 개인정보를 별도로 분리 보관하거나 파기할 수 있으며, 이 경우 사전에 이메일로 안내합니다.',
+  },
+  ...PRIVACY_POLICY.slice(3, 4),
+  {
+    heading: '5. 개인정보 처리의 위탁과 국외 이전',
+    body: '회사는 안정적인 서비스 제공을 위해 개인정보 처리 업무의 일부를 외부에 위탁할 수 있습니다.\n가. 클라우드 인프라 운영 및 데이터 보관\n나. 소셜 로그인 인증 처리\n다. AI 답변과 여행 일정 생성\n이전받는 자: Anthropic, PBC (privacy@anthropic.com)\n국가: 미국\n항목: 담이와 나눈 대화, 여행 조건, 담은 콘텐츠\n시기와 방법: 담이에게 말하거나 AI 일정을 만들 때마다 암호화된 통신으로 전송\n목적: AI 답변과 여행 일정 생성\n보유 기간: 받은 날부터 30일 이내. 이용 정책 위반으로 분류되거나 법령에 따라 필요한 경우 더 오래 보관할 수 있음\n거부 방법: 담이와 AI 일정 생성을 쓰지 않으면 이전되지 않습니다. 이 경우에도 탐색, 담기, 찜은 이용할 수 있습니다.\n회사는 위탁 계약 시 개인정보의 안전한 관리에 관한 사항을 명확히 규정하고, 수탁자가 이를 준수하는지 감독합니다. 위탁 업무의 내용이나 수탁자가 변경되는 경우 이 방침을 통해 공개합니다.',
+  },
+  ...PRIVACY_POLICY.slice(5),
+];
+
+// 바뀌는 조항마다 새로 더하거나 고친 줄만 모은다. "다. "에서 "라. "로 밀리기만 한 줄도 넣는다.
+// 빼면 새 "다. "가 지금 "다. "를 없애는 것처럼 읽힌다.
+const PRIVACY_REVISION_CHANGES: LegalSection[] = REVISED_PRIVACY_POLICY.flatMap(
+  ({ heading, body }, index) => {
+    const currentLines = PRIVACY_POLICY[index].body.split('\n');
+    const changedLines = body.split('\n').filter((line) => !currentLines.includes(line));
+    return changedLines.length > 0 ? [{ heading, body: changedLines.join('\n') }] : [];
+  },
+);
+
+export interface LegalDocumentContent {
+  lastUpdated: string;
+  sections: LegalSection[];
+  // 시행을 앞둔 변경 안내. 본문보다 먼저 보인다.
+  notices?: string[];
+  // 시행을 앞둔 조항의 새 문구. 안내 다음에 보인다.
+  upcoming?: { heading: string; sections: LegalSection[] };
+}
+
+export function getPrivacyDocument(now: number): LegalDocumentContent {
+  if (now >= PRIVACY_REVISION_AT) {
+    return {
+      lastUpdated: '2027년 1월 9일',
+      sections: REVISED_PRIVACY_POLICY,
+      notices: [PRIVACY_CHANGE_NOTICE],
+    };
+  }
+  return {
+    lastUpdated: PRIVACY_LAST_UPDATED,
+    sections: PRIVACY_POLICY,
+    notices: [PRIVACY_CHANGE_NOTICE, PRIVACY_REVISION_NOTICE],
+    upcoming: { heading: '1월 9일부터 바뀌는 내용', sections: PRIVACY_REVISION_CHANGES },
+  };
+}
