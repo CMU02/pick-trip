@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { DamiChatMessage } from '../hooks/useDamiChat';
 import { addStop } from '../services/scheduleActions';
 import type { ItineraryStop } from '../types/itinerary';
-import { canReportReply, itineraryAiText, questionBefore, reportCopy } from './reportContent';
+import {
+  canReportReply,
+  itineraryAiText,
+  questionBefore,
+  replyAiText,
+  reportCopy,
+} from './reportContent';
 
 const reply = (text: string, surfaceId?: string) =>
   ({
@@ -23,6 +29,20 @@ describe('깃발을 둘 말풍선', () => {
     // 되돌린 뒤 앱이 바꿔 쓴 말
     expect(canReportReply(reply('날짜를 바꿨어요'), '되돌렸어요')).toBe(false);
     expect(canReportReply(reply(' '), ' ')).toBe(false);
+  });
+});
+
+describe('신고할 담이의 답', () => {
+  const place = (name: string, reason: string) => ({ content: { name }, reason }) as never;
+
+  it('함께 보이는 장소의 추천 이유도 한 줄씩 잇는다. 이유가 없는 곳은 뺀다', () => {
+    expect(
+      replyAiText({
+        text: '두 곳을 골랐어요.',
+        places: [place('최참판댁', '마당이 넓어요'), place('송림공원', ' ')],
+      }),
+    ).toBe('두 곳을 골랐어요.\n최참판댁: 마당이 넓어요');
+    expect(replyAiText({ text: '안녕하세요', places: [] })).toBe('안녕하세요');
   });
 });
 

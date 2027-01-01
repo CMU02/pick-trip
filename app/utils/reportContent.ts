@@ -21,6 +21,15 @@ export function questionBefore(messages: DamiChatMessage[], reply: DamiReply): s
   return question?.role === 'user' ? question.text : null;
 }
 
+// 신고할 담이의 답. 함께 보이는 장소의 추천 이유도 AI가 쓴 글이라 한 줄씩 잇는다.
+export const replyAiText = ({ text, places }: Pick<DamiReply, 'text' | 'places'>): string =>
+  [
+    text,
+    ...places.flatMap(({ content, reason }) =>
+      reason?.trim() ? [`${content.name}: ${reason}`] : [],
+    ),
+  ].join('\n');
+
 // 일정 화면에 보이는 AI 글. 장소별 이유·안내와 메모를 한 줄씩 잇는다. 하나도 없으면 빈 글이다.
 export const itineraryAiText = (stops: ItineraryStop[], memos: string[]): string =>
   [

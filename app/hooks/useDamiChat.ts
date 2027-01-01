@@ -43,7 +43,7 @@ import {
 } from '../utils/damiConditions';
 import { withEulReul, withEunNeun, withRo } from '../utils/josa';
 import { mentionedPlaces } from '../utils/mapAnswer';
-import { PLAN_PREVIEW_PREFIX, questionBefore } from '../utils/reportContent';
+import { PLAN_PREVIEW_PREFIX, questionBefore, replyAiText } from '../utils/reportContent';
 import type { RestoredTalk } from '../utils/talks';
 import { toDateString, toDurationType } from '../utils/tripDate';
 import { type Decided, type DecidedKey, decidedAfter, visibleTrip } from '../utils/tripDecided';
@@ -1210,7 +1210,7 @@ export function useDamiChat() {
     const { epoch, messages } = stateRef.current;
     reportSheet.open({
       target: 'DAMI_REPLY',
-      content: reply.text,
+      content: replyAiText(reply),
       question: questionBefore(messages, reply),
       onReported: () => dispatch({ type: 'reported', epoch, reply }),
     });
