@@ -174,3 +174,19 @@ TourAPI 기반 콘텐츠 원천 데이터. `content_details`와 1:1 관계.
 | `token`        | 예측 불가능한 공유 토큰 (UUID 또는 동등 수준) |
 | `isActive`     | 링크 활성 여부                                |
 | `createdAt`    | 생성 시각                                     |
+
+---
+
+### `ai_reports`
+
+AI가 만든 글에 대한 신고. 다른 테이블과 연결하지 않고, 누가 신고했는지도 저장하지 않는다(ADR `docs/adr/server/0042-ai-reports-without-reporter.md`).
+
+| 필드         | 설명                                                          |
+| ----------- | ------------------------------------------------------------- |
+| `id`        | 신고 ID                                                       |
+| `target`    | 신고한 글의 종류. `DAMI_REPLY`, `ITINERARY`                    |
+| `reason`    | 신고 이유. `OFFENSIVE`, `DANGEROUS`, `INACCURATE`, `OTHER`     |
+| `content`   | 신고한 글. 최대 4000자                                        |
+| `question`  | 바로 앞 질문. 최대 500자. 없으면 `null`                        |
+| `detail`    | 덧붙인 설명. 최대 300자. 없으면 `null`                         |
+| `createdAt` | 접수 시각(한국). 1년이 지나면 `AiReportPurgeScheduler`가 지운다 |

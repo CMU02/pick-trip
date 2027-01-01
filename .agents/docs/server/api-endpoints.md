@@ -475,6 +475,30 @@ Naismith 규칙 근사(상승 600m 당 +60분)로 이동시간에 더한다. 자
 
 오류 코드: `DAMI_DEVICE_ID_REQUIRED`(400), `DAMI_RATE_LIMITED`(429), `DAMI_TIMEOUT`(504, Haiku 요청 하나가 20초를 넘었거나 한 턴이 45초를 넘긴 뒤 도구를 또 부름), `DAMI_PROVIDER_FAILED`(502, 연결 실패·응답 해석 실패·한 턴 도구 호출 한도 초과). 요청 검증 실패는 400.
 
+### AI 답변 신고
+
+| 메서드 | URL | 인증 필요 | 설명 |
+| ----- | --- | :------: | ---- |
+| POST  | `/api/v1/dami/reports` | X | AI가 만든 글을 신고한다 (비로그인 허용) |
+
+헤더: `X-Device-Id`(선택) — 하루 한도를 셀 때만 쓰고 저장하지 않는다. 없거나 비었거나 64자를 넘으면 400이 아니라, 그런 신고를 모두 한 사람으로 묶어 센다. 로그인해도 기기 기준으로 센다.
+
+요청 필드:
+
+| 필드 | 타입 | 필수 | 설명 |
+| ---- | ---- | :--: | ---- |
+| `target` | enum | O | `DAMI_REPLY`(담이의 답), `ITINERARY`(일정의 AI 설명) |
+| `reason` | enum | O | `OFFENSIVE`, `DANGEROUS`, `INACCURATE`, `OTHER` |
+| `content` | string | O | 신고할 글. 공백만은 안 되고 최대 4000자 |
+| `question` | string | X | 바로 앞 질문. 최대 500자. 비었거나 공백뿐이면 `null`로 저장한다 |
+| `detail` | string | X | 덧붙인 설명. 최대 300자. 비었거나 공백뿐이면 `null`로 저장한다 |
+
+응답: 204, 본문 없음.
+
+오류 코드: `VALIDATION_FAILED`(400), `AI_REPORT_RATE_LIMITED`(429, 기기별 하루 20건 또는 전체 하루 2000건 초과. 한국 시각 자정에 초기화). 저장한 신고만 세고, 담이 대화 한도와는 따로 센다.
+
+신고한 사람은 저장하지 않으며 접수 1년 뒤 지운다(ADR `docs/adr/server/0042-ai-reports-without-reporter.md`).
+
 ## 일정 공유
 
 | 메서드 | URL                              | 인증 필요 | 설명                         |
