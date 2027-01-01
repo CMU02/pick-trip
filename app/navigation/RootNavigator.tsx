@@ -5,6 +5,7 @@ import { createStackNavigator } from '@react-navigation/stack';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { TouchableOpacity, View } from 'react-native';
+import { IosStatusBarStyle } from '../components/atoms/IosStatusBarStyle';
 import { COLORS } from '../constants/colors';
 import { TERMS_LAST_UPDATED, TERMS_OF_SERVICE } from '../constants/legalDocuments';
 import { FONT } from '../constants/typography';
@@ -238,14 +239,17 @@ function LoginGate() {
   );
 
   return (
-    <AuthScreen
-      onAuthed={() => {
-        completeLogin({ setIsGuest });
-        navigation.goBack();
-      }}
-      onOpenTerms={() => navigation.navigate('Terms')}
-      onOpenPrivacy={() => navigation.navigate('Privacy')}
-    />
+    <>
+      <IosStatusBarStyle style="light" />
+      <AuthScreen
+        onAuthed={() => {
+          completeLogin({ setIsGuest });
+          navigation.goBack();
+        }}
+        onOpenTerms={() => navigation.navigate('Terms')}
+        onOpenPrivacy={() => navigation.navigate('Privacy')}
+      />
+    </>
   );
 }
 

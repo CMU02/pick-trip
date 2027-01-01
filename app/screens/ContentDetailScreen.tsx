@@ -23,6 +23,7 @@ import { WebView } from 'react-native-webview';
 import styled from 'styled-components';
 import { CircleIconButton } from '../components/atoms/CircleIconButton';
 import { GlassPressable } from '../components/atoms/GlassPressable';
+import { IosStatusBarStyle } from '../components/atoms/IosStatusBarStyle';
 import { PlacePhoto } from '../components/atoms/PlacePhoto';
 import { ContentDetailSkeleton } from '../components/molecules/ContentDetailSkeleton';
 import { NearbyContentCard } from '../components/molecules/NearbyContentCard';
@@ -679,6 +680,7 @@ export function ContentDetailScreen({
 
   return (
     <Screen>
+      <IosStatusBarStyle style={lightStatusBar ? 'light' : 'dark'} />
       <ScrollView
         style={{ flex: 1 }}
         showsVerticalScrollIndicator={false}
