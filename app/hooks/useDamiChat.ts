@@ -8,6 +8,7 @@ import { toErrorMessage } from '../services/apiError';
 import { fetchContentSummaries } from '../services/contentService';
 import { planDamiActions } from '../services/damiActions';
 import { buildDamiTrip, sendDamiMessage } from '../services/damiService';
+import { reportSheet } from '../services/reportSheet';
 import type { BasketItem } from '../types/basket';
 import type { CompanionType, StylePreference } from '../types/companion';
 import type { Content } from '../types/content';
@@ -42,6 +43,7 @@ import {
 } from '../utils/damiConditions';
 import { withEulReul, withEunNeun, withRo } from '../utils/josa';
 import { mentionedPlaces } from '../utils/mapAnswer';
+import { PLAN_PREVIEW_PREFIX, questionBefore } from '../utils/reportContent';
 import type { RestoredTalk } from '../utils/talks';
 import { toDateString, toDurationType } from '../utils/tripDate';
 import { type Decided, type DecidedKey, decidedAfter, visibleTrip } from '../utils/tripDecided';
@@ -52,6 +54,7 @@ const MAX_TURNS = 20;
 const MAX_TURN_PLACES = 12;
 // 부품 조작 뒤 다음 렌더 커밋을 기다리는 최대 시간. 같은 값으로 setState해 렌더가 없으면 이만큼 뒤에 푼다.
 const COMMIT_WAIT_MS = 300;
+const ALREADY_REPORTED = '이미 신고한 답이에요.';
 const LOGIN_HINT = '로그인하면 더 대화할 수 있어요.';
 const APPLY_FAILED = '바꾸는 중에 문제가 생겼어요. 바구니에서 확인해 주세요.';
 const UNKNOWN_ERROR = '잠시 후 다시 보내 주세요.';
@@ -80,6 +83,7 @@ export interface DamiLocalMessage {
 // regionId: 답이 온 순간의 여행 지역. 뒤에 지역이 바뀌면 이 답의 핀을 지도에서 걷는 데 쓴다.
 // frozen: 그 답의 surface가 비활성이 될 때(다음 메시지를 보낼 때) 앱 상태 스냅숏. 지난 부품은 이 값으로 그린다.
 // frozenConditions: 같은 때 얼린 조건. 지난 답의 조건 칩은 이 값으로 그린다.
+// reported: 신고한 답. 대화와 함께 저장된다. 전에 저장한 대화에는 없다.
 export type DamiChatMessage =
   | { role: 'user'; text: string }
   | {
@@ -89,6 +93,7 @@ export type DamiChatMessage =
       regionId?: string | null;
       frozen?: DamiSurfaceValues;
       frozenConditions?: DamiConditionState;
+      reported?: true;
     }
   | DamiLocalMessage;
 
@@ -120,6 +125,7 @@ export type DamiChatEvent =
   | { type: 'retry'; message: DamiLocalMessage }
   | { type: 'change'; epoch: number; reply: DamiReply; change: DamiChange }
   | { type: 'undo-state'; epoch: number; reply: DamiReply; undo: DamiChange['undo'] }
+  | { type: 'reported'; epoch: number; reply: DamiReply }
   | { type: 'note'; epoch: number; note: string | null }
   | { type: 'missing-filled' }
   | { type: 'undo-start' }
@@ -291,6 +297,13 @@ export function reduceDamiChat(state: DamiChatState, event: DamiChatEvent): Dami
         ),
       };
     }
+    case 'reported':
+      return {
+        ...state,
+        messages: state.messages.map((m) =>
+          m.role === 'dami' && m.reply === event.reply ? { ...m, reported: true } : m,
+        ),
+      };
     case 'note':
       return state.companionNote === event.note ? state : { ...state, companionNote: event.note };
     // 다 채운 물음은 대화에서도 지운다. 남겨 두면 뒤에 한 곳을 뺐을 때 묻지 않은 말풍선이 되살아난다.
@@ -432,7 +445,7 @@ export function showPlanPreview(
   const before = deps.getState();
   if (deps.dispatch({ type: 'send', text: PLAN_REQUEST, ...frozen }) === before) return;
   const { epoch } = before;
-  const reply = planPreviewReply(`plan-preview-${epoch}-${before.messages.length}`);
+  const reply = planPreviewReply(`${PLAN_PREVIEW_PREFIX}${epoch}-${before.messages.length}`);
   deps.dispatch({ type: 'reply', epoch, text: PLAN_REQUEST, reply });
   deps.dispatch({ type: 'settle', epoch });
 }
@@ -1188,6 +1201,21 @@ export function useDamiChat() {
     dispatch({ type: 'missing-filled' });
   };
 
+  // 깃발. 신고 창을 열고, 접수되면 그 답에 표시한다.
+  const report = ({ reply, reported }: Extract<DamiChatMessage, { role: 'dami' }>) => {
+    if (reported) {
+      reportSheet.notify(ALREADY_REPORTED);
+      return;
+    }
+    const { epoch, messages } = stateRef.current;
+    reportSheet.open({
+      target: 'DAMI_REPLY',
+      content: reply.text,
+      question: questionBefore(messages, reply),
+      onReported: () => dispatch({ type: 'reported', epoch, reply }),
+    });
+  };
+
   // 저장한 대화를 연다. epoch는 방금 resetDamiChat이 돌려준 새 세대다.
   const open = (epoch: number, talk: RestoredTalk) => {
     dispatch({ type: 'open', epoch, talk });
@@ -1224,6 +1252,7 @@ export function useDamiChat() {
     conditionChipsOf,
     showMissing,
     forgetMissing,
+    report,
     lastReply: state.lastReply,
     companionNote: state.companionNote,
   };

@@ -248,6 +248,16 @@ describe('packTalk', () => {
     expect(text.split('장소1')).toHaveLength(2);
   });
 
+  it('신고 표시는 저장했다 다시 열어도 남고, 표시가 없는 옛 대화도 그대로 열린다', () => {
+    const reopen = (messages: DamiChatMessage[]) =>
+      restoreTalk(unpackTalk(packTalk(record(messages))) as TalkRecord, 'hadong').messages;
+    const [, reported] = reopen([user('a'), dami(reply(), { reported: true })]);
+    expect(reported).toMatchObject({ role: 'dami', reported: true });
+    const [, old] = reopen([user('a'), dami(reply())]);
+    expect(old).toMatchObject({ role: 'dami', reply: { text: '좋아요' } });
+    expect(old).not.toHaveProperty('reported');
+  });
+
   it('되돌리는 데만 쓰는 바구니 사본은 빼고, 되돌린 카드의 것은 남긴다', () => {
     const snapshot = { selectedRegions: ['hadong'], basketItems: [{ contentId: 'b1' }] };
     const of = (undo: DamiChange['undo']) =>

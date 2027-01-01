@@ -11,6 +11,7 @@ import type { DamiStepName } from '../../types/dami';
 import { chipRowSlop } from '../../utils/chipRowSlop';
 import { latestMessageScrollY } from '../../utils/damiChatScroll';
 import { type AnswerPlace, mapAnswerOf } from '../../utils/mapAnswer';
+import { canReportReply } from '../../utils/reportContent';
 import { replyLayout } from '../dami/a2ui/surfaceRules';
 import { DamiButton } from '../dami/DamiButton';
 import { DamiMessage } from '../dami/DamiMessage';
@@ -19,6 +20,7 @@ import { cardActionState, cardAddMode, GONE_TEXT, replyHeadline } from '../dami/
 import { Appear, EntranceScope, useEntranceStage } from '../dami/Entrance';
 import { cardWithNext, messageToken, TYPING_TOKEN } from '../dami/entranceRules';
 import { PlaceNumber } from '../dami/PlaceNumber';
+import { ReportFlagButton } from '../dami/ReportFlagButton';
 import { cardStepOf, replySuggestions, SWAP_LABEL } from '../dami/stepButtons';
 import {
   hasExtras,
@@ -325,7 +327,11 @@ export function MapChatLog({
 
   const scrollRef = useRef<ScrollViewInstance>(null);
   const [startCount] = useState(messages.length);
-  const startIndex = startAt ? messages.indexOf(startAt) : -1;
+  // 신고하면 말풍선 객체가 바뀌므로 답으로 견준다.
+  const startIndex = messages.findIndex(
+    (m) =>
+      m === startAt || (m.role === 'dami' && startAt?.role === 'dami' && m.reply === startAt.reply),
+  );
   // 새 말이 붙기 전까지는 '더 보기'를 누른 답을, 그 뒤로는 마지막 말풍선을 위에 둔다.
   const target =
     startIndex >= 0 && messages.length === startCount ? startIndex : messages.length - 1;
@@ -376,7 +382,22 @@ export function MapChatLog({
         : [];
     return (
       <>
-        {display.bubble && <DamiSpeech mood={mood} text={text} flat />}
+        {display.bubble && (
+          <DamiSpeech
+            mood={mood}
+            text={text}
+            flat
+            flag={
+              isReply &&
+              canReportReply(message, text) && (
+                <ReportFlagButton
+                  reported={message.reported === true}
+                  onPress={() => chat.report(message)}
+                />
+              )
+            }
+          />
+        )}
         {cards.length > 0 && (past ? <PastPlaces {...places} /> : <LogPlaces {...places} />)}
         <MapAnswerButtons
           buttons={buttons}

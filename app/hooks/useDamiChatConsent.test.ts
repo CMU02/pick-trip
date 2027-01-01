@@ -1,10 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { aiConsent } from '../services/aiConsent';
 import { sendDamiMessage } from '../services/damiService';
+import { sendReport } from '../services/reportService';
+import { reportSheet } from '../services/reportSheet';
 import type { Content } from '../types/content';
 import type { DamiReply } from '../types/dami';
 import { NOTHING_DECIDED } from '../utils/tripDecided';
-import { type DamiLocalMessage, useDamiChat } from './useDamiChat';
+import {
+  createDamiChatState,
+  type DamiLocalMessage,
+  reduceDamiChat,
+  useDamiChat,
+} from './useDamiChat';
 import { useDamiPlaceActions } from './useDamiPlaceActions';
 
 // 담이에게 가는 모든 길이 동의 창을 거치는지 본다. 렌더 없이 훅을 부르고, 다시 부르면 다음 렌더를 흉내 낸다.
@@ -53,6 +60,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 vi.mock('react-native', () => ({ Alert: { alert: vi.fn() } }));
 vi.mock('../contexts/AppStateContext', () => ({ useAppState: () => app }));
 vi.mock('../services/apiClient', () => ({ apiClient: {} }));
+vi.mock('../services/reportService', () => ({ sendReport: vi.fn() }));
 vi.mock('../services/contentService', () => ({ fetchContentSummaries: vi.fn() }));
 vi.mock('../services/damiService', () => ({
   buildDamiTrip: () => ({}),
@@ -271,5 +279,61 @@ describe('동의를 기다리는 동안', () => {
     expect(aiConsent.getState().asking).toBeNull();
     expect(view.render().chat.messages).toHaveLength(2);
     expect(sent).not.toHaveBeenCalled();
+  });
+});
+
+describe('답 신고', () => {
+  beforeEach(() => {
+    vi.mocked(sendReport).mockReset().mockResolvedValue('sent');
+  });
+  const replyOf = (view: View) => {
+    const { chat } = view.render();
+    const message = chat.messages.find((m) => m.role === 'dami');
+    if (message?.role !== 'dami') throw new Error('답이 없다');
+    return { chat, message };
+  };
+
+  it('그 답과 바로 앞 질문을 보내고, 접수되면 그 답에만 표시한다', async () => {
+    const view = await withReply();
+    const { chat, message } = replyOf(view);
+    chat.report(message);
+    expect(reportSheet.getState()).toMatchObject({
+      open: true,
+      subject: { target: 'DAMI_REPLY', content: '언제 떠나세요?', question: '하동 가고 싶어요' },
+    });
+    reportSheet.pickReason('INACCURATE');
+    await reportSheet.submit();
+    const reported = replyOf(view).message;
+    expect(reported).toEqual({ ...message, reported: true });
+    // 답 자체는 같은 객체여야 부품과 등장 효과가 다시 시작되지 않는다.
+    expect(reported.reply).toBe(message.reply);
+  });
+
+  it('실패하면 표시하지 않고, 이미 신고한 답은 창을 열지 않고 알린다', async () => {
+    const view = await withReply();
+    vi.mocked(sendReport).mockResolvedValueOnce('failed');
+    replyOf(view).chat.report(replyOf(view).message);
+    reportSheet.pickReason('OTHER');
+    await reportSheet.submit();
+    expect(replyOf(view).message.reported).toBeUndefined();
+    await reportSheet.submit();
+    expect(reportSheet.getState().open).toBe(false);
+
+    const { chat, message } = replyOf(view);
+    chat.report(message);
+    expect(reportSheet.getState()).toMatchObject({
+      open: false,
+      notice: { text: '이미 신고한 답이에요.' },
+    });
+    expect(sendReport).toHaveBeenCalledTimes(2);
+  });
+
+  it('그사이 새 대화가 되었으면 새 대화의 답에 표시하지 않는다', () => {
+    const state = reduceDamiChat(createDamiChatState(), {
+      type: 'reported',
+      epoch: 9,
+      reply: reply(),
+    });
+    expect(state.messages).toEqual([]);
   });
 });

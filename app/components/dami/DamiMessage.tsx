@@ -18,6 +18,7 @@ import type { DamiPlaceActions } from '../../hooks/useDamiPlaceActions';
 import type { DamiAction, DamiReply } from '../../types/dami';
 import type { DamiPart, DamiSurface } from '../../types/damiSurface';
 import { answersTripDate, latestReplyIndex, pickedDateText } from '../../utils/damiConditions';
+import { canReportReply } from '../../utils/reportContent';
 import { toDateString } from '../../utils/tripDate';
 import { visibleTrip } from '../../utils/tripDecided';
 import { DamiSurfaceView } from './a2ui/DamiSurfaceView';
@@ -38,6 +39,7 @@ import { ActionRow, SuggestionButton, SuggestionLabel, SuggestionRow } from './d
 import { localButton, replyHeadline } from './damiCardRules';
 import { DamiFloatingContext } from './damiFloating';
 import { Appear } from './Entrance';
+import { ReportFlagButton } from './ReportFlagButton';
 import { StepButtonRow } from './StepButtonRow';
 import {
   cardStepOf,
@@ -369,7 +371,18 @@ function MessageBody({
     if (attachmentsOnly) return attachments;
     const { mood, text } = quickActions ? replyHeadline(message) : message.reply;
     return (
-      <DamiBubble mood={mood} text={text}>
+      <DamiBubble
+        mood={mood}
+        text={text}
+        flag={
+          canReportReply(message, text) && (
+            <ReportFlagButton
+              reported={message.reported === true}
+              onPress={() => chat.report(message)}
+            />
+          )
+        }
+      >
         {attachments}
       </DamiBubble>
     );
