@@ -23,6 +23,7 @@ import {
   ROUND_ICON_BUTTON_SIZE,
   RoundIconButton,
 } from '../components/atoms/RoundIconButton';
+import { ReportFlagButton } from '../components/dami/ReportFlagButton';
 import { TRAVEL_MODE_OPTIONS } from '../components/molecules/BasketStartCard';
 import { ConfirmModal } from '../components/molecules/ConfirmModal';
 import {
@@ -57,6 +58,7 @@ import {
   updateItineraryPlan,
 } from '../services/itineraryService';
 import { LIQUID_GLASS } from '../services/liquidGlass';
+import { reportSheet } from '../services/reportSheet';
 import { swapStops, withTravelTimes } from '../services/scheduleActions';
 import { shareItinerary } from '../services/shareItinerary';
 import { createShareLink } from '../services/shareService';
@@ -77,6 +79,7 @@ import { measuredScrollBottom } from '../utils/glassLayout';
 import { formatDayDistance, hasDayWithRoute } from '../utils/itineraryLegLabel';
 import { currentMetrics } from '../utils/itineraryTravel';
 import { buildKakaoRouteLink } from '../utils/kakaoDirectionsLink';
+import { itineraryAiText } from '../utils/reportContent';
 import { toSuggestionMessage } from '../utils/suggestionMessage';
 import { formatDateRange, formatMinutesDuration } from '../utils/tripDate';
 import {
@@ -225,13 +228,19 @@ const SheetHandle = styled(View)`
   margin-bottom: 14px;
 `;
 
+// 깃발의 누르는 영역이 아래 제목과 겹치므로 그 위에 둔다.
 const Eyebrow = styled(View)`
+  z-index: 1;
   flex-direction: row;
   align-items: center;
   gap: 6px;
 `;
 
+// 누르는 영역은 그대로 두고 줄 높이가 늘지 않게 한다.
+const EYEBROW_FLAG = { marginLeft: 'auto', marginRight: -13, marginVertical: -12 } as const;
+
 const EyebrowText = styled(Text)`
+  flex-shrink: 1;
   font-family: ${FONT.medium};
   font-size: 12px;
   color: ${COLORS.ink500};
@@ -561,6 +570,8 @@ export function ItineraryResultScreen({
     travelDate: string | null;
     duration: number | null;
   } | null>(null);
+  // 이 화면에서 신고한 안. 안마다 AI 글이 달라 따로 표시하고, 다시 만들면 비운다.
+  const [reportedVariants, setReportedVariants] = useState<number[]>([]);
   // 일차 세그먼트 하나로 지도·타임라인이 함께 갱신된다.
   const [selectedDay, setSelectedDay] = useState(1);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
@@ -658,6 +669,7 @@ export function ItineraryResultScreen({
         const primary = preview.variants[0];
         setStops(primary?.stops ?? []);
         setStopsSource('ai');
+        setReportedVariants([]);
         setPlan({
           itineraryId: null,
           title: primary?.title ?? '나만의 여행 일정',
@@ -983,6 +995,24 @@ export function ItineraryResultScreen({
     );
     return message ? [{ suggestion, message }] : [];
   });
+  // 게스트 예시 일정은 앱이 규칙으로 만들어 AI 글이 없다.
+  const aiText =
+    stopsSource === 'ai'
+      ? itineraryAiText(stops, [...adjustments, ...suggestionMemos.map(({ message }) => message)])
+      : '';
+  const reported = reportedVariants.includes(selectedVariantIndex);
+  const handleReport = () => {
+    if (reported) {
+      reportSheet.notify('이미 신고한 일정 설명이에요.');
+      return;
+    }
+    reportSheet.open({
+      target: 'ITINERARY',
+      content: aiText,
+      question: null,
+      onReported: () => setReportedVariants((prev) => [...prev, selectedVariantIndex]),
+    });
+  };
   const unplaced = pickStillUnplaced(selectedVariant?.unplaced ?? [], stops);
 
   const activeDayStops = stops.filter((stop) => stop.day === activeDay);
@@ -1078,7 +1108,8 @@ export function ItineraryResultScreen({
             showsVerticalScrollIndicator={false}
             stickyHeaderIndices={hasSegment ? [1] : undefined}
             contentContainerStyle={{
-              paddingTop: showMap ? 10 : 4,
+              // 깃발의 누르는 영역이 위에서 잘리지 않게 한다.
+              paddingTop: showMap ? 10 : aiText === '' ? 4 : 12,
               paddingHorizontal: SCREEN_SIDE_PADDING,
               paddingBottom: LIQUID_GLASS
                 ? measuredScrollBottom(
@@ -1098,6 +1129,15 @@ export function ItineraryResultScreen({
                   color={COLORS.ink500}
                 />
                 <EyebrowText>{formatItinerarySourceLabel(stopsSource, stops.length)}</EyebrowText>
+                {aiText !== '' && (
+                  <ReportFlagButton
+                    label="이 일정 설명 신고하기"
+                    reportedLabel="신고한 일정 설명"
+                    reported={reported}
+                    style={EYEBROW_FLAG}
+                    onPress={handleReport}
+                  />
+                )}
               </Eyebrow>
               <TripTitle accessibilityRole="header">{tripTitle}</TripTitle>
               {tripMeta !== '' && <TripMeta>{tripMeta}</TripMeta>}
