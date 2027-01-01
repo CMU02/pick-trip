@@ -21,6 +21,13 @@ const TITLES: Record<AiUse, string> = {
   itinerary: "AI로 일정을 만들기 전에",
 };
 
+// 적던 칸으로 돌아가면 휴대폰은 키보드를 다시 올린다. 스크롤을 막으면 그 칸이 키보드에 가린다.
+function returnFocus(opener: HTMLElement | null) {
+  opener?.focus({
+    preventScroll: !opener.matches("input, textarea"),
+  });
+}
+
 /** AI로 보내도 되는지 묻는 창. 어느 화면에서나 물으므로 화면 틀에 하나만 둔다. */
 export function AiConsentHost(): ReactElement | null {
   const pathname = useRoutePathname();
@@ -57,7 +64,7 @@ export function AiConsentHost(): ReactElement | null {
     if (!now) return;
     // 이어지는 동작이 다른 창을 열거나 초점을 옮길 수 있어, 먼저 닫고 제자리로 돌려놓는다.
     flushSync(() => useAiConsentStore.setState({ request: null }));
-    openerRef.current?.focus({ preventScroll: true });
+    returnFocus(openerRef.current);
     settleAiConsent(now, isAgreed);
   }
 
@@ -70,7 +77,7 @@ export function AiConsentHost(): ReactElement | null {
         event.preventDefault();
         // 바깥을 눌러 닫으면 제자리로 돌려놓은 초점을 그 누르기가 다시 빼앗는다.
         if (document.activeElement === document.body) {
-          openerRef.current?.focus({ preventScroll: true });
+          returnFocus(openerRef.current);
         }
       }}
     >
