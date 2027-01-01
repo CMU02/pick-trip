@@ -230,15 +230,16 @@ export async function listItineraryPlans(): Promise<SavedItinerarySummary[]> {
 }
 
 // /itineraries/generate 전용 응답 모양이다. 저장된 일정(SavedResponse)과 달리 이동수단별
-// variants가 있고, 각 아이템에 방문 시각(startTime/endTime)이 늘 있으며 AI 추가 여부도
-// 온다 — 그래서 SavedResponse/daysToStops를 재사용하지 않고 이 응답 전용 매핑을 따로 둔다.
+// variants가 있고, AI 추가 여부도 온다 — 그래서 SavedResponse/daysToStops를 재사용하지 않고
+// 이 응답 전용 매핑을 따로 둔다.
 interface GenerateApiItem extends ApiIncline {
   contentId: string;
   title: string | null;
   order: number;
   reason: string;
-  startTime: string; // "HH:mm"
-  endTime: string;
+  // "HH:mm". 서버가 시간표를 짜지 못한 안이면 null이다(isUntimed 참고).
+  startTime: string | null;
+  endTime: string | null;
   addedByAi: boolean;
   addedForRest: boolean;
   notes?: string[]; // 구버전 서버는 안 보낸다.
@@ -289,7 +290,13 @@ export interface ItineraryPreview {
   suggestions: ItinerarySuggestion[];
 }
 
-// 서버가 계산한 방문 시각을 그대로 쓴다.
+// 서버는 시간표를 짜지 못하면 AI가 정한 순서만 주고 모든 시각을 비운다. 이때 이동 합계와 거리는
+// 0으로 오는데, 이동이 없다는 뜻이 아니라 모른다는 뜻이다.
+function isUntimed(days: GenerateApiDay[]): boolean {
+  return days.every((day) => day.items.every((item) => !item.startTime));
+}
+
+// 서버가 계산한 방문 시각을 그대로 쓰고, 없으면 비운다.
 function generateDaysToStops(days: GenerateApiDay[]): ItineraryStop[] {
   const stops: ItineraryStop[] = [];
   for (const day of days) {
@@ -298,8 +305,8 @@ function generateDaysToStops(days: GenerateApiDay[]): ItineraryStop[] {
       stops.push({
         contentId: item.contentId,
         day: day.dayIndex,
-        startTime: item.startTime,
-        endTime: item.endTime,
+        startTime: item.startTime ?? '',
+        endTime: item.endTime ?? '',
         reason: item.reason,
         addedByAi: item.addedByAi,
         addedForRest: item.addedForRest,
@@ -313,21 +320,34 @@ function generateDaysToStops(days: GenerateApiDay[]): ItineraryStop[] {
   return stops;
 }
 
+function toVariant(variant: GenerateApiVariant): ItineraryVariant {
+  const { label, travelMode, title, days, adjustments, unplaced, metrics } = variant;
+  const untimed = isUntimed(days);
+  return {
+    label,
+    travelMode,
+    title,
+    stops: generateDaysToStops(days),
+    travelByDay: untimed ? {} : toTravelByDay(days),
+    adjustments,
+    unplaced: unplaced ?? [],
+    metrics: untimed
+      ? {
+          ...metrics,
+          totalTravelMinutes: null,
+          // 자동차 교통비는 이동 거리로 낸 값이라 함께 0이 된다. 대중교통은 승차 횟수로 내서 맞다.
+          totalTransitCost: travelMode === 'CAR' ? null : metrics.totalTransitCost,
+        }
+      : metrics,
+  };
+}
+
 function toPreview(data: GenerateApiResponse): ItineraryPreview {
   return {
     region: data.region.toLowerCase(),
     travelDate: data.travelDate,
     duration: apiDurationToNights(data.duration),
-    variants: data.variants.map((variant) => ({
-      label: variant.label,
-      travelMode: variant.travelMode,
-      title: variant.title,
-      stops: generateDaysToStops(variant.days),
-      travelByDay: toTravelByDay(variant.days),
-      adjustments: variant.adjustments,
-      unplaced: variant.unplaced ?? [],
-      metrics: variant.metrics,
-    })),
+    variants: data.variants.map(toVariant),
     suggestions: data.suggestions.map((suggestion) => ({
       type: suggestion.type,
       message: suggestion.message,

@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ItineraryStop } from '../types/itinerary';
+import type { ItineraryStop, ItineraryVariant } from '../types/itinerary';
+import type { DayRoute } from '../types/route';
+import { currentMetrics } from '../utils/itineraryTravel';
 
 vi.mock('expo-secure-store', () => ({
   getItemAsync: vi.fn(),
@@ -503,5 +505,117 @@ describe('generateItineraryPreview', () => {
     vi.spyOn(apiClient, 'post').mockResolvedValue(withItem({}));
 
     expect((await generateItineraryPreview()).variants[0].stops[0].notes).toBeUndefined();
+  });
+
+  // 서버는 시간표를 짜지 못하면 AI 순서만 주고 시각을 비운다. 합계는 0으로 온다.
+  describe('시각이 빈 안', () => {
+    const openUntimed = async (travelMode: string, transitCost = 0) => {
+      const day = (dayIndex: number, contentIds: string[]) => ({
+        dayIndex,
+        items: contentIds.map((contentId, i) => ({
+          ...item,
+          contentId,
+          order: i + 1,
+          startTime: null,
+          endTime: null,
+        })),
+        totalTravelMinutes: 0,
+        totalTravelKm: 0,
+      });
+      vi.spyOn(apiClient, 'post').mockResolvedValue(
+        response({
+          travelMode,
+          days: [day(1, ['a', 'b', 'c']), day(2, ['d', 'e'])],
+          metrics: {
+            totalTravelMinutes: 0,
+            totalWalkingMinutes: 12,
+            totalTransitCost: transitCost,
+          },
+        }),
+      );
+      return (await generateItineraryPreview()).variants[0];
+    };
+    const roadOf = (stops: ItineraryStop[], day: number): DayRoute => {
+      const ids = stops.filter((s) => s.day === day).map((s) => s.contentId);
+      const legs = ids.slice(1).map((toContentId, i) => ({
+        fromContentId: ids[i],
+        toContentId,
+        distanceKm: 5,
+        durationMinutes: 10,
+      }));
+      return {
+        distanceBasis: 'ROAD',
+        legs,
+        totalDistanceKm: 5 * legs.length,
+        totalDurationMinutes: 10 * legs.length,
+        road: null,
+      };
+    };
+
+    it('시각을 지어내지 않고 비운다', async () => {
+      const { stops } = await openUntimed('CAR');
+      expect(stops.map((s) => [s.startTime, s.endTime])).toEqual(Array(5).fill(['', '']));
+    });
+
+    it('모르는 이동 합계와 자동차 교통비를 0으로 두지 않는다', async () => {
+      const { stops, travelByDay, metrics } = await openUntimed('CAR');
+      expect(metrics).toMatchObject({ totalTravelMinutes: null, totalTransitCost: null });
+      const body = JSON.parse(
+        JSON.stringify(toSaveBody({ ...base, stops, source: { stops, travelByDay } })),
+      );
+      for (const day of body.days) {
+        expect(day).not.toHaveProperty('totalTravelMinutes');
+        expect(day).not.toHaveProperty('totalTravelKm');
+      }
+    });
+
+    // 대중교통의 도보와 교통비는 시간표가 아니라 구간 거리와 승차 횟수로 낸 값이다.
+    it('대중교통의 도보와 교통비는 그대로 둔다', async () => {
+      const { metrics } = await openUntimed('TRANSIT', 3000);
+      expect(metrics).toMatchObject({
+        totalTravelMinutes: null,
+        totalWalkingMinutes: 12,
+        totalTransitCost: 3000,
+      });
+    });
+
+    const shownMetrics = (
+      variant: ItineraryVariant,
+      stops: ItineraryStop[],
+      routes: Record<number, DayRoute | null> = { 1: roadOf(stops, 1), 2: roadOf(stops, 2) },
+    ) => currentMetrics(withTravelTimes(stops, routes), routes, variant);
+
+    // 구간마다 "차로 10분"이 보이므로 위쪽 합계도 고치기 전후로 똑같이 보여야 한다.
+    it('자동차 이동 시간은 고치기 전에도, 고쳤다 되돌려도 구간을 더한 값이다', async () => {
+      const variant = await openUntimed('CAR');
+      const moved = moveStop(variant.stops, 'a', 'down');
+      const restored = moveStop(moved, 'a', 'up');
+      for (const stops of [variant.stops, moved, restored]) {
+        expect(stops.every((s) => s.startTime === '' && s.endTime === '')).toBe(true);
+        expect(shownMetrics(variant, stops).totalTravelMinutes).toBe(30);
+      }
+      expect(shownMetrics(variant, removeStop(moved, 'c')).totalTravelMinutes).toBe(20);
+    });
+
+    it('한 날이라도 길을 모르면 나머지만 더하지 않는다', async () => {
+      const variant = await openUntimed('CAR');
+      const routes = { 1: roadOf(variant.stops, 1), 2: null };
+      expect(shownMetrics(variant, variant.stops, routes).totalTravelMinutes).toBeNull();
+    });
+
+    it('장소를 더해도 시각을 지어내지 않는다', async () => {
+      const { stops } = await openUntimed('CAR');
+      const added = addStop(stops, 'f', 1).find((s) => s.contentId === 'f');
+      expect(added).toMatchObject({ startTime: '', endTime: '' });
+    });
+
+    it('고치지 않은 대중교통은 도보와 교통비를 그대로 보여 준다', async () => {
+      const variant = await openUntimed('TRANSIT', 3000);
+      expect(shownMetrics(variant, variant.stops)).toMatchObject({
+        totalTravelMinutes: null,
+        totalWalkingMinutes: 12,
+        totalTransitCost: 3000,
+      });
+    });
   });
 });
