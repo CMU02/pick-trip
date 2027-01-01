@@ -13,8 +13,10 @@ import { useAuth } from "@/hooks/useAuth";
 import { useBasket } from "@/hooks/useBasket";
 import { useContentCoordinates } from "@/hooks/useContentCoordinates";
 import { useGenerateItinerary } from "@/hooks/useGenerateItinerary";
+import { useItineraryConsent } from "@/hooks/useItineraryConsent";
 import { contentCoord } from "@/lib/geo";
 import { hasPendingGenerate, takePendingGenerate } from "@/lib/pendingGenerate";
+import { useAiConsentStore } from "@/stores/aiConsentStore";
 import { useDamiStore } from "@/stores/damiStore";
 import {
   type DraftPhase,
@@ -67,6 +69,7 @@ export function ItineraryClient(trip: TripParams) {
   const request = useItineraryDraftStore((s) => s.request);
   const turn = useItineraryDraftStore((s) => s.turn);
   const { generate } = useGenerateItinerary();
+  const askConsent = useItineraryConsent();
 
   const isMember = status === "authenticated";
   const isReady =
@@ -101,11 +104,23 @@ export function ItineraryClient(trip: TripParams) {
   function start(next: DraftRequest) {
     const { phase: now } = useItineraryDraftStore.getState();
     if (!isReady || now.status === "loading" || !canStart(next)) return;
-    generate(next);
-    // 바구니를 내려 보다 만들었으면 제목이 화면 밖에 있다.
-    window.scrollTo(0, 0);
-    // 앞 일정을 두고 나눈 말이 새 일정에 이어지지 않게 한다. 지난 대화에는 남는다.
-    if (isMember) useDamiStore.getState().newTalk({ isForced: true });
+    askConsent(() => {
+      // 묻는 동안 날이 바뀌었을 수 있다.
+      if (!canStart(next)) return;
+      generate(next);
+      // 바구니를 내려 보다 만들었으면 제목이 화면 밖에 있다.
+      window.scrollTo(0, 0);
+      // 앞 일정을 두고 나눈 말이 새 일정에 이어지지 않게 한다. 지난 대화에는 남는다.
+      if (isMember) useDamiStore.getState().newTalk({ isForced: true });
+    }, leaveIfEmpty);
+  }
+
+  /** 들어오자마자 만들려다 거절하면 이 화면에 보일 것이 없다. 이미 떠났으면 그대로 둔다. */
+  function leaveIfEmpty() {
+    const { phase: now } = useItineraryDraftStore.getState();
+    if (now.status === "idle" && window.location.pathname === "/itinerary") {
+      router.replace("/basket");
+    }
   }
 
   // 만들던 것은 여기서 비우지 않는다. 비어 있다고 보고 바구니로 보내는 것과 겹치므로 옮겨
@@ -126,6 +141,8 @@ export function ItineraryClient(trip: TripParams) {
   const enter = useEffectEvent(() => {
     const { phase: now } = useItineraryDraftStore.getState();
     if (!hasPendingGenerate()) {
+      // 만들어도 되는지 묻고 있다. 비어 있다고 바구니로 보내지 않는다.
+      if (useAiConsentStore.getState().request) return;
       // 새로 고쳤다. 누구인지 알아야 남은 일정을 되살린다.
       if (now.status === "idle" && status === "loading" && keptDraftStatus()) {
         return;

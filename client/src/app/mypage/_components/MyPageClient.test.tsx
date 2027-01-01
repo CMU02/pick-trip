@@ -24,6 +24,7 @@ vi.mock("@/hooks/useItineraries", () => ({
 }));
 vi.mock("@/hooks/useTripPhoto", () => ({ useTripPhoto: () => null }));
 
+import { grantAiConsent, hasAiConsent, revokeAiConsent } from "@/lib/aiConsent";
 import { CONTACT_EMAIL } from "@/lib/site";
 import { useRecentViewsStore } from "@/stores/recentViewsStore";
 import { mockViewport } from "@/test/viewport";
@@ -115,6 +116,46 @@ describe("MyPageClient", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  describe.each([360, 1440])("AI 이용 동의 (폭 %i)", (width) => {
+    const row = () => screen.queryByRole("button", { name: "AI 이용 동의" });
+
+    beforeEach(() => {
+      mockViewport(width);
+      revokeAiConsent();
+    });
+
+    it("동의한 뒤에만 보이고, 다른 탭에서 거두면 사라진다", () => {
+      render(<MyPageClient />);
+      expect(row()).not.toBeInTheDocument();
+      act(() => grantAiConsent());
+      expect(row()).toBeInTheDocument();
+      act(() => {
+        localStorage.removeItem("ai.consent");
+        window.dispatchEvent(
+          new StorageEvent("storage", { key: "ai.consent" }),
+        );
+      });
+      expect(row()).not.toBeInTheDocument();
+    });
+
+    it("확인한 뒤에만 거두고, 줄이 사라져도 초점을 잃지 않는다", async () => {
+      grantAiConsent();
+      render(<MyPageClient />);
+      await userEvent.click(row() as HTMLElement);
+      await userEvent.click(screen.getByRole("button", { name: "취소" }));
+      expect(hasAiConsent()).toBe(true);
+      await waitFor(() => expect(row()).toHaveFocus());
+
+      await userEvent.click(row() as HTMLElement);
+      await userEvent.click(screen.getByRole("button", { name: "거두기" }));
+      expect(hasAiConsent()).toBe(false);
+      expect(row()).not.toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByRole("heading", { name: "내 정보" })).toHaveFocus(),
+      );
+    });
   });
 
   it("비로그인이면 옮기지 않고 로그인 안내를 보여 준다", () => {

@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { grantAiConsent } from "@/lib/aiConsent";
 import { clearTrip } from "@/lib/dami/tripStorage";
 import { ApiError } from "@/lib/errors";
 import { MEMBER_HINT_KEY } from "@/lib/memberHint";
@@ -46,6 +47,7 @@ const open = () => renderHook(() => useDamiChat(), { wrapper: StrictMode });
 
 beforeEach(() => {
   localStorage.clear();
+  grantAiConsent();
   sessionStorage.clear();
   clearTrip();
   useDamiStore.setState(useDamiStore.getInitialState(), true);

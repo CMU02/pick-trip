@@ -23,6 +23,7 @@ import {
   SAVE,
   SESSION,
 } from "@/test/itineraryServer";
+import { passDoubleTap } from "@/test/promptDialog";
 import type { SaveItineraryRequest } from "@/types/itinerary";
 
 import { ItineraryClient } from "./ItineraryClient";
@@ -878,6 +879,84 @@ describe("DraftView", () => {
       expect(firstRow).toHaveAttribute("aria-current", "true");
       expect(secondRow).not.toHaveAttribute("aria-current");
       expect(scrollIntoView.mock.contexts).toEqual([firstRow]);
+    });
+  });
+
+  describe("AI 설명 신고", () => {
+    const REPORT = "post /api/v1/dami/reports";
+    const flag = () =>
+      screen.queryByRole("button", { name: "이 일정 설명 신고하기" });
+    const withReasons = (mode: "CAR" | "TRANSIT", reason: string) => {
+      const first = rawDay(1, ["a", "b"]);
+      first.items[0].reason = reason;
+      first.items[1].notes = ["계단이 많아요"];
+      return rawVariant(mode, [first, rawDay(2, ["c", "d"])]);
+    };
+
+    it("화면에 남은 AI 글을 이어 보내고, 신고한 표시는 안마다 남는다", async () => {
+      server.answers[GENERATE] = () =>
+        generated([
+          withReasons("CAR", "걷기 좋아요"),
+          withReasons("TRANSIT", "버스가 서요"),
+        ]);
+      server.answers[REPORT] = () => "";
+      await open();
+
+      await click("이 일정 설명 신고하기");
+      await passDoubleTap();
+      expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
+        "이 일정의 AI 설명이 PickTrip 운영팀에 전달돼요. 1년 뒤 지워요.",
+      );
+      await userEvent.click(
+        screen.getByRole("radio", { name: "위험한 행동을 권해요" }),
+      );
+      await click("신고하기");
+
+      await screen.findByRole("button", { name: "신고한 일정 설명" });
+      expect(server.sent(REPORT).map(({ body }) => body)).toEqual([
+        {
+          target: "ITINERARY",
+          reason: "DANGEROUS",
+          content: "장소 a: 걷기 좋아요\n장소 b: 계단이 많아요",
+          question: null,
+          detail: null,
+        },
+      ]);
+
+      await click(/대중교통 루트/);
+      expect(flag()).toBeInTheDocument();
+      await click(/자동차 힐링 루트/);
+      expect(flag()).not.toBeInTheDocument();
+    });
+
+    it("다시 만든 일정에는 앞 일정을 신고한 표시가 남지 않는다", async () => {
+      server.answers[GENERATE] = () =>
+        generated([withReasons("CAR", "걷기 좋아요")]);
+      server.answers[REPORT] = () => "";
+      await open();
+      await click("이 일정 설명 신고하기");
+      await passDoubleTap();
+      await userEvent.click(
+        screen.getByRole("radio", { name: "위험한 행동을 권해요" }),
+      );
+      await click("신고하기");
+      await screen.findByRole("button", { name: "신고한 일정 설명" });
+
+      await click("다시 만들기");
+      await click("다시 만들기");
+      await waitFor(() => expect(server.sent(GENERATE)).toHaveLength(2));
+      await waitFor(() => expect(flag()).toBeInTheDocument());
+    });
+
+    it("AI가 쓴 글이 없는 일정에는 두지 않는다", async () => {
+      await open();
+      expect(flag()).not.toBeInTheDocument();
+    });
+
+    it("비로그인 예시에는 두지 않는다", async () => {
+      server.answers[SESSION] = () => GUEST;
+      await open();
+      expect(flag()).not.toBeInTheDocument();
     });
   });
 

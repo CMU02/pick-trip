@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 
 import { ActionBar } from "@/app/itinerary/_components/ActionBar";
+import { AiItineraryNotice } from "@/app/itinerary/_components/AiItineraryNotice";
 import {
   ItineraryColumn,
   TOP_LINK_CLASS,
@@ -49,6 +50,7 @@ export function TripView({ data }: { data: ItineraryResponse }) {
   const { begin, change, discard, restore } = useTripEditStore.getState();
   const { saveDays } = useModifyItinerary();
   const [selectedDay, setSelectedDay] = useState(0);
+  const [isReported, setIsReported] = useState(false);
   const [saveError, setSaveError] = useState<ParsedApiError | null>(null);
 
   const isEditing = edit !== undefined;
@@ -182,14 +184,21 @@ export function TripView({ data }: { data: ItineraryResponse }) {
         />
       }
       banner={
-        isEditing && (
-          <p
-            role="status"
-            className="rounded-md bg-muted px-4 py-3 text-sm leading-5 text-muted-foreground"
-          >
-            고치는 중이에요. 저장해야 일정에 남아요.
-          </p>
-        )
+        <>
+          {isEditing && (
+            <p
+              role="status"
+              className="rounded-md bg-muted px-4 py-3 text-sm leading-5 text-muted-foreground"
+            >
+              고치는 중이에요. 저장해야 일정에 남아요.
+            </p>
+          )}
+          <AiItineraryNotice
+            days={days}
+            isReported={isReported}
+            onReported={() => setIsReported(true)}
+          />
+        </>
       }
       actionBar={
         <ActionBar

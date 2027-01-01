@@ -28,6 +28,13 @@ vi.mock("@/hooks/useContentCoordinates", () => ({
   useContentCoordinates: () => ({ coords: new Map() }),
 }));
 
+const mockReport = vi.hoisted(() => vi.fn());
+vi.mock("@/services/reportService", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/reportService")>()),
+  sendAiReport: mockReport,
+}));
+
+import { grantAiConsent } from "@/lib/aiConsent";
 import { tripRegionOf } from "@/lib/dami/snapshot";
 import { hasPendingGenerate, takePendingGenerate } from "@/lib/pendingGenerate";
 import { useDamiStore } from "@/stores/damiStore";
@@ -35,6 +42,7 @@ import { tripKeyOf, useDayStartStore } from "@/stores/dayStartStore";
 import { useItineraryDraftStore } from "@/stores/itineraryDraftStore";
 import { useMapStageStore } from "@/stores/mapStageStore";
 import { useNoticeStore } from "@/stores/noticeStore";
+import { passDoubleTap } from "@/test/promptDialog";
 import type { BasketItem } from "@/types/basket";
 import type {
   DamiChange,
@@ -182,6 +190,7 @@ describe("ChatClient", () => {
   beforeEach(() => {
     mockPush.mockClear();
     sessionStorage.clear();
+    grantAiConsent();
     useItineraryDraftStore.getState().reset();
     useDayStartStore.getState().reset();
     useMapStageStore.setState(useMapStageStore.getInitialState(), true);
@@ -237,6 +246,48 @@ describe("ChatClient", () => {
     ).not.toBeInTheDocument();
     await click("비 오면 어디가 좋아?");
     expect(chat.send).toHaveBeenCalledWith("비 오면 어디가 좋아?");
+  });
+
+  it("담이의 답마다 신고 깃발이 있고, 앱이 만든 말에는 없다", async () => {
+    setup({
+      messages: [
+        user("1", "비 오면?"),
+        dami("2"),
+        {
+          id: "3",
+          role: "local",
+          text: "못 보냈어요",
+          mood: "sad",
+          actions: [{ kind: "retry", text: "비 오면?" }],
+        },
+        user("4"),
+        { ...dami("5"), reported: true } as DamiMessage,
+      ],
+    });
+    expect(
+      within(log()).getAllByRole("button", { name: /신고하기$/ }),
+    ).toHaveLength(1);
+    await click("신고한 답");
+    expect(notice()).toBe("이미 신고한 답이에요.");
+  });
+
+  it("답과 바로 앞 질문을 신고하고, 그 대화에 표시를 남긴다", async () => {
+    const markReported = vi.fn();
+    setup({ messages: [user("1", "비 오면?"), dami("2")], markReported });
+    await click("이 답 신고하기");
+    await passDoubleTap();
+    await userEvent.click(screen.getByRole("radio", { name: "사실과 달라요" }));
+    await click("신고하기");
+    expect(mockReport).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        target: "DAMI_REPLY",
+        content: "두 곳을 골랐어요.\n장소 p1: 걷기 좋아요",
+        question: "비 오면?",
+      }),
+    );
+    await waitFor(() =>
+      expect(markReported).toHaveBeenCalledExactlyOnceWith("t1", "2"),
+    );
   });
 
   it("답을 기다리는 동안 살펴보는 중임을 알린다", () => {

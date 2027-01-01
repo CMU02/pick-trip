@@ -11,6 +11,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { requestAiConsent } from "@/stores/aiConsentStore";
 
 import styles from "./chat.module.css";
 
@@ -45,8 +46,11 @@ export function Composer({ ref, isDisabled, onSend }: ComposerProps) {
   function submit() {
     // 답을 기다리는 중에 누르면 쓰던 문장을 지우지 않고 그대로 둔다.
     if (!canSend) return;
-    onSend(text.trim());
-    setText("");
+    // 거절하면 적던 글을 그대로 둔다.
+    requestAiConsent("talk", () => {
+      onSend(text.trim());
+      setText("");
+    });
   }
 
   function handleSubmit(event: FormEvent) {

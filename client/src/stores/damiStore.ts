@@ -162,6 +162,8 @@ interface DamiState {
   undo: (messageId: string) => void;
   // 고른 값이 여행에 들어가 이어서 말해도 되면 true.
   applyAction: (messageId: string, action: DamiAction) => Promise<boolean>;
+  // 신고했다고 표시한다. 보내는 사이 다른 대화로 옮겼을 수 있어 대화까지 받는다.
+  markReported: (talkId: string, messageId: string) => void;
   // 바뀐 조건으로 이어서 물어도 되면 true. 변경 카드는 붙이지 않는다.
   changeConditions: (
     steps: DamiStep[],
@@ -965,6 +967,24 @@ export const useDamiStore = create<DamiState>((set, get) => {
     refreshTalks: () => {
       const { hydrated, owner } = get();
       if (hydrated) set({ talks: listTalks(owner) });
+    },
+
+    markReported: (talkId, messageId) => {
+      const { owner, talkId: shownId } = get();
+      const reported = { reported: true as const };
+      if (shownId === talkId) updateReply(messageId, () => reported);
+      // persist는 다시 연 대화를 저장하지 않고 저장본을 지금 여행으로 덮는다. 저장된 그 답에만
+      // 적는다. 아직 저장하지 않은 답이면 다음에 저장할 때 함께 남는다.
+      const stored = loadTalk(owner, talkId);
+      if (!stored?.messages.some(({ id }) => id === messageId)) return;
+      saveTalk(owner, {
+        ...stored,
+        messages: stored.messages.map((message) =>
+          message.id === messageId && message.role === "dami"
+            ? { ...message, ...reported }
+            : message,
+        ),
+      });
     },
 
     queueDraft: (text) => set({ draft: text.trim() || null }),

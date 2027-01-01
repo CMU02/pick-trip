@@ -69,7 +69,8 @@ function isMessage(value: unknown): value is DamiMessage {
         isListOf(value.changes, isChange) &&
         isNullOr(value.frozen, isSnapshot) &&
         isOptional(value.tripRegion, isRegionOrNull) &&
-        (value.declined === undefined || value.declined === true)
+        (value.declined === undefined || value.declined === true) &&
+        (value.reported === undefined || value.reported === true)
       );
     default:
       return false;

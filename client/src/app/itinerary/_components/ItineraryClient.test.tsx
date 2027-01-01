@@ -2,11 +2,14 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AiConsentHost } from "@/components/layout/AiConsentHost";
+import { grantAiConsent, revokeAiConsent } from "@/lib/aiConsent";
 import { MEMBER_HINT_KEY } from "@/lib/memberHint";
 import {
   hasPendingGenerate,
   savePendingGenerateOptions,
 } from "@/lib/pendingGenerate";
+import { useAiConsentStore } from "@/stores/aiConsentStore";
 import { useBasketStore } from "@/stores/basketStore";
 import { useDamiStore } from "@/stores/damiStore";
 import { useItineraryDraftStore } from "@/stores/itineraryDraftStore";
@@ -27,6 +30,8 @@ import {
   SESSION,
 } from "@/test/itineraryServer";
 
+import { passDoubleTap } from "@/test/promptDialog";
+
 import { ItineraryClient } from "./ItineraryClient";
 
 vi.mock("@/services/apiClient", () => ({
@@ -39,8 +44,10 @@ vi.mock("@/services/apiClient", () => ({
   },
 }));
 const replace = vi.fn();
+const push = vi.fn();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace, push: vi.fn() }),
+  useRouter: () => ({ replace, push }),
+  usePathname: () => "/itinerary",
 }));
 
 const OPTIONS = { mode: "STRICT" as const, travelModes: ["CAR" as const] };
@@ -57,6 +64,8 @@ describe("ItineraryClient", () => {
 
   beforeEach(() => {
     replace.mockReset();
+    push.mockReset();
+    useAiConsentStore.setState({ request: null });
     window.history.replaceState(null, "", "/itinerary");
     resetItineraryStores();
     server = createItineraryServer();
@@ -303,6 +312,145 @@ describe("ItineraryClient", () => {
       await findDay();
 
       expect(newTalk).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("AI 이용 동의", () => {
+    const show = () => {
+      const Frame = createAppFrame();
+      return render(
+        <StrictMode>
+          <Frame>
+            <ItineraryClient {...TRIP} />
+            <AiConsentHost />
+          </Frame>
+        </StrictMode>,
+      );
+    };
+    const dialog = () =>
+      screen.findByRole("dialog", { name: "AI로 일정을 만들기 전에" });
+    const click = (name: string) =>
+      userEvent.click(screen.getByRole("button", { name }));
+    const sentToServer = () => [
+      ...server.sent(GENERATE),
+      ...server.sent("put /api/v1/baskets/conditions"),
+    ];
+
+    it("저절로 만들기 시작하는 길도 먼저 묻고, 동의하면 한 번만 만든다", async () => {
+      revokeAiConsent();
+      savePendingGenerateOptions(OPTIONS);
+      show();
+      await dialog();
+      expect(sentToServer()).toHaveLength(0);
+      expect(replace).not.toHaveBeenCalled();
+      await passDoubleTap();
+      await click("동의하고 시작");
+      await screen.findByRole("heading", { name: "1일차" });
+      expect(server.sent(GENERATE)).toHaveLength(1);
+    });
+
+    it("저절로 만들려다 거절하면 아무것도 보내지 않고 바구니로 간다", async () => {
+      revokeAiConsent();
+      savePendingGenerateOptions(OPTIONS);
+      show();
+      await dialog();
+      await passDoubleTap();
+      await click("나중에");
+      expect(replace).toHaveBeenCalledExactlyOnceWith("/basket");
+      expect(sentToServer()).toHaveLength(0);
+    });
+
+    it("다시 만들기를 거절하면 보던 일정이 그대로 남고, 동의하면 이어서 확인을 묻는다", async () => {
+      savePendingGenerateOptions(OPTIONS);
+      show();
+      await screen.findByRole("heading", { name: "1일차" });
+      revokeAiConsent();
+
+      await click("다시 만들기");
+      await dialog();
+      await passDoubleTap();
+      await click("나중에");
+      expect(phase()).toBe("preview");
+      expect(server.sent(GENERATE)).toHaveLength(1);
+
+      await click("다시 만들기");
+      await passDoubleTap();
+      await click("동의하고 시작");
+      await screen.findByRole("alertdialog", { name: "일정을 다시 만들까요?" });
+      await click("다시 만들기");
+      await waitFor(() => expect(server.sent(GENERATE)).toHaveLength(2));
+    });
+
+    it("새로 고친 뒤 누구인지 확인하기 전에 만들러 와 거절하면 보던 일정이 남는다", async () => {
+      savePendingGenerateOptions(OPTIONS);
+      const { unmount } = show();
+      await screen.findByRole("heading", { name: "1일차" });
+      unmount();
+      forgetPage();
+      revokeAiConsent();
+      const answerSession = server.hold(SESSION);
+      savePendingGenerateOptions(OPTIONS);
+      show();
+      await settle();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      await answerSession();
+      await dialog();
+      await passDoubleTap();
+      await click("나중에");
+
+      expect(screen.getByRole("heading", { name: "1일차" })).toBeVisible();
+      expect(replace).not.toHaveBeenCalled();
+      expect(server.sent(GENERATE)).toHaveLength(1);
+    });
+
+    it("만들지 못해 다시 시도할 때도 묻는다", async () => {
+      server.answers[GENERATE] = failWith("AI_TIMEOUT");
+      savePendingGenerateOptions(OPTIONS);
+      show();
+      await screen.findByRole("button", { name: "다시 시도" });
+      revokeAiConsent();
+      await click("다시 시도");
+      await dialog();
+      expect(server.sent(GENERATE)).toHaveLength(1);
+      await passDoubleTap();
+      await click("동의하고 시작");
+      await waitFor(() => expect(server.sent(GENERATE)).toHaveLength(2));
+    });
+
+    it("비로그인 예시는 묻지 않고, 로그인하고 만들 때는 로그인하러 가기 전에 묻는다", async () => {
+      server.answers[SESSION] = () => GUEST;
+      revokeAiConsent();
+      savePendingGenerateOptions(OPTIONS);
+      show();
+      const link = await screen.findByRole("link", {
+        name: "로그인하고 일정 만들기",
+      });
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+      await userEvent.click(link);
+      await dialog();
+      await passDoubleTap();
+      await click("나중에");
+      expect(hasPendingGenerate()).toBe(false);
+      expect(push).not.toHaveBeenCalled();
+
+      await userEvent.click(link);
+      await passDoubleTap();
+      await click("동의하고 시작");
+      expect(hasPendingGenerate()).toBe(true);
+      expect(push).toHaveBeenCalledExactlyOnceWith(link.getAttribute("href"));
+    });
+
+    it("저장한 일정이나 만들어 둔 일정을 보는 것은 막지 않는다", async () => {
+      savePendingGenerateOptions(OPTIONS);
+      const { unmount } = show();
+      await screen.findByRole("heading", { name: "1일차" });
+      unmount();
+      revokeAiConsent();
+      show();
+      await screen.findByRole("heading", { name: "1일차" });
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      grantAiConsent();
     });
   });
 

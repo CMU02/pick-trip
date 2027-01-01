@@ -9,8 +9,10 @@ import {
   useState,
 } from "react";
 
+import { AiReportButton } from "@/components/AiReportButton";
 import { Button } from "@/components/ui/button";
 import type { useDamiChat } from "@/hooks/useDamiChat";
+import { questionBefore, replyAiText } from "@/lib/aiReportText";
 import {
   activeReply,
   latestChange,
@@ -27,6 +29,7 @@ import {
 } from "@/lib/dami/surfaceRules";
 import { dateToKey } from "@/lib/date";
 import { cn } from "@/lib/utils";
+import { requestAiConsent } from "@/stores/aiConsentStore";
 import { useMapStageStore } from "@/stores/mapStageStore";
 import type { BasketItem } from "@/types/basket";
 import type { Content } from "@/types/content";
@@ -144,8 +147,11 @@ export function MessageList({
   }, [selectedId, isShown]);
 
   // 달력이나 동행을 누르면 고른 값을 말로도 보내 담이가 다음 단계로 이어 가게 한다.
-  async function handlePick(id: string, action: DamiAction, text: string) {
-    if (await chat.applyAction(id, action)) onSend(text);
+  // 여행을 바꾸기 전에 동의부터 묻는다. 거절하면 고른 값도 남지 않는다.
+  function handlePick(id: string, action: DamiAction, text: string) {
+    requestAiConsent("talk", async () => {
+      if (await chat.applyAction(id, action)) onSend(text);
+    });
   }
 
   function renderReply(message: DamiReplyMessage) {
@@ -162,10 +168,13 @@ export function MessageList({
         : [];
     return (
       <>
-        <p>
-          <span className="sr-only">담이: </span>
-          {reply.text}
-        </p>
+        <div className="flex items-start gap-1">
+          <p className="min-w-0 flex-1">
+            <span className="sr-only">담이: </span>
+            {reply.text}
+          </p>
+          <ReplyReportButton message={message} chat={chat} />
+        </div>
         <ConditionChips
           chips={chips}
           state={{
@@ -356,6 +365,28 @@ export function MessageList({
       {messages.map(renderMessage)}
       {isThinking && <Thinking />}
     </div>
+  );
+}
+
+interface ReplyReportButtonProps {
+  message: DamiReplyMessage;
+  chat: MessageListProps["chat"];
+}
+
+function ReplyReportButton({ message, chat }: ReplyReportButtonProps) {
+  const { messages, talkId, markReported } = chat;
+  const content = replyAiText(message.reply);
+  if (!content || talkId === null) return null;
+  return (
+    <AiReportButton
+      target="DAMI_REPLY"
+      content={content}
+      question={questionBefore(messages, message.id)}
+      isReported={message.reported === true}
+      onReported={() => markReported(talkId, message.id)}
+      // 누르는 영역은 넓게 두되 첫 줄과 나란히 놓는다.
+      className="-my-2.5 -mr-3"
+    />
   );
 }
 

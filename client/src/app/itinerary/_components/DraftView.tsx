@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { FOCUS_CLASS } from "@/components/surfaceStyles";
@@ -19,12 +19,15 @@ import {
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useGenerateItinerary } from "@/hooks/useGenerateItinerary";
+import { useItineraryConsent } from "@/hooks/useItineraryConsent";
 import { useItineraryMapData } from "@/hooks/useItineraryMapData";
+import { hasAiConsent } from "@/lib/aiConsent";
 import { loginHref } from "@/lib/dami/plan";
 import { clippedStays, withEmptyDays } from "@/lib/itineraryEdit";
 import { activeVariantOf } from "@/lib/itineraryVariants";
 import { savePendingGenerateOptions } from "@/lib/pendingGenerate";
 import { cn } from "@/lib/utils";
+import { requestAiConsent } from "@/stores/aiConsentStore";
 import {
   type DraftPhase,
   type DraftRequest,
@@ -54,6 +57,7 @@ import {
 } from "../_lib/itinerarySummary";
 import { ActionBar } from "./ActionBar";
 import { AdjustmentsNotice } from "./AdjustmentsNotice";
+import { AiItineraryNotice } from "./AiItineraryNotice";
 import { CongestionSuggestions } from "./CongestionSuggestions";
 import { ItineraryColumn } from "./ItineraryColumn";
 import { SaveError } from "./SaveError";
@@ -108,8 +112,10 @@ export function DraftView({
   const draft = useItineraryDraftStore();
   const { status } = useAuth();
   const { save } = useGenerateItinerary();
+  const askConsent = useItineraryConsent();
   const [isNaming, setIsNaming] = useState(false);
   const [isAsking, setIsAsking] = useState(false);
+  const [reportedVariants, setReportedVariants] = useState<number[]>([]);
   const saveButtonRef = useRef<HTMLButtonElement>(null);
   const regenerateButtonRef = useRef<HTMLButtonElement>(null);
   const timetableRef = useRef<HTMLDivElement>(null);
@@ -185,6 +191,24 @@ export function DraftView({
     saveButtonRef.current?.focus();
   }
 
+  function handleRegenerate() {
+    if (canRegenerate()) askConsent(() => setIsAsking(true));
+  }
+
+  // 로그인하고 돌아오면 바로 만들기 시작하므로 떠나기 전에 묻는다.
+  function handleLogin(event: MouseEvent) {
+    const keepOptions = () => savePendingGenerateOptions(request.options);
+    if (hasAiConsent()) {
+      keepOptions();
+      return;
+    }
+    event.preventDefault();
+    requestAiConsent("itinerary", () => {
+      keepOptions();
+      router.push(loginPathOf(request));
+    });
+  }
+
   const saveError = phase.status === "preview" ? phase.error : undefined;
 
   return (
@@ -224,6 +248,18 @@ export function DraftView({
                   ? "일정 만들기를 누르면 AI가 다시 짜요."
                   : "AI가 짠 일정은 로그인하면 만들 수 있어요."}
               </p>
+            )}
+            {!isExample && (
+              <AiItineraryNotice
+                // 안마다 설명이 달라, 적던 신고가 다른 안으로 넘어가지 않게 한다.
+                key={draft.variantIndex}
+                days={days}
+                adjustments={variant.adjustments}
+                isReported={reportedVariants.includes(draft.variantIndex)}
+                onReported={() =>
+                  setReportedVariants((now) => [...now, draft.variantIndex])
+                }
+              />
             )}
             {variants.length > 1 && (
               <VariantButtons
@@ -284,7 +320,7 @@ export function DraftView({
                   type="button"
                   variant="outline"
                   disabled={isSaving}
-                  onClick={() => setIsAsking(canRegenerate())}
+                  onClick={handleRegenerate}
                 >
                   다시 만들기
                 </Button>
@@ -311,12 +347,7 @@ export function DraftView({
                 )}
                 {isExample && status !== "authenticated" && (
                   <Button asChild className="flex-1">
-                    <Link
-                      href={loginPathOf(request)}
-                      onClick={() =>
-                        savePendingGenerateOptions(request.options)
-                      }
-                    >
+                    <Link href={loginPathOf(request)} onClick={handleLogin}>
                       로그인하고 일정 만들기
                     </Link>
                   </Button>

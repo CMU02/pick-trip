@@ -11,6 +11,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 
+import { AiConsentSection } from "@/components/AiConsentSection";
 import { ContentImage } from "@/components/ContentImage";
 import { LoginPrompt } from "@/components/LoginPrompt";
 import { PageHeading } from "@/components/PageHeading";
@@ -44,6 +45,10 @@ const LIST_CLASS = cn(CARD_CLASS, "divide-y divide-border");
 const ROW_CLASS = cn(
   FOCUS_CLASS,
   "flex min-h-14 w-full items-center gap-3 px-4 text-left text-[15px] leading-6 font-medium transition-colors hover:bg-accent focus-visible:-outline-offset-2 aria-disabled:opacity-50",
+);
+const QUIET_BUTTON_CLASS = cn(
+  FOCUS_CLASS,
+  "min-h-8 rounded-sm text-sm font-medium text-muted-foreground transition-colors hover:text-foreground pointer-coarse:min-h-11",
 );
 
 // 휴대폰에는 푸터(MemberFooter)가 없어 같은 링크를 본문에 둔다.
@@ -120,12 +125,10 @@ export function MyPageClient() {
               </button>
             </div>
             <KeptLinks />
-            <WithdrawSection
-              className={cn(
-                FOCUS_CLASS,
-                "min-h-8 rounded-sm text-sm font-medium text-muted-foreground transition-colors hover:text-foreground pointer-coarse:min-h-11",
-              )}
-            />
+            <div className="flex flex-wrap gap-x-5">
+              <AiConsentSection className={QUIET_BUTTON_CLASS} />
+              <WithdrawSection className={QUIET_BUTTON_CLASS} />
+            </div>
           </div>
         </div>
       </>
@@ -154,6 +157,7 @@ export function MyPageClient() {
           })}
         </nav>
         <div className={LIST_CLASS}>
+          <AiConsentSection className={ROW_CLASS} />
           <button {...logoutProps} className={ROW_CLASS}>
             로그아웃
           </button>

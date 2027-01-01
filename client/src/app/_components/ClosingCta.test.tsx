@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -10,10 +10,15 @@ vi.mock("@/stores/damiStore", () => ({
   useDamiStore: { getState: () => ({ queueDraft: mockQueueDraft }) },
 }));
 
+import { grantAiConsent, revokeAiConsent } from "@/lib/aiConsent";
+import { useAiConsentStore } from "@/stores/aiConsentStore";
+
 import { ClosingCta } from "./ClosingCta";
 
 describe("ClosingCta", () => {
   beforeEach(() => {
+    grantAiConsent();
+    useAiConsentStore.setState({ request: null });
     mockPush.mockClear();
     mockQueueDraft.mockClear();
   });
@@ -40,6 +45,23 @@ describe("ClosingCta", () => {
     );
 
     expect(mockQueueDraft).toHaveBeenCalledExactlyOnceWith("영주 1박 2일");
+    expect(mockPush).toHaveBeenCalledExactlyOnceWith("/chat");
+  });
+
+  it("동의하기 전에는 넘기지 않고, 거절하면 적던 말이 그대로 남는다", async () => {
+    revokeAiConsent();
+    render(<ClosingCta />);
+    const input = screen.getByRole("textbox", { name: "담이에게 물어보기" });
+    await userEvent.type(input, "영주 가요{Enter}");
+
+    const { request } = useAiConsentStore.getState();
+    expect(request?.use).toBe("talk");
+    expect(input).toHaveValue("영주 가요");
+    expect(mockQueueDraft).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
+
+    act(() => request?.onAgree());
+    expect(mockQueueDraft).toHaveBeenCalledExactlyOnceWith("영주 가요");
     expect(mockPush).toHaveBeenCalledExactlyOnceWith("/chat");
   });
 

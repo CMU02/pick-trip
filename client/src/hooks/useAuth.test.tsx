@@ -11,6 +11,7 @@ import {
   type Mock,
   vi,
 } from "vitest";
+import { grantAiConsent, hasAiConsent } from "@/lib/aiConsent";
 import { listTalks } from "@/lib/dami/talkStorage";
 import { ApiError } from "@/lib/errors";
 import {
@@ -217,6 +218,22 @@ describe("useAuth", () => {
       });
 
       expectBasketEmptied();
+    });
+
+    it.each([
+      ["로그아웃하면", "logout", true, true],
+      ["탈퇴가 거절되면", "withdraw", false, true],
+      ["탈퇴하면", "withdraw", true, false],
+    ] as const)("AI 이용 동의: %s 남는지", async (_, action, ok, isKept) => {
+      grantAiConsent();
+      const { result } = await renderLoggedIn();
+      mockPost.mockResolvedValueOnce({ data: { ok } });
+
+      await act(async () => {
+        await result.current[action]();
+      });
+
+      expect(hasAiConsent()).toBe(isKept);
     });
 
     it("탈퇴가 거절되면 바구니가 유지된다", async () => {
