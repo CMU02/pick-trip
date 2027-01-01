@@ -24,10 +24,17 @@ const Label = styled(Text)`
 `;
 
 // 저장했거나 공유받은 일정에서 AI가 쓴 설명임을 알리고 신고하게 한다. AI 글이 없으면 두지 않는다.
-export function AiItineraryNotice({ stops }: { stops: ItineraryStop[] }) {
+// hidden은 잠시 감출 때 쓴다. 떼었다 다시 붙이면 신고했다는 표시를 잊는다.
+export function AiItineraryNotice({
+  stops,
+  hidden = false,
+}: {
+  stops: ItineraryStop[];
+  hidden?: boolean;
+}) {
   const [reported, setReported] = useState(false);
   const content = itineraryAiText(stops, []);
-  if (content === '') return null;
+  if (hidden || content === '') return null;
   const handleReport = () => {
     if (reported) {
       reportSheet.notify(ALREADY_REPORTED_ITINERARY);

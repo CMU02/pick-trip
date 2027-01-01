@@ -450,7 +450,7 @@ export function SavedItineraryScreen({
           </SummaryCard>
         )}
 
-        {!isEditing && <AiItineraryNotice stops={stops} />}
+        <AiItineraryNotice stops={stops} hidden={isEditing} />
 
         {isEditing && (
           <EditingBanner>
