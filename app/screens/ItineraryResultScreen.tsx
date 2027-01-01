@@ -79,7 +79,7 @@ import { measuredScrollBottom } from '../utils/glassLayout';
 import { formatDayDistance, hasDayWithRoute } from '../utils/itineraryLegLabel';
 import { currentMetrics } from '../utils/itineraryTravel';
 import { buildKakaoRouteLink } from '../utils/kakaoDirectionsLink';
-import { itineraryAiText } from '../utils/reportContent';
+import { ALREADY_REPORTED_ITINERARY, itineraryAiText } from '../utils/reportContent';
 import { toSuggestionMessage } from '../utils/suggestionMessage';
 import { formatDateRange, formatMinutesDuration } from '../utils/tripDate';
 import {
@@ -995,15 +995,15 @@ export function ItineraryResultScreen({
     );
     return message ? [{ suggestion, message }] : [];
   });
-  // 게스트 예시 일정은 앱이 규칙으로 만들어 AI 글이 없다.
+  // 게스트 예시 일정은 앱이 규칙으로 만들어 AI 글이 없다. 저장한 일정은 AI가 쓴 이유가 남아 있어 신고할 수 있다.
   const aiText =
-    stopsSource === 'ai'
-      ? itineraryAiText(stops, [...adjustments, ...suggestionMemos.map(({ message }) => message)])
-      : '';
+    stopsSource === 'preview'
+      ? ''
+      : itineraryAiText(stops, [...adjustments, ...suggestionMemos.map(({ message }) => message)]);
   const reported = reportedVariants.includes(selectedVariantIndex);
   const handleReport = () => {
     if (reported) {
-      reportSheet.notify('이미 신고한 일정 설명이에요.');
+      reportSheet.notify(ALREADY_REPORTED_ITINERARY);
       return;
     }
     reportSheet.open({

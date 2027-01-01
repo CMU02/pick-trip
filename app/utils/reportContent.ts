@@ -8,6 +8,8 @@ export const PLAN_PREVIEW_PREFIX = 'plan-preview-';
 // 일정에 직접 더한 장소에 앱이 붙이는 이유
 export const MANUAL_STOP_REASON = '직접 추가한 장소입니다.';
 
+export const ALREADY_REPORTED_ITINERARY = '이미 신고한 일정 설명이에요.';
+
 // 깃발을 둘 말풍선인지. AI가 쓴 답이 그대로 보일 때만이다. 오류 안내나 되돌린 뒤의 말처럼 앱이 쓴 글에는 두지 않는다.
 export const canReportReply = (message: DamiChatMessage, shownText: string): boolean =>
   message.role === 'dami' &&
@@ -30,13 +32,14 @@ export const replyAiText = ({ text, places }: Pick<DamiReply, 'text' | 'places'>
     ),
   ].join('\n');
 
-// 일정 화면에 보이는 AI 글. 장소별 이유·안내와 메모를 한 줄씩 잇는다. 하나도 없으면 빈 글이다.
+// 일정 화면에 보이는 AI 글. 장소별 이유·안내(어느 장소인지 함께)와 메모를 한 줄씩 잇는다. 하나도 없으면 빈 글이다.
 export const itineraryAiText = (stops: ItineraryStop[], memos: string[]): string =>
   [
-    ...stops.flatMap(({ reason, notes = [] }) => [
-      reason === MANUAL_STOP_REASON ? '' : reason,
-      ...notes,
-    ]),
+    ...stops.flatMap(({ title, reason, notes = [] }) =>
+      [reason === MANUAL_STOP_REASON ? '' : reason, ...notes]
+        .filter((text) => text?.trim())
+        .map((text) => (title ? `${title}: ${text}` : text)),
+    ),
     ...memos,
   ]
     .filter((text) => text?.trim())

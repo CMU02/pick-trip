@@ -86,6 +86,13 @@ describe('일정의 AI 글', () => {
     );
   });
 
+  it('어느 장소의 설명인지 알 수 있게 이름을 붙인다', () => {
+    const stops = [
+      stop({ title: '최참판댁', reason: '마당이 넓어요', notes: ['월요일은 쉬어요'] }),
+    ];
+    expect(itineraryAiText(stops, [])).toBe('최참판댁: 마당이 넓어요\n최참판댁: 월요일은 쉬어요');
+  });
+
   it('직접 더한 장소의 안내는 AI 글이 아니다', () => {
     expect(itineraryAiText(addStop([], 'c', 1), [])).toBe('');
   });

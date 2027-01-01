@@ -3,6 +3,7 @@ import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import styled from 'styled-components';
 import { SkeletonBox } from '../components/atoms/SkeletonBox';
+import { AiItineraryNotice } from '../components/molecules/AiItineraryNotice';
 import { ItineraryStopSkeleton } from '../components/molecules/ItineraryStopSkeleton';
 import { COLORS } from '../constants/colors';
 import { STACK_SCROLL_END_PADDING } from '../constants/layout';
@@ -120,6 +121,7 @@ export function SharedItineraryScreen({ token, onTitleReady }: SharedItinerarySc
         <Subtitle>다른 사람이 공유한 여행 일정이에요</Subtitle>
       </Header>
       <ScrollView contentContainerStyle={{ paddingBottom: STACK_SCROLL_END_PADDING }}>
+        <AiItineraryNotice stops={itinerary.stops} />
         {dayIndexes.map((dayIndex) => (
           <View key={dayIndex}>
             <DayLabel>{dayIndex}일차</DayLabel>
