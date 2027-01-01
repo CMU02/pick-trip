@@ -14,6 +14,7 @@ import {
   useMemo,
   useSyncExternalStore,
 } from "react";
+import { revokeAiConsent } from "@/lib/aiConsent";
 import { parseApiError } from "@/lib/errors";
 import { dropLegacySavedTrips } from "@/lib/legacySavedTrips";
 import { MEMBER_HINT_KEY, saveMemberHint } from "@/lib/memberHint";
@@ -303,6 +304,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         user: null,
       });
       useDamiStore.getState().forget();
+      revokeAiConsent();
       queryClient.removeQueries({ queryKey: FAVORITES_QUERY_KEY });
       queryClient.removeQueries({ queryKey: ITINERARIES_QUERY_KEY });
       useItineraryMapSnapshotStore.getState().clear();
