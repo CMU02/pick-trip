@@ -207,6 +207,8 @@ export type DamiMessage =
       tripRegion?: Region | null;
       // 지역을 바꾸지 않기로 한 답.
       declined?: true;
+      // 이 답을 신고했다.
+      reported?: true;
     }
   | {
       id: string;

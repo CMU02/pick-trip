@@ -6,6 +6,8 @@ import type { Day, Item } from "@/types/itinerary";
 const DEFAULT_START = 9 * 60;
 const DEFAULT_STAY = 60;
 const LAST_TIME = minutesToTime(24 * 60 - 1);
+/** 사람이 더한 곳에 적는 이유. */
+export const ADDED_REASON = "직접 더한 장소예요.";
 
 /**
  * 고친 날의 시각을 순서가 달라진 곳부터 다시 흘려 보낸다. before는 고치기 전의 날이다.
@@ -158,7 +160,7 @@ export function addItem(
         contentId: content.id,
         title: content.name,
         order: day.items.length,
-        reason: "직접 더한 장소예요.",
+        reason: ADDED_REASON,
         pinned: false,
       },
     ]),

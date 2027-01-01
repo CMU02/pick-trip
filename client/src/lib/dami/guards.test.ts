@@ -48,6 +48,7 @@ const dami = {
   frozen: snapshot,
   tripRegion: "HADONG",
   declined: true,
+  reported: true,
 } satisfies DamiMessage;
 
 describe("parseSnapshot의 출발 표시", () => {
@@ -89,7 +90,7 @@ describe("parseMessages", () => {
 
   it("예전 모양에 없던 값은 null로 채운다", () => {
     const { conditions: _c, companionNote: _n, ...oldReply } = reply;
-    const { tripRegion: _r, declined: _d, ...rest } = dami;
+    const { tripRegion: _r, declined: _d, reported: _p, ...rest } = dami;
     const old = {
       ...rest,
       reply: oldReply,

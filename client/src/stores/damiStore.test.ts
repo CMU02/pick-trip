@@ -1059,6 +1059,66 @@ describe("보관과 복구", () => {
   });
 });
 
+describe("신고한 답", () => {
+  const isReported = () =>
+    chat().messages.flatMap((m) => (m.role === "dami" ? [!!m.reported] : []));
+
+  it("새로고침해도, 지난 대화로 다시 열어도 표시가 남는다", async () => {
+    await chat().send("하나", answering(reply()));
+    await chat().send("둘", answering(reply()));
+    const talkId = chat().talkId as string;
+    chat().markReported(talkId, chat().messages[1].id);
+    expect(isReported()).toEqual([true, false]);
+
+    await openPage();
+    chat().startGuest();
+    expect(isReported()).toEqual([true, false]);
+
+    chat().newTalk();
+    expect(chat().openTalk(talkId)).toBe(true);
+    expect(isReported()).toEqual([true, false]);
+  });
+
+  it("다시 연 대화에서 신고해도 남고, 목록의 차례와 그때의 여행은 그대로다", async () => {
+    await chat().send("하나", answering(reply()));
+    const talkId = chat().talkId as string;
+    const before = storage.loadTalk(null, talkId);
+    chat().newTalk();
+    chat().openTalk(talkId);
+
+    chat().markReported(talkId, chat().messages[1].id);
+    expect(isReported()).toEqual([true]);
+    const after = storage.loadTalk(null, talkId);
+    expect(after).toMatchObject({
+      updatedAt: before?.updatedAt,
+      snapshot: before?.snapshot,
+    });
+
+    chat().newTalk();
+    chat().openTalk(talkId);
+    expect(isReported()).toEqual([true]);
+  });
+
+  it("보내는 사이 다른 대화로 옮겨 갔어도 신고한 대화에 적는다", async () => {
+    await chat().send("하나", answering(reply()));
+    const talkId = chat().talkId as string;
+    const { id } = chat().messages[1];
+    chat().newTalk();
+    chat().markReported(talkId, id);
+    chat().openTalk(talkId);
+    expect(isReported()).toEqual([true]);
+  });
+
+  it("저장소가 막혀도 보고 있는 동안은 남는다", async () => {
+    await chat().send("하나", answering(reply()));
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("", "QuotaExceededError");
+    });
+    chat().markReported(chat().talkId as string, chat().messages[1].id);
+    expect(isReported()).toEqual([true]);
+  });
+});
+
 describe("대화 주인", () => {
   const talk = (text = "하동") => chat().send(text, answering(reply()));
 

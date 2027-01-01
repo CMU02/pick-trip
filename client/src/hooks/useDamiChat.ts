@@ -136,6 +136,7 @@ export function useDamiChat(onDraftDeclined?: (text: string) => void) {
     },
     undo: chat.undo,
     applyAction: chat.applyAction,
+    markReported: chat.markReported,
     changeConditions: chat.changeConditions,
     // 조건을 바꾸고 담이에게 다시 골라 달라고 한다. 바꾸지 않았으면 묻지도 않는다.
     applyCondition: async (
