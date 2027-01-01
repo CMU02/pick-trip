@@ -25,7 +25,7 @@ const checked = isAppleLoginAvailable().then((result) => {
 export function AppleLoginButton({ loading, cornerRadius, onPress, style }: AppleLoginButtonProps) {
   const [visible, setVisible] = useState(available);
   useEffect(() => {
-    checked.then(() => setVisible(available));
+    void checked.then(() => setVisible(available));
   }, []);
 
   if (!appleAuth || !visible) return null;
