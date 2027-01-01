@@ -88,7 +88,7 @@ const ErrorText = styled(Text)`
 export function ReportHost() {
   const insets = useSafeAreaInsets();
   const state = useSyncExternalStore(reportSheet.subscribe, reportSheet.getState);
-  const { showToast, toast } = useToast(insets.top + APP_BAR_HEIGHT + 8);
+  const { showToast, toast } = useToast(insets.top + APP_BAR_HEIGHT + 8, { dark: true });
   const { open, subject, reason, detail, status, notice } = state;
   const sending = status === 'sending';
   const error = reportSheet.errorText();

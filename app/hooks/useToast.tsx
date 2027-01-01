@@ -14,13 +14,14 @@ import { FONT } from '../constants/typography';
 const VISIBLE_MS = 2200;
 
 // 앱 바 바로 아래 가운데에 잠깐 떴다 사라지는 코랄 알약 안내.
-const Pill = styled(Animated.View)`
+// 대화 위에서는 코랄 말풍선과 한 덩어리로 보이므로 어두운 색($dark)을 쓴다.
+const Pill = styled(Animated.View)<{ $dark: boolean }>`
   position: absolute;
   align-self: center;
   z-index: 50;
   padding: 9px 16px;
   border-radius: 999px;
-  background-color: ${COLORS.coral600};
+  background-color: ${({ $dark }) => ($dark ? COLORS.ink900 : COLORS.coral600)};
   shadow-color: #000;
   shadow-opacity: 0.22;
   shadow-radius: 12px;
@@ -38,9 +39,10 @@ const Message = styled(Text)`
 interface ToastProps {
   message: string | null;
   top: number;
+  dark: boolean;
 }
 
-function Toast({ message, top }: ToastProps) {
+function Toast({ message, top, dark }: ToastProps) {
   // 사라지는 동안에도 글자가 남아 있어야 해서 마지막 메시지를 따로 들고 있는다.
   const [lastMessage, setLastMessage] = useState(message);
   useEffect(() => {
@@ -65,6 +67,7 @@ function Toast({ message, top }: ToastProps) {
   if (!lastMessage) return null;
   return (
     <Pill
+      $dark={dark}
       style={[{ top }, style]}
       pointerEvents="none"
       accessibilityLiveRegion="polite"
@@ -77,7 +80,7 @@ function Toast({ message, top }: ToastProps) {
 }
 
 // 화면마다 토스트 하나를 둔다. top은 앱 바 아래 위치(상태바 높이 포함).
-export function useToast(top: number) {
+export function useToast(top: number, { dark = false }: { dark?: boolean } = {}) {
   const [message, setMessage] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -94,5 +97,5 @@ export function useToast(top: number) {
     timer.current = setTimeout(() => setMessage(null), VISIBLE_MS);
   }, []);
 
-  return { showToast, toast: <Toast message={message} top={top} /> };
+  return { showToast, toast: <Toast message={message} top={top} dark={dark} /> };
 }
