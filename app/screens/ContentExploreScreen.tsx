@@ -32,6 +32,7 @@ import {
   TAB_BAR_CLEARANCE,
 } from '../constants/layout';
 import { REGIONS } from '../constants/regions';
+import { WORD_WRAP } from '../constants/textWrap';
 import { FONT } from '../constants/typography';
 import { useContents } from '../hooks/useContents';
 import { useToast } from '../hooks/useToast';
@@ -108,7 +109,7 @@ const SkeletonList = styled(View)`
   gap: 10px;
 `;
 
-const EmptyText = styled(Text)`
+const EmptyText = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.regular};
   font-size: 14px;
   line-height: 21px;

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
+import { WORD_WRAP } from '../../constants/textWrap';
 import { FONT } from '../../constants/typography';
 import { reportSheet } from '../../services/reportSheet';
 import type { ItineraryStop } from '../../types/itinerary';
@@ -15,7 +16,7 @@ const Row = styled(View)`
   margin: 2px 8px -10px 20px;
 `;
 
-const Label = styled(Text)`
+const Label = styled(Text).attrs(WORD_WRAP)`
   flex-shrink: 1;
   font-family: ${FONT.regular};
   font-size: 13px;

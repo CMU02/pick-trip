@@ -28,6 +28,7 @@ import {
   TAB_BAR_CLEARANCE,
 } from '../constants/layout';
 import { PROFILE_CARD_RADIUS } from '../constants/profileTheme';
+import { WORD_WRAP } from '../constants/textWrap';
 import { FONT } from '../constants/typography';
 import { useContentsByIds } from '../hooks/useContentsByIds';
 import { useCurrentUser } from '../hooks/useCurrentUser';
@@ -149,7 +150,7 @@ const ProfileName = styled(Text)`
   color: ${COLORS.ink900};
 `;
 
-const Meta = styled(Text)`
+const Meta = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.regular};
   font-size: 12px;
   line-height: 17px;
@@ -218,7 +219,7 @@ const EmptyIcon = styled(View)`
   justify-content: center;
 `;
 
-const EmptyTitle = styled(Text)`
+const EmptyTitle = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.semibold};
   font-size: 15px;
   line-height: 21px;

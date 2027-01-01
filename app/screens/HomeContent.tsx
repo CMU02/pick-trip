@@ -37,6 +37,7 @@ import {
   TAB_BAR_TOTAL,
 } from '../constants/layout';
 import { REGIONS } from '../constants/regions';
+import { WORD_WRAP } from '../constants/textWrap';
 import { FONT } from '../constants/typography';
 import { useContents } from '../hooks/useContents';
 import type { useDamiChat } from '../hooks/useDamiChat';
@@ -143,7 +144,7 @@ const Body = styled(ScrollView)`
   flex: 1;
 `;
 
-const Headline = styled(Text)`
+const Headline = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.bold};
   font-size: 26px;
   line-height: 34px;
@@ -252,7 +253,7 @@ const SlideName = styled(Text)<{ $dark: boolean }>`
   color: ${slideTextColor};
 `;
 
-const SlideIntro = styled(Text)<{ $dark: boolean }>`
+const SlideIntro = styled(Text).attrs(WORD_WRAP)<{ $dark: boolean }>`
   margin-top: 4px;
   font-family: ${FONT.regular};
   font-size: 15px;

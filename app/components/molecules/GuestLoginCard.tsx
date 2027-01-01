@@ -7,6 +7,7 @@ import {
   PROFILE_CARD_SHADOW,
   PROFILE_COLORS,
 } from '../../constants/profileTheme';
+import { WORD_WRAP } from '../../constants/textWrap';
 import { FONT } from '../../constants/typography';
 import {
   type AuthProvider,
@@ -33,7 +34,7 @@ const Card = styled(View)`
   background-color: ${COLORS.white};
 `;
 
-const Lead = styled(Text)`
+const Lead = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.semibold};
   font-size: 15px;
   line-height: 22px;
@@ -41,7 +42,7 @@ const Lead = styled(Text)`
   color: ${COLORS.ink900};
 `;
 
-const Meta = styled(Text)`
+const Meta = styled(Text).attrs(WORD_WRAP)`
   margin: 4px 0 16px;
   font-family: ${FONT.regular};
   font-size: 12px;
@@ -49,7 +50,7 @@ const Meta = styled(Text)`
   color: ${COLORS.ink500};
 `;
 
-const ErrorText = styled(Text)`
+const ErrorText = styled(Text).attrs(WORD_WRAP)`
   margin-bottom: 10px;
   font-family: ${FONT.regular};
   font-size: 12px;

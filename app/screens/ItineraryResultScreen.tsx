@@ -41,6 +41,7 @@ import { GLASS_CTA_SHADOW, GLASS_STRONG_TINT } from '../constants/glass';
 import { KAKAO_MAP_JS_KEY } from '../constants/kakao';
 import { APP_BAR_HEIGHT, SCREEN_SIDE_PADDING } from '../constants/layout';
 import { REGIONS } from '../constants/regions';
+import { WORD_WRAP } from '../constants/textWrap';
 import { TIMELINE_COLORS } from '../constants/timelineTheme';
 import { FONT } from '../constants/typography';
 import { loadStayDurations } from '../hooks/useContentSummaries';
@@ -246,7 +247,7 @@ const EyebrowText = styled(Text)`
   color: ${COLORS.ink500};
 `;
 
-const TripTitle = styled(Text)`
+const TripTitle = styled(Text).attrs(WORD_WRAP)`
   margin-top: 6px;
   font-family: ${FONT.bold};
   font-size: 26px;
@@ -296,7 +297,7 @@ const NoteBox = styled(View)`
   gap: 6px;
 `;
 
-const NoteText = styled(Text)`
+const NoteText = styled(Text).attrs(WORD_WRAP)`
   flex: 1;
   font-family: ${FONT.regular};
   font-size: 12px;
@@ -356,7 +357,7 @@ const MemoHead = styled(View)`
   gap: 6px;
 `;
 
-const MemoTitle = styled(Text)`
+const MemoTitle = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.bold};
   font-size: 13px;
   color: ${COLORS.black};
@@ -384,7 +385,7 @@ const MemoBody = styled(View)`
   flex: 1;
 `;
 
-const MemoText = styled(Text)`
+const MemoText = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.regular};
   font-size: 14px;
   line-height: 21px;
@@ -482,7 +483,7 @@ const ErrorBody = styled(View)`
   gap: 16px;
 `;
 
-const ErrorText = styled(Text)`
+const ErrorText = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.regular};
   font-size: 15px;
   line-height: 22px;

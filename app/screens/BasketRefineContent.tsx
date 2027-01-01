@@ -32,6 +32,7 @@ import {
   TAB_BAR_TOTAL,
 } from '../constants/layout';
 import { REGIONS } from '../constants/regions';
+import { WORD_WRAP } from '../constants/textWrap';
 import { TIMELINE_COLORS } from '../constants/timelineTheme';
 import { FONT } from '../constants/typography';
 import { useContentSummaries } from '../hooks/useContentSummaries';
@@ -189,7 +190,7 @@ const SectionCount = styled(Text)`
   color: ${COLORS.ink500};
 `;
 
-const SectionDescription = styled(Text)`
+const SectionDescription = styled(Text).attrs(WORD_WRAP)`
   margin-top: 4px;
   font-family: ${FONT.regular};
   font-size: 12px;
@@ -214,13 +215,13 @@ const LegText = styled(Text)`
   color: ${COLORS.ink500};
 `;
 
-const EndText = styled(Text)`
+const EndText = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.medium};
   font-size: 13px;
   color: ${COLORS.ink700};
 `;
 
-const EndSubText = styled(Text)`
+const EndSubText = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.regular};
   font-size: 11px;
   line-height: 15px;
@@ -246,7 +247,7 @@ const AddMoreLabel = styled(Text)`
   color: ${COLORS.ink700};
 `;
 
-const MessageText = styled(Text)`
+const MessageText = styled(Text).attrs(WORD_WRAP)`
   margin-top: 24px;
   font-family: ${FONT.regular};
   font-size: 14px;
@@ -310,14 +311,14 @@ const EmptyIcon = styled(View)`
   justify-content: center;
 `;
 
-const EmptyTitle = styled(Text)`
+const EmptyTitle = styled(Text).attrs(WORD_WRAP)`
   margin-top: 18px;
   font-family: ${FONT.bold};
   font-size: 17px;
   color: ${COLORS.ink900};
 `;
 
-const EmptyDescription = styled(Text)`
+const EmptyDescription = styled(Text).attrs(WORD_WRAP)`
   margin-top: 6px;
   font-family: ${FONT.regular};
   font-size: 14px;
@@ -341,7 +342,7 @@ const Dock = styled(LinearGradient)`
   padding: ${DOCK_TOP_PADDING}px ${SCREEN_SIDE_PADDING}px ${TAB_BAR_TOTAL + TAB_BAR_GAP}px;
 `;
 
-const DockHint = styled(Text)`
+const DockHint = styled(Text).attrs(WORD_WRAP)`
   margin-bottom: 8px;
   font-family: ${FONT.regular};
   font-size: 12px;

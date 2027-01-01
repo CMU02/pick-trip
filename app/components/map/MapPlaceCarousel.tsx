@@ -11,6 +11,7 @@ import styled from 'styled-components';
 import { CATEGORIES } from '../../constants/categories';
 import { COLORS } from '../../constants/colors';
 import { SCREEN_SIDE_PADDING } from '../../constants/layout';
+import { WORD_WRAP } from '../../constants/textWrap';
 import { FONT } from '../../constants/typography';
 import type { Content } from '../../types/content';
 import type { DamiStepName } from '../../types/dami';
@@ -79,7 +80,7 @@ const Name = styled(Text)`
   color: ${COLORS.ink900};
 `;
 
-const Reason = styled(Text)`
+const Reason = styled(Text).attrs(WORD_WRAP)`
   margin-top: 2px;
   font-family: ${FONT.regular};
   font-size: 12.5px;

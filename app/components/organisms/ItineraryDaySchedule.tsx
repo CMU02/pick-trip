@@ -4,6 +4,7 @@ import { Text, TouchableOpacity, View } from 'react-native';
 import styled from 'styled-components';
 import { CATEGORIES } from '../../constants/categories';
 import { COLORS } from '../../constants/colors';
+import { WORD_WRAP } from '../../constants/textWrap';
 import { FONT } from '../../constants/typography';
 import { setAddPlaceHandler } from '../../services/addPlaceBridge';
 import { addStop, moveStop, removeStop, withTravelTimes } from '../../services/scheduleActions';
@@ -149,7 +150,7 @@ const StopAddress = styled(Text)`
 `;
 
 // 정류지 행이 화면 배경(gray50) 위에 바로 놓여 있어 gray50 상자는 묻힌다 — 한 단계 진한 gray100을 쓴다.
-const ReasonText = styled(Text)`
+const ReasonText = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.regular};
   font-size: 12px;
   line-height: 18px;

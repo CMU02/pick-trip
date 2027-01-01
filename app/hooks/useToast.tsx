@@ -8,6 +8,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import styled from 'styled-components';
 import { COLORS } from '../constants/colors';
+import { WORD_WRAP } from '../constants/textWrap';
 import { FONT } from '../constants/typography';
 
 // 시안 토스트의 표시 시간
@@ -29,7 +30,7 @@ const Pill = styled(Animated.View)<{ $dark: boolean }>`
   elevation: 6;
 `;
 
-const Message = styled(Text)`
+const Message = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.medium};
   font-size: 12px;
   line-height: 16px;

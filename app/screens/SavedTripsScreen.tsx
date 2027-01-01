@@ -5,6 +5,7 @@ import styled from 'styled-components';
 import { SavedTripCard } from '../components/molecules/SavedTripCard';
 import { COLORS } from '../constants/colors';
 import { STACK_SCROLL_END_PADDING } from '../constants/layout';
+import { WORD_WRAP } from '../constants/textWrap';
 import { FONT } from '../constants/typography';
 import { useItineraryFirstStopPhotos } from '../hooks/useItineraryFirstStopPhotos';
 import { useItineraryShare } from '../hooks/useItineraryShare';
@@ -76,7 +77,7 @@ const EmptyBox = styled(View)`
   padding: 60px 20px;
 `;
 
-const EmptyText = styled(Text)`
+const EmptyText = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.regular};
   font-size: 15px;
   color: ${COLORS.gray500};

@@ -15,6 +15,7 @@ import {
 } from 'react-native-safe-area-context';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
+import { WORD_WRAP } from '../../constants/textWrap';
 import { FONT } from '../../constants/typography';
 import { useKeyboardHeight } from '../../hooks/useKeyboardHeight';
 import { sheetBottomPadding } from '../../utils/bottomInsetPadding';
@@ -61,7 +62,7 @@ const Body = styled(ScrollView)`
   flex-shrink: 1;
 `;
 
-const Title = styled(Text)`
+const Title = styled(Text).attrs(WORD_WRAP)`
   margin-bottom: 6px;
   font-family: ${FONT.bold};
   font-size: 18px;

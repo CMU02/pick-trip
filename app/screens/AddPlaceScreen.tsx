@@ -8,6 +8,7 @@ import { CategoryFilter } from '../components/molecules/CategoryFilter';
 import { CATEGORIES } from '../constants/categories';
 import { COLORS } from '../constants/colors';
 import { STACK_SCROLL_END_PADDING } from '../constants/layout';
+import { WORD_WRAP } from '../constants/textWrap';
 import { FONT } from '../constants/typography';
 import { useContents } from '../hooks/useContents';
 import type { ContentCategory } from '../types/content';
@@ -71,7 +72,7 @@ const Meta = styled(Text)`
   margin-top: 3px;
 `;
 
-const Empty = styled(Text)`
+const Empty = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.regular};
   font-size: 14px;
   color: ${COLORS.gray500};

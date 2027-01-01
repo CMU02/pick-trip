@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ScrollView, type ScrollViewInstance, Text, View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
+import { WORD_WRAP } from '../../constants/textWrap';
 import { FONT } from '../../constants/typography';
 import type { useDamiChat } from '../../hooks/useDamiChat';
 import { useDamiPlaceActions } from '../../hooks/useDamiPlaceActions';
@@ -44,7 +45,7 @@ const Notice = styled(View)`
   background-color: ${COLORS.coral600};
 `;
 
-const NoticeText = styled(Text)`
+const NoticeText = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.medium};
   font-size: 12px;
   color: ${COLORS.white};

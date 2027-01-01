@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Text, View } from 'react-native';
 import styled from 'styled-components';
 import { COLORS } from '../../constants/colors';
+import { WORD_WRAP } from '../../constants/textWrap';
 import { FONT } from '../../constants/typography';
 import type { Content } from '../../types/content';
 import { PlacePhoto } from '../atoms/PlacePhoto';
@@ -55,7 +56,7 @@ const Thumb = styled(View)`
   background-color: ${COLORS.bgSoft};
 `;
 
-const Title = styled(Text)`
+const Title = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.bold};
   font-size: 26px;
   line-height: 34px;
@@ -63,7 +64,7 @@ const Title = styled(Text)`
   color: ${COLORS.black};
 `;
 
-const Sub = styled(Text)`
+const Sub = styled(Text).attrs(WORD_WRAP)`
   margin-top: 6px;
   font-family: ${FONT.regular};
   font-size: 14px;
@@ -117,7 +118,7 @@ const Spinner = styled(Animated.View)`
   border-top-color: ${COLORS.coral500};
 `;
 
-const StepText = styled(Text)<{ $state: 'done' | 'now' | 'pending' }>`
+const StepText = styled(Text).attrs(WORD_WRAP)<{ $state: 'done' | 'now' | 'pending' }>`
   flex: 1;
   font-family: ${({ $state }) => ($state === 'now' ? FONT.semibold : FONT.regular)};
   font-size: 14px;

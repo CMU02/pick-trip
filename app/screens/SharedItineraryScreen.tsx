@@ -7,6 +7,7 @@ import { AiItineraryNotice } from '../components/molecules/AiItineraryNotice';
 import { ItineraryStopSkeleton } from '../components/molecules/ItineraryStopSkeleton';
 import { COLORS } from '../constants/colors';
 import { STACK_SCROLL_END_PADDING } from '../constants/layout';
+import { WORD_WRAP } from '../constants/textWrap';
 import { FONT } from '../constants/typography';
 import { fetchSharedItinerary, type SharedItinerary } from '../services/shareService';
 
@@ -37,7 +38,7 @@ const Header = styled(View)`
   padding-bottom: 12px;
 `;
 
-const Subtitle = styled(Text)`
+const Subtitle = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.regular};
   font-size: 15px;
   color: ${COLORS.gray500};
@@ -61,13 +62,13 @@ const StopCard = styled(View)`
   margin-bottom: 12px;
 `;
 
-const StopName = styled(Text)`
+const StopName = styled(Text).attrs(WORD_WRAP)`
   font-size: 16px;
   font-family: ${FONT.semibold};
   color: ${COLORS.gray900};
 `;
 
-const ReasonText = styled(Text)`
+const ReasonText = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.regular};
   font-size: 12px;
   color: ${COLORS.teal700};

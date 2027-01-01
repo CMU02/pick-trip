@@ -10,6 +10,7 @@ import {
   PROFILE_COLORS,
 } from '../../constants/profileTheme';
 import { REGIONS } from '../../constants/regions';
+import { WORD_WRAP } from '../../constants/textWrap';
 import { FONT } from '../../constants/typography';
 import type { CompanionType, StylePreference } from '../../types/companion';
 import { formatPreferenceSummary } from '../../utils/profileSummary';
@@ -48,14 +49,14 @@ const Title = styled(Text)`
   color: ${COLORS.ink900};
 `;
 
-const Summary = styled(Text)`
+const Summary = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.regular};
   font-size: 13px;
   line-height: 19px;
   color: ${COLORS.ink700};
 `;
 
-const Description = styled(Text)`
+const Description = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.regular};
   font-size: 12px;
   line-height: 17px;

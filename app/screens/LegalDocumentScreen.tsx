@@ -4,6 +4,7 @@ import styled from 'styled-components';
 import { COLORS } from '../constants/colors';
 import { STACK_SCROLL_END_PADDING } from '../constants/layout';
 import type { LegalDocumentContent } from '../constants/legalDocuments';
+import { WORD_WRAP } from '../constants/textWrap';
 import { FONT } from '../constants/typography';
 
 const ScreenContainer = styled(SafeAreaView)`
@@ -43,14 +44,14 @@ const NoticeItem = styled(View)`
   margin-top: 8px;
 `;
 
-const SectionHeading = styled(Text)`
+const SectionHeading = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.bold};
   font-size: 15px;
   color: ${COLORS.gray900};
   margin-bottom: 8px;
 `;
 
-const SectionBody = styled(Text)`
+const SectionBody = styled(Text).attrs(WORD_WRAP)`
   font-family: ${FONT.regular};
   font-size: 14px;
   line-height: 21px;
