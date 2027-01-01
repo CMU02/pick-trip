@@ -6,12 +6,7 @@ import { setStatusBarStyle } from 'expo-status-bar';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { TouchableOpacity, View } from 'react-native';
 import { COLORS } from '../constants/colors';
-import {
-  getPrivacyDocument,
-  PRIVACY_REVISION_AT,
-  TERMS_LAST_UPDATED,
-  TERMS_OF_SERVICE,
-} from '../constants/legalDocuments';
+import { TERMS_LAST_UPDATED, TERMS_OF_SERVICE } from '../constants/legalDocuments';
 import { FONT } from '../constants/typography';
 import { useAppState } from '../contexts/AppStateContext';
 import { useOpenSavedItinerary } from '../hooks/useOpenSavedItinerary';
@@ -21,6 +16,7 @@ import { ContentDetailScreen } from '../screens/ContentDetailScreen';
 import { FavoritesScreen } from '../screens/FavoritesScreen';
 import { ItineraryResultScreen } from '../screens/ItineraryResultScreen';
 import { LegalDocumentScreen } from '../screens/LegalDocumentScreen';
+import { PrivacyPolicyScreen } from '../screens/PrivacyPolicyScreen';
 import { SavedItineraryScreen } from '../screens/SavedItineraryScreen';
 import { SavedTripsScreen } from '../screens/SavedTripsScreen';
 import { SharedItineraryScreen } from '../screens/SharedItineraryScreen';
@@ -303,22 +299,6 @@ function TermsGate() {
   return <LegalDocumentScreen sections={TERMS_OF_SERVICE} lastUpdated={TERMS_LAST_UPDATED} />;
 }
 
-function PrivacyGate() {
-  const [now, setNow] = useState(() => Date.now());
-
-  // 화면을 열어 둔 채 시행 시각을 넘겨도 새 방침으로 바뀌게 한다. 타이머가 조금 일찍 울려도 시각을 넘기도록 1초 늦춘다.
-  useEffect(() => {
-    if (now >= PRIVACY_REVISION_AT) return;
-    const remaining = Math.max(0, PRIVACY_REVISION_AT - Date.now());
-    // setTimeout은 약 24일을 넘으면 바로 울린다. 시계가 많이 늦은 기기에서 쉬지 않고 돌지 않게 하루씩 기다린다.
-    const delay = Math.min(remaining + 1000, 24 * 60 * 60 * 1000);
-    const timer = setTimeout(() => setNow(Date.now()), delay);
-    return () => clearTimeout(timer);
-  }, [now]);
-
-  return <LegalDocumentScreen {...getPrivacyDocument(now)} />;
-}
-
 function SharedGate({ route }: { route: { params: RootStackParamList['Shared'] } }) {
   const navigation = useNavigation<Nav>();
   return (
@@ -373,7 +353,7 @@ export function RootNavigator() {
       <Stack.Screen name="Terms" component={TermsGate} options={{ title: '이용약관' }} />
       <Stack.Screen
         name="Privacy"
-        component={PrivacyGate}
+        component={PrivacyPolicyScreen}
         options={{ title: '개인정보처리방침' }}
       />
     </Stack.Navigator>

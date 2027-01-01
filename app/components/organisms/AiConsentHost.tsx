@@ -2,16 +2,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { Keyboard, Platform, Text, TouchableOpacity, View } from 'react-native';
 import styled from 'styled-components';
-import { AI_CONSENT_COPY, AI_CONSENT_WARNING } from '../../constants/aiConsentCopy';
-import { COLORS } from '../../constants/colors';
 import {
-  PRIVACY_CHANGE_NOTICE,
-  PRIVACY_LAST_UPDATED,
-  PRIVACY_POLICY,
-} from '../../constants/legalDocuments';
+  AI_CONSENT_INTRO,
+  AI_CONSENT_POINTS,
+  AI_CONSENT_TITLES,
+  AI_CONSENT_WARNING,
+} from '../../constants/aiConsentCopy';
+import { COLORS } from '../../constants/colors';
 import { FONT } from '../../constants/typography';
 import { useAiConsent } from '../../hooks/useAiConsent';
-import { LegalDocumentScreen } from '../../screens/LegalDocumentScreen';
+import { PrivacyPolicyScreen } from '../../screens/PrivacyPolicyScreen';
 import { type AiConsentKind, aiConsent } from '../../services/aiConsent';
 import { BottomSheetModal, SheetButtons } from '../molecules/BottomSheetModal';
 
@@ -92,7 +92,7 @@ export function AiConsentHost() {
     if (asking) Keyboard.dismiss();
   }, [asking]);
 
-  const { title, intro, points } = AI_CONSENT_COPY[kind];
+  const title = AI_CONSENT_TITLES[kind];
   const closePolicy = () => setPolicyOpen(false);
 
   return (
@@ -126,18 +126,14 @@ export function AiConsentHost() {
               </PolicyBack>
               <PolicyTitle accessibilityRole="header">개인정보처리방침</PolicyTitle>
             </PolicyHead>
-            <LegalDocumentScreen
-              sections={PRIVACY_POLICY}
-              lastUpdated={PRIVACY_LAST_UPDATED}
-              notice={PRIVACY_CHANGE_NOTICE}
-            />
+            <PrivacyPolicyScreen />
           </>
         ) : null
       }
     >
-      <Paragraph>{intro}</Paragraph>
+      <Paragraph>{AI_CONSENT_INTRO}</Paragraph>
       <Points>
-        {points.map((point) => (
+        {AI_CONSENT_POINTS.map((point) => (
           <Point key={point} accessible accessibilityLabel={point}>
             <PointText>·</PointText>
             <PointText>{point}</PointText>
