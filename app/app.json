@@ -13,7 +13,8 @@
       "usesAppleSignIn": true,
       "infoPlist": {
         "CFBundleDevelopmentRegion": "ko",
-        "CFBundleLocalizations": ["ko"]
+        "CFBundleLocalizations": ["ko"],
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
