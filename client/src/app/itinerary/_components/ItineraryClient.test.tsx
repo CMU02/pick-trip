@@ -381,6 +381,28 @@ describe("ItineraryClient", () => {
       await waitFor(() => expect(server.sent(GENERATE)).toHaveLength(2));
     });
 
+    it("새로 고친 뒤 누구인지 확인하기 전에 만들러 와 거절하면 보던 일정이 남는다", async () => {
+      savePendingGenerateOptions(OPTIONS);
+      const { unmount } = show();
+      await screen.findByRole("heading", { name: "1일차" });
+      unmount();
+      forgetPage();
+      revokeAiConsent();
+      const answerSession = server.hold(SESSION);
+      savePendingGenerateOptions(OPTIONS);
+      show();
+      await settle();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      await answerSession();
+      await dialog();
+      await passDoubleTap();
+      await click("나중에");
+
+      expect(screen.getByRole("heading", { name: "1일차" })).toBeVisible();
+      expect(replace).not.toHaveBeenCalled();
+      expect(server.sent(GENERATE)).toHaveLength(1);
+    });
+
     it("만들지 못해 다시 시도할 때도 묻는다", async () => {
       server.answers[GENERATE] = failWith("AI_TIMEOUT");
       savePendingGenerateOptions(OPTIONS);

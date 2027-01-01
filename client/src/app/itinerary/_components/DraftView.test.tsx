@@ -929,6 +929,25 @@ describe("DraftView", () => {
       expect(flag()).not.toBeInTheDocument();
     });
 
+    it("다시 만든 일정에는 앞 일정을 신고한 표시가 남지 않는다", async () => {
+      server.answers[GENERATE] = () =>
+        generated([withReasons("CAR", "걷기 좋아요")]);
+      server.answers[REPORT] = () => "";
+      await open();
+      await click("이 일정 설명 신고하기");
+      await passDoubleTap();
+      await userEvent.click(
+        screen.getByRole("radio", { name: "위험한 행동을 권해요" }),
+      );
+      await click("신고하기");
+      await screen.findByRole("button", { name: "신고한 일정 설명" });
+
+      await click("다시 만들기");
+      await click("다시 만들기");
+      await waitFor(() => expect(server.sent(GENERATE)).toHaveLength(2));
+      await waitFor(() => expect(flag()).toBeInTheDocument());
+    });
+
     it("AI가 쓴 글이 없는 일정에는 두지 않는다", async () => {
       await open();
       expect(flag()).not.toBeInTheDocument();

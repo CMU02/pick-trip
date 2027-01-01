@@ -18,6 +18,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/hooks/useAuth";
 import { useBasket } from "@/hooks/useBasket";
 import { useItineraryConsent } from "@/hooks/useItineraryConsent";
 import { useMapFold } from "@/hooks/useMapFold";
@@ -37,7 +38,10 @@ import { cn } from "@/lib/utils";
 import { latestBasketItems, useBasketStore } from "@/stores/basketStore";
 import { useDamiStore } from "@/stores/damiStore";
 import { tripKeyOf, useDayStartStore } from "@/stores/dayStartStore";
-import { useItineraryDraftStore } from "@/stores/itineraryDraftStore";
+import {
+  keptDraftStatus,
+  useItineraryDraftStore,
+} from "@/stores/itineraryDraftStore";
 import { useMapStageStore } from "@/stores/mapStageStore";
 import { showNotice } from "@/stores/noticeStore";
 import { BASKET_BUSY, BASKET_WAITING, type BasketItem } from "@/types/basket";
@@ -145,6 +149,7 @@ function Placeholder() {
 
 function BasketScreen() {
   const router = useRouter();
+  const { status: authStatus } = useAuth();
   const askConsent = useItineraryConsent();
   const timelineId = useId();
   const items = useBasketStore((s) => s.items);
@@ -280,6 +285,17 @@ function BasketScreen() {
     if (status === "error") showNotice("잠시 후 다시 시도해 주세요");
   }
 
+  /**
+   * 누구인지 확인하는 중이면 회원인지 몰라 동의를 묻지 못했을 수 있다. 일정 화면에서 묻고
+   * 거절하면 보던 일정으로 돌아가야 하므로 비우지 않고 맡긴다. 새로 만들면 거기서 바뀐다.
+   */
+  function shouldKeepDraft() {
+    if (authStatus !== "loading") return false;
+    const { phase } = useItineraryDraftStore.getState();
+    const kept = keptDraftStatus() ?? phase.status;
+    return kept === "preview" || kept === "saving";
+  }
+
   function makePlan() {
     const draft = useItineraryDraftStore.getState();
     if (draft.phase.status === "saving") {
@@ -307,7 +323,7 @@ function BasketScreen() {
     }
     askConsent(() => {
       savePendingGenerateOptions(planOptions(snapshot, times.slice(1)));
-      draft.reset();
+      if (!shouldKeepDraft()) draft.reset();
       router.push(href);
     });
   }

@@ -1000,6 +1000,30 @@ describe("BasketPageClient", () => {
       expect(screen.queryByRole("link", { name: "이어 보기" })).toBeNull();
     });
 
+    it("누구인지 확인하기 전에는 만들어 둔 일정을 비우지 않는다", async () => {
+      // 회원이면 일정 화면에서 동의를 묻는다. 거절하면 보던 일정으로 돌아가야 한다.
+      revokeAiConsent();
+      auth.status = "loading";
+      draft({ status: "preview", data });
+      setup([item("1"), item("2")]);
+
+      await userEvent.click(planButton());
+
+      expect(mockPush).toHaveBeenCalledOnce();
+      expect(hasPendingGenerate()).toBe(true);
+      expect(useItineraryDraftStore.getState().phase.status).toBe("preview");
+    });
+
+    it("비회원의 예시는 확인하기 전에도 비운다. 남기면 새로 만들지 않고 옛 예시를 보인다", async () => {
+      auth.status = "loading";
+      draft({ status: "loginPreview", data });
+      setup([item("1"), item("2")]);
+
+      await userEvent.click(planButton());
+
+      expect(useItineraryDraftStore.getState().phase.status).toBe("idle");
+    });
+
     it("저장하는 중에는 새로 만들지 않는다", async () => {
       draft({ status: "saving", data });
       setup([item("1"), item("2")]);
