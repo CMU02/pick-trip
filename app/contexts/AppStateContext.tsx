@@ -148,11 +148,24 @@ interface AppStateValue {
   handleWithdraw: () => Promise<WithdrawResult>;
 }
 
-// message가 없는 실패는 사용자가 Apple 창을 닫아 그만둔 것이다.
+// message가 없는 실패는 사용자가 Apple 창이나 그 뒤의 확인 창에서 그만둔 것이다.
 // appleStillLinked: 탈퇴는 됐지만 Apple 쪽 로그인 연결을 끊지 못했다.
 type WithdrawResult =
   | { success: true; appleStillLinked: boolean }
   | { success: false; message: string | null };
+
+// 아이폰에서 Apple 계정을 로그아웃한 사람도 탈퇴는 할 수 있어야 한다.
+const confirmWithdrawWithoutApple = () =>
+  new Promise<boolean>((resolve) => {
+    Alert.alert(
+      'Apple 계정을 확인하지 못했어요',
+      '그래도 탈퇴할 수 있어요. Apple 로그인 연결은 남으니 나중에 아이폰 설정에서 직접 끊어 주세요.',
+      [
+        { text: '취소', style: 'cancel', onPress: () => resolve(false) },
+        { text: '그래도 탈퇴', style: 'destructive', onPress: () => resolve(true) },
+      ],
+    );
+  });
 
 const AppStateContext = createContext<AppStateValue | null>(null);
 
@@ -609,7 +622,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     const talkOwner = await readTalkOwner().catch(() => null);
     try {
       const user = queryClient.getQueryData<CurrentUser>(CURRENT_USER_QUERY_KEY);
-      const apple = await disconnectApple(user?.provider);
+      const apple = await disconnectApple(user?.provider, confirmWithdrawWithoutApple);
       if (apple === 'canceled') return { success: false, message: null };
       await withdrawAccount();
       completeWithdraw({

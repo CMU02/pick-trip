@@ -85,6 +85,8 @@ interface ProfileContentProps {
   onOpenFavorites: () => void;
   onLogout: () => void;
   onWithdraw: () => void;
+  // 탈퇴 요청이 끝나기를 기다리는 중인지
+  withdrawing: boolean;
   tripReminderEnabled: boolean;
   onToggleTripReminder: (enabled: boolean) => void;
   onOpenTerms: () => void;
@@ -275,6 +277,7 @@ export function ProfileContent({
   onOpenFavorites,
   onLogout,
   onWithdraw,
+  withdrawing,
   tripReminderEnabled,
   onToggleTripReminder,
   onOpenTerms,
@@ -485,7 +488,11 @@ export function ProfileContent({
             {!isGuest && (
               <ProfileMenuGroup spaced>
                 <ProfileMenuItem label="로그아웃" onPress={onLogout} />
-                <ProfileMenuItem label="회원 탈퇴" onPress={onWithdraw} muted />
+                <ProfileMenuItem
+                  label={withdrawing ? '탈퇴하는 중...' : '회원 탈퇴'}
+                  onPress={onWithdraw}
+                  muted
+                />
               </ProfileMenuGroup>
             )}
           </Section>

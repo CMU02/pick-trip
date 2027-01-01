@@ -334,13 +334,16 @@ function useWithdraw() {
 
   // Apple 연결을 끊고 탈퇴하는 동안 또 누르면 Apple 창이 두 번 뜬다.
   const busyRef = useRef(false);
+  const [withdrawing, setWithdrawing] = useState(false);
 
   const confirmWithdraw = async () => {
     setWithdrawConfirmVisible(false);
     if (busyRef.current) return;
     busyRef.current = true;
+    setWithdrawing(true);
     const result = await handleWithdraw();
     busyRef.current = false;
+    setWithdrawing(false);
     if (result.success) {
       navigation.reset({ index: 0, routes: [{ name: 'Main' }] });
       if (result.appleStillLinked) {
@@ -366,7 +369,10 @@ function useWithdraw() {
     />
   );
 
-  return { requestWithdraw: () => setWithdrawConfirmVisible(true), withdrawModal };
+  const requestWithdraw = () => {
+    if (!busyRef.current) setWithdrawConfirmVisible(true);
+  };
+  return { requestWithdraw, withdrawing, withdrawModal };
 }
 
 function ProfileTabScreen() {
@@ -386,7 +392,7 @@ function ProfileTabScreen() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList & MainTabParamList>>();
   // 내 정보에서는 일정 열기만 한다. 목록에서 지우기는 "전체 보기"(SavedTripsScreen) 카드에 있다.
   const { itineraryHistory, openItinerary } = useOpenSavedItinerary();
-  const { requestWithdraw, withdrawModal } = useWithdraw();
+  const { requestWithdraw, withdrawing, withdrawModal } = useWithdraw();
   const { granted: aiConsentGranted } = useAiConsent();
 
   return (
@@ -410,6 +416,7 @@ function ProfileTabScreen() {
           navigation.reset({ index: 0, routes: [{ name: 'Main' }] });
         }}
         onWithdraw={requestWithdraw}
+        withdrawing={withdrawing}
         tripReminderEnabled={tripReminderEnabled}
         onToggleTripReminder={handleToggleTripReminder}
         onOpenTerms={() => navigation.navigate('Terms')}
