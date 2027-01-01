@@ -937,10 +937,10 @@ export function ItineraryResultScreen({
   const shownMetrics =
     selectedVariant &&
     currentMetrics(withTravelTimes(stops, routeByDay), routeByDay, selectedVariant);
-  // 고친 뒤 새 길을 받는 동안에도 줄을 비우지 않아야 아래 목록이 위아래로 움직이지 않는다.
+  // 서버 합계가 없거나 고친 뒤라 길을 받아야 아는 동안에도 줄을 비우지 않아야 아래 목록이 위아래로 움직이지 않는다.
   const isTravelPending =
     selectedVariant?.travelMode === 'CAR' &&
-    !!selectedVariant.metrics.totalTravelMinutes &&
+    selectedVariant.metrics.totalTravelMinutes !== 0 &&
     shownMetrics?.totalTravelMinutes === null &&
     (isLoadingRoutes || isLoadingStopContents);
   // 못 구했거나 고친 뒤로 맞지 않는 지표(null)와 0분은 빼고 보여 준다.

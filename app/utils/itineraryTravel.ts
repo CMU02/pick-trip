@@ -195,7 +195,7 @@ export function withLegMinutes(
 
 /**
  * 지금 일정에 맞는 비교 지표. 고치지 않았으면 서버 값이고, 고쳤으면 맞지 않게 된 값을 null로
- * 비운다. stops는 withTravelTimes를 거친 전체 일정이다.
+ * 비운다. 자동차의 이동 시간은 서버 값이 없거나 맞지 않으면 구간 시간을 더한다. stops는 withTravelTimes를 거친 전체 일정이다.
  */
 export function currentMetrics(
   stops: ItineraryStop[],
@@ -207,7 +207,9 @@ export function currentMetrics(
   const isUnchanged = days.every((day) =>
     isDayUnchanged(stopsOfDay(stops, day), stopsOfDay(sourceStops, day)),
   );
-  if (isUnchanged) return metrics;
+  // 서버가 시간표를 짜지 못한 자동차 안은 고치지 않았어도 합계가 없다. 구간 시간을 더해 보여 준다.
+  const isMissingTotal = travelMode === 'CAR' && metrics.totalTravelMinutes === null;
+  if (isUnchanged && !isMissingTotal) return metrics;
 
   const minutes = days.flatMap((day) => {
     const dayStops = stopsOfDay(stops, day);
